@@ -1960,6 +1960,7 @@ checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
 [[package]]
 name = "mens0-client"
 version = "0.1.0"
+source = "git+https://github.com/aha-iii/mens0?branch=main#88db2c507e77545239259acb0b029a62bc13ebea"
 dependencies = [
  "mens0-config",
  "mens0-contract",
@@ -1974,6 +1975,7 @@ dependencies = [
 [[package]]
 name = "mens0-config"
 version = "0.1.0"
+source = "git+https://github.com/aha-iii/mens0?branch=main#88db2c507e77545239259acb0b029a62bc13ebea"
 dependencies = [
  "mens0-core",
  "serde",
@@ -1982,6 +1984,7 @@ dependencies = [
 [[package]]
 name = "mens0-contract"
 version = "0.1.0"
+source = "git+https://github.com/aha-iii/mens0?branch=main#88db2c507e77545239259acb0b029a62bc13ebea"
 dependencies = [
  "serde",
  "thiserror 1.0.69",
@@ -1990,6 +1993,7 @@ dependencies = [
 [[package]]
 name = "mens0-core"
 version = "0.1.0"
+source = "git+https://github.com/aha-iii/mens0?branch=main#88db2c507e77545239259acb0b029a62bc13ebea"
 dependencies = [
  "mens0-contract",
  "serde",
@@ -1999,6 +2003,7 @@ dependencies = [
 [[package]]
 name = "mens0-ports"
 version = "0.1.0"
+source = "git+https://github.com/aha-iii/mens0?branch=main#88db2c507e77545239259acb0b029a62bc13ebea"
 dependencies = [
  "async-trait",
  "mens0-contract",
@@ -2007,6 +2012,7 @@ dependencies = [
 [[package]]
 name = "mens0-protocol"
 version = "0.1.0"
+source = "git+https://github.com/aha-iii/mens0?branch=main#88db2c507e77545239259acb0b029a62bc13ebea"
 dependencies = [
  "prost",
  "protoc-bin-vendored",
@@ -2017,6 +2023,7 @@ dependencies = [
 [[package]]
 name = "mens0-service"
 version = "0.1.0"
+source = "git+https://github.com/aha-iii/mens0?branch=main#88db2c507e77545239259acb0b029a62bc13ebea"
 dependencies = [
  "mens0-config",
  "mens0-contract",
@@ -2032,6 +2039,7 @@ dependencies = [
 [[package]]
 name = "mens0-store"
 version = "0.1.0"
+source = "git+https://github.com/aha-iii/mens0?branch=main#88db2c507e77545239259acb0b029a62bc13ebea"
 dependencies = [
  "mens0-contract",
  "mens0-core",
