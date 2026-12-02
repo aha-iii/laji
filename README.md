@@ -6,13 +6,13 @@ Local AI coding agent: Rust daemon + CLI + local gRPC (Unix socket / loopback TC
 
 ```bash
 # Linux / macOS / WSL
-cd /mnt/d/workspace/waf/Nerve-agent/Laji
+cd laji
 cargo build --release -p laji -p laji-host
 ```
 
 ```powershell
 # Windows 原生（需要 MSVC Build Tools 或 mingw 工具链的 Rust stable）
-cd d:\workspace\waf\Nerve-agent\Laji
+cd laji
 cargo build --release -p laji -p laji-host
 # 或在 WSL 内交叉构建 Windows exe（不需要 Windows 侧 C 编译器）：
 #   bash scripts/cross-check-windows.sh --build   → target/x86_64-pc-windows-gnullvm/release/*.exe
@@ -257,7 +257,7 @@ daemon 启动时会把上次进程退出时仍在执行 / 等待审批的 Run �
 客户端只调用 gRPC（`AgentDaemon` + `AgentSession`），不含 Agent 逻辑；daemon 需与客户端同机（Linux / macOS / WSL Remote / **Windows 原生**均可，扩展的 `extensionKind` 允许 `ui` 与 `workspace`）。三个 TypeScript workspace 由根 `package.json` 的 npm workspaces 管理，依赖只装一份：
 
 ```bash
-cd Nerve-agent && npm ci                                  # 扩展 + 桌面端 + @laji/client-core
+cd laji && npm ci                                  # 扩展 + 桌面端 + @laji/client-core
 (cd apps/vscode-extension && npm run package)             # → laji-vscode-<version>.vsix
 (cd apps/desktop && npm run build && npm run dist:linux)  # → apps/desktop/release/*.AppImage、*.deb
 ```
