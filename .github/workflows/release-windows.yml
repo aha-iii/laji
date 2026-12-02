@@ -25,6 +25,8 @@ jobs:
     env:
       CARGO_TERM_COLOR: always
       RUSTFLAGS: "-C target-feature=+crt-static"
+      # 占位更新源：src/main/updater.ts 识别后会回退内置 feed，避免产物指向作者服务器
+      NERVE_UPDATE_URL: https://updates.example.invalid/laji
 
     steps:
       - uses: actions/checkout@v4
@@ -39,6 +41,10 @@ jobs:
           rustup show
           cargo --version
           node --version
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: win-msvc-release
 
       - name: 构建 sidecar（laji.exe / laji_host.dll）
         run: cargo build --release -p laji -p laji-host
