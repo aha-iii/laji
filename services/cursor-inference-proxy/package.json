@@ -1,0 +1,15 @@
+{
+  "name": "@nerve/cursor-inference-proxy",
+  "private": true,
+  "version": "0.1.0",
+  "description": "OpenAI-compatible Cursor Composer proxy for Laji (client-side tool loop)",
+  "type": "module",
+  "scripts": {
+    "start": "node start.mjs",
+    "typecheck": "node --check start.mjs"
+  },
+  "dependencies": {
+    "cursor-openai-api": "git+https://github.com/Randomblock1/cursor-openai-api.git",
+    "tsx": "^4.22.3"
+  }
+}

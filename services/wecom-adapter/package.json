@@ -1,0 +1,13 @@
+{
+  "name": "laji-wecom-adapter",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "企业微信智能机器人 <-> laji agent 渠道适配器（长连接模式）",
+  "scripts": {
+    "start": "node src/main.mjs",
+    "test": "node test/smoke-adapter.mjs",
+    "smoke:agent": "node test/smoke-agent.mjs",
+    "smoke:wecom": "node test/smoke-wecom.mjs"
+  }
+}
