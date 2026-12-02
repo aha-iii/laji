@@ -1,0 +1,163 @@
+# electron-builder configuration.
+#
+# Layout of a packaged app:
+#   resources/app.asar            main + preload + renderer bundles, dist/proto
+#   resources/bin/laji[d]  daemon sidecar (see extraResources below)
+#   resources/laji-path.ps1      PATH helper used by the Windows installer
+#   resources/app-update.yml      written only when `publish` resolves to a real feed
+#
+# Build order: `npm run predist` (esbuild + vite + icons) then `electron-builder`.
+# Windows packaging goes through `scripts/build-windows.ps1`, which cross-compiles
+# the daemon in WSL, sets the environment variables read below and runs this file.
+
+appId: com.nerve.laji.editor
+productName: Laji Editor
+copyright: Laji contributors
+
+directories:
+  output: release
+  buildResources: build
+
+# Only the built output and the runtime dependencies go into the asar. node-pty is
+# a native addon and must stay unpacked so the .node file is loadable from disk.
+files:
+  - dist/**/*
+  - package.json
+  - "!**/*.map"
+
+asarUnpack:
+  - "**/node_modules/node-pty/**"
+
+# The only native dependency (node-pty) is rebuilt for the Electron ABI by
+# `npm run rebuild:native`, which reports a missing toolchain with the fix for
+# the platform. electron-builder's own rebuild pass would run node-gyp again and
+# fail the whole packaging where that toolchain is absent, even though the app
+# only loses the integrated terminal.
+npmRebuild: false
+
+# `laji://open?workspace=<path>` deep links (src/shared/deep-link.ts). The
+# NSIS installer writes the per-user URL handler registry keys; macOS gets the
+# CFBundleURLTypes entry. The app also calls `setAsDefaultProtocolClient` on start.
+protocols:
+  - name: Laji Editor
+    schemes:
+      - laji-editor
+
+# Daemon sidecar: the CLI owns spawn / stale-endpoint handling, the daemon binary
+# is the process that actually serves gRPC; main/sidecar.ts looks both up in
+# `<resourcesPath>/bin`. The binaries must exist before packaging:
+#   cargo build --release -p laji -p lajid
+# The lists are per platform because the file names differ on Windows.
+
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+    - target: msi
+      arch:
+        - x64
+  # Multi-size .ico (16…256 px) produced by scripts/gen-icon.mjs; NSIS, the MSI
+  # and the Windows shell all read it. A PNG-only icon would be upscaled.
+  icon: build/icon.ico
+  artifactName: ${productName}-${version}-${arch}.${ext}
+  # NERVE_WIN_BIN_DIR: directory holding both Windows binaries. It must be
+  # relative to this file — electron-builder resolves `from` against the project
+  # directory, so an absolute path would be appended to it and the sidecar would
+  # be missing with a warning only. `scripts/build-windows.ps1` sets the WSL
+  # cross-build directory (`../../target/x86_64-pc-windows-gnullvm/release`); a
+  # native MSVC build (CI, windows-latest) sets `../../target/release`.
+  extraResources:
+    - from: ${env.NERVE_WIN_BIN_DIR}/laji.exe
+      to: bin/laji.exe
+    - from: ${env.NERVE_WIN_BIN_DIR}/lajid.exe
+      to: bin/lajid.exe
+    - from: ${env.NERVE_WIN_BIN_DIR}/libc++.dll
+      to: bin/libc++.dll
+    - from: ${env.NERVE_WIN_BIN_DIR}/libunwind.dll
+      to: bin/libunwind.dll
+    - from: build/laji-path.ps1
+      to: laji-path.ps1
+    - from: ../../packs/skills
+      to: packs/skills
+    - from: ../../packs/skillhub
+      to: packs/skillhub
+  # No certificate is referenced: builds are unsigned, so SmartScreen shows
+  # "Windows protected your PC" until a binary earns reputation. The signing
+  # steps are documented in apps/desktop/README.md ("Signing").
+
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  allowElevation: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Laji
+  # Start menu folder; without it the shortcut lands directly in the root list.
+  menuCategory: Nerve
+  artifactName: ${productName} Setup ${version}.${ext}
+  # Optional "add laji to PATH" page plus the uninstall counterpart.
+  include: build/installer.nsh
+  # A run left mid-flight keeps files open; ask instead of failing the upgrade.
+  deleteAppDataOnUninstall: false
+
+msi:
+  # Per-user install, same as the NSIS default, so no elevation is required and
+  # the daemon runs as the user whose %LOCALAPPDATA% holds its state.
+  perMachine: false
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  artifactName: ${productName}-${version}-${arch}.${ext}
+
+mac:
+  target:
+    - dmg
+  category: public.app-category.developer-tools
+  # Sandbox off: the app spawns the daemon sidecar and shell processes.
+  hardenedRuntime: false
+  extraResources:
+    - from: ../../target/release/laji
+      to: bin/laji
+    - from: ../../target/release/lajid
+      to: bin/lajid
+    - from: ../../packs/skills
+      to: packs/skills
+    - from: ../../packs/skillhub
+      to: packs/skillhub
+
+linux:
+  target:
+    - AppImage
+    - deb
+  category: Development
+  maintainer: Laji contributors
+  synopsis: Desktop client for the Laji local daemon
+  # Desktop environments use the .desktop file name as app_id / WM_CLASS to
+  # associate windows with the launcher entry; without a match a running window
+  # shows as a generic app. electron-builder 26 takes the name from
+  # `desktopName` in package.json, so it lives there, not here.
+  syncDesktopName: true
+  extraResources:
+    - from: ../../target/release/laji
+      to: bin/laji
+    - from: ../../target/release/lajid
+      to: bin/lajid
+    - from: ../../packs/skills
+      to: packs/skills
+    - from: ../../packs/skillhub
+      to: packs/skillhub
+  desktop:
+    entry:
+      Name: Laji
+      Comment: Local AI coding agent
+      Categories: Development;IDE;
+
+# Update feed (electron-updater `generic` provider: it reads `<url>/latest*.yml`).
+# NERVE_UPDATE_URL is injected at build time; the build scripts default it to the
+# placeholder host below, which main/updater.ts detects to disable updates and log
+# the reason instead of failing at runtime. Set it to the real download location
+# to ship updatable builds (see apps/desktop/README.md "Auto-update").
+publish:
+  provider: generic
+  url: ${env.NERVE_UPDATE_URL}/${os}

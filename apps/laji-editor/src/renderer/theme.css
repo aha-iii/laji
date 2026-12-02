@@ -1,0 +1,147 @@
+/* Desktop palette. The chat components are shared with the VS Code extension and
+   read `--laji-*` variables; every variable the upstream stylesheet consumes is
+   defined here for both themes so those components render without modification.
+   Desktop-only chrome uses the `--nd-*` set. */
+
+:root {
+  --laji-font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", Roboto, sans-serif;
+  --laji-font-size: 13px;
+  --laji-editor-font-family: ui-monospace, "Cascadia Code", "JetBrains Mono", Menlo, Consolas, "Noto Sans Mono CJK SC", monospace;
+  --laji-editor-font-size: 13px;
+  --nd-radius: 8px;
+  --nd-radius-lg: 16px;
+  --nd-sidebar-width: 260px;
+  --nd-panel-width: 460px;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --laji-editor-background: #1e1e1e;
+  --laji-sideBar-background: #181818;
+  --laji-foreground: #d4d4d4;
+  --laji-descriptionForeground: #9d9d9d;
+  --laji-widget-border: #3a3a3a;
+  --laji-panel-border: #2b2b2b;
+  --laji-editorWidget-background: #252526;
+  --laji-input-background: #2a2a2a;
+  --laji-input-border: #3c3c3c;
+  --laji-input-foreground: #e6e6e6;
+  --laji-input-placeholderForeground: #8a8a8a;
+  --laji-inputOption-activeBackground: #2f6fbf;
+  --laji-inputOption-activeForeground: #ffffff;
+  --laji-focusBorder: #4c8fe0;
+  --laji-button-background: #2f6fbf;
+  --laji-button-foreground: #ffffff;
+  --laji-button-hoverBackground: #3b7fd4;
+  --laji-button-secondaryBackground: #3a3d41;
+  --laji-button-secondaryForeground: #f0f0f0;
+  --laji-button-secondaryHoverBackground: #45494e;
+  --laji-textLink-foreground: #4daafc;
+  --laji-errorForeground: #f14c4c;
+  --laji-editorWarning-foreground: #cca700;
+  --laji-testing-iconPassed: #73c991;
+  --laji-diffEditor-insertedTextBackground: rgba(155, 185, 85, 0.2);
+  --laji-diffEditor-removedTextBackground: rgba(255, 0, 0, 0.2);
+  --laji-gitDecoration-addedResourceForeground: #81b88b;
+  --laji-gitDecoration-deletedResourceForeground: #c74e39;
+  --laji-charts-blue: #3794ff;
+  --laji-textCodeBlock-background: rgba(128, 128, 128, 0.14);
+  --laji-textBlockQuote-background: rgba(128, 128, 128, 0.1);
+  --laji-toolbar-hoverBackground: rgba(128, 128, 128, 0.22);
+  --laji-list-hoverBackground: #2a2d2e;
+  --laji-list-inactiveSelectionBackground: #37373d;
+  --laji-list-activeSelectionBackground: #094771;
+  --laji-inputValidation-errorBackground: rgba(241, 76, 76, 0.14);
+  --laji-inputValidation-infoBackground: rgba(55, 148, 255, 0.14);
+  --laji-inputValidation-warningBackground: rgba(204, 167, 0, 0.14);
+  --laji-badge-background: #4d4d4d;
+  --laji-badge-foreground: #ffffff;
+  --laji-debugTokenExpression-name: #569cd6;
+  --laji-debugTokenExpression-string: #ce9178;
+  --laji-debugTokenExpression-number: #b5cea8;
+  --laji-debugTokenExpression-type: #4ec9b0;
+  --laji-debugTokenExpression-value: #d4d4d4;
+  --laji-terminal-background: #161616;
+  --laji-terminal-foreground: #d4d4d4;
+  --laji-dropdown-background: #2a2a2a;
+  --laji-dropdown-border: #3c3c3c;
+  --laji-dropdown-foreground: #e6e6e6;
+
+  --nd-bg: #1b1b1b;
+  --nd-surface: #202020;
+  --nd-surface-2: #262626;
+  --nd-border: #303030;
+  --nd-accent: #2f6fbf;
+  --nd-accent-soft: rgba(47, 111, 191, 0.18);
+  --nd-shadow: 0 12px 40px rgba(0, 0, 0, 0.5);
+  --nd-running: #3794ff;
+  --nd-ok: #73c991;
+  --nd-warn: #cca700;
+  --nd-error: #f14c4c;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --laji-editor-background: #ffffff;
+  --laji-sideBar-background: #ffffff;
+  --laji-foreground: #24292f;
+  --laji-descriptionForeground: #6e7781;
+  --laji-widget-border: #d0d7de;
+  --laji-panel-border: #e1e4e8;
+  --laji-editorWidget-background: #ffffff;
+  --laji-input-background: #ffffff;
+  --laji-input-border: #d0d7de;
+  --laji-input-foreground: #24292f;
+  --laji-input-placeholderForeground: #8c959f;
+  --laji-inputOption-activeBackground: #1677ff;
+  --laji-inputOption-activeForeground: #ffffff;
+  --laji-focusBorder: #1677ff;
+  --laji-button-background: #1677ff;
+  --laji-button-foreground: #ffffff;
+  --laji-button-hoverBackground: #3c8cff;
+  --laji-button-secondaryBackground: #e7ebf0;
+  --laji-button-secondaryForeground: #24292f;
+  --laji-button-secondaryHoverBackground: #dde3ea;
+  --laji-textLink-foreground: #0969da;
+  --laji-errorForeground: #cf222e;
+  --laji-editorWarning-foreground: #9a6700;
+  --laji-testing-iconPassed: #1a7f37;
+  --laji-diffEditor-insertedTextBackground: rgba(46, 160, 67, 0.18);
+  --laji-diffEditor-removedTextBackground: rgba(248, 81, 73, 0.18);
+  --laji-gitDecoration-addedResourceForeground: #1a7f37;
+  --laji-gitDecoration-deletedResourceForeground: #cf222e;
+  --laji-charts-blue: #1677ff;
+  --laji-textCodeBlock-background: rgba(175, 184, 193, 0.2);
+  --laji-textBlockQuote-background: rgba(175, 184, 193, 0.12);
+  --laji-toolbar-hoverBackground: rgba(175, 184, 193, 0.28);
+  --laji-list-hoverBackground: #eaeef2;
+  --laji-list-inactiveSelectionBackground: #e3e8ee;
+  --laji-list-activeSelectionBackground: #d5e5ff;
+  --laji-inputValidation-errorBackground: rgba(207, 34, 46, 0.1);
+  --laji-inputValidation-infoBackground: rgba(22, 119, 255, 0.1);
+  --laji-inputValidation-warningBackground: rgba(154, 103, 0, 0.1);
+  --laji-badge-background: #e7ebf0;
+  --laji-badge-foreground: #24292f;
+  --laji-debugTokenExpression-name: #0550ae;
+  --laji-debugTokenExpression-string: #0a3069;
+  --laji-debugTokenExpression-number: #116329;
+  --laji-debugTokenExpression-type: #953800;
+  --laji-debugTokenExpression-value: #24292f;
+  --laji-terminal-background: #ffffff;
+  --laji-terminal-foreground: #24292f;
+  --laji-dropdown-background: #ffffff;
+  --laji-dropdown-border: #d0d7de;
+  --laji-dropdown-foreground: #24292f;
+
+  --nd-bg: #ffffff;
+  --nd-surface: #ffffff;
+  --nd-surface-2: #ffffff;
+  --nd-border: #e8e8ed;
+  --nd-accent: #1677ff;
+  --nd-accent-soft: rgba(22, 119, 255, 0.1);
+  --nd-shadow: 0 2px 16px rgba(0, 0, 0, 0.06);
+  --nd-running: #1677ff;
+  --nd-ok: #1a7f37;
+  --nd-warn: #9a6700;
+  --nd-error: #cf222e;
+}

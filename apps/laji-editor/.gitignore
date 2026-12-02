@@ -1,0 +1,6 @@
+node_modules/
+dist/
+release/
+dev/local-api-keys.json
+# Generated from an inline SVG by `npm run icon`.
+build/icon.png
