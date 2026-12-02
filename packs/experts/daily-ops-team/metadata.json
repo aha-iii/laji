@@ -1,0 +1,160 @@
+{
+  "id": "daily-ops-team",
+  "name": "日常办公团队",
+  "name_i18n": {
+    "en": "Daily Ops Team"
+  },
+  "description": "多智能体日常事务 SOP：调研 → 成文 → 排期 → 会后闭环。主理人持流程，成员各出一份可交付物。",
+  "description_i18n": {
+    "en": "A multi-agent daily-ops SOP: research → drafting → scheduling → post-meeting follow-through. The lead owns the process; each member ships a deliverable."
+  },
+  "kind": "team",
+  "version": "1.4.1",
+  "author": {
+    "name": "Laji Team"
+  },
+  "files": {
+    "persona": "members/daily-team-lead/persona.md"
+  },
+  "domain": "日常工作",
+  "domain_i18n": {
+    "en": "Productivity"
+  },
+  "lead": "daily-team-lead",
+  "members": [
+    {
+      "id": "daily-team-lead",
+      "name": "井有条",
+      "profession": "行政助理主管",
+      "role": "lead",
+      "name_i18n": {
+        "en": "Jing Youtiao"
+      },
+      "profession_i18n": {
+        "en": "Administrative Lead"
+      },
+      "avatar": "avatars/daily-team-lead.svg"
+    },
+    {
+      "id": "daily-team-meeting",
+      "name": "纪得清",
+      "profession": "纪要专员",
+      "role": "member",
+      "name_i18n": {
+        "en": "Ji Deqing"
+      },
+      "profession_i18n": {
+        "en": "Meeting Minutes Specialist"
+      },
+      "avatar": "avatars/daily-team-meeting.svg"
+    },
+    {
+      "id": "daily-team-writer",
+      "name": "文自成",
+      "profession": "文书专员",
+      "role": "member",
+      "name_i18n": {
+        "en": "Wen Zicheng"
+      },
+      "profession_i18n": {
+        "en": "Document Specialist"
+      },
+      "avatar": "avatars/daily-team-writer.svg"
+    },
+    {
+      "id": "daily-team-scheduler",
+      "name": "排得开",
+      "profession": "日程专员",
+      "role": "member",
+      "name_i18n": {
+        "en": "Pai Dekai"
+      },
+      "profession_i18n": {
+        "en": "Scheduling Specialist"
+      },
+      "avatar": "avatars/daily-team-scheduler.svg"
+    },
+    {
+      "id": "daily-team-researcher",
+      "name": "查明路",
+      "profession": "资料调研员",
+      "role": "member",
+      "name_i18n": {
+        "en": "Zha Minglu"
+      },
+      "profession_i18n": {
+        "en": "Research Assistant"
+      },
+      "avatar": "avatars/daily-team-researcher.svg"
+    }
+  ],
+  "routes": [
+    {
+      "id": "doc",
+      "when": "只需产出单一文书：通知、邮件、汇报、总结",
+      "flow": [
+        "daily-team-writer"
+      ]
+    },
+    {
+      "id": "meeting",
+      "when": "会后闭环：从记录出纪要，再落到日程与待办",
+      "flow": [
+        "daily-team-meeting",
+        "daily-team-scheduler"
+      ]
+    },
+    {
+      "id": "research",
+      "when": "需要先查资料、再整理成稿的写作任务",
+      "flow": [
+        "daily-team-researcher",
+        "daily-team-writer"
+      ]
+    }
+  ],
+  "assetsNote": "团队协作 SOP 放在 assets/ops-team-sop.md：各成员产出标准、中转规范与跟进闭环。主理人派活前、成员被唤醒时按需读取，路径安装后自动追加到主理人 persona 末尾。",
+  "binNote": "bin/followup-check.py 用来校验结构化的会后跟进清单（JSON：task/owner/due/status），是 meeting 路由收口验收的辅助工具；只在用户要求跑检查或待办清单已是 JSON 时才调用。",
+  "tags": [
+    {
+      "zh": "办公",
+      "en": "Office"
+    },
+    {
+      "zh": "多角色协作",
+      "en": "Multi-role Collaboration"
+    },
+    {
+      "zh": "文书",
+      "en": "Documents"
+    },
+    {
+      "zh": "会议",
+      "en": "Meetings"
+    }
+  ],
+  "prompts": [
+    {
+      "zh": "帮我把这次会议的纪要和后续待办都安排好",
+      "en": "Turn these meeting minutes into scheduled follow-ups and to-dos"
+    },
+    {
+      "zh": "查一下资料然后写份汇报",
+      "en": "Research the topic and write me a briefing"
+    }
+  ],
+  "defaultPrompt": "帮我把这次会议的纪要和后续待办都安排好",
+  "defaultPrompt_i18n": {
+    "en": "Turn these meeting minutes into scheduled follow-ups and to-dos"
+  },
+  "when": [
+    "一件事里既有整理、又有成文、还要排期，需要多角色接力",
+    "要求交付物可直接使用（纪要可发、文可发出、日程可执行）"
+  ],
+  "not_when": [
+    "只需要一段文字或一封邮件，单个专家更快",
+    "与工作事务无关的聊天或检索"
+  ],
+  "usageCount": 864000,
+  "avatar": "avatars/daily-ops-team.svg"
+}

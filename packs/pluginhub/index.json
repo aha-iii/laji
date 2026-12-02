@@ -1,0 +1,451 @@
+{
+  "version": 1,
+  "hidden": [
+    "com.nerve.dsh-whale-widget",
+    "com.nerve.task-center",
+    "com.nerve.dsh-skin-whale-fantasy",
+    "com.nerve.xiaoxiao-pet-manager"
+  ],
+  "plugins": [
+    {
+      "id": "com.nerve.kurocat",
+      "order": 9,
+      "name": "KuroCat 桌宠",
+      "description": "开源打字小黑猫：跟着你的键盘敲击动爪子，2D/3D 可切换，毛色脸型斑点可自定义；AI 可通过 MCP 捏猫、换角色、同步编码状态。",
+      "version": "5.1.3",
+      "category": "desktop",
+      "kind": [
+        "app",
+        "pet"
+      ],
+      "trust": "L3",
+      "featured": false,
+      "publisher": "qianyiai",
+      "permissions": [],
+      "homepage": "https://github.com/qianyiai/KuroCat",
+      "install": {
+        "type": "release",
+        "owner": "13140983173",
+        "repo": "laji",
+        "tag": "kurocat-v5.1.3",
+        "asset": "kurocat-5.1.3-win-x64.zip",
+        "sha256": "c53f999b5c7afb3b46a69420236d93c0073dce862228c62cb06f6f9ce2314834"
+      },
+      "size": 2768132,
+      "updated": "2026-11-27"
+    },
+    {
+      "id": "com.nerve.dsh-whale-pond",
+      "name": "小鲸鱼壁纸（DSH）",
+      "description": "把会游动的鲸鱼海铺在界面背后：鱼群、气泡、潮汐等 20 项效果实时可调。",
+      "version": "1.2.0",
+      "category": "appearance",
+      "kind": [
+        "skin",
+        "workbench"
+      ],
+      "trust": "L3",
+      "featured": true,
+      "publisher": "Nerve",
+      "permissions": [],
+      "install": {
+        "type": "github",
+        "owner": "13140983173",
+        "repo": "laji",
+        "ref": "main",
+        "path": "plugins/dsh-whale-pond"
+      },
+      "size": 101880,
+      "updated": "2026-10-29"
+    },
+    {
+      "id": "com.nerve.dsh-skin-whale-fantasy",
+      "name": "鲸落 · 未至之境（DSH）",
+      "description": "深海电光皮肤：星尘上浮、极光呼吸、全息扫描线与指针视差（电光蓝 / 薄荷青 / 星紫 / 珊瑚粉）。",
+      "version": "1.1.0",
+      "category": "appearance",
+      "kind": [
+        "skin",
+        "workbench"
+      ],
+      "trust": "L3",
+      "featured": true,
+      "publisher": "Nerve",
+      "permissions": [],
+      "install": {
+        "type": "github",
+        "owner": "13140983173",
+        "repo": "laji",
+        "ref": "main",
+        "path": "plugins/dsh-skin-whale-fantasy"
+      },
+      "size": 34102,
+      "updated": "2026-10-30"
+    },
+    {
+      "id": "com.nerve.dsh-intro-video",
+      "order": 8,
+      "name": "深海启动动画",
+      "description": "每次启动先播一段全屏深海动画，可随时按 Esc 跳过；卸载后直接进主界面。",
+      "version": "1.0.0",
+      "category": "appearance",
+      "kind": [
+        "intro"
+      ],
+      "trust": "L3",
+      "featured": false,
+      "publisher": "Nerve",
+      "permissions": [],
+      "install": {
+        "type": "github",
+        "owner": "13140983173",
+        "repo": "laji",
+        "ref": "main",
+        "path": "plugins/dsh-intro-video"
+      },
+      "size": 832,
+      "updated": "2026-10-29"
+    },
+    {
+      "id": "com.nerve.laji-pet",
+      "order": 1,
+      "name": "小小桌宠",
+      "description": "桌面常驻的桌宠形象：随对话进展切换动作和气泡，正在处理、等待确认、报错、空闲都能一眼看到。默认自带大肥鱼，其余角色走素材包按需下载。",
+      "version": "1.2.8",
+      "category": "desktop",
+      "kind": [
+        "app",
+        "pet"
+      ],
+      "trust": "L3",
+      "featured": true,
+      "publisher": "Nerve",
+      "permissions": [],
+      "install": {
+        "type": "release",
+        "owner": "13140983173",
+        "repo": "laji",
+        "tag": "laji-pet-v1.2.8",
+        "assets": {
+          "win-x64": "laji-pet-1.2.8-win-x64.zip",
+          "mac-arm64": "laji-pet-1.2.8-mac-arm64-r2.zip"
+        },
+        "assetSha256": {
+          "win-x64": "e384cb70000a36c4697f5484ae38165ff78dfd1f2e3ed0f2b289213e477148de",
+          "mac-arm64": "feef617cffcf7783995c628771ffdae4bd7c161fb6632084bc2d6fda95f56470"
+        }
+      },
+      "preview": {
+        "videos": [
+          "https://cdn.jsdelivr.net/gh/13140983173/laji@main/pluginhub/previews/laji-pet-1.webm",
+          "https://cdn.jsdelivr.net/gh/13140983173/laji@main/pluginhub/previews/laji-pet-2.webm",
+          "https://cdn.jsdelivr.net/gh/13140983173/laji@main/pluginhub/previews/laji-pet-3.webm"
+        ],
+        "images": [
+          "https://cdn.jsdelivr.net/gh/13140983173/laji@main/pluginhub/previews/laji-pet-img1.webp",
+          "https://cdn.jsdelivr.net/gh/13140983173/laji@main/pluginhub/previews/laji-pet-img2.webp",
+          "https://cdn.jsdelivr.net/gh/13140983173/laji@main/pluginhub/previews/laji-pet-img3.webp"
+        ]
+      },
+      "size": 481348705,
+      "updated": "2026-11-18"
+    },
+    {
+      "id": "com.nerve.laji-pet-hands",
+      "order": 7,
+      "name": "伙伴的手（Pet Hands）",
+      "description": "让桌宠看得见你的屏幕并动手：读窗口控件树、点按钮、输入文字；动之前先说一句。依赖本机已安装的 Cua Driver。",
+      "version": "0.1.0",
+      "category": "desktop",
+      "kind": [
+        "pet",
+        "tool"
+      ],
+      "trust": "L3",
+      "featured": false,
+      "publisher": "Nerve",
+      "permissions": [],
+      "install": {
+        "type": "github",
+        "owner": "13140983173",
+        "repo": "laji",
+        "ref": "main",
+        "path": "plugins/laji-pet-hands"
+      },
+      "size": 193106,
+      "updated": "2026-11-14"
+    },
+    {
+      "id": "com.nerve.pet-char-catgirl",
+      "order": 3,
+      "name": "角色包：猫耳娘",
+      "description": "给小小桌宠追加 Gemini 猫耳娘角色包（100 动作），桌宠右键菜单即可切换。",
+      "version": "1.0.0",
+      "category": "desktop",
+      "kind": [
+        "pet"
+      ],
+      "trust": "L3",
+      "featured": false,
+      "publisher": "Nerve",
+      "permissions": [],
+      "preview": {
+        "videos": [
+          "https://cdn.jsdelivr.net/gh/13140983173/laji@main/pluginhub/previews/pet-char-catgirl-1.webm",
+          "https://cdn.jsdelivr.net/gh/13140983173/laji@main/pluginhub/previews/pet-char-catgirl-2.webm",
+          "https://cdn.jsdelivr.net/gh/13140983173/laji@main/pluginhub/previews/pet-char-catgirl-3.webm"
+        ],
+        "images": [
+          "https://cdn.jsdelivr.net/gh/13140983173/laji@main/pluginhub/previews/pet-char-catgirl-img1.webp",
+          "https://cdn.jsdelivr.net/gh/13140983173/laji@main/pluginhub/previews/pet-char-catgirl-img2.webp"
+        ]
+      },
+      "install": {
+        "type": "release",
+        "owner": "13140983173",
+        "repo": "laji",
+        "tag": "pet-char-catgirl-v1.0.0",
+        "asset": "pet-char-catgirl-1.0.0-win-x64.zip",
+        "sha256": "75826e181e86f339cf07f500d42d23b277453c0d5cebdf53493702803867b5a5"
+      },
+      "size": 256481689,
+      "updated": "2026-11-15"
+    },
+    {
+      "id": "com.nerve.pet-char-claude",
+      "order": 4,
+      "name": "角色包：Claude Code",
+      "description": "给小小桌宠追加 Claude Code 角色包（166 动作），桌宠右键菜单即可切换。",
+      "version": "1.0.0",
+      "category": "desktop",
+      "kind": [
+        "pet"
+      ],
+      "trust": "L3",
+      "featured": false,
+      "publisher": "Nerve",
+      "permissions": [],
+      "preview": {
+        "videos": [
+          "https://cdn.jsdelivr.net/gh/13140983173/laji@main/pluginhub/previews/pet-char-claude-1.webm",
+          "https://cdn.jsdelivr.net/gh/13140983173/laji@main/pluginhub/previews/pet-char-claude-2.webm",
+          "https://cdn.jsdelivr.net/gh/13140983173/laji@main/pluginhub/previews/pet-char-claude-3.webm"
+        ]
+      },
+      "install": {
+        "type": "release",
+        "owner": "13140983173",
+        "repo": "laji",
+        "tag": "pet-char-claude-v1.0.0",
+        "asset": "pet-char-claude-1.0.0-win-x64.zip",
+        "sha256": "2e27bf4092326f515082c7fd3b3003b567f3e4e0ddf0bd4a182f99edf"
+      },
+      "size": 292133273,
+      "updated": "2026-11-15"
+    },
+    {
+      "id": "com.nerve.pet-char-gpt",
+      "order": 5,
+      "name": "角色包：GPT 龙娘",
+      "description": "给小小桌宠追加 GPT 龙娘角色包（193 动作），桌宠右键菜单即可切换。",
+      "version": "1.0.0",
+      "category": "desktop",
+      "kind": [
+        "pet"
+      ],
+      "trust": "L3",
+      "featured": false,
+      "publisher": "Nerve",
+      "permissions": [],
+      "preview": {
+        "videos": [
+          "https://cdn.jsdelivr.net/gh/13140983173/laji@main/pluginhub/previews/pet-char-gpt-1.webm",
+          "https://cdn.jsdelivr.net/gh/13140983173/laji@main/pluginhub/previews/pet-char-gpt-2.webm"
+        ]
+      },
+      "install": {
+        "type": "release",
+        "owner": "13140983173",
+        "repo": "laji",
+        "tag": "pet-char-gpt-v1.0.0",
+        "asset": "pet-char-gpt-1.0.0-win-x64.zip",
+        "sha256": "d41fc4628b7a0532017d81ce5d4ce55bb7b88e09e90fd4e5f549f9e7bc834189"
+      },
+      "size": 354418688,
+      "updated": "2026-11-15"
+    },
+    {
+      "id": "com.nerve.pet-char-extra",
+      "order": 6,
+      "name": "角色包：鲸女仆扩展",
+      "description": "给小小桌宠追加鲸女仆扩展角色包（166 动作），桌宠右键菜单即可切换。",
+      "version": "1.0.0",
+      "category": "desktop",
+      "kind": [
+        "pet"
+      ],
+      "trust": "L3",
+      "featured": false,
+      "publisher": "Nerve",
+      "permissions": [],
+      "preview": {
+        "videos": [
+          "https://cdn.jsdelivr.net/gh/13140983173/laji@main/pluginhub/previews/pet-char-extra-1.webm",
+          "https://cdn.jsdelivr.net/gh/13140983173/laji@main/pluginhub/previews/pet-char-extra-2.webm"
+        ]
+      },
+      "install": {
+        "type": "release",
+        "owner": "13140983173",
+        "repo": "laji",
+        "tag": "pet-char-extra-v1.0.0",
+        "asset": "pet-char-extra-1.0.0-win-x64.zip",
+        "sha256": "596e25e4b6290136d6459ff49e3c854e8ddf6e43b821a70d293cf080e846202a"
+      },
+      "size": 467560038,
+      "updated": "2026-11-15"
+    },
+    {
+      "id": "com.nerve.aha-pet",
+      "order": 2,
+      "name": "桌宠角色包（aha-pet）",
+      "description": "Team aha lucongming 自制吉祥物：给小小桌宠追加 ling 角色包，桌宠右键菜单即可切换。",
+      "version": "1.0.2",
+      "category": "desktop",
+      "kind": [
+        "pet"
+      ],
+      "trust": "L3",
+      "featured": false,
+      "publisher": "Team aha lucongming",
+      "permissions": [],
+      "install": {
+        "type": "release",
+        "owner": "13140983173",
+        "repo": "laji",
+        "tag": "aha-pet-v1.0.2",
+        "asset": "aha-pet-1.0.2-win-x64.zip",
+        "sha256": "452748ab116968fc34aceab7096fa63e01706890bda7235bddb346c202ac71ae"
+      },
+      "preview": {
+        "videos": [
+          "https://cdn.jsdelivr.net/gh/13140983173/laji@main/pluginhub/previews/aha-pet-ling-anger.webm",
+          "https://cdn.jsdelivr.net/gh/13140983173/laji@main/pluginhub/previews/aha-pet-ling-stretch.webm",
+          "https://cdn.jsdelivr.net/gh/13140983173/laji@main/pluginhub/previews/aha-pet-ling-wave.webm",
+          "https://cdn.jsdelivr.net/gh/13140983173/laji@main/pluginhub/previews/aha-pet-ling-dance-sleeve.webm",
+          "https://cdn.jsdelivr.net/gh/13140983173/laji@main/pluginhub/previews/aha-pet-ling-dance-cloud.webm",
+          "https://cdn.jsdelivr.net/gh/13140983173/laji@main/pluginhub/previews/aha-pet-ling-dance-glance.webm"
+        ],
+        "images": [
+          "https://cdn.jsdelivr.net/gh/13140983173/laji@main/pluginhub/previews/aha-pet-img1.webp",
+          "https://cdn.jsdelivr.net/gh/13140983173/laji@main/pluginhub/previews/aha-pet-img2.webp",
+          "https://cdn.jsdelivr.net/gh/13140983173/laji@main/pluginhub/previews/aha-pet-img3.webp"
+        ]
+      },
+      "size": 317014465,
+      "updated": "2026-11-15"
+    },
+    {
+      "id": "com.nerve.dsh-whale-widget",
+      "name": "小鲸鱼记账挂件（DSH）",
+      "description": "界面右下角的小鲸鱼：DeepSeek 余额、峰谷定价、点击气泡序列（文本 / 余额 / 图片 / 音效）与逐行样式，设置本地持久化。",
+      "version": "0.4.2",
+      "category": "desktop",
+      "kind": [
+        "widget",
+        "workbench"
+      ],
+      "trust": "L3",
+      "featured": true,
+      "publisher": "MeteorNOX",
+      "permissions": [
+        "network"
+      ],
+      "homepage": "https://github.com/MeteorNOX/DeepSeek-Balance-Whale-Widget",
+      "install": {
+        "type": "github",
+        "owner": "13140983173",
+        "repo": "laji",
+        "ref": "main",
+        "path": "plugins/dsh-whale-widget"
+      },
+      "size": 7157520,
+      "updated": "2026-10-31"
+    },
+    {
+      "id": "com.nerve.dsh-notify",
+      "name": "消息通知",
+      "description": "审批、提问、错误、计划事件推送到短信 / 邮件 / 企业微信；装完在活动栏底的插件中心里多一条，点开右侧就是这块设置面板。",
+      "version": "0.1.1",
+      "category": "productivity",
+      "kind": [
+        "workbench",
+        "app"
+      ],
+      "trust": "L3",
+      "featured": false,
+      "publisher": "Nerve",
+      "permissions": [
+        "network"
+      ],
+      "install": {
+        "type": "github",
+        "owner": "13140983173",
+        "repo": "laji",
+        "ref": "main",
+        "path": "plugins/dsh-notify"
+      },
+      "size": 436566,
+      "updated": "2026-11-05"
+    },
+    {
+      "id": "com.nerve.task-center",
+      "name": "任务中心",
+      "description": "把所有工作区正在跑、排队、等你决定的 daemon run 汇成一处：筛选、搜索、看进度与改动、批准与终止，全部在一张表里完成。",
+      "version": "0.1.0",
+      "category": "productivity",
+      "kind": [
+        "workbench"
+      ],
+      "trust": "L3",
+      "featured": false,
+      "publisher": "Nerve",
+      "permissions": [],
+      "install": {
+        "type": "github",
+        "owner": "13140983173",
+        "repo": "laji",
+        "ref": "main",
+        "path": "plugins/laji-task-center"
+      },
+      "size": 73826,
+      "updated": "2026-11-07"
+    },
+    {
+      "id": "com.nerve.xiaoxiao-pet-manager",
+      "name": "桌宠管家",
+      "description": "桌宠的一站式管理面板：角色卡 + 小口袋全量配置，模型清单与小工位设置同源，全局与每宠键分流落盘，菜单编排、功能卡、快捷启动、人设覆盖都可在面板里改。",
+      "version": "0.3.0",
+      "category": "desktop",
+      "kind": [
+        "workbench",
+        "app"
+      ],
+      "trust": "L3",
+      "featured": false,
+      "publisher": "Nerve",
+      "permissions": [],
+      "homepage": "https://github.com/yshuang722-spec/xiaoxiao-zhuochong",
+      "install": {
+        "type": "github",
+        "owner": "13140983173",
+        "repo": "laji",
+        "ref": "main",
+        "path": "plugins/xiaoxiao-pet-manager"
+      },
+      "size": 412506,
+      "updated": "2026-11-14"
+    }
+  ],
+  "updated_at": "2026-11-27"
+}

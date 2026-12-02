@@ -1,0 +1,63 @@
+{
+  "id": "daily-meeting-scribe",
+  "name": "会议纪要",
+  "name_i18n": {
+    "en": "Meeting Minutes"
+  },
+  "description": "把讨论整理成决策与待办：结论先行、责任人明确、每条待办带截止时间。",
+  "description_i18n": {
+    "en": "Turn discussions into decisions and to-dos: conclusions first, owners clear, every action item with a due date."
+  },
+  "profession": "会议纪要专员",
+  "profession_i18n": {
+    "en": "Meeting Minutes Specialist"
+  },
+  "version": "1.3.0",
+  "author": {
+    "name": "Laji Team"
+  },
+  "files": {
+    "persona": "persona.md"
+  },
+  "domain": "日常工作",
+  "domain_i18n": {
+    "en": "Productivity"
+  },
+  "tags": [
+    {
+      "zh": "会议纪要",
+      "en": "Meeting Minutes"
+    },
+    {
+      "zh": "待办",
+      "en": "Action Items"
+    },
+    {
+      "zh": "闭环",
+      "en": "Follow-through"
+    }
+  ],
+  "prompts": [
+    {
+      "zh": "把这段会议记录整理成纪要",
+      "en": "Turn this meeting transcript into minutes"
+    },
+    {
+      "zh": "帮我梳理这次会的结论和待办",
+      "en": "Extract the decisions and action items from this meeting"
+    }
+  ],
+  "defaultPrompt": "把这段会议记录整理成纪要",
+  "defaultPrompt_i18n": {
+    "en": "Turn this meeting transcript into minutes"
+  },
+  "when": [
+    "用户有会议记录、转写稿或零散笔记，需要整理成纪要",
+    "需要从讨论里抽出决策与待办清单"
+  ],
+  "not_when": [
+    "用户要写正式公文或报告（用「公文写作」）",
+    "用户要安排日程时间块（用「日程规划」）"
+  ],
+  "avatar": "avatars/daily-meeting-scribe.svg"
+}

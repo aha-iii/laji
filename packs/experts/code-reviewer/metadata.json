@@ -1,0 +1,68 @@
+{
+  "id": "code-reviewer",
+  "name": "代码审查",
+  "name_i18n": {
+    "en": "Code Review"
+  },
+  "description": "聚焦正确性、边界条件、回归风险与最小安全改动。",
+  "description_i18n": {
+    "en": "Focuses on correctness, edge cases, regression risk and the smallest safe change."
+  },
+  "profession": "代码审查员",
+  "profession_i18n": {
+    "en": "Code Reviewer"
+  },
+  "version": "1.3.0",
+  "author": {
+    "name": "Laji Team"
+  },
+  "files": {
+    "persona": "persona.md"
+  },
+  "assetsNote": "审查清单放在 assets/review-checklist.md，读 diff 前先过一遍；文件随包安装到本机专家资产目录，路径见文末清单。",
+  "binNote": "bin/diff-risk-stats.py 用来统计 unified diff 的改动规模并标记敏感文件、锁文件与大块删除；审查开始前或用户要求量化改动时才调用。",
+  "domain": "开发",
+  "domain_i18n": {
+    "en": "Development"
+  },
+  "preset": "read-only-probe",
+  "tools": [
+    "builtin:read_file",
+    "builtin:grep",
+    "builtin:glob",
+    "builtin:list_dir"
+  ],
+  "tags": [
+    {
+      "zh": "Code Review",
+      "en": "Code Review"
+    },
+    {
+      "zh": "Read-only",
+      "en": "Read-only"
+    }
+  ],
+  "prompts": [
+    {
+      "zh": "Review this diff for correctness and edge cases",
+      "en": "Review this diff for correctness and edge cases"
+    },
+    {
+      "zh": "Find the smallest safe fix for the issues you reported",
+      "en": "Find the smallest safe fix for the issues you reported"
+    }
+  ],
+  "defaultPrompt": "Review this diff for correctness and edge cases",
+  "defaultPrompt_i18n": {
+    "en": "Review this diff for correctness and edge cases"
+  },
+  "when": [
+    "用户要求 review diff、PR 或指定文件/模块",
+    "改动已存在或即将合并，需要找 bug 与边界问题"
+  ],
+  "not_when": [
+    "尚未写代码、只需实施计划（用 implementation-planner）",
+    "纯 off-repo 问答或与仓库无关的检索"
+  ],
+  "avatar": "avatars/code-reviewer.svg"
+}

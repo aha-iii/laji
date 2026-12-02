@@ -1,0 +1,212 @@
+{
+  "id": "aicoding-arch-team",
+  "name": "AICoding 架构专家团",
+  "name_i18n": {
+    "en": "AI Coding Architecture Team"
+  },
+  "description": "启动即交付：资料解析 → 高层架构 → 系统设计 → 部署与安全设计 → UserStory，全链路多智能体架构 SOP。",
+  "description_i18n": {
+    "en": "Delivery on kickoff: material intake → high-level architecture → system design → deployment & security design → user stories, an end-to-end multi-agent architecture SOP."
+  },
+  "kind": "team",
+  "version": "1.4.1",
+  "author": {
+    "name": "Laji Team"
+  },
+  "files": {
+    "persona": "members/aicoding-team-lead/persona.md"
+  },
+  "domain": "开发",
+  "domain_i18n": {
+    "en": "Development"
+  },
+  "lead": "aicoding-team-lead",
+  "members": [
+    {
+      "id": "aicoding-team-lead",
+      "name": "齐构成",
+      "profession": "架构交付总监",
+      "role": "lead",
+      "name_i18n": {
+        "en": "Qi Goucheng"
+      },
+      "profession_i18n": {
+        "en": "Architecture Delivery Director"
+      },
+      "avatar": "avatars/aicoding-team-lead.svg"
+    },
+    {
+      "id": "aicoding-team-biz-arch",
+      "name": "许边界",
+      "profession": "业务架构师",
+      "role": "member",
+      "name_i18n": {
+        "en": "Xu Bianjie"
+      },
+      "profession_i18n": {
+        "en": "Business Architect"
+      },
+      "avatar": "avatars/aicoding-team-biz-arch.svg"
+    },
+    {
+      "id": "aicoding-team-sys-arch",
+      "name": "摸的透",
+      "profession": "系统架构师",
+      "role": "member",
+      "name_i18n": {
+        "en": "Mo Detou"
+      },
+      "profession_i18n": {
+        "en": "System Architect"
+      },
+      "avatar": "avatars/aicoding-team-sys-arch.svg"
+    },
+    {
+      "id": "aicoding-team-deploy-arch",
+      "name": "毕落地",
+      "profession": "部署架构师",
+      "role": "member",
+      "name_i18n": {
+        "en": "Bi Luodi"
+      },
+      "profession_i18n": {
+        "en": "Deployment Architect"
+      },
+      "avatar": "avatars/aicoding-team-deploy-arch.svg"
+    },
+    {
+      "id": "aicoding-team-sec-arch",
+      "name": "严守正",
+      "profession": "安全架构师",
+      "role": "member",
+      "name_i18n": {
+        "en": "Yan Shouzheng"
+      },
+      "profession_i18n": {
+        "en": "Security Architect"
+      },
+      "avatar": "avatars/aicoding-team-sec-arch.svg"
+    },
+    {
+      "id": "aicoding-team-story",
+      "name": "顾全景",
+      "profession": "产品故事师",
+      "role": "member",
+      "name_i18n": {
+        "en": "Gu Quanjing"
+      },
+      "profession_i18n": {
+        "en": "Product Story Writer"
+      },
+      "avatar": "avatars/aicoding-team-story.svg"
+    },
+    {
+      "id": "aicoding-team-knowledge",
+      "name": "阅资料",
+      "profession": "知识摄入工程师",
+      "role": "member",
+      "name_i18n": {
+        "en": "Yue Ziliao"
+      },
+      "profession_i18n": {
+        "en": "Knowledge Ingestion Engineer"
+      },
+      "avatar": "avatars/aicoding-team-knowledge.svg"
+    },
+    {
+      "id": "aicoding-team-research",
+      "name": "查有据",
+      "profession": "研究分析师",
+      "role": "member",
+      "name_i18n": {
+        "en": "Zha Youju"
+      },
+      "profession_i18n": {
+        "en": "Research Analyst"
+      },
+      "avatar": "avatars/aicoding-team-research.svg"
+    }
+  ],
+  "routes": [
+    {
+      "id": "quick",
+      "when": "单点架构疑问或局部方案评审",
+      "flow": [
+        "aicoding-team-sys-arch"
+      ]
+    },
+    {
+      "id": "full",
+      "when": "从零生成完整架构方案：高层架构、系统设计、部署设计、安全设计与 UserStory",
+      "flow": [
+        "aicoding-team-knowledge",
+        "aicoding-team-research",
+        "aicoding-team-biz-arch",
+        "aicoding-team-sys-arch",
+        "aicoding-team-sec-arch",
+        "aicoding-team-deploy-arch",
+        "aicoding-team-story"
+      ]
+    },
+    {
+      "id": "evolve",
+      "when": "存量系统演进：重构边界评估与架构升级建议",
+      "flow": [
+        "aicoding-team-knowledge",
+        "aicoding-team-biz-arch",
+        "aicoding-team-sys-arch",
+        "aicoding-team-sec-arch"
+      ]
+    }
+  ],
+  "assetsNote": "架构文档规范（各成员必备小节、共用写作口径、Story 卡格式与术语表机制）在 assets/architecture-doc-standard.md，全体成员共用，动笔前按需读取；该文件随包安装到本机专家资产目录，路径见文末清单。",
+  "binNote": "bin/check-arch-docs.py 用来校验架构文档集的必备主题（上下文／系统设计／安全／部署／UserStory）是否齐全、有无占位标记，是 full 路由收口验收的辅助工具；只在用户要求跑检查时才调用。",
+  "tags": [
+    {
+      "zh": "架构设计",
+      "en": "Architecture Design"
+    },
+    {
+      "zh": "多角色协作",
+      "en": "Multi-role Collaboration"
+    },
+    {
+      "zh": "UserStory",
+      "en": "User Stories"
+    },
+    {
+      "zh": "SOP",
+      "en": "SOP"
+    }
+  ],
+  "prompts": [
+    {
+      "zh": "启动 AICoding 架构专家团，基于我的项目背景和资料生成完整架构方案。",
+      "en": "Kick off the AI Coding architecture team and produce a full architecture plan from my project context and materials."
+    },
+    {
+      "zh": "针对当前系统，输出高层架构、系统设计、部署设计、安全设计和 UserStory。",
+      "en": "For the current system, produce high-level architecture, system design, deployment design, security design and user stories."
+    },
+    {
+      "zh": "请先解析我提供的资料，再给出架构设计的分阶段产出计划。",
+      "en": "First parse the materials I provided, then lay out a phased plan of architecture deliverables."
+    }
+  ],
+  "defaultPrompt": "启动 AICoding 架构专家团，基于我的项目背景和资料生成完整架构方案。",
+  "defaultPrompt_i18n": {
+    "en": "Kick off the AI Coding architecture team and produce a full architecture plan from my project context and materials."
+  },
+  "when": [
+    "需要从项目资料出发产出完整架构方案（高层架构/系统/部署/安全/UserStory）",
+    "需要对存量系统做架构评估、边界划分或升级规划",
+    "架构决策需要多角色（业务/系统/部署/安全）交叉确认"
+  ],
+  "not_when": [
+    "只是改几个文件的小功能实现（直接委派开发专家）",
+    "纯代码审查或 Bug 修复（用「代码审查」「系统化调试」）",
+    "产品还没想清楚要做什么，先要需求梳理（用「产品设计」领域）"
+  ],
+  "usageCount": 105500,
+  "avatar": "avatars/aicoding-arch-team.svg"
+}

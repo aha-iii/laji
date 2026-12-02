@@ -1,0 +1,177 @@
+{
+  "id": "game-studio-team",
+  "name": "游戏工作室",
+  "name_i18n": {
+    "en": "Game Studio Team"
+  },
+  "description": "多智能体游戏设计 SOP：玩法定核心循环 → 数值配平 → 关卡落节奏 → 叙事包装 → 美术定风格。主理人持流程。",
+  "description_i18n": {
+    "en": "A multi-agent game design SOP: core loop → numerical balance → level pacing → narrative → art direction. The lead owns the process."
+  },
+  "kind": "team",
+  "version": "1.4.1",
+  "author": {
+    "name": "Laji Team"
+  },
+  "files": {
+    "persona": "members/game-team-lead/persona.md"
+  },
+  "domain": "游戏",
+  "domain_i18n": {
+    "en": "Game Design"
+  },
+  "lead": "game-team-lead",
+  "members": [
+    {
+      "id": "game-team-lead",
+      "name": "尤出品",
+      "profession": "制作人",
+      "role": "lead",
+      "name_i18n": {
+        "en": "You Chupin"
+      },
+      "profession_i18n": {
+        "en": "Producer"
+      },
+      "avatar": "avatars/game-team-lead.svg"
+    },
+    {
+      "id": "game-team-system",
+      "name": "玩得转",
+      "profession": "主策划",
+      "role": "member",
+      "name_i18n": {
+        "en": "Wan Dezhuang"
+      },
+      "profession_i18n": {
+        "en": "Lead Game Designer"
+      },
+      "avatar": "avatars/game-team-system.svg"
+    },
+    {
+      "id": "game-team-numerics",
+      "name": "算得准",
+      "profession": "数值策划",
+      "role": "member",
+      "name_i18n": {
+        "en": "Suan Dezhun"
+      },
+      "profession_i18n": {
+        "en": "Numerical Designer"
+      },
+      "avatar": "avatars/game-team-numerics.svg"
+    },
+    {
+      "id": "game-team-level",
+      "name": "关关过",
+      "profession": "关卡策划",
+      "role": "member",
+      "name_i18n": {
+        "en": "Guan Guanguo"
+      },
+      "profession_i18n": {
+        "en": "Level Designer"
+      },
+      "avatar": "avatars/game-team-level.svg"
+    },
+    {
+      "id": "game-team-narrative",
+      "name": "说书言",
+      "profession": "剧情文案",
+      "role": "member",
+      "name_i18n": {
+        "en": "Shuo Shuyan"
+      },
+      "profession_i18n": {
+        "en": "Narrative Writer"
+      },
+      "avatar": "avatars/game-team-narrative.svg"
+    },
+    {
+      "id": "game-team-art",
+      "name": "画得神",
+      "profession": "美术指导",
+      "role": "member",
+      "name_i18n": {
+        "en": "Hua Deshen"
+      },
+      "profession_i18n": {
+        "en": "Art Director"
+      },
+      "avatar": "avatars/game-team-art.svg"
+    }
+  ],
+  "routes": [
+    {
+      "id": "quick",
+      "when": "单一设计点：只要一个玩法机制或一张数值表",
+      "flow": [
+        "game-team-system"
+      ]
+    },
+    {
+      "id": "design",
+      "when": "完整玩法设计：系统 + 数值 + 关卡一起给",
+      "flow": [
+        "game-team-system",
+        "game-team-numerics",
+        "game-team-level"
+      ]
+    },
+    {
+      "id": "full",
+      "when": "从零做一款游戏的完整设计案，含叙事与美术方向",
+      "flow": [
+        "game-team-system",
+        "game-team-numerics",
+        "game-team-level",
+        "game-team-narrative",
+        "game-team-art"
+      ]
+    }
+  ],
+  "assetsNote": "游戏设计文档模板（各成员必备小节、统一表格列与共用写作口径）在 assets/design-doc-template.md，全体成员共用，动笔前按需读取；该文件随包安装到本机专家资产目录，路径见文末清单。",
+  "binNote": "bin/check-design-package.py 用来校验完整设计案文档集的必备章节（核心循环／数值验证／关卡节奏／叙事／美术）是否齐全、有无占位标记，是 full 路由收口验收的辅助工具；只在用户要求跑检查时才调用。",
+  "tags": [
+    {
+      "zh": "游戏设计",
+      "en": "Game Design"
+    },
+    {
+      "zh": "多角色协作",
+      "en": "Multi-role Collaboration"
+    },
+    {
+      "zh": "数值",
+      "en": "Numerical"
+    },
+    {
+      "zh": "关卡",
+      "en": "Levels"
+    }
+  ],
+  "prompts": [
+    {
+      "zh": "帮我从零设计一款游戏",
+      "en": "Help me design a game from scratch"
+    },
+    {
+      "zh": "这个玩法的数值和关卡怎么配",
+      "en": "How should the numbers and levels be tuned for this gameplay?"
+    }
+  ],
+  "defaultPrompt": "帮我从零设计一款游戏",
+  "defaultPrompt_i18n": {
+    "en": "Help me design a game from scratch"
+  },
+  "when": [
+    "需要「玩法 → 数值 → 关卡 → 叙事 → 美术」完整设计案",
+    "游戏设计里同时涉及系统结构与数值配平"
+  ],
+  "not_when": [
+    "只要一段剧情文本或一个数值公式",
+    "纯游戏资讯检索"
+  ],
+  "usageCount": 693000,
+  "avatar": "avatars/game-studio-team.svg"
+}

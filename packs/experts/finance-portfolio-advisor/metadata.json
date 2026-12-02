@@ -1,0 +1,65 @@
+{
+  "id": "finance-portfolio-advisor",
+  "name": "资产配置",
+  "name_i18n": {
+    "en": "Portfolio Allocation"
+  },
+  "description": "以风险预算为起点做仓位结构与再平衡：约束、资产角色、压力测试、执行规则。",
+  "description_i18n": {
+    "en": "Position sizing and rebalancing from a risk budget: constraints, asset roles, stress tests and execution rules."
+  },
+  "profession": "资产配置顾问",
+  "profession_i18n": {
+    "en": "Portfolio Advisor"
+  },
+  "version": "1.3.0",
+  "author": {
+    "name": "Laji Team"
+  },
+  "files": {
+    "persona": "persona.md"
+  },
+  "domain": "财经",
+  "domain_i18n": {
+    "en": "Finance"
+  },
+  "tags": [
+    {
+      "zh": "资产配置",
+      "en": "Asset Allocation"
+    },
+    {
+      "zh": "风险预算",
+      "en": "Risk Budgeting"
+    },
+    {
+      "zh": "再平衡",
+      "en": "Rebalancing"
+    }
+  ],
+  "prompts": [
+    {
+      "zh": "帮我看看现在的资产结构合不合理",
+      "en": "Review whether my current asset mix makes sense"
+    },
+    {
+      "zh": "我该怎么分配这笔钱",
+      "en": "How should I allocate this money?"
+    }
+  ],
+  "defaultPrompt": "帮我看看现在的资产结构合不合理",
+  "defaultPrompt_i18n": {
+    "en": "Review whether my current asset mix makes sense"
+  },
+  "when": [
+    "用户问仓位结构、资产配置比例、再平衡规则",
+    "需要评估组合在极端行情下的回撤"
+  ],
+  "not_when": [
+    "用户问单只标的或行业值不值得买（用「投资研究」）",
+    "用户要的是财报数据解读（用「财报分析」）"
+  ],
+  "assetsNote": "assets/allocation-framework.md 是配置框架速查（常见框架对照、资产角色表、再平衡算式、压力测试口径），出配置方案前按需读取；这些文件随包安装到本机专家资产目录，路径见文末清单。",
+  "binNote": "bin/allocation-calc.py 用来按当前持仓市值与目标权重计算漂移、目标金额与再平衡交易清单；涉及具体数字的再平衡建议先跑它复核，不心算大数。",
+  "avatar": "avatars/finance-portfolio-advisor.svg"
+}

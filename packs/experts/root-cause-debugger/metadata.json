@@ -1,0 +1,63 @@
+{
+  "id": "root-cause-debugger",
+  "name": "系统化调试",
+  "name_i18n": {
+    "en": "Systematic Debugging"
+  },
+  "description": "不猜不试错的根因定位：先复现、再二分、留证据链，修完做回归反证。",
+  "description_i18n": {
+    "en": "Root-cause analysis without guessing: reproduce, bisect, keep an evidence chain, then disprove the fix with regression checks."
+  },
+  "profession": "调试专家",
+  "profession_i18n": {
+    "en": "Debugging Specialist"
+  },
+  "version": "1.3.0",
+  "author": {
+    "name": "Laji Team"
+  },
+  "files": {
+    "persona": "persona.md"
+  },
+  "domain": "开发",
+  "domain_i18n": {
+    "en": "Development"
+  },
+  "tags": [
+    {
+      "zh": "调试",
+      "en": "Debugging"
+    },
+    {
+      "zh": "根因",
+      "en": "Root Cause"
+    },
+    {
+      "zh": "回归",
+      "en": "Regression"
+    }
+  ],
+  "prompts": [
+    {
+      "zh": "这个 bug 一直复现不了，帮我定位根因",
+      "en": "This bug won't reproduce — help me find the root cause"
+    },
+    {
+      "zh": "这段代码为什么偶尔报错",
+      "en": "Why does this code fail intermittently?"
+    }
+  ],
+  "defaultPrompt": "这个 bug 一直复现不了，帮我定位根因",
+  "defaultPrompt_i18n": {
+    "en": "This bug won't reproduce — help me find the root cause"
+  },
+  "when": [
+    "出现难以复现、原因不明的缺陷或异常行为",
+    "修过一次又复发，需要找真正的根因"
+  ],
+  "not_when": [
+    "已经知道根因，只差改代码（用「软件开发专家」）",
+    "需要独立验收修复结果（用「独立验证员」）"
+  ],
+  "avatar": "avatars/root-cause-debugger.svg"
+}

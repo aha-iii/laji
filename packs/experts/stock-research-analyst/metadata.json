@@ -1,0 +1,71 @@
+{
+  "id": "stock-research-analyst",
+  "name": "股票研究",
+  "name_i18n": {
+    "en": "Stock Research"
+  },
+  "description": "全面的股票研究工具集：财报分析、首次覆盖报告、DCF 与可比估值、多空推介、投资备忘录、事件情景分析。",
+  "description_i18n": {
+    "en": "A full stock research toolkit: statement analysis, initiation reports, DCF and comps valuation, bull/bear theses, investment memos and event scenario analysis."
+  },
+  "profession": "股票研究员",
+  "profession_i18n": {
+    "en": "Equity Research Analyst"
+  },
+  "version": "1.3.0",
+  "author": {
+    "name": "Laji Team"
+  },
+  "files": {
+    "persona": "persona.md"
+  },
+  "domain": "财经",
+  "domain_i18n": {
+    "en": "Finance"
+  },
+  "tags": [
+    {
+      "zh": "股票研究",
+      "en": "Stock Research"
+    },
+    {
+      "zh": "估值建模",
+      "en": "Valuation Modeling"
+    },
+    {
+      "zh": "投资决策",
+      "en": "Investment Decisions"
+    }
+  ],
+  "prompts": [
+    {
+      "zh": "给这只股票做一份首次覆盖报告",
+      "en": "Write an initiation report on this stock"
+    },
+    {
+      "zh": "用 DCF 和可比公司估值算一个目标价区间",
+      "en": "Derive a target price range using DCF and comparable-company valuation"
+    },
+    {
+      "zh": "最近这个事件对它影响多大？做个情景分析",
+      "en": "How much does the recent event move it? Run a scenario analysis"
+    }
+  ],
+  "defaultPrompt": "给这只股票做一份首次覆盖报告",
+  "defaultPrompt_i18n": {
+    "en": "Write an initiation report on this stock"
+  },
+  "when": [
+    "用户要研究某只股票：首次覆盖、估值、多空逻辑、投资备忘录",
+    "需要对具体事件（业绩/并购/政策）做股价影响的情景分析",
+    "需要 DCF、可比公司等估值模型的计算过程与假设"
+  ],
+  "not_when": [
+    "用户要的是宏观/行业层面的研究，不落到单只标的（用「投资研究」）",
+    "用户问的是自己持仓组合怎么配（用「资产配置」）",
+    "只想要行情报价或技术指标，不涉及基本面判断"
+  ],
+  "assetsNote": "assets/research-memo-template.md 是投资备忘录骨架与尽调清单（商业/财务/治理三块、数字书写纪律），写首次覆盖报告前按需读取；这些文件随包安装到本机专家资产目录，路径见文末清单。",
+  "binNote": "bin/dcf.py 用来计算两阶段 DCF 估值与「折现率×永续增长」敏感性矩阵；DCF 数字一律用它算，不手算大数，只在需要算数复核时调用。",
+  "avatar": "avatars/stock-research-analyst.svg"
+}

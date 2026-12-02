@@ -1,0 +1,782 @@
+{
+  "version": 1,
+  "updatedAt": "2026-09-15T16:00:00Z",
+  "skills": [
+    {
+      "id": "wsl-go",
+      "name": "wsl-go",
+      "description": "Run Go build/test/mod for this Windows+WSL monorepo inside WSL, never on the Windows host Go toolchain.",
+      "category": "devops",
+      "version": "1.0.0",
+      "homepage": "https://github.com/laji/skills/tree/main/wsl-go",
+      "downloads": 709000,
+      "rating": 166,
+      "publisher": "Nerve",
+      "install": {
+        "type": "raw",
+        "baseUrl": "https://raw.githubusercontent.com/laji/skills/main/wsl-go",
+        "files": ["SKILL.md"],
+        "fallback": "bundled"
+      }
+    },
+    {
+      "id": "wsl-scripts",
+      "name": "wsl-scripts",
+      "description": "Run shell scripts, Rust cargo, deploy, and Linux-target builds in WSL for this Windows+WSL monorepo.",
+      "category": "devops",
+      "version": "1.0.0",
+      "homepage": "https://github.com/laji/skills/tree/main/wsl-scripts",
+      "downloads": 512000,
+      "rating": 142,
+      "publisher": "Nerve",
+      "install": {
+        "type": "raw",
+        "baseUrl": "https://raw.githubusercontent.com/laji/skills/main/wsl-scripts",
+        "files": ["SKILL.md"],
+        "fallback": "bundled"
+      }
+    },
+    {
+      "id": "shell-scripts-lf",
+      "name": "shell-scripts-lf",
+      "description": "Enforces LF-only line endings for bash/shell scripts in this Windows+WSL repo.",
+      "category": "devops",
+      "version": "1.0.0",
+      "homepage": "https://github.com/laji/skills/tree/main/shell-scripts-lf",
+      "downloads": 388000,
+      "rating": 98,
+      "publisher": "Nerve",
+      "install": {
+        "type": "raw",
+        "baseUrl": "https://raw.githubusercontent.com/laji/skills/main/shell-scripts-lf",
+        "files": ["SKILL.md"],
+        "fallback": "bundled"
+      }
+    },
+    {
+      "id": "systematic-debugging",
+      "name": "systematic-debugging",
+      "description": "Use when encountering any bug, test failure, or unexpected behavior, before proposing fixes.",
+      "category": "workflow",
+      "version": "1.0.0",
+      "homepage": "https://github.com/laji/skills/tree/main/systematic-debugging",
+      "downloads": 620000,
+      "rating": 210,
+      "publisher": "Nerve",
+      "install": {
+        "type": "raw",
+        "baseUrl": "https://raw.githubusercontent.com/laji/skills/main/systematic-debugging",
+        "files": ["SKILL.md"],
+        "fallback": "bundled"
+      }
+    },
+    {
+      "id": "test-driven-development",
+      "name": "test-driven-development",
+      "description": "Use when implementing any feature or bugfix, before writing implementation code.",
+      "category": "workflow",
+      "version": "1.0.0",
+      "homepage": "https://github.com/laji/skills/tree/main/test-driven-development",
+      "downloads": 455000,
+      "rating": 175,
+      "publisher": "Nerve",
+      "install": {
+        "type": "raw",
+        "baseUrl": "https://raw.githubusercontent.com/laji/skills/main/test-driven-development",
+        "files": ["SKILL.md"],
+        "fallback": "bundled"
+      }
+    },
+    {
+      "id": "nerve-coding-standards",
+      "name": "nerve-coding-standards",
+      "description": "Use when writing or reviewing code in the Nerve monorepo (Rust / Go / TS). Enforces product boundaries and layering.",
+      "category": "nerve",
+      "version": "1.0.0",
+      "homepage": "https://github.com/laji/skills/tree/main/nerve-coding-standards",
+      "downloads": 280000,
+      "rating": 120,
+      "publisher": "Nerve",
+      "install": {
+        "type": "raw",
+        "baseUrl": "https://raw.githubusercontent.com/laji/skills/main/nerve-coding-standards",
+        "files": ["SKILL.md"],
+        "fallback": "bundled"
+      }
+    },
+    {
+      "id": "nerve-architecture-check",
+      "name": "nerve-architecture-check",
+      "description": "Pre-completion architecture and production readiness checklist for Nerve monorepo changes — layering, plugins, WSL verification, OSS hygiene.",
+      "category": "nerve",
+      "version": "1.0.0",
+      "homepage": "https://github.com/laji/skills/tree/main/nerve-architecture-check",
+      "downloads": 195000,
+      "rating": 108,
+      "publisher": "Nerve",
+      "featured": true,
+      "install": {
+        "type": "raw",
+        "baseUrl": "https://raw.githubusercontent.com/laji/skills/main/nerve-architecture-check",
+        "files": ["SKILL.md"],
+        "fallback": "bundled"
+      }
+    },
+    {
+      "id": "nerve-plugin-authoring",
+      "name": "nerve-plugin-authoring",
+      "description": "Author, install, and validate Laji plugins — laji.plugin.toml contributions (tools, apps, skills, MCP, presets), the plugin tool stdin contract, and the sideload lifecycle.",
+      "category": "nerve",
+      "version": "1.1.0",
+      "homepage": "https://github.com/laji/skills/tree/main/nerve-plugin-authoring",
+      "downloads": 168000,
+      "rating": 102,
+      "publisher": "Nerve",
+      "install": {
+        "type": "raw",
+        "baseUrl": "https://raw.githubusercontent.com/laji/skills/main/nerve-plugin-authoring",
+        "files": ["SKILL.md"],
+        "fallback": "bundled"
+      }
+    },
+    {
+      "id": "superpowers-spec-plan",
+      "name": "superpowers-spec-plan",
+      "description": "Write and execute Superpowers design specs and implementation plans — cross-layer features, API/proto changes, multi-product work.",
+      "category": "nerve",
+      "version": "1.0.0",
+      "homepage": "https://github.com/laji/skills/tree/main/superpowers-spec-plan",
+      "downloads": 142000,
+      "rating": 96,
+      "publisher": "Nerve",
+      "install": {
+        "type": "raw",
+        "baseUrl": "https://raw.githubusercontent.com/laji/skills/main/superpowers-spec-plan",
+        "files": ["SKILL.md"],
+        "fallback": "bundled"
+      }
+    },
+    {
+      "id": "brainstorming",
+      "name": "brainstorming",
+      "description": "Use before creative work — features, components, or behavior changes. Explores intent, requirements, and design before implementation.",
+      "category": "workflow",
+      "version": "1.0.0",
+      "homepage": "https://github.com/obra/superpowers/tree/main/skills/brainstorming",
+      "downloads": 890000,
+      "rating": 240,
+      "publisher": "Superpowers",
+      "featured": true,
+      "install": {
+        "type": "github",
+        "owner": "obra",
+        "repo": "superpowers",
+        "ref": "main",
+        "path": "skills/brainstorming"
+      }
+    },
+    {
+      "id": "writing-plans",
+      "name": "writing-plans",
+      "description": "Use when you have a spec or requirements for a multi-step task, before touching code.",
+      "category": "workflow",
+      "version": "1.0.0",
+      "homepage": "https://github.com/obra/superpowers/tree/main/skills/writing-plans",
+      "downloads": 760000,
+      "rating": 220,
+      "publisher": "Superpowers",
+      "featured": true,
+      "install": {
+        "type": "github",
+        "owner": "obra",
+        "repo": "superpowers",
+        "ref": "main",
+        "path": "skills/writing-plans"
+      }
+    },
+    {
+      "id": "executing-plans",
+      "name": "executing-plans",
+      "description": "Use when you have a written implementation plan to execute in a separate session with review checkpoints.",
+      "category": "workflow",
+      "version": "1.0.0",
+      "homepage": "https://github.com/obra/superpowers/tree/main/skills/executing-plans",
+      "downloads": 540000,
+      "rating": 190,
+      "publisher": "Superpowers",
+      "install": {
+        "type": "github",
+        "owner": "obra",
+        "repo": "superpowers",
+        "ref": "main",
+        "path": "skills/executing-plans"
+      }
+    },
+    {
+      "id": "subagent-driven-development",
+      "name": "subagent-driven-development",
+      "description": "Use when executing implementation plans with independent tasks in the current session.",
+      "category": "workflow",
+      "version": "1.0.0",
+      "homepage": "https://github.com/obra/superpowers/tree/main/skills/subagent-driven-development",
+      "downloads": 480000,
+      "rating": 185,
+      "publisher": "Superpowers",
+      "install": {
+        "type": "github",
+        "owner": "obra",
+        "repo": "superpowers",
+        "ref": "main",
+        "path": "skills/subagent-driven-development"
+      }
+    },
+    {
+      "id": "dispatching-parallel-agents",
+      "name": "dispatching-parallel-agents",
+      "description": "Use when facing 2+ independent tasks that can be worked on without shared state or sequential dependencies.",
+      "category": "workflow",
+      "version": "1.0.0",
+      "homepage": "https://github.com/obra/superpowers/tree/main/skills/dispatching-parallel-agents",
+      "downloads": 430000,
+      "rating": 178,
+      "publisher": "Superpowers",
+      "install": {
+        "type": "github",
+        "owner": "obra",
+        "repo": "superpowers",
+        "ref": "main",
+        "path": "skills/dispatching-parallel-agents"
+      }
+    },
+    {
+      "id": "verification-before-completion",
+      "name": "verification-before-completion",
+      "description": "Use before claiming work is complete — run verification commands and confirm output before success claims.",
+      "category": "workflow",
+      "version": "1.0.0",
+      "homepage": "https://github.com/obra/superpowers/tree/main/skills/verification-before-completion",
+      "downloads": 610000,
+      "rating": 205,
+      "publisher": "Superpowers",
+      "install": {
+        "type": "github",
+        "owner": "obra",
+        "repo": "superpowers",
+        "ref": "main",
+        "path": "skills/verification-before-completion"
+      }
+    },
+    {
+      "id": "requesting-code-review",
+      "name": "requesting-code-review",
+      "description": "Use when completing tasks, implementing major features, or before merging to verify work meets requirements.",
+      "category": "workflow",
+      "version": "1.0.0",
+      "homepage": "https://github.com/obra/superpowers/tree/main/skills/requesting-code-review",
+      "downloads": 390000,
+      "rating": 168,
+      "publisher": "Superpowers",
+      "install": {
+        "type": "github",
+        "owner": "obra",
+        "repo": "superpowers",
+        "ref": "main",
+        "path": "skills/requesting-code-review"
+      }
+    },
+    {
+      "id": "receiving-code-review",
+      "name": "receiving-code-review",
+      "description": "Use when receiving code review feedback, before implementing suggestions — verify with rigor, not blind agreement.",
+      "category": "workflow",
+      "version": "1.0.0",
+      "homepage": "https://github.com/obra/superpowers/tree/main/skills/receiving-code-review",
+      "downloads": 360000,
+      "rating": 162,
+      "publisher": "Superpowers",
+      "install": {
+        "type": "github",
+        "owner": "obra",
+        "repo": "superpowers",
+        "ref": "main",
+        "path": "skills/receiving-code-review"
+      }
+    },
+    {
+      "id": "finishing-a-development-branch",
+      "name": "finishing-a-development-branch",
+      "description": "Use when implementation is complete and tests pass — guides merge, PR, or cleanup options.",
+      "category": "workflow",
+      "version": "1.0.0",
+      "homepage": "https://github.com/obra/superpowers/tree/main/skills/finishing-a-development-branch",
+      "downloads": 340000,
+      "rating": 155,
+      "publisher": "Superpowers",
+      "install": {
+        "type": "github",
+        "owner": "obra",
+        "repo": "superpowers",
+        "ref": "main",
+        "path": "skills/finishing-a-development-branch"
+      }
+    },
+    {
+      "id": "using-git-worktrees",
+      "name": "using-git-worktrees",
+      "description": "Use when starting feature work that needs isolation from the current workspace or before executing plans.",
+      "category": "devops",
+      "version": "1.0.0",
+      "homepage": "https://github.com/obra/superpowers/tree/main/skills/using-git-worktrees",
+      "downloads": 320000,
+      "rating": 148,
+      "publisher": "Superpowers",
+      "install": {
+        "type": "github",
+        "owner": "obra",
+        "repo": "superpowers",
+        "ref": "main",
+        "path": "skills/using-git-worktrees"
+      }
+    },
+    {
+      "id": "using-superpowers",
+      "name": "using-superpowers",
+      "description": "Use when starting any conversation — establishes how to find and invoke skills before responding.",
+      "category": "workflow",
+      "version": "1.0.0",
+      "homepage": "https://github.com/obra/superpowers/tree/main/skills/using-superpowers",
+      "downloads": 720000,
+      "rating": 198,
+      "publisher": "Superpowers",
+      "install": {
+        "type": "github",
+        "owner": "obra",
+        "repo": "superpowers",
+        "ref": "main",
+        "path": "skills/using-superpowers"
+      }
+    },
+    {
+      "id": "writing-skills",
+      "name": "writing-skills",
+      "description": "Use when creating new skills, editing existing skills, or verifying skills work before deployment.",
+      "category": "workflow",
+      "version": "1.0.0",
+      "homepage": "https://github.com/obra/superpowers/tree/main/skills/writing-skills",
+      "downloads": 410000,
+      "rating": 172,
+      "publisher": "Superpowers",
+      "install": {
+        "type": "github",
+        "owner": "obra",
+        "repo": "superpowers",
+        "ref": "main",
+        "path": "skills/writing-skills"
+      }
+    },
+    {
+      "id": "mcp-builder",
+      "name": "mcp-builder",
+      "description": "Guide for creating high-quality MCP servers in Python or TypeScript. Use when integrating external APIs via Model Context Protocol.",
+      "category": "devops",
+      "version": "1.0.0",
+      "homepage": "https://github.com/anthropics/skills/tree/main/skills/mcp-builder",
+      "downloads": 950000,
+      "rating": 250,
+      "publisher": "Anthropic",
+      "featured": true,
+      "install": {
+        "type": "github",
+        "owner": "anthropics",
+        "repo": "skills",
+        "ref": "main",
+        "path": "skills/mcp-builder"
+      }
+    },
+    {
+      "id": "webapp-testing",
+      "name": "webapp-testing",
+      "description": "Toolkit for testing local web apps with Playwright — UI verification, screenshots, and browser logs.",
+      "category": "devops",
+      "version": "1.0.0",
+      "homepage": "https://github.com/anthropics/skills/tree/main/skills/webapp-testing",
+      "downloads": 820000,
+      "rating": 228,
+      "publisher": "Anthropic",
+      "featured": true,
+      "install": {
+        "type": "github",
+        "owner": "anthropics",
+        "repo": "skills",
+        "ref": "main",
+        "path": "skills/webapp-testing"
+      }
+    },
+    {
+      "id": "skill-creator",
+      "name": "skill-creator",
+      "description": "Create, modify, and benchmark Agent Skills — evals, description tuning, and iterative improvement.",
+      "category": "workflow",
+      "version": "1.0.0",
+      "homepage": "https://github.com/anthropics/skills/tree/main/skills/skill-creator",
+      "downloads": 670000,
+      "rating": 215,
+      "publisher": "Anthropic",
+      "install": {
+        "type": "github",
+        "owner": "anthropics",
+        "repo": "skills",
+        "ref": "main",
+        "path": "skills/skill-creator"
+      }
+    },
+    {
+      "id": "frontend-design",
+      "name": "frontend-design",
+      "description": "Guidance for distinctive, intentional visual design when building or reshaping UI — typography, layout, and aesthetic direction.",
+      "category": "general",
+      "version": "1.0.0",
+      "homepage": "https://github.com/anthropics/skills/tree/main/skills/frontend-design",
+      "downloads": 580000,
+      "rating": 200,
+      "publisher": "Anthropic",
+      "install": {
+        "type": "github",
+        "owner": "anthropics",
+        "repo": "skills",
+        "ref": "main",
+        "path": "skills/frontend-design"
+      }
+    },
+    {
+      "id": "doc-coauthoring",
+      "name": "doc-coauthoring",
+      "description": "Structured workflow for co-authoring docs, specs, proposals, and decision documents with reader testing.",
+      "category": "workflow",
+      "version": "1.0.0",
+      "homepage": "https://github.com/anthropics/skills/tree/main/skills/doc-coauthoring",
+      "downloads": 490000,
+      "rating": 188,
+      "publisher": "Anthropic",
+      "install": {
+        "type": "github",
+        "owner": "anthropics",
+        "repo": "skills",
+        "ref": "main",
+        "path": "skills/doc-coauthoring"
+      }
+    },
+    {
+      "id": "web-artifacts-builder",
+      "name": "web-artifacts-builder",
+      "description": "Build elaborate multi-component HTML artifacts with React, Tailwind, and shadcn/ui — includes init and bundle scripts.",
+      "category": "general",
+      "version": "1.0.0",
+      "homepage": "https://github.com/anthropics/skills/tree/main/skills/web-artifacts-builder",
+      "downloads": 520000,
+      "rating": 192,
+      "publisher": "Anthropic",
+      "install": {
+        "type": "github",
+        "owner": "anthropics",
+        "repo": "skills",
+        "ref": "main",
+        "path": "skills/web-artifacts-builder"
+      }
+    },
+    {
+      "id": "docx",
+      "name": "docx",
+      "description": "Create, read, edit, or manipulate Word documents (.docx / .dotx) — reports, memos, templates, tracked changes, and comments.",
+      "category": "documents",
+      "version": "1.0.0",
+      "homepage": "https://github.com/anthropics/skills/tree/main/skills/docx",
+      "downloads": 880000,
+      "rating": 235,
+      "publisher": "Anthropic",
+      "featured": true,
+      "install": {
+        "type": "github",
+        "owner": "anthropics",
+        "repo": "skills",
+        "ref": "main",
+        "path": "skills/docx"
+      }
+    },
+    {
+      "id": "pdf",
+      "name": "pdf",
+      "description": "Read, merge, split, rotate, OCR, fill forms, and create PDFs — any task involving .pdf files.",
+      "category": "documents",
+      "version": "1.0.0",
+      "homepage": "https://github.com/anthropics/skills/tree/main/skills/pdf",
+      "downloads": 910000,
+      "rating": 242,
+      "publisher": "Anthropic",
+      "featured": true,
+      "install": {
+        "type": "github",
+        "owner": "anthropics",
+        "repo": "skills",
+        "ref": "main",
+        "path": "skills/pdf"
+      }
+    },
+    {
+      "id": "pptx",
+      "name": "pptx",
+      "description": "Create, edit, or extract content from PowerPoint decks (.pptx / .potx) — slides, templates, notes, and layouts.",
+      "category": "documents",
+      "version": "1.0.0",
+      "homepage": "https://github.com/anthropics/skills/tree/main/skills/pptx",
+      "downloads": 760000,
+      "rating": 218,
+      "publisher": "Anthropic",
+      "featured": true,
+      "install": {
+        "type": "github",
+        "owner": "anthropics",
+        "repo": "skills",
+        "ref": "main",
+        "path": "skills/pptx"
+      }
+    },
+    {
+      "id": "xlsx",
+      "name": "xlsx",
+      "description": "Open, edit, or create spreadsheets (.xlsx, .csv, .tsv) — formulas, formatting, charts, and financial models.",
+      "category": "documents",
+      "version": "1.0.0",
+      "homepage": "https://github.com/anthropics/skills/tree/main/skills/xlsx",
+      "downloads": 840000,
+      "rating": 226,
+      "publisher": "Anthropic",
+      "install": {
+        "type": "github",
+        "owner": "anthropics",
+        "repo": "skills",
+        "ref": "main",
+        "path": "skills/xlsx"
+      }
+    },
+    {
+      "id": "internal-comms",
+      "name": "internal-comms",
+      "description": "Write internal communications — 3P updates, newsletters, FAQs, status reports, leadership updates, and incident reports.",
+      "category": "workflow",
+      "version": "1.0.0",
+      "homepage": "https://github.com/anthropics/skills/tree/main/skills/internal-comms",
+      "downloads": 470000,
+      "rating": 182,
+      "publisher": "Anthropic",
+      "install": {
+        "type": "github",
+        "owner": "anthropics",
+        "repo": "skills",
+        "ref": "main",
+        "path": "skills/internal-comms"
+      }
+    },
+    {
+      "id": "canvas-design",
+      "name": "canvas-design",
+      "description": "Design polished visual artifacts and canvas layouts — typography, composition, and export-ready graphics.",
+      "category": "creative",
+      "version": "1.0.0",
+      "homepage": "https://github.com/anthropics/skills/tree/main/skills/canvas-design",
+      "downloads": 530000,
+      "rating": 195,
+      "publisher": "Anthropic",
+      "install": {
+        "type": "github",
+        "owner": "anthropics",
+        "repo": "skills",
+        "ref": "main",
+        "path": "skills/canvas-design"
+      }
+    },
+    {
+      "id": "algorithmic-art",
+      "name": "algorithmic-art",
+      "description": "Create generative and algorithmic art with code — patterns, shaders, and reproducible visual outputs.",
+      "category": "creative",
+      "version": "1.0.0",
+      "homepage": "https://github.com/anthropics/skills/tree/main/skills/algorithmic-art",
+      "downloads": 410000,
+      "rating": 176,
+      "publisher": "Anthropic",
+      "install": {
+        "type": "github",
+        "owner": "anthropics",
+        "repo": "skills",
+        "ref": "main",
+        "path": "skills/algorithmic-art"
+      }
+    },
+    {
+      "id": "theme-factory",
+      "name": "theme-factory",
+      "description": "Generate cohesive UI themes — color palettes, typography pairings, and design tokens for apps and artifacts.",
+      "category": "creative",
+      "version": "1.0.0",
+      "homepage": "https://github.com/anthropics/skills/tree/main/skills/theme-factory",
+      "downloads": 390000,
+      "rating": 170,
+      "publisher": "Anthropic",
+      "install": {
+        "type": "github",
+        "owner": "anthropics",
+        "repo": "skills",
+        "ref": "main",
+        "path": "skills/theme-factory"
+      }
+    },
+    {
+      "id": "brand-guidelines",
+      "name": "brand-guidelines",
+      "description": "Apply consistent brand identity — colors, typography, logo usage, and voice across documents and UI.",
+      "category": "creative",
+      "version": "1.0.0",
+      "homepage": "https://github.com/anthropics/skills/tree/main/skills/brand-guidelines",
+      "downloads": 360000,
+      "rating": 165,
+      "publisher": "Anthropic",
+      "install": {
+        "type": "github",
+        "owner": "anthropics",
+        "repo": "skills",
+        "ref": "main",
+        "path": "skills/brand-guidelines"
+      }
+    },
+    {
+      "id": "slack-gif-creator",
+      "name": "slack-gif-creator",
+      "description": "Create GIFs optimized for Slack — size limits, palette reduction, and loop-friendly animations.",
+      "category": "creative",
+      "version": "1.0.0",
+      "homepage": "https://github.com/anthropics/skills/tree/main/skills/slack-gif-creator",
+      "downloads": 280000,
+      "rating": 148,
+      "publisher": "Anthropic",
+      "install": {
+        "type": "github",
+        "owner": "anthropics",
+        "repo": "skills",
+        "ref": "main",
+        "path": "skills/slack-gif-creator"
+      }
+    },
+    {
+      "id": "claude-api",
+      "name": "claude-api",
+      "description": "Integrate the Claude API — messages, tools, streaming, prompt caching, and production integration patterns.",
+      "category": "devops",
+      "version": "1.0.0",
+      "homepage": "https://github.com/anthropics/skills/tree/main/skills/claude-api",
+      "downloads": 720000,
+      "rating": 210,
+      "publisher": "Anthropic",
+      "featured": true,
+      "install": {
+        "type": "github",
+        "owner": "anthropics",
+        "repo": "skills",
+        "ref": "main",
+        "path": "skills/claude-api"
+      }
+    },
+    {
+      "id": "academy-guide",
+      "name": "academy-guide",
+      "description": "Navigate Claude Academy resources — learning paths, exercises, and best practices for effective agent use.",
+      "category": "general",
+      "version": "1.0.0",
+      "homepage": "https://github.com/anthropics/skills/tree/main/skills/academy-guide",
+      "downloads": 320000,
+      "rating": 152,
+      "publisher": "Anthropic",
+      "install": {
+        "type": "github",
+        "owner": "anthropics",
+        "repo": "skills",
+        "ref": "main",
+        "path": "skills/academy-guide"
+      }
+    },
+    {
+      "id": "discernment-nudge",
+      "name": "discernment-nudge",
+      "description": "Improve judgment on ambiguous tasks — clarify scope, surface trade-offs, and avoid overconfident answers.",
+      "category": "workflow",
+      "version": "1.0.0",
+      "homepage": "https://github.com/anthropics/skills/tree/main/skills/discernment-nudge",
+      "downloads": 250000,
+      "rating": 140,
+      "publisher": "Anthropic",
+      "install": {
+        "type": "github",
+        "owner": "anthropics",
+        "repo": "skills",
+        "ref": "main",
+        "path": "skills/discernment-nudge"
+      }
+    },
+    {
+      "id": "create-skill",
+      "name": "create-skill",
+      "description": "Write a Laji skill (SKILL.md) the agent loads on demand — .laji/skills/ layout, front matter rules, progressive disclosure.",
+      "category": "workflow",
+      "version": "1.1.0",
+      "homepage": "https://cursor.com/docs/skills",
+      "downloads": 540000,
+      "rating": 188,
+      "publisher": "Cursor",
+      "install": {
+        "type": "bundled"
+      }
+    },
+    {
+      "id": "create-rule",
+      "name": "create-rule",
+      "description": "Write persistent guidance for Laji — .laji/rules/ files, how they are injected, and why globs/alwaysApply do nothing there.",
+      "category": "workflow",
+      "version": "1.1.0",
+      "homepage": "https://cursor.com/docs/skills",
+      "downloads": 480000,
+      "rating": 180,
+      "publisher": "Cursor",
+      "install": {
+        "type": "bundled"
+      }
+    },
+    {
+      "id": "babysit",
+      "name": "babysit",
+      "description": "Keep a PR merge-ready — triage review comments, resolve conflicts, and fix CI in a loop until green.",
+      "category": "workflow",
+      "version": "1.0.0",
+      "homepage": "https://cursor.com/docs/skills",
+      "downloads": 310000,
+      "rating": 158,
+      "publisher": "Cursor",
+      "install": {
+        "type": "bundled"
+      }
+    },
+    {
+      "id": "split-to-prs",
+      "name": "split-to-prs",
+      "description": "Split current work into small reviewable PRs — plan slices, preserve dirty work, stage named files only.",
+      "category": "workflow",
+      "version": "1.0.0",
+      "homepage": "https://cursor.com/docs/skills",
+      "downloads": 290000,
+      "rating": 152,
+      "publisher": "Cursor",
+      "install": {
+        "type": "bundled"
+      }
+    }
+  ]
+}

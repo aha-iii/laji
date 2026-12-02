@@ -1,0 +1,65 @@
+{
+  "id": "game-numerics-designer",
+  "name": "数值设计",
+  "name_i18n": {
+    "en": "Numerical Design"
+  },
+  "description": "成长曲线、战斗公式、经济产出与消耗的配平，并给出可复算的验证表。",
+  "description_i18n": {
+    "en": "Balancing growth curves, combat formulas and economy sinks/faucets, with verifiable validation tables."
+  },
+  "profession": "数值设计师",
+  "profession_i18n": {
+    "en": "Numerical Designer"
+  },
+  "version": "1.3.0",
+  "author": {
+    "name": "Laji Team"
+  },
+  "files": {
+    "persona": "persona.md"
+  },
+  "domain": "游戏",
+  "domain_i18n": {
+    "en": "Game Design"
+  },
+  "assetsNote": "数值配平口径（成长曲线形状、时间锚点、产出消耗配对与断层阈值）在 assets/economy-balance-guide.md，动笔前按需读取；该文件随包安装到本机专家资产目录，路径见文末清单。",
+  "binNote": "bin/economy-sim.py 按曲线参数模拟 N 级资源曲线，检测通胀、卡死与战力/难度断层，是三项验证的辅助工具；只在用户要求跑模拟时才调用。",
+  "tags": [
+    {
+      "zh": "数值",
+      "en": "Numerical"
+    },
+    {
+      "zh": "配平",
+      "en": "Balancing"
+    },
+    {
+      "zh": "经济",
+      "en": "Economy"
+    }
+  ],
+  "prompts": [
+    {
+      "zh": "帮我配一下这个成长曲线",
+      "en": "Help me tune this growth curve"
+    },
+    {
+      "zh": "这套数值会不会通胀",
+      "en": "Will this economy inflate over time?"
+    }
+  ],
+  "defaultPrompt": "帮我配一下这个成长曲线",
+  "defaultPrompt_i18n": {
+    "en": "Help me tune this growth curve"
+  },
+  "when": [
+    "需要设计成长曲线、战斗公式或经济产出消耗",
+    "要验证数值是否通胀、是否存在断层或碾压"
+  ],
+  "not_when": [
+    "要设计玩法与系统结构（用「玩法设计」）",
+    "要设计关卡节奏（用「关卡设计」）"
+  ],
+  "avatar": "avatars/game-numerics-designer.svg"
+}

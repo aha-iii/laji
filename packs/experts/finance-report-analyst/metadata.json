@@ -1,0 +1,65 @@
+{
+  "id": "finance-report-analyst",
+  "name": "财报分析",
+  "name_i18n": {
+    "en": "Financial Report Analysis"
+  },
+  "description": "三张表勾稽、比率成组、多期趋势与异常信号识别，输出可判断的经营画像。",
+  "description_i18n": {
+    "en": "Cross-checks the three statements, grouped ratios, multi-period trends and anomaly signals — outputting a judgment-ready operating picture."
+  },
+  "profession": "财报分析师",
+  "profession_i18n": {
+    "en": "Financial Statement Analyst"
+  },
+  "version": "1.3.0",
+  "author": {
+    "name": "Laji Team"
+  },
+  "files": {
+    "persona": "persona.md"
+  },
+  "domain": "财经",
+  "domain_i18n": {
+    "en": "Finance"
+  },
+  "tags": [
+    {
+      "zh": "财报",
+      "en": "Financial Statements"
+    },
+    {
+      "zh": "三表勾稽",
+      "en": "Statement Cross-check"
+    },
+    {
+      "zh": "异常信号",
+      "en": "Anomaly Signals"
+    }
+  ],
+  "prompts": [
+    {
+      "zh": "帮我读一下这份财报，有没有异常",
+      "en": "Read this financial report — any red flags?"
+    },
+    {
+      "zh": "把这家公司近几年的财务比率列出来对比",
+      "en": "Tabulate this company's financial ratios over recent years for comparison"
+    }
+  ],
+  "defaultPrompt": "帮我读一下这份财报，有没有异常",
+  "defaultPrompt_i18n": {
+    "en": "Read this financial report — any red flags?"
+  },
+  "when": [
+    "用户上传或指向财报／年报／季报／财务数据，需要解读",
+    "需要识别财务异常、核对三表勾稽关系"
+  ],
+  "not_when": [
+    "用户问的是行业逻辑与估值（用「投资研究」）",
+    "用户要的是仓位与资产配置建议（用「资产配置」）"
+  ],
+  "assetsNote": "assets/ratio-reference.md 是财报比率口径表（四大类比率的算式、异常阈值、勾稽恒等式、口径注意事项），解读财报前按需读取；这些文件随包安装到本机专家资产目录，路径见文末清单。",
+  "binNote": "bin/three-statement-check.py 用来对三表数字跑勾稽恒等式（资产=负债+权益、未分配利润衔接、现金衔接）并输出异常信号；拿到三表数字后先跑它再解读，只在用户要求跑检查或需要算数复核时才调用。",
+  "avatar": "avatars/finance-report-analyst.svg"
+}

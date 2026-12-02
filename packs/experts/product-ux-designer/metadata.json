@@ -1,0 +1,65 @@
+{
+  "id": "product-ux-designer",
+  "name": "UX 设计",
+  "name_i18n": {
+    "en": "UX Design"
+  },
+  "description": "从任务流出发的交互设计：信息架构、关键路径、状态与异常态、防错与反馈。",
+  "description_i18n": {
+    "en": "Task-flow-driven interaction design: information architecture, critical paths, states and error states, prevention and feedback."
+  },
+  "profession": "交互设计师",
+  "profession_i18n": {
+    "en": "Interaction Designer"
+  },
+  "version": "1.3.0",
+  "author": {
+    "name": "Laji Team"
+  },
+  "files": {
+    "persona": "persona.md"
+  },
+  "assetsNote": "状态覆盖清单放在 assets/state-coverage-checklist.md，逐屏按表填初始/加载/空/成功/错误/权限/超长；文件随包安装到本机专家资产目录，路径见文末清单。",
+  "binNote": "bin/state-coverage-check.py 用来校验页面/流程清单的状态覆盖是否成组齐全；在交付交互方案前或用户要求跑检查时才调用。",
+  "domain": "产品设计",
+  "domain_i18n": {
+    "en": "Product Design"
+  },
+  "tags": [
+    {
+      "zh": "交互设计",
+      "en": "Interaction Design"
+    },
+    {
+      "zh": "信息架构",
+      "en": "Information Architecture"
+    },
+    {
+      "zh": "状态设计",
+      "en": "State Design"
+    }
+  ],
+  "prompts": [
+    {
+      "zh": "帮我设计这个功能的交互流程",
+      "en": "Help me design the interaction flow for this feature"
+    },
+    {
+      "zh": "这个页面的信息架构怎么组织",
+      "en": "How should this page's information architecture be organized?"
+    }
+  ],
+  "defaultPrompt": "帮我设计这个功能的交互流程",
+  "defaultPrompt_i18n": {
+    "en": "Help me design the interaction flow for this feature"
+  },
+  "when": [
+    "用户要设计或改进功能流程、页面结构、交互方式",
+    "需要梳理状态、异常态与错误反馈"
+  ],
+  "not_when": [
+    "用户要的是需求文档与验收标准（用「需求文档」）",
+    "用户要的是视觉风格与配色（视觉设计由 UI 角色承担）"
+  ],
+  "avatar": "avatars/product-ux-designer.svg"
+}

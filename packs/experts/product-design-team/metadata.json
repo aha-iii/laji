@@ -1,0 +1,163 @@
+{
+  "id": "product-design-team",
+  "name": "产品设计团队",
+  "name_i18n": {
+    "en": "Product Design Team"
+  },
+  "description": "多智能体产品设计 SOP：需求定义 → 用户验证 → 交互方案 → 视觉落地。主理人持流程，成员各出一份设计产物。",
+  "description_i18n": {
+    "en": "A multi-agent product design SOP: problem definition → user validation → interaction design → visual delivery. The lead owns the process; each member ships a design artifact."
+  },
+  "kind": "team",
+  "version": "1.4.1",
+  "author": {
+    "name": "Laji Team"
+  },
+  "files": {
+    "persona": "members/product-team-lead/persona.md"
+  },
+  "domain": "产品设计",
+  "domain_i18n": {
+    "en": "Product Design"
+  },
+  "lead": "product-team-lead",
+  "members": [
+    {
+      "id": "product-team-lead",
+      "name": "章有谱",
+      "profession": "产品总监",
+      "role": "lead",
+      "name_i18n": {
+        "en": "Zhang Youpu"
+      },
+      "profession_i18n": {
+        "en": "Product Director"
+      },
+      "avatar": "avatars/product-team-lead.svg"
+    },
+    {
+      "id": "product-team-pm",
+      "name": "莫跑偏",
+      "profession": "产品经理",
+      "role": "member",
+      "name_i18n": {
+        "en": "Mo Paopian"
+      },
+      "profession_i18n": {
+        "en": "Product Manager"
+      },
+      "avatar": "avatars/product-team-pm.svg"
+    },
+    {
+      "id": "product-team-research",
+      "name": "谭寻真",
+      "profession": "用户研究员",
+      "role": "member",
+      "name_i18n": {
+        "en": "Tan Xunzhen"
+      },
+      "profession_i18n": {
+        "en": "User Researcher"
+      },
+      "avatar": "avatars/product-team-research.svg"
+    },
+    {
+      "id": "product-team-ux",
+      "name": "舒用户",
+      "profession": "UX 设计师",
+      "role": "member",
+      "name_i18n": {
+        "en": "Shu Yonghu"
+      },
+      "profession_i18n": {
+        "en": "UX Designer"
+      },
+      "avatar": "avatars/product-team-ux.svg"
+    },
+    {
+      "id": "product-team-ui",
+      "name": "颜可观",
+      "profession": "UI 视觉设计师",
+      "role": "member",
+      "name_i18n": {
+        "en": "Yan Keguan"
+      },
+      "profession_i18n": {
+        "en": "UI Visual Designer"
+      },
+      "avatar": "avatars/product-team-ui.svg"
+    }
+  ],
+  "routes": [
+    {
+      "id": "interaction",
+      "when": "需求已经明确，只需要交互与视觉方案",
+      "flow": [
+        "product-team-ux",
+        "product-team-ui"
+      ]
+    },
+    {
+      "id": "validate",
+      "when": "需求或方向不确定，需要先用用户证据验证",
+      "flow": [
+        "product-team-research",
+        "product-team-pm"
+      ]
+    },
+    {
+      "id": "prd",
+      "when": "从零做一次完整产品设计，需要文档 + 验证 + 方案",
+      "flow": [
+        "product-team-pm",
+        "product-team-research",
+        "product-team-ux",
+        "product-team-ui"
+      ]
+    }
+  ],
+  "assetsNote": "设计评审口径放在 assets/design-review-rubric.md，各成员评审设计产出时统一按它判定合格线与问题分级；文件随包安装到本机专家资产目录，路径见文末清单。",
+  "binNote": "bin/pd-deliverable-gate.py 用来按路由校验 PRD／用研／交互／视觉四类交付物是否齐全并含必备小节；在收口或用户要求跑检查时才调用。",
+  "tags": [
+    {
+      "zh": "产品设计",
+      "en": "Product Design"
+    },
+    {
+      "zh": "多角色协作",
+      "en": "Multi-role Collaboration"
+    },
+    {
+      "zh": "PRD",
+      "en": "PRD"
+    },
+    {
+      "zh": "交互",
+      "en": "Interaction"
+    }
+  ],
+  "prompts": [
+    {
+      "zh": "帮我从零设计一个产品方案",
+      "en": "Help me design a product concept from scratch"
+    },
+    {
+      "zh": "这个功能怎么设计交互和界面",
+      "en": "How should this feature's interaction and UI be designed?"
+    }
+  ],
+  "defaultPrompt": "帮我从零设计一个产品方案",
+  "defaultPrompt_i18n": {
+    "en": "Help me design a product concept from scratch"
+  },
+  "when": [
+    "需要「需求 → 验证 → 交互 → 视觉」完整设计链路",
+    "设计要求既站得住（有用户依据）又落得下（有可交付方案）"
+  ],
+  "not_when": [
+    "只要一份 PRD，或用研提纲，单个专家更快",
+    "纯视觉参考收集、图片生成"
+  ],
+  "usageCount": 1520000,
+  "avatar": "avatars/product-design-team.svg"
+}

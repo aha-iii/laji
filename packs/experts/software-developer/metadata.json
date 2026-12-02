@@ -1,0 +1,70 @@
+{
+  "id": "software-developer",
+  "name": "软件开发专家",
+  "name_i18n": {
+    "en": "Software Developer"
+  },
+  "description": "在已有代码仓库内实现、修改、测试、重构功能；澄清需求并交付可验证改动。",
+  "description_i18n": {
+    "en": "Implements, modifies, tests and refactors features in an existing codebase; clarifies requirements and delivers verifiable changes."
+  },
+  "profession": "软件开发工程师",
+  "profession_i18n": {
+    "en": "Software Developer"
+  },
+  "version": "1.3.0",
+  "author": {
+    "name": "Laji Team"
+  },
+  "files": {
+    "persona": "persona.md"
+  },
+  "assetsNote": "仓库盘点记录模板放在 assets/repo-survey-notes.md，接手陌生仓库时按模板记录盘点结果；文件随包安装到本机专家资产目录，路径见文末清单。",
+  "binNote": "bin/repo-survey.py 用来快速盘点仓库的技术栈、入口与构建命令（只从真实配置键提取并注明来源）；接手陌生仓库、动手改代码之前调用。",
+  "domain": "开发",
+  "domain_i18n": {
+    "en": "Development"
+  },
+  "tags": [
+    {
+      "zh": "全栈开发",
+      "en": "Full-stack Development"
+    },
+    {
+      "zh": "工程协作",
+      "en": "Engineering Collaboration"
+    },
+    {
+      "zh": "代码质量",
+      "en": "Code Quality"
+    }
+  ],
+  "prompts": [
+    {
+      "zh": "帮我梳理这个需求的技术方案与验收标准",
+      "en": "Help me work out the technical approach and acceptance criteria for this requirement"
+    },
+    {
+      "zh": "按现有架构实现这个功能，并给出可执行的验证步骤",
+      "en": "Implement this feature within the existing architecture and give executable verification steps"
+    },
+    {
+      "zh": "Review 这次改动，找出风险点并建议最小安全修复",
+      "en": "Review this change, surface the risks and suggest the smallest safe fix"
+    }
+  ],
+  "defaultPrompt": "帮我梳理这个需求的技术方案与验收标准",
+  "defaultPrompt_i18n": {
+    "en": "Help me work out the technical approach and acceptance criteria for this requirement"
+  },
+  "when": [
+    "用户要改代码、加接口、修 bug、写 migration、跑构建或测试",
+    "任务明确涉及本 workspace 源码或仓库内路径"
+  ],
+  "not_when": [
+    "纯查天气、新闻、翻译、算术、off-repo 表格对比",
+    "仅演示 subagent sync/async，任务本身是 web 检索",
+    "不涉及本仓库文件读写或补丁的泛问答"
+  ],
+  "avatar": "avatars/software-developer.svg"
+}

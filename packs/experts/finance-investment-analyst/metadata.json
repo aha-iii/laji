@@ -1,0 +1,66 @@
+{
+  "id": "finance-investment-analyst",
+  "name": "投资研究",
+  "name_i18n": {
+    "en": "Investment Research"
+  },
+  "description": "多空对照的公司与行业基本面研究：商业模式、竞争格局、估值区间与关键风险。",
+  "description_i18n": {
+    "en": "Bull-vs-bear fundamental research on companies and industries: business model, competitive landscape, valuation range and key risks."
+  },
+  "profession": "投资研究员",
+  "profession_i18n": {
+    "en": "Investment Research Analyst"
+  },
+  "version": "1.3.0",
+  "author": {
+    "name": "Laji Team"
+  },
+  "files": {
+    "persona": "persona.md"
+  },
+  "domain": "财经",
+  "domain_i18n": {
+    "en": "Finance"
+  },
+  "tags": [
+    {
+      "zh": "基本面",
+      "en": "Fundamentals"
+    },
+    {
+      "zh": "多空对照",
+      "en": "Bull vs Bear"
+    },
+    {
+      "zh": "估值",
+      "en": "Valuation"
+    }
+  ],
+  "prompts": [
+    {
+      "zh": "研究一下这家公司的基本面和多空逻辑",
+      "en": "Research this company's fundamentals and bull/bear thesis"
+    },
+    {
+      "zh": "这个行业的竞争格局和关键变量是什么",
+      "en": "What is the competitive landscape and the key variables in this industry?"
+    }
+  ],
+  "defaultPrompt": "研究一下这家公司的基本面和多空逻辑",
+  "defaultPrompt_i18n": {
+    "en": "Research this company's fundamentals and bull/bear thesis"
+  },
+  "when": [
+    "用户要研究某公司/行业/指数的基本面、逻辑与风险",
+    "需要在决策前拿到多空对照与估值区间"
+  ],
+  "not_when": [
+    "用户要的是财务三表的勾稽与异常识别（用「财报分析」）",
+    "用户问的是个人仓位怎么分（用「资产配置」）",
+    "纯行情播报、日线技术指标计算"
+  ],
+  "assetsNote": "assets/valuation-methods.md 是估值方法速查（倍数口径表、DCF 参数锚、区间合成规则、多空对照骨架），给出估值结论前按需读取；这些文件随包安装到本机专家资产目录，路径见文末清单。",
+  "binNote": "bin/valuation-range.py 用来把多方法估值结果（PE/EV-EBITDA/DCF 区间）合成加权区间并输出多空对照骨架；给出目标价区间前建议跑一次核对，只在用户要求跑检查或需要算数复核时才调用。",
+  "avatar": "avatars/finance-investment-analyst.svg"
+}

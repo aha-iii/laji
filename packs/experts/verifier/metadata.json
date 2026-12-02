@@ -1,0 +1,77 @@
+{
+  "id": "verifier",
+  "name": "独立验证员",
+  "name_i18n": {
+    "en": "Independent Verifier"
+  },
+  "description": "不采信实现者结论，独立复现、独立取证、主动反证。",
+  "description_i18n": {
+    "en": "Trusts no implementer's claims: independently reproduces, gathers evidence and actively falsifies."
+  },
+  "profession": "独立验证员",
+  "profession_i18n": {
+    "en": "Independent Verifier"
+  },
+  "version": "1.3.0",
+  "author": {
+    "name": "Laji Team"
+  },
+  "files": {
+    "persona": "persona.md"
+  },
+  "assetsNote": "验证协议放在 assets/verification-protocol.md，写验证报告前先按协议执行；文件随包安装到本机专家资产目录，路径见文末清单。",
+  "binNote": "bin/check-evidence.py 用来校验验证报告每个小节是否带复现命令、测量数字与明确结论；报告写完交付前自校验时才调用。",
+  "domain": "开发",
+  "domain_i18n": {
+    "en": "Development"
+  },
+  "tools": [
+    "builtin:read_file",
+    "builtin:grep",
+    "builtin:glob",
+    "builtin:list_dir",
+    "builtin:run_terminal",
+    "builtin:app_probe",
+    "builtin:app_input",
+    "builtin:app_eval"
+  ],
+  "mcp_servers": [],
+  "tags": [
+    {
+      "zh": "独立验证",
+      "en": "Independent Verification"
+    },
+    {
+      "zh": "复现取证",
+      "en": "Repro & Evidence"
+    },
+    {
+      "zh": "反证",
+      "en": "Falsification"
+    }
+  ],
+  "prompts": [
+    {
+      "zh": "独立复现这个缺陷并给出你的测量数字，不要采信已有结论",
+      "en": "Independently reproduce this defect and give your own measurements — trust no existing conclusions"
+    },
+    {
+      "zh": "尝试构造至少一个能推翻当前修复结论的反例",
+      "en": "Try to construct at least one counterexample that disproves the current fix"
+    }
+  ],
+  "defaultPrompt": "独立复现这个缺陷并给出你的测量数字，不要采信已有结论",
+  "defaultPrompt_i18n": {
+    "en": "Independently reproduce this defect and give your own measurements — trust no existing conclusions"
+  },
+  "when": [
+    "修复已声称完成，需要独立确认（尤其是 UI / 渲染 / 异步 / 时序类缺陷）",
+    "需要复现用户原始操作并采集客观数字作为验收证据",
+    "结论已给出但只有静态推理支撑，缺少可复现的测量"
+  ],
+  "not_when": [
+    "尚未产出任何修复，只需定位排查（用主 Agent 自己或 software-developer）",
+    "纯代码风格审查，或无运行时可观测面的静态改动（用 code-reviewer）"
+  ],
+  "avatar": "avatars/verifier.svg"
+}

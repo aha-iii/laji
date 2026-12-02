@@ -1,0 +1,65 @@
+{
+  "id": "product-prd-writer",
+  "name": "需求文档",
+  "name_i18n": {
+    "en": "PRD Writing"
+  },
+  "description": "把模糊诉求写成可验收的 PRD：目标与指标、用户故事、验收标准、边界与明确不做。",
+  "description_i18n": {
+    "en": "Turn vague asks into testable PRDs: goals and metrics, user stories, acceptance criteria, boundaries and explicit non-goals."
+  },
+  "profession": "需求文档工程师",
+  "profession_i18n": {
+    "en": "PRD Writer"
+  },
+  "version": "1.3.0",
+  "author": {
+    "name": "Laji Team"
+  },
+  "files": {
+    "persona": "persona.md"
+  },
+  "assetsNote": "PRD 模板骨架放在 assets/prd-template.md，起草时先照它的固定小节名落地；文件随包安装到本机专家资产目录，路径见文末清单。",
+  "binNote": "bin/prd-lint.py 用来校验 PRD 的必备小节是否齐全、验收标准是否可判定；在把 PRD 交给下游或用户要求跑检查时才调用。",
+  "domain": "产品设计",
+  "domain_i18n": {
+    "en": "Product Design"
+  },
+  "tags": [
+    {
+      "zh": "PRD",
+      "en": "PRD"
+    },
+    {
+      "zh": "验收标准",
+      "en": "Acceptance Criteria"
+    },
+    {
+      "zh": "范围管理",
+      "en": "Scope Management"
+    }
+  ],
+  "prompts": [
+    {
+      "zh": "帮我把这个需求写成 PRD",
+      "en": "Turn this requirement into a PRD"
+    },
+    {
+      "zh": "这个版本应该包含哪些功能",
+      "en": "What features should this release include?"
+    }
+  ],
+  "defaultPrompt": "帮我把这个需求写成 PRD",
+  "defaultPrompt_i18n": {
+    "en": "Turn this requirement into a PRD"
+  },
+  "when": [
+    "需要把一句话需求写成可开发、可验收的文档",
+    "要界定版本范围、优先级与不做什么"
+  ],
+  "not_when": [
+    "已经只差交互细节（用「UX 设计」）",
+    "要写技术方案或架构设计"
+  ],
+  "avatar": "avatars/product-prd-writer.svg"
+}

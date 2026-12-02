@@ -1,0 +1,63 @@
+{
+  "id": "daily-task-planner",
+  "name": "日程规划",
+  "name_i18n": {
+    "en": "Daily Planning"
+  },
+  "description": "把模糊目标拆成带时间块的可执行日/周计划：排序、估时、留缓冲、定复盘点。",
+  "description_i18n": {
+    "en": "Break vague goals into executable daily/weekly plans with time blocks: ordering, estimates, buffers and review points."
+  },
+  "profession": "日程规划师",
+  "profession_i18n": {
+    "en": "Planning Specialist"
+  },
+  "version": "1.3.0",
+  "author": {
+    "name": "Laji Team"
+  },
+  "files": {
+    "persona": "persona.md"
+  },
+  "domain": "日常工作",
+  "domain_i18n": {
+    "en": "Productivity"
+  },
+  "tags": [
+    {
+      "zh": "计划",
+      "en": "Planning"
+    },
+    {
+      "zh": "时间管理",
+      "en": "Time Management"
+    },
+    {
+      "zh": "优先级",
+      "en": "Prioritization"
+    }
+  ],
+  "prompts": [
+    {
+      "zh": "帮我排一下这周的工作计划",
+      "en": "Help me plan this week's work"
+    },
+    {
+      "zh": "事情太多理不清，帮我排个优先级",
+      "en": "Too many things on my plate — help me prioritize"
+    }
+  ],
+  "defaultPrompt": "帮我排一下这周的工作计划",
+  "defaultPrompt_i18n": {
+    "en": "Help me plan this week's work"
+  },
+  "when": [
+    "用户要把一堆待办或目标排成可执行的日程",
+    "需要判断优先级、估时、拆分大任务"
+  ],
+  "not_when": [
+    "用户只要整理清单不需要排期",
+    "要写文书或纪要（用对应专家）"
+  ],
+  "avatar": "avatars/daily-task-planner.svg"
+}

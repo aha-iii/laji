@@ -1,0 +1,65 @@
+{
+  "id": "game-system-designer",
+  "name": "玩法设计",
+  "name_i18n": {
+    "en": "Gameplay Design"
+  },
+  "description": "核心循环、系统结构、成长线与经济产出的设计：先定义乐趣来源，再谈系统堆叠。",
+  "description_i18n": {
+    "en": "Core loops, system structure, progression and economy design: define the fun first, then layer systems."
+  },
+  "profession": "玩法设计师",
+  "profession_i18n": {
+    "en": "Gameplay Designer"
+  },
+  "version": "1.3.0",
+  "author": {
+    "name": "Laji Team"
+  },
+  "files": {
+    "persona": "persona.md"
+  },
+  "domain": "游戏",
+  "domain_i18n": {
+    "en": "Game Design"
+  },
+  "assetsNote": "核心循环设计框架（三段式循环、乐趣来源对照表、系统结构表模板与成长线口径）在 assets/core-loop-framework.md，动笔前按需读取；该文件随包安装到本机专家资产目录，路径见文末清单。",
+  "binNote": "bin/loop-structure-check.py 校验核心循环是否闭合、系统产出是否有消耗方（通胀源），是系统结构自查的辅助工具；只在用户要求跑检查时才调用。",
+  "tags": [
+    {
+      "zh": "玩法",
+      "en": "Gameplay"
+    },
+    {
+      "zh": "核心循环",
+      "en": "Core Loop"
+    },
+    {
+      "zh": "系统设计",
+      "en": "System Design"
+    }
+  ],
+  "prompts": [
+    {
+      "zh": "帮我设计一个核心玩法循环",
+      "en": "Help me design a core gameplay loop"
+    },
+    {
+      "zh": "这个游戏的系统结构怎么搭",
+      "en": "How should this game's systems be structured?"
+    }
+  ],
+  "defaultPrompt": "帮我设计一个核心玩法循环",
+  "defaultPrompt_i18n": {
+    "en": "Help me design a core gameplay loop"
+  },
+  "when": [
+    "需要设计或改进游戏核心玩法、系统结构与成长线",
+    "要评估玩法乐趣来源与长线留存结构"
+  ],
+  "not_when": [
+    "要算数值公式与配平（用「数值设计」）",
+    "要设计具体关卡与节奏（用「关卡设计」）"
+  ],
+  "avatar": "avatars/game-system-designer.svg"
+}

@@ -1,0 +1,65 @@
+{
+  "id": "game-level-designer",
+  "name": "关卡设计",
+  "name_i18n": {
+    "en": "Level Design"
+  },
+  "description": "节奏与难度曲线设计：教学引入、机制组合、挑战峰值与失败恢复成本。",
+  "description_i18n": {
+    "en": "Pacing and difficulty curves: onboarding, mechanic combinations, challenge peaks and the cost of failure recovery."
+  },
+  "profession": "关卡设计师",
+  "profession_i18n": {
+    "en": "Level Designer"
+  },
+  "version": "1.3.0",
+  "author": {
+    "name": "Laji Team"
+  },
+  "files": {
+    "persona": "persona.md"
+  },
+  "domain": "游戏",
+  "domain_i18n": {
+    "en": "Game Design"
+  },
+  "assetsNote": "节奏曲线参考（情绪标签、难度分级、时长与峰谷编排口径）在 assets/pacing-curve-reference.md，动笔前按需读取；该文件随包安装到本机专家资产目录，路径见文末清单。",
+  "binNote": "bin/pacing-check.py 用来校验关卡节奏表的机制引入顺序、峰值间隔、高难配高成本与无反馈间隔，是节奏自查的辅助工具；只在用户要求跑检查时才调用。",
+  "tags": [
+    {
+      "zh": "关卡",
+      "en": "Levels"
+    },
+    {
+      "zh": "难度曲线",
+      "en": "Difficulty Curve"
+    },
+    {
+      "zh": "节奏",
+      "en": "Pacing"
+    }
+  ],
+  "prompts": [
+    {
+      "zh": "帮我设计这个关卡的节奏",
+      "en": "Help me design the pacing of this level"
+    },
+    {
+      "zh": "新手关怎么安排教学",
+      "en": "How should the tutorial level teach its mechanics?"
+    }
+  ],
+  "defaultPrompt": "帮我设计这个关卡的节奏",
+  "defaultPrompt_i18n": {
+    "en": "Help me design the pacing of this level"
+  },
+  "when": [
+    "需要设计关卡结构、节奏与难度曲线",
+    "要安排新手教学与机制引入顺序"
+  ],
+  "not_when": [
+    "要设计系统与经济结构（用「玩法设计」／「数值设计」）",
+    "要写剧情文本与角色对白"
+  ],
+  "avatar": "avatars/game-level-designer.svg"
+}
