@@ -1,0 +1,48 @@
+[package]
+name = "laji-host"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "In-process Agent harness: RunExecutor assembly, private gRPC, C ABI for Electron"
+
+[lib]
+name = "laji_host"
+path = "src/lib.rs"
+crate-type = ["rlib", "cdylib"]
+
+[dependencies]
+futures = { workspace = true }
+laji-context = { workspace = true }
+laji-core = { workspace = true }
+laji-extensions = { workspace = true }
+laji-mcp = { workspace = true }
+laji-memory = { workspace = true }
+laji-mens0 = { workspace = true }
+laji-model = { workspace = true }
+laji-planner = { workspace = true }
+laji-plugin = { workspace = true }
+laji-policy = { workspace = true }
+laji-security = { workspace = true }
+laji-protocol = { workspace = true }
+laji-rag = { workspace = true }
+laji-runtime = { workspace = true }
+laji-store = { workspace = true }
+laji-tools = { workspace = true }
+reqwest = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true }
+tokio-stream = { workspace = true }
+toml_edit = "0.22"
+tonic = { workspace = true }
+tracing = { workspace = true }
+uuid = { workspace = true }
+
+[dev-dependencies]
+async-trait = { workspace = true }
+tempfile = "3"
+toml = "0.8"
+tokio = { workspace = true, features = ["rt-multi-thread", "macros"] }
+tracing-subscriber = { workspace = true }
