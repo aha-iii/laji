@@ -1,0 +1,609 @@
+syntax = "proto3";
+package laji.agent.v1;
+
+message PingRequest {}
+
+message PingResponse {
+  string version = 1;
+  uint64 uptime_ms = 2;
+  string socket_path = 3;
+}
+
+message GetVersionRequest {}
+
+message GetVersionResponse {
+  string version = 1;
+  string git_sha = 2;
+}
+
+// 本机用户信息：daemon 进程所在机器的 OS 会话身份，不含任何凭证。
+// 所有字段为 proto3 默认空串时表示该值在当前平台/环境下不可用（客户端渲染为 `-`）。
+message GetUserInfoRequest {}
+
+message GetUserInfoResponse {
+  // 登录用户名：Unix `USER`，Windows `USERNAME`。
+  string username = 1;
+  // 用户主目录：Unix `HOME`，Windows `USERPROFILE`。
+  string home_dir = 2;
+  // `std::env::consts::OS`：linux | windows | macos | ...
+  string os = 3;
+  // `std::env::consts::ARCH`：x86_64 | aarch64 | ...
+  string arch = 4;
+  // 主机名：Windows `COMPUTERNAME`，Unix `HOSTNAME`；均缺失时为空串。
+  string hostname = 5;
+  // laji 数据目录（`LAJI_DATA_DIR` 或平台默认）。
+  string data_dir = 6;
+  // daemon 版本；与 Ping.version 一致。
+  string daemon_version = 7;
+}
+
+message ShutdownRequest {}
+
+message ShutdownResponse {
+  // 收到请求时仍处于 EXECUTING 的 Run 数；daemon 会在返回后开始优雅退出。
+  uint32 active_runs = 1;
+}
+
+message ListToolsRequest {
+  // 非空 = 只列该 workspace 的连接器工具（`<workspace>/.laji/pet-mcp.json`）；
+  // 空 = 引擎全局清单（`config.toml`）。两边互不合并，见 ListMcpServersRequest。
+  string workspace_root = 1;
+}
+
+// 与 laji_core::ToolKind 对齐；策略引擎据此决定是否审批。
+enum ToolKind {
+  TOOL_KIND_UNSPECIFIED = 0;
+  TOOL_KIND_READ_ONLY = 1;
+  TOOL_KIND_WRITE = 2;
+  TOOL_KIND_EXECUTE = 3;
+}
+
+message ToolInfo {
+  // 全名：builtin:<name> 或 mcp:<server>:<tool>。
+  string name = 1;
+  string description = 2;
+  ToolKind kind = 3;
+  // JSON Schema（MCP inputSchema 序列化）；无参数时为 "{}" 或空。
+  string parameters_schema_json = 4;
+  // MCP 工具级开关：true = 用户禁用，不注册到 Agent；builtin 恒为 false/未设。
+  bool disabled = 5;
+}
+
+// MCP server 的连接状态机（`laji_mcp::ServerState`）。
+enum McpServerState {
+  MCP_SERVER_STATE_UNSPECIFIED = 0;
+  // 会话在线，工具已注册。
+  MCP_SERVER_STATE_ONLINE = 1;
+  // 启动 / 重载失败，已跳过；原因见 McpServerStatus.error。
+  MCP_SERVER_STATE_FAILED = 2;
+  // 运行中断连且已放弃自动重连（超过 `reconnect_max_attempts`）；工具返回 unavailable。
+  MCP_SERVER_STATE_DISCONNECTED = 3;
+  // 断连后正在按退避重连。
+  MCP_SERVER_STATE_RECONNECTING = 4;
+  // HTTP OAuth：未登录或已登出；须用户点「连接」并 authorize 后才可打开浏览器授权。
+  MCP_SERVER_STATE_NEEDS_AUTH = 5;
+}
+
+// 配置中的每个 MCP server 一条；error 非空表示启动失败并已被跳过。
+message McpServerStatus {
+  string name = 1;
+  string remote_name = 2;
+  string remote_version = 3;
+  uint32 tool_count = 4;
+  string error = 5;
+  // `stdio` | `http`（配置 `transport`）。
+  string transport = 6;
+  // `resources/list` + `resources/templates/list` 条目数；server 不支持 resources 时为 0。
+  uint32 resource_count = 7;
+  // `prompts/list` 条目数；server 不支持 prompts 时为 0。
+  uint32 prompt_count = 8;
+  // 最近一次成功完成工具 / 资源 / prompt 发现的时间（Unix ms）；从未成功为 0。
+  int64 last_refresh_ms = 9;
+  // 最近一次运行期错误（断连、重连失败、刷新失败）；与 error 不同：server 当前可能已恢复在线。
+  string last_error = 10;
+  McpServerState state = 11;
+  // transport = http 时的 URL（不含 headers / token）；stdio 为空。
+  string url = 12;
+}
+
+// MCP server 暴露的资源（`resources/list`）或资源模板（`resources/templates/list`）。
+// 模型通过只读工具 `mcp:<server>:read_resource(uri)` 读取。
+message McpResourceInfo {
+  string server = 1;
+  // 具体 URI，或 is_template = true 时的 RFC 6570 模板（如 `file:///{path}`）。
+  string uri = 2;
+  string name = 3;
+  string description = 4;
+  string mime_type = 5;
+  bool is_template = 6;
+}
+
+message ListToolsResponse {
+  repeated ToolInfo tools = 1;
+  repeated McpServerStatus mcp_servers = 2;
+  // 全部在线 server 的资源与资源模板；无 resources 能力的 server 不出现。
+  repeated McpResourceInfo resources = 3;
+}
+
+// 引擎有两份互不合并的 MCP 清单：
+// - 空 `workspace_root`：agent 面，`config.toml` 的 `[[mcp.servers]]`（桌面端由
+//   `mcp-custom.json` 同步过来）。
+// - 非空 `workspace_root`：该工作区自己的连接器 `<workspace>/.laji/pet-mcp.json`，
+//   只挂到这个工作区的宠物 Run 上，agent 面的 Run 看不到。
+message ListMcpServersRequest {
+  string workspace_root = 1;
+}
+
+message ListMcpServersResponse {
+  // 按配置顺序；未配置任何 server 时为空列表。
+  repeated McpServerStatus servers = 1;
+}
+
+// 重连并重新发现（tools / resources / prompts）；工具表按 `mcp:<name>:` 命名空间整体替换，
+// 正在执行的 Run 继续使用其开始时的工具快照，新 Run 才看到变化。
+message ReloadMcpServerRequest {
+  string name = 1;
+  // true = 用户点「连接 / 重连」；401 时可走 OAuth。false = 后台重连，401 仅置 NEEDS_AUTH。
+  bool authorize = 2;
+  // 与 ListMcpServersRequest 同一口径：非空 = 该工作区的连接器清单。
+  string workspace_root = 3;
+}
+
+message LogoutMcpServerRequest {
+  string name = 1;
+  // 与 ListMcpServersRequest 同一口径：非空 = 该工作区的连接器清单。
+  string workspace_root = 2;
+}
+
+message LogoutMcpServerResponse {
+  McpServerStatus server = 1;
+}
+
+message ReloadMcpServerResponse {
+  // 重载后的状态；重连失败时 state = FAILED、error 非空，但 RPC 仍返回 OK（失败属于 server 侧）。
+  McpServerStatus server = 1;
+  // 相对重载前的工具名差异（完整名 `mcp:<server>:<tool>`）。
+  repeated string tools_added = 2;
+  repeated string tools_removed = 3;
+}
+
+message McpPromptArgument {
+  string name = 1;
+  string description = 2;
+  bool required = 3;
+}
+
+message McpPromptInfo {
+  string server = 1;
+  string name = 2;
+  string description = 3;
+  repeated McpPromptArgument arguments = 4;
+}
+
+// `prompts/list`；server 为空 = 全部在线 server。未知 server → NOT_FOUND。
+message ListMcpPromptsRequest {
+  string server = 1;
+}
+
+message ListMcpPromptsResponse {
+  repeated McpPromptInfo prompts = 1;
+}
+
+// `prompts/get`：把 server 端 prompt 模板按参数展开。客户端（CLI `run --mcp-prompt`）
+// 把返回的消息文本拼成 user prompt 再 CreateRun；daemon 不缓存结果。
+message GetMcpPromptRequest {
+  string server = 1;
+  string name = 2;
+  map<string, string> arguments = 3;
+}
+
+message McpPromptMessage {
+  // `user` | `assistant`。
+  string role = 1;
+  // 文本内容；非文本块（image / resource）渲染为 `[image ...]` / `[resource <uri>]` 占位。
+  string text = 2;
+}
+
+message GetMcpPromptResponse {
+  string description = 1;
+  repeated McpPromptMessage messages = 2;
+}
+
+// 代码索引（laji-index）状态查询；workspace_root 须为已存在目录（daemon 侧 canonicalize）。
+message IndexStatusRequest {
+  string workspace_root = 1;
+}
+
+message IndexStatusResponse {
+  // canonical 路径；与 index.db 内的分库键一致。
+  string workspace_root = 1;
+  // false = `[index].enabled = false` 或索引库不可用；其余字段无意义。
+  bool enabled = 2;
+  // 至少完成过一次索引。
+  bool indexed = 3;
+  // 正在进行增量 / 全量索引；progress_* 为已处理 / 总文件数。
+  bool indexing = 4;
+  uint32 progress_done = 5;
+  uint32 progress_total = 6;
+  uint32 file_count = 7;
+  uint32 chunk_count = 8;
+  uint32 symbol_count = 9;
+  uint32 embedding_count = 10;
+  int64 last_indexed_ms = 11;
+  uint32 last_duration_ms = 12;
+  // 命中 `[index].max_files` 上限，索引不完整。
+  bool truncated = 13;
+}
+
+// 清空该 workspace 的索引并同步全量重建；返回重建后的状态。
+message RebuildIndexRequest {
+  string workspace_root = 1;
+}
+
+message RebuildIndexResponse {
+  IndexStatusResponse status = 1;
+  uint32 files_indexed = 2;
+  uint32 files_skipped = 3;
+  uint32 duration_ms = 4;
+}
+
+// 模型网关：`[[model.profiles]]` 与任务路由能力；Composer 模型下拉同步用。
+message ModelProfileInfo {
+  string name = 1;
+  string provider = 2;
+  string model_id = 3;
+  bool supports_tools = 4;
+  bool supports_reasoning = 5;
+}
+
+message ListModelProfilesRequest {}
+
+message ListModelProfilesResponse {
+  // `[model.routing].default` 解析出的 profile 名（旧单配置为 "default"）。
+  string default_profile = 1;
+  // `[model.routing.by_approval_mode]` 是否至少配置一项（客户端可默认选 Auto）。
+  bool task_routing = 2;
+  // `[model.routing.by_stage]` 是否至少配置一项。
+  bool stage_routing = 3;
+  repeated ModelProfileInfo profiles = 4;
+}
+
+// Desktop 创意工坊安装的插件包（`plugins-registry.json`）；只读诊断。
+message PluginInfo {
+  string id = 1;
+  string version = 2;
+  string path = 3;
+  bool enabled = 4;
+  uint32 skill_count = 5;
+  uint32 mcp_count = 6;
+  uint32 rule_count = 7;
+  uint32 workbench_count = 8;
+  uint32 context_layer_count = 9;
+  uint32 expert_count = 10;
+}
+
+message ListPluginsRequest {}
+
+message ListPluginsResponse {
+  string registry_path = 1;
+  repeated PluginInfo plugins = 2;
+}
+
+// 重读本地 `config.toml` 并热更新 ModelRouter + MCP 槽位（无需整进程 restart）。
+message ReloadLocalConfigRequest {}
+
+message ReloadLocalConfigResponse {
+  // 1 = router 已按最新 `[model]` 重建；0 = 与重载前 profile 数相同且 merge 未变（仍可能更新了 api_key 等字段）。
+  uint32 model_profiles_updated = 1;
+  repeated string mcp_added = 2;
+  repeated string mcp_removed = 3;
+  repeated string mcp_reloaded = 4;
+  // 非空 = 部分失败（如 config 校验失败时 RPC 直接 INVALID_ARGUMENT，不会填此字段）。
+  string error = 5;
+}
+
+// —— 生效配置的读写面（设置页）：只暴露宽名单键，密钥类字段永不返回。
+//
+// 与 `ReloadLocalConfig` 的分工：那个只能「重读」，本对是「读生效值 + 写回 config.toml 并重载」。
+// 之所以要它们：设置页的值以前只能走应用侧 settings 并随 `CreateRunRequest` 传参，
+// 于是 UI 显示的默认值与 daemon 实际生效值可能不是同一份（Claude Code #29026 同类）。
+
+message ConfigEntry {
+  // 点分键，如 `runtime.approval_timeout_secs`；顺序与 daemon 宽名单一致。
+  string key = 1;
+  // 当前生效值（统一字符串化）；bool → "true"/"false"。
+  string value = 2;
+  // 值的类型：`u32` | `bool` | `string`，供设置页选控件。
+  string kind = 3;
+  // 单位（如 `秒`）；空 = 无。由客户端 i18n 决定具体文案，这里只给稳定单位码。
+  string unit = 4;
+  // 允许范围（字符串化的整数）；空 = 无约束。
+  string min = 5;
+  string max = 6;
+  // 仅展示不可改（如受保护路径 / 出厂硬拒）。
+  bool readonly = 7;
+}
+
+message GetConfigRequest {}
+
+message GetConfigResponse {
+  // `config.toml` 的绝对路径（展示 / 「在编辑器中打开」）。
+  string config_path = 1;
+  repeated ConfigEntry entries = 2;
+}
+
+message UpdateConfigRequest {
+  // 要改的键值（点分键 → 字符串值）。非宽名单键 → INVALID_ARGUMENT。
+  map<string, string> values = 1;
+}
+
+message UpdateConfigResponse {
+  // 重载后**重新读回**的生效值（只含本次请求涉及的键）——客户端据此刷新界面，
+  // 保证「UI 显示 = daemon 生效」而不是写入后自行乐观更新。
+  repeated ConfigEntry entries = 1;
+  // 非空 = 部分失败说明；校验不通过时 RPC 直接 INVALID_ARGUMENT。
+  string error = 2;
+}
+
+// —— 模型密钥：daemon 是唯一持有者，客户端只负责加密封装与推送。
+//
+// 不继续用环境变量的三个理由：
+//  1. env 会被 daemon spawn 的每个工具子进程继承（crates 里没有 `env_remove` /
+//     `env_clear`），一次 `bash -c env` 就能读到明文；
+//  2. env 在进程启动时固定，改 key 必须重启 daemon；
+//  3. 谁 spawn daemon 谁注入 —— VS Code 扩展不 spawn，于是永远改不到 key。
+// 内存表的生命周期 = daemon 进程：restart 后由连上的客户端重新推送。
+
+message SetModelKeyRequest {
+  // `[[model.profiles]].name`；空串 = 全局 key（回退链末端，等价旧的 `LAJI_API_KEY`）。
+  string model = 1;
+  // 明文 key：只进内存，不落盘、不进日志、不回写 config.toml。
+  string api_key = 2;
+}
+
+message SetModelKeyResponse {
+  // 写入后该 scope 是否在内存表中（空 key 视为清除）。
+  bool present = 1;
+}
+
+message ClearModelKeyRequest {
+  // 空串 = 清除全局 key。
+  string model = 1;
+}
+
+message ClearModelKeyResponse {
+  // false = 本来就没有，无需变更。
+  bool cleared = 1;
+}
+
+message DescribeModelKeysRequest {}
+
+message ModelKeyStatus {
+  // 空串 = 全局 key 条目。
+  string model = 1;
+  // 内存表（客户端推送）里有可用 key。
+  bool present = 2;
+  // 该 profile 声明的 `api_key_env`；空 = 未声明（走 LAJI_API_KEY / 厂商默认变量）。
+  string api_key_env = 3;
+  // `api_key_env` 指向的变量此刻是否非空。
+  bool env_present = 4;
+}
+
+message DescribeModelKeysResponse {
+  repeated ModelKeyStatus keys = 1;
+  // `LAJI_API_KEY` 此刻是否非空（旧版客户端注入的全局回退）。
+  bool laji_env_present = 2;
+}
+
+// —— 记忆（Memory V2）：Settings → 记忆 页的读写面（仅**项目记忆**）。
+//
+// 直接操作 store（mens0 / legacy）而不是 `<workspace>/.laji/memory.md`：该文件是
+// `export_markdown` 的**单向导出视图**，Run 启动 / 每次 `remember` / 会话 digest 都会
+// 被 store 全量覆盖。手改该文件删除的行会在下次导出时原样复活，因此 UI 的增删改
+// 必须带条目 id 落到 store。
+//
+// 全局记忆（`data_dir/memory.md`）不在此列：它是纯用户文件，只由 `laji memory edit --global`
+// 写入，没有任何流程会用 store 覆盖它，因此由客户端直接编辑文件。
+
+message MemoryEntryInfo {
+  string id = 1;
+  // 单行要点（≤1024 字节）。
+  string content = 2;
+  // user_confirmed | user_said | tool_result | session_digest | inferred。
+  string source = 3;
+  double confidence = 4;
+  int64 created_at_ms = 5;
+  // 本条目取代的旧 id（`correct` 产生）；空 = 全新条目。
+  string supersedes = 6;
+  bool revoked = 7;
+}
+
+message ListMemoryRequest {
+  // workspace 根路径（绝对）。
+  string workspace = 1;
+}
+
+message ListMemoryResponse {
+  // canonical workspace 键（与 Run 管线同域）。
+  string workspace_id = 1;
+  // 导出视图路径 `.laji/memory.md`；仅供展示与「在编辑器中打开」。
+  string markdown_path = 2;
+  // mens0_embedded | legacy。
+  string backend = 3;
+  // 当前活跃条目（不含 revoked），按 created_at 升序。
+  repeated MemoryEntryInfo entries = 4;
+}
+
+message WriteMemoryRequest {
+  string workspace = 1;
+  // 单行、≤1024 字节；含换行 → INVALID_ARGUMENT。
+  string content = 2;
+}
+
+message WriteMemoryResponse {
+  bool ok = 1;
+  // appended | duplicate | rejected | conflict。
+  string outcome = 2;
+  string entry_id = 3;
+  string reason = 4;
+}
+
+message RevokeMemoryRequest {
+  string workspace = 1;
+  string id = 2;
+}
+
+message RevokeMemoryResponse {
+  bool ok = 1;
+  string reason = 2;
+}
+
+message SupersedeMemoryRequest {
+  string workspace = 1;
+  // 被更正的旧条目 id。
+  string id = 2;
+  string content = 3;
+}
+
+message SupersedeMemoryResponse {
+  bool ok = 1;
+  // appended | duplicate | rejected | conflict。
+  string outcome = 2;
+  // 新条目 id。
+  string entry_id = 3;
+  string reason = 4;
+}
+
+// 一条挂起待裁决的候选事实（belief defer 队列）。
+//
+// 产生：写入时仲裁器判不了 —— 新内容与既有条目「范围相近但无法确定」，既不能自动强化也
+// 不能自动取代。消费：设置页「待裁决」卡与 CLI `laji memory defers` / `resolve`。
+message DeferredMemoryInfo {
+  string id = 1;
+  // 候选正文（单行）。
+  string candidate_content = 2;
+  // 与哪条既有条目相似（采纳时取代它）；空 = 当时没定位到具体条目。
+  string conflicts_with_id = 3;
+  // 冲突条目的当前正文；空 = 该条目已不存在（或未定位）。裁决要对照两边的正文。
+  string conflicts_with_content = 4;
+  // 仲裁器给出的可读理由（回答「为什么没自动记住」）。
+  string reason = 5;
+  int64 created_at_ms = 6;
+}
+
+message ListDeferredMemoriesRequest {
+  string workspace = 1;
+}
+
+message ListDeferredMemoriesResponse {
+  string workspace_id = 1;
+  // 按创建时间升序；一次未裁决的候选一条。
+  repeated DeferredMemoryInfo defers = 2;
+}
+
+message ResolveDeferredMemoryRequest {
+  string workspace = 1;
+  string id = 2;
+  // true = 采纳候选（写入语义层，有冲突条目时先取代它）；false = 维持既有条目，候选丢弃。
+  bool accept = 3;
+}
+
+message ResolveDeferredMemoryResponse {
+  bool ok = 1;
+  // 采纳时写入的新条目 id；维持旧条目时为空。
+  string entry_id = 2;
+  string reason = 3;
+}
+
+// —— 安全域：设置页展示「当前生效」的只读清单。
+//
+// 清单**编译在 daemon 二进制里**（`laji-security` 的 `protection::builtin_groups` /
+// `hard_deny::builtin_catalog`）。客户端不复制第二份：硬拒清单一旦在客户端漂移，
+// 用户会以为某条命令被允许而实际在 daemon 侧照旧拒绝（或反之），这是最坏的一类误导。
+
+message ProtectedPathGroup {
+  // 稳定机器可读 id：system | credentials | autostart | agent_self | user_added。
+  string id = 1;
+  // 展示名。
+  string label = 2;
+  // 组内条目（清单里的原始写法，直接展示）。
+  repeated string entries = 3;
+}
+
+message GetSecurityCatalogRequest {}
+
+message GetSecurityCatalogResponse {
+  // 当前生效的受保护路径分组，含用户在 `[security.protected].extra` 追加的组。
+  repeated ProtectedPathGroup protected_groups = 1;
+  // 出厂硬拒清单的展示文本；命中即拒绝，不可被任何规则或档位解除。
+  repeated string hard_deny = 2;
+}
+
+message SetSecurityRelaxRequest {
+  // 放开时长（分钟）；`0` = 立即收回。上限 24 小时，超出按上限截断。
+  uint32 minutes = 1;
+}
+
+message SetSecurityRelaxResponse {
+  // 设置完成后剩余的秒数；`0` 表示未处于放开状态。
+  uint32 seconds_left = 1;
+}
+
+service AgentDaemon {
+  rpc Ping(PingRequest) returns (PingResponse);
+  rpc GetVersion(GetVersionRequest) returns (GetVersionResponse);
+  // 当前注册的全部工具（builtin + MCP）与 MCP server 连接状态；诊断用。
+  rpc ListTools(ListToolsRequest) returns (ListToolsResponse);
+  // 优雅退出：停止接受新连接、清理 socket/pid 后进程结束。
+  // 仅本机 Unix socket（0600）可达，无需额外鉴权。
+  rpc Shutdown(ShutdownRequest) returns (ShutdownResponse);
+  // 代码索引状态；`enabled=false` 表示索引未启用。
+  rpc IndexStatus(IndexStatusRequest) returns (IndexStatusResponse);
+  // 同步重建索引（大仓库可能耗时数十秒；客户端应设置足够的超时）。
+  rpc RebuildIndex(RebuildIndexRequest) returns (RebuildIndexResponse);
+  // MCP server 当前状态（transport / 在线 / 工具·资源·prompt 数 / 最近错误 / 上次刷新时间）。
+  rpc ListMcpServers(ListMcpServersRequest) returns (ListMcpServersResponse);
+  // 重连 + 重新发现单个 server；未配置的名字 → NOT_FOUND。同步执行，握手上限 120 s。
+  rpc ReloadMcpServer(ReloadMcpServerRequest) returns (ReloadMcpServerResponse);
+  // 登出 OAuth MCP：清除 token 缓存、断开会话，状态置 NEEDS_AUTH。
+  rpc LogoutMcpServer(LogoutMcpServerRequest) returns (LogoutMcpServerResponse);
+  // server 端 prompt 模板列表。
+  rpc ListMcpPrompts(ListMcpPromptsRequest) returns (ListMcpPromptsResponse);
+  // 展开一个 prompt 模板；server 离线 → UNAVAILABLE，缺少必填参数 → INVALID_ARGUMENT。
+  rpc GetMcpPrompt(GetMcpPromptRequest) returns (GetMcpPromptResponse);
+  // 已配置的模型 profile 与路由能力（G-03）；旧 daemon → UNIMPLEMENTED。
+  rpc ListModelProfiles(ListModelProfilesRequest) returns (ListModelProfilesResponse);
+  // 已安装插件包（Desktop Workshop）；registry 缺失时返回空列表。
+  rpc ListPlugins(ListPluginsRequest) returns (ListPluginsResponse);
+  // 重读 `%LOCALAPPDATA%/laji/config.toml`（或 `LAJI_DATA_DIR`）并热更新模型路由与 MCP；旧 daemon → UNIMPLEMENTED。
+  rpc ReloadLocalConfig(ReloadLocalConfigRequest) returns (ReloadLocalConfigResponse);
+  // 生效配置的只读面（设置页）：宽名单键 + 当前生效值；密钥类字段永不返回。旧 daemon → UNIMPLEMENTED。
+  rpc GetConfig(GetConfigRequest) returns (GetConfigResponse);
+  // 改宽名单键：校验范围 → 保注释编辑 `config.toml` → 原子替换 → 热重载；
+  // 返回重载后的生效值；键不在宽名单或值越界 → INVALID_ARGUMENT。旧 daemon → UNIMPLEMENTED。
+  rpc UpdateConfig(UpdateConfigRequest) returns (UpdateConfigResponse);
+
+  // 模型密钥：daemon 内存持有，改完立即生效（无需重启进程）。
+  rpc SetModelKey(SetModelKeyRequest) returns (SetModelKeyResponse);
+  rpc ClearModelKey(ClearModelKeyRequest) returns (ClearModelKeyResponse);
+  rpc DescribeModelKeys(DescribeModelKeysRequest) returns (DescribeModelKeysResponse);
+  // 本机用户信息（OS 会话身份）；仅本机 socket 可达，等价于 Ping 的信息等级。
+  rpc GetUserInfo(GetUserInfoRequest) returns (GetUserInfoResponse);
+  // 记忆条目列表（结构化 store，不是 `.laji/memory.md` 导出视图）。
+  rpc ListMemory(ListMemoryRequest) returns (ListMemoryResponse);
+  // 新增一条记忆：source = user_confirmed、confidence = 1.0；随后刷新导出视图。
+  rpc WriteMemory(WriteMemoryRequest) returns (WriteMemoryResponse);
+  // 软删除（revoked）一条记忆；随后刷新导出视图。条目不存在 → NOT_FOUND。
+  rpc RevokeMemory(RevokeMemoryRequest) returns (RevokeMemoryResponse);
+  // 更正一条记忆：新条目 `supersedes` 旧 id，旧条目置 revoked；随后刷新导出视图。
+  rpc SupersedeMemory(SupersedeMemoryRequest) returns (SupersedeMemoryResponse);
+  // 挂起待裁决的候选事实（belief defer 队列）；旧 daemon → UNIMPLEMENTED。
+  rpc ListDeferredMemories(ListDeferredMemoriesRequest) returns (ListDeferredMemoriesResponse);
+  // 裁决一条挂起项；采纳时刷新导出视图。id 不存在/已裁决 → `ok = false`（幂等，非错误）。
+  rpc ResolveDeferredMemory(ResolveDeferredMemoryRequest) returns (ResolveDeferredMemoryResponse);
+  // 当前生效的安全清单（受保护路径分组 + 出厂硬拒），设置页只读展示用；旧 daemon → UNIMPLEMENTED。
+  rpc GetSecurityCatalog(GetSecurityCatalogRequest) returns (GetSecurityCatalogResponse);
+  // 临时放开：在给定时长内把「需要确认」降为放行（受保护路径与出厂硬拒仍拒绝）。
+  // `minutes = 0` 立即收回。旧 daemon → UNIMPLEMENTED。
+  rpc SetSecurityRelax(SetSecurityRelaxRequest) returns (SetSecurityRelaxResponse);
+}

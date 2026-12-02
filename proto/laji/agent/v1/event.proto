@@ -1,0 +1,500 @@
+syntax = "proto3";
+package laji.agent.v1;
+
+enum RunStatus {
+  RUN_STATUS_UNSPECIFIED = 0;
+  RUN_STATUS_CREATED = 1;
+  RUN_STATUS_EXECUTING = 2;
+  RUN_STATUS_AWAITING_APPROVAL = 3;
+  RUN_STATUS_COMPLETED = 4;
+  RUN_STATUS_FAILED = 5;
+  RUN_STATUS_CANCELLED = 6;
+}
+
+message RunStatusChanged {
+  RunStatus status = 1;
+}
+
+// AssistantDelta 的正文类别。TEXT 取值 0：旧 daemon 写入的事件没有 kind 字段，
+// 解码后自然落到 TEXT，客户端无需区分新旧数据。
+enum DeltaKind {
+  // 面向用户的回答正文。
+  DELTA_KIND_TEXT = 0;
+  // 模型的推理 / 思考过程（Anthropic `thinking` block、OpenAI 兼容 `reasoning_content`）。
+  // 不进入对话历史，不落审计；客户端可折叠展示。
+  DELTA_KIND_REASONING = 1;
+}
+
+message AssistantDelta {
+  string text_delta = 1;
+  DeltaKind kind = 2;
+}
+
+message ToolCallStarted {
+  string call_id = 1;
+  string tool_name = 2;
+  string arguments_json = 3;
+  // Write tools: unified diff computed at start (same as approval preview).
+  // Empty for read/search/shell tools and older daemons.
+  string preview = 4;
+  // 模型给这次调用写的动作短语（内置工具的 `intent` 参数），UI 当作步骤行标题。
+  // 空 = 模型没写或旧 daemon。
+  string intent = 5;
+}
+
+// Side spill / read_tool_artifact harness metadata; older daemons omit the whole message.
+message SideEvidenceMeta {
+  string bundle_id = 1;
+  string artifact_rel_path = 2;
+  uint32 total_bytes = 3;
+  // Harness primary token before 「查询返回」, e.g. entity value or MCP tool short name.
+  string origin_label = 4;
+}
+
+message ToolCallFinished {
+  string call_id = 1;
+  bool ok = 2;
+  string output = 3;
+  uint32 output_bytes = 4;
+  uint32 duration_ms = 5;
+  SideEvidenceMeta side_evidence = 6;
+}
+
+// 工具执行期间的输出增量（如 `builtin:run_terminal` 的 stdout/stderr 逐行）。
+// 同一 call_id 可多次推送；最终仍以 tool_finished.output 为准。
+message ToolOutputDelta {
+  string call_id = 1;
+  string text_delta = 2;
+}
+
+// 长耗时只读工具（索引、grep 回退扫描等）执行期间的进度心跳。
+// 同一 call_id 可多次推送；done/total 均为 0 时表示无计数进度（仅 detail 文案）。
+message ToolCallProgress {
+  string call_id = 1;
+  // indexing | searching | reading | running
+  string phase = 2;
+  string detail = 3;
+  uint32 done = 4;
+  uint32 total = 5;
+}
+
+message RunMetrics {
+  uint32 input_tokens = 1;
+  uint32 output_tokens = 2;
+  uint32 tool_calls = 3;
+  uint32 wall_ms = 4;
+  // 本 Run 全部模型调用的估算成本，单位微美元（1 USD = 1_000_000）。价格来自 profile 覆盖或内置
+  // 价格表（`crates/laji-model/prices.toml`）；型号未知时为 0。
+  uint64 cost_usd_micros = 5;
+  // 命中 provider prompt cache 的输入 token（Anthropic `cache_read_input_tokens` /
+  // OpenAI `prompt_tokens_details.cached_tokens`）；已包含在 input_tokens 内，按 cache_read 单价计费。
+  uint32 cache_read_tokens = 6;
+  // 至少一次模型响应来自本地响应缓存（`[model.cache]`）；缓存命中的调用 token 与成本计 0。
+  bool cached = 7;
+  // 最终使用的模型 profile 名（回退后为回退目标）；旧 `[model]` 单配置为 "default"，请求显式指定
+  // provider/model_id 且不匹配任一 profile 时为空。
+  string profile = 8;
+  // 本 Run 的模型调用次数（含对话压缩摘要调用）。
+  uint32 model_calls = 9;
+}
+
+message RunError {
+  string code = 1;
+  string message = 2;
+}
+
+// Loop 在执行有副作用的工具前停在 AWAITING_APPROVAL，等待客户端 ApproveTool。
+// 客户端据 call_id 回应；超时（Run wall budget）按拒绝处理。
+message ToolApprovalRequested {
+  string call_id = 1;
+  string tool_name = 2;
+  string arguments_json = 3;
+  // 策略给出的人类可读原因，例如 "shell command not in allow list"。
+  string reason = 4;
+  // 工具给出的效果预览（写类工具为 unified diff）；空 = 该工具无预览。
+  // 由 daemon 截断到可读长度，客户端直接展示。
+  string preview = 5;
+  // 命中来源，稳定机器可读：`security:{gate}`（如 security:egress）· `security:mcp_grant` ·
+  // `policy:approval`；空 = 未知。客户端据此显示来源标签，而不是让用户自己去猜。
+  string source = 6;
+  // 命中风险：low / medium / high / critical；空 = 未知（策略层没给风险，如 MCP 逐次授权）。
+  string risk = 7;
+  // 距审批截止的剩余秒数（Run wall budget）；0 = 未知。到点按拒绝处理。
+  uint32 timeout_secs = 8;
+}
+
+enum FileChangeKind {
+  FILE_CHANGE_KIND_UNSPECIFIED = 0;
+  FILE_CHANGE_KIND_CREATED = 1;
+  FILE_CHANGE_KIND_MODIFIED = 2;
+  FILE_CHANGE_KIND_DELETED = 3;
+  FILE_CHANGE_KIND_RENAMED = 4;
+}
+
+message FileChange {
+  // 相对 workspace 的路径（`/` 分隔）；rename 时为新路径。
+  string path = 1;
+  FileChangeKind kind = 2;
+  uint32 added_lines = 3;
+  uint32 removed_lines = 4;
+  // kind == RENAMED 时的原路径；其它为空。
+  string previous_path = 5;
+}
+
+// 写类工具成功落盘后发出（每次调用一条）；Run 正常结束时再发一条 is_summary=true 的
+// 汇总（按路径合并、行数累加）。checkpoint_id 指向本 Run 的 checkpoint，
+// `RestoreCheckpoint` 可把这些文件恢复到 Run 开始前的状态。
+message FilesChanged {
+  string checkpoint_id = 1;
+  repeated FileChange files = 2;
+  bool is_summary = 3;
+}
+
+// 对话历史被压缩：早期 assistant/tool 轮次被一条 `[Conversation summary]` user 消息替代，
+// 最近若干轮原样保留。token 为估算值（4 chars ≈ 1 token），用于展示与审计，不作计费依据。
+message ContextCompacted {
+  uint32 before_tokens = 1;
+  uint32 after_tokens = 2;
+  uint32 messages_before = 3;
+  uint32 messages_after = 4;
+  // true = 摘要由模型生成；false = 模型调用失败，退化为机械截断摘要。
+  bool summarized_by_model = 5;
+  uint32 pruned_chars = 6;
+  uint32 collapsed_reads = 7;
+  bool cache_aware_summary = 8;
+  string compaction_id = 9;
+  // 本次压缩降级的图片：完全剥离（只剩可 read_file 回看的占位符）与降采样保留的张数。
+  // Desktop 据此提示「已压缩 N 张图片为引用」，并给出一键重新贴回。
+  uint32 stripped_images = 10;
+  uint32 downsampled_images = 11;
+  // 仍可回看的原图/资产路径（workspace 相对），供 UI 还原与用户核对。
+  repeated string omitted_image_paths = 12;
+}
+
+// 压缩前对超长 tool result 做 head/tail 剪枝；每条 tool message 一条事件。
+message ToolResultPruned {
+  string call_id = 1;
+  uint32 chars_before = 2;
+  uint32 chars_after = 3;
+  // 剪枝前全文 SHA-256 hex；审计用，不含正文。
+  string original_hash = 4;
+}
+
+// 每轮首包或压缩后发送；供 Desktop/VS Code Context 侧栏展示 token 分解与压力比。
+message ContextBreakdown {
+  uint32 request_pressure_tokens = 1;
+  uint32 static_prefix_tokens = 2;
+  uint32 dynamic_context_tokens = 3;
+  uint32 history_tokens = 4;
+  uint32 max_context_tokens = 5;
+  float pressure_ratio = 6;
+  bool estimated_from_provider = 7;
+  repeated string recent_actions = 8;
+}
+
+// `RestoreCheckpoint` 完成后追加到该 checkpoint 所属 Run 的事件流。
+// 这是唯一一种出现在终态 `RunStatusChanged` 之后的事件：Run 已结束，回滚是对其
+// 结果的后续操作。event_seq 续接原有序号；StreamRun 回放历史时会带出它。
+message CheckpointRestored {
+  // 被恢复到的 checkpoint（Run 开始前快照，或某次 undo 快照）。
+  string checkpoint_id = 1;
+  // 恢复前为当前状态新建的 undo checkpoint；对它再 Restore 即撤销本次回滚。
+  string undo_checkpoint_id = 2;
+  // 逐文件结果计数；与 RestoreCheckpointResponse.files 的 status 一一对应。
+  uint32 restored = 3;
+  uint32 deleted = 4;
+  uint32 skipped = 5;
+  uint32 failed = 6;
+}
+
+// `builtin:spawn_subagent` 在父 Run 内创建了子 Run。子 Run 有自己的事件流
+// （`StreamRun{run_id: child_run_id}`）；父流只记录边界。
+message SubagentStarted {
+  string child_run_id = 1;
+  // 交给子 agent 的任务描述（工具参数 `task` 原文）。
+  string task = 2;
+  // `explore`（只读工具集）| `general`（继承父 Run 的审批模式）。
+  string kind = 3;
+}
+
+// 子 Run 终结，其最终 assistant 文本已作为工具输出回灌父 Run。
+message SubagentFinished {
+  string child_run_id = 1;
+  // 子 Run 的终态。
+  RunStatus status = 2;
+  // 回灌给父 Run 的摘要长度（字节），不含正文；正文见子 Run 事件流。
+  uint32 summary_len = 3;
+}
+
+// Plan 模式：模型给出计划后 Loop 停在 AWAITING_APPROVAL，等待客户端用
+// `ApproveTool{call_id, approved, edited_plan}` 决定。approved=true 且 edited_plan 为空 =
+// 按原计划执行；approved=true 且 edited_plan 非空 = 按用户修改后的计划执行；
+// approved=false = Run 以 CANCELLED 结束。
+message PlanProposed {
+  // 回应时使用的 call_id（固定值，见 runtime `PLAN_CALL_ID`）。
+  string call_id = 1;
+  // 计划正文（Markdown）：最后一条 assistant 文本中的 `## Plan` 段，缺失时为整段文本。
+  string plan_markdown = 2;
+  // 计划已落盘的工作区相对路径（`.laji/plans/<日期>-<slug>.plan.md`，正斜杠）。
+  // 客户端计划页签直接打开它；老 daemon 不回传，届时前端回退到按标题推导的虚拟路径。
+  string plan_path = 3;
+}
+
+message TodoItem {
+  string id = 1;
+  string content = 2;
+  TodoStatus status = 3;
+}
+
+enum TodoStatus {
+  TODO_STATUS_UNSPECIFIED = 0;
+  TODO_STATUS_PENDING = 1;
+  TODO_STATUS_IN_PROGRESS = 2;
+  TODO_STATUS_COMPLETED = 3;
+  TODO_STATUS_CANCELLED = 4;
+}
+
+// `builtin:update_todos` 被调用：整份列表替换（不是增量）。daemon 同时把列表写入
+// `runs.todos_json`，`GetRun` 不回传它，回放事件流即可重建。
+message TodosUpdated {
+  repeated TodoItem todos = 1;
+}
+
+// Plan 模式的用户决定已处理。approved=true 时 daemon 已创建续接 Run
+// （`parent_run_id` = 本 Run，审批模式为 daemon 默认 Ask/Auto），客户端应转而订阅它；
+// approved=false 时本 Run 紧接着以 CANCELLED 终结。
+message PlanResolved {
+  bool approved = 1;
+  // approved=true 时非空。
+  string continuation_run_id = 2;
+  // 用户提交了修改后的计划（`ApproveToolRequest.edited_plan` 非空）。
+  bool edited = 3;
+}
+
+// 模型网关在本 Run 内把后续调用切换到回退 profile（`[model.routing].fallbacks`）。
+// 触发条件：主 profile 连续 `fallback_after_failures` 次可重试失败（`retry_on`：429 / 5xx / 超时）。
+// 切换在本 Run 内粘住：之后的模型调用（含对话压缩、Plan 续接 Run 沿用的模型）都用新 profile；
+// `RunSummary.model` 同步更新为实际使用的模型。
+message ModelFallback {
+  // 切换前后的 profile 名；显式 provider/model_id 请求（无 profile）时 from_profile 为空。
+  string from_profile = 1;
+  string to_profile = 2;
+  // 最后一次失败的原因（截断的错误文本），例如 "http 429: rate limited (after 3 attempts)"。
+  string reason = 3;
+  // 切换前后的 `provider/model_id`，便于客户端直接展示。
+  string from_model = 4;
+  string to_model = 5;
+}
+
+// 模型网关因单个 MCP 工具 schema 不兼容，在本 Run 内跳过该工具后继续（不终止 Run）。
+message McpConnectorExcluded {
+  // MCP server 配置名（`[[mcp.servers]].name`）；非 MCP 工具时为空。
+  string server = 1;
+  // 被跳过的工具内部名（`mcp:<server>:<tool>` 或 builtin 名）。
+  string tool_name = 2;
+  // 模型或预检返回的原因（截断）。
+  string reason = 3;
+  // 恒为 1：每次事件只标记一个工具。
+  uint32 tools_removed = 4;
+}
+
+// Bind 前对用户问题做归纳/清洗后发出；供调试与 Context 侧栏展示检索 query。
+message QueryRefined {
+  repeated string search_queries = 1;
+  string intent = 2;
+  bool by_model = 3;
+}
+
+// 意图路由结果：requested vs effective tool surface，供 Timeline / Context 侧栏审计。
+enum IntentRouteTier {
+  INTENT_ROUTE_TIER_UNSPECIFIED = 0;
+  INTENT_ROUTE_TIER_EXPLICIT = 1;
+  INTENT_ROUTE_TIER_RULE = 2;
+  INTENT_ROUTE_TIER_LLM = 3;
+  INTENT_ROUTE_TIER_MERGED = 4;
+}
+
+message IntentRouted {
+  // 客户端 CreateRun.tool_surface：code | chat | creative
+  string requested_surface = 1;
+  // 本 Run 实际使用的 tool surface
+  string effective_surface = 2;
+  // 合并后的 intent：general | off_repo | implement | …
+  string intent = 3;
+  IntentRouteTier tier = 4;
+  // 可解释原因码（如 rule_arithmetic、auto_route_to_chat_surface）
+  repeated string reasons = 5;
+  // true：未暴露仓库 builtin / 省略索引预检索
+  bool suppress_repo_tools = 6;
+}
+
+// 严重歧义时 Loop 不进入工具循环，以 assistant 文本返回澄清问题并 Completed。
+message QueryClarificationRequested {
+  string question = 1;
+}
+
+// Agent 调用 `builtin:switch_mode` 后发出；客户端 ApproveTool 决定，随后 `ModeSwitchResolved`。
+message ModeSwitchRequested {
+  string call_id = 1;
+  // plan | auto | ask | readonly
+  string target_mode = 2;
+  string reason = 3;
+}
+
+// 用户对模式切换请求的处理结果。approved=true 且 target_mode=plan 时 continuation_run_id 非空。
+message ModeSwitchResolved {
+  bool approved = 1;
+  string target_mode = 2;
+  string continuation_run_id = 3;
+}
+
+message QuestionsOption {
+  string id = 1;
+  string label = 2;
+}
+
+// One wizard page; when `steps` is non-empty it takes precedence over legacy `prompt`/`options`.
+message QuestionStep {
+  string prompt = 1;
+  repeated QuestionsOption options = 2;
+  bool allow_custom = 3;
+  string custom_option_id = 4;
+  // 允许多选：客户端把勾选的选项用「、」拼成一句话回传。
+  bool multi_select = 5;
+}
+
+// Plan / 澄清：`builtin:ask_questions` 或 daemon 主动发问；ApproveTool + question_answer 回应。
+message QuestionsProposed {
+  string call_id = 1;
+  string prompt = 2;
+  repeated QuestionsOption options = 3;
+  bool allow_custom = 4;
+  string custom_option_id = 5;
+  repeated QuestionStep steps = 6;
+  bool multi_select = 7;
+}
+
+message QuestionsResolved {
+  string call_id = 1;
+  bool skipped = 2;
+  string answer = 3;
+}
+
+// Run 因工具、轮次或墙钟预算耗尽而暂停；客户端展示 Resume（Cursor 式）并由用户续跑。
+enum BudgetLimitKind {
+  BUDGET_LIMIT_KIND_UNSPECIFIED = 0;
+  BUDGET_LIMIT_KIND_TOOL_CALLS = 1;
+  BUDGET_LIMIT_KIND_TURNS = 2;
+  BUDGET_LIMIT_KIND_WALL_CLOCK = 3;
+}
+
+message BudgetLimitReached {
+  uint32 tool_calls_used = 1;
+  uint32 max_tool_calls = 2;
+  BudgetLimitKind limit_kind = 3;
+}
+
+// Media Plane：Vision 附件已纳入 model 请求。
+message MediaAttached {
+  string path = 1;
+  string mime_type = 2;
+  string source = 3;
+  uint32 bytes = 4;
+}
+
+// Media Plane：附件被拒绝（预算/二进制/vision 不支持等）。
+message MediaRejected {
+  string path = 1;
+  string reason = 2;
+}
+
+// 记忆写入事件：builtin:remember / forget_memory / correct_memory、Run 终态
+// session_digest 自动摘要、extract 用户原话提取，三条路径统一出一条事件。
+message MemoryWritten {
+  // write / forget / correct / digest / extract
+  string action = 1;
+  // appended / duplicate / rejected / conflict / revoked
+  string outcome = 2;
+  // 单行记忆内容（forget 为被删原文；correct 为修正后内容）
+  string note = 3;
+  string entry_id = 4;
+  // outcome=rejected / conflict 时的原因
+  string reason = 5;
+}
+
+// 模型本轮「推理段」关闭：此后本轮输出要么是回答正文，要么开始拼工具调用参数。
+//
+// 存在的理由：`AssistantDelta(kind=REASONING)` 是一个开区间——没有任何事件标记它结束。
+// 客户端只能靠「下一条 item 到达」反推推理行的耗时与静止时刻，于是从最后一个 reasoning
+// delta 到 `ToolCallStarted` 之间（模型正在流式生成工具参数，可能持续数秒）活动流仍停在
+// 「Think · 思考中」，而实际上模型已经想完、正在进行下一步。
+//
+// 客户端收到后应把该事件作为**不可见的尾标记**：不渲染行，但让时间线尾部离开 Think 行，
+// 使尾行落到「规划下一步」。只在真的存在推理段时发（无 reasoning delta 的轮次不发）。
+message ReasoningFinished {
+  // tool_call / stream_end。text 不发——那由随后的 AssistantDelta 自己接管尾部，
+  // 提前发会让「规划下一步」闪一下再被 Note 行顶掉。
+  string reason = 1;
+  // 本次推理段累计字符数（byte 长度），仅用于对账与观测。
+  uint32 reasoning_bytes = 2;
+}
+
+// 模型开始流式生成工具调用参数（Anthropic `content_block_start` 的 tool_use 块、
+// OpenAI 兼容路径的首个 `tool_calls` 分片）。
+//
+// 存在的理由：从 `ReasoningFinished` 到 `ToolCallStarted` 之间没有任何事件，而
+// `write_file` 的参数就是整份文件正文，逐 token 生成可持续数十秒——客户端在此期间
+// 只能显示「生成回复中」，时间线上什么都没有，看起来像卡死。这条事件带上工具名，
+// 让客户端当场把工具行（Write · 准备中）立到时间线上。
+//
+// 不可执行：参数尚未生成完，`call_id` 也可能还没交出来。执行仍以 `ToolCallStarted` 为准。
+message ToolArgsStreaming {
+  // 厂商在开流时已给出的调用 id；缺省为空串。
+  string call_id = 1;
+  // 内部工具名（如 builtin:write_file）；厂商尚未给出时为空串。
+  string tool_name = 2;
+}
+
+message RunEvent {
+  string run_id = 1;
+  uint64 event_seq = 2;
+  int64 timestamp_ms = 3;
+  oneof payload {
+    RunStatusChanged status_changed = 10;
+    AssistantDelta assistant_delta = 11;
+    ToolCallStarted tool_started = 12;
+    ToolCallFinished tool_finished = 13;
+    RunMetrics metrics = 14;
+    RunError error = 15;
+    ToolApprovalRequested approval_requested = 16;
+    // 17–19 预留给编辑管线；20 起为上下文引擎事件；21 起为 checkpoint 事件；
+    // 22–26 为 Agent 能力事件（子 agent / Plan / Todo）；27 起为模型网关事件。
+    FilesChanged files_changed = 17;
+    ContextCompacted context_compacted = 20;
+    CheckpointRestored checkpoint_restored = 21;
+    SubagentStarted subagent_started = 22;
+    SubagentFinished subagent_finished = 23;
+    PlanProposed plan_proposed = 24;
+    TodosUpdated todos_updated = 25;
+    PlanResolved plan_resolved = 26;
+    ModelFallback model_fallback = 27;
+    McpConnectorExcluded mcp_connector_excluded = 28;
+    ContextBreakdown context_breakdown = 29;
+    ToolResultPruned tool_result_pruned = 30;
+    ToolOutputDelta tool_output_delta = 31;
+    QueryRefined query_refined = 32;
+    QueryClarificationRequested query_clarification_requested = 33;
+    ModeSwitchRequested mode_switch_requested = 34;
+    ModeSwitchResolved mode_switch_resolved = 35;
+    QuestionsProposed questions_proposed = 36;
+    QuestionsResolved questions_resolved = 37;
+    BudgetLimitReached budget_limit_reached = 38;
+    IntentRouted intent_routed = 39;
+    ToolCallProgress tool_progress = 40;
+    MediaAttached media_attached = 41;
+    MediaRejected media_rejected = 42;
+    MemoryWritten memory_written = 43;
+    ReasoningFinished reasoning_finished = 44;
+    ToolArgsStreaming tool_args_streaming = 45;
+  }
+}

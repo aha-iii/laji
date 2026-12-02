@@ -1,0 +1,592 @@
+syntax = "proto3";
+package laji.agent.v1;
+
+import "laji/agent/v1/event.proto";
+
+enum RunMode {
+  RUN_MODE_UNSPECIFIED = 0;
+  RUN_MODE_AGENT = 1;
+  RUN_MODE_INLINE = 2;
+  RUN_MODE_PLAN = 3;
+}
+
+// 编辑器选区：结构化传给 daemon，由上下文引擎作为 L2 注入（受 `[context].selection_tokens`
+// 预算约束），不再由客户端拼进 user_prompt。
+message Selection {
+  // 相对 workspace_root 的路径（`/` 分隔）；daemon 校验在工作区内。
+  string path = 1;
+  // 1-based，含两端。end_line < start_line 或 start_line == 0 视为非法，该条被忽略并在 prompt 中标注。
+  uint32 start_line = 2;
+  uint32 end_line = 3;
+  // 选区文本。空 = daemon 从磁盘读取 [start_line, end_line]（CLI 用法）；
+  // 非空 = 以客户端提供的内容为准（编辑器未保存的修改也能带上）。
+  string text = 4;
+}
+
+// IDE Problems 面板诊断；由客户端在 CreateRun 时采集，daemon 注入 system prompt（L2）。
+message Diagnostic {
+  string path = 1;
+  uint32 line = 2;
+  uint32 column = 3;
+  // error | warning | info
+  string severity = 4;
+  string message = 5;
+  string source = 6;
+}
+
+// 集成终端快照；cwd / 最近命令来自 shell integration（不可用则为空）。
+message TerminalState {
+  string name = 1;
+  string cwd = 2;
+  string last_command = 3;
+  // -1 = 未知；否则为最近一次命令退出码。
+  int32 last_exit_code = 4;
+}
+
+// 显式 Vision 附件。路径相对 workspace_root；daemon canonicalize 后 resolve。
+// 图片应走 media，避免 L2 文本注入；与 explicit_paths 可双轨（迁移期 classifier 也会 promote）。
+message MediaAttachment {
+  string path = 1;
+  // inline = 与用户 prompt 同条 user 消息（v1 默认）；context 保留扩展。
+  string placement = 2;
+  // 客户端已知时填写；空则 daemon 嗅探。
+  string mime_type = 3;
+  // user | paste | cli | tool | browser
+  string source = 4;
+}
+
+message ContextHints {
+  repeated string open_files = 1;
+  repeated string explicit_paths = 2;
+  repeated Selection selections = 3;
+  repeated Diagnostic diagnostics = 4;
+  repeated TerminalState terminals = 5;
+  // VS Code 扩展本地 IDE 桥（LSP definition/references）；空 = 工具回退索引 find_symbol。
+  // 形如 `http://127.0.0.1:<port>`。
+  string ide_bridge_url = 6;
+  // 客户端 UI 语言（BCP 47，如 `zh-CN`、`en-US`）。空 = daemon 仅按 user_prompt 推断回复语言。
+  string ui_locale = 7;
+  repeated MediaAttachment media = 8;
+}
+
+message RunBudget {
+  uint32 max_tool_calls = 1;
+  uint32 max_output_tokens = 2;
+  uint32 max_wall_seconds = 3;
+}
+
+// 模型选择。请求侧优先级：profile 非空 → 该 profile（`auto` = 按 approval_mode 路由，见
+// `[model.routing.by_approval_mode]`；未知名字 → INVALID_ARGUMENT）；否则 provider 与 model_id
+// 都为空 → `[model.routing].default`；否则按给定 provider/model_id 直连（base_url 空 = 官方地址；
+// 价格按 model_id 查内置价格表）。
+// 响应侧（RunSummary.model）：实际使用的模型；发生回退后为回退目标，profile 为其名字。
+message ModelSpec {
+  string provider = 1;
+  string model_id = 2;
+  string base_url = 3;
+  // `[[model.profiles]].name`；`auto` = 任务路由；旧 `[model]` 单配置自动映射为 "default"。
+  string profile = 4;
+  // 非零 = 请求级思考档位（Anthropic thinking token 预算；OpenAI 兼容侧按档映射 effort）。
+  // 覆盖 `[model].reasoning_budget_tokens`；仅 `supports_reasoning` 的 profile 生效。0 = 用全局配置。
+  uint32 reasoning_budget_tokens = 5;
+  // 非零 = 请求级上下文窗口覆盖（token）。仅当**小于** profile 实际窗口（或 profile 未知）时
+  // 生效 —— 只允许选小做成本控制，不允许虚报超出模型真实窗口。驱动 compaction 压缩阈值
+  // （`laji-context/meter.rs` 的 pressure ratio）。0 = 用 profile 配置。
+  uint32 max_context_tokens = 6;
+}
+
+// 有副作用的工具（写文件 / shell）在执行前的放行策略。
+// 与 config.toml `[permissions].mode` 同语义；请求里显式指定时覆盖配置。
+enum ApprovalMode {
+  APPROVAL_MODE_UNSPECIFIED = 0;
+  // 读操作直接放行；写 / 执行类且不在 allow 列表 → AWAITING_APPROVAL 等客户端确认。
+  APPROVAL_MODE_ASK = 1;
+  // 除硬 deny 列表外全部放行；用于 CI 或 `--yes`。
+  APPROVAL_MODE_AUTO = 2;
+  // 只允许只读工具；写 / 执行类一律拒绝并回灌模型。
+  APPROVAL_MODE_READ_ONLY = 3;
+  // Plan 模式：工具集与 READ_ONLY 相同，模型先产出 `## Plan`；daemon 发 PlanProposed 并停在
+  // AWAITING_APPROVAL，客户端用 ApproveTool 决定：批准 → 自动创建续接 Run（审批模式回到
+  // daemon 默认 Ask/Auto）执行；拒绝 → CANCELLED。
+  APPROVAL_MODE_PLAN = 4;
+  // Debug 模式：只读 + run_terminal 自动放行；写文件需审批。模型应优先收集运行时证据再改代码。
+  APPROVAL_MODE_DEBUG = 5;
+}
+
+// Run 级沙箱范围；与 ApprovalMode 正交。未传/UNSPECIFIED = 工作区沙箱。
+enum SandboxPolicy {
+  SANDBOX_POLICY_UNSPECIFIED = 0;
+  SANDBOX_POLICY_WORKSPACE_SCOPED = 1;
+  SANDBOX_POLICY_READ_ONLY = 2;
+  SANDBOX_POLICY_UNRESTRICTED = 3;
+}
+
+// Run 级记忆档位（Composer「记忆」chip）；与审批模式 / 沙箱正交。
+// 只控制两个方向：读（是否注入已有记忆）× 写（remember / 会话摘要是否落库）。
+// 未传/UNSPECIFIED = INHERIT（跟随 config.toml `[memory]`）。
+enum MemoryPolicy {
+  MEMORY_POLICY_UNSPECIFIED = 0;
+  MEMORY_POLICY_INHERIT = 1;
+  // 不注入旧记忆；remember 与会话摘要照常写。
+  MEMORY_POLICY_WRITE_ONLY = 2;
+  // 不读不写。
+  MEMORY_POLICY_OFF = 3;
+}
+
+// 工具面：与 ApprovalMode 正交，决定模型可见的 tools[] schema。
+enum ToolSurface {
+  TOOL_SURFACE_UNSPECIFIED = 0; // 等同 CODE
+  TOOL_SURFACE_CODE = 1;
+  TOOL_SURFACE_CHAT = 2;        // 0 builtin；纯对话
+  // 已废弃：v1 与 CHAT 完全一致，客户端从未提供该选项。数值保留不复用。
+  TOOL_SURFACE_CREATIVE = 3;
+  // 客户端显式委托给意图路由（与 UNSPECIFIED 同义，但表示「已表态」）；
+  // 不会让用户显式选择的 CODE 被 auto_route_general 推翻。
+  TOOL_SURFACE_AUTO = 4;
+  // 伙伴面：独立词面（不走 chat / code 的 profile 组装）+ 独立工具白名单。
+  // 与 CHAT 的区别：既要闲聊也要干活，所以它有工具；与 CODE 的区别：不给仓库工具全集。
+  // 桌宠（大肥鱼、userData/Pet）是当前唯一调用方；气泡助手、移动端应复用此面。
+  TOOL_SURFACE_COMPANION = 5;
+}
+
+// Run 的来源。
+enum RunKind {
+  // 客户端通过 CreateRun 创建的 Run（含 Plan 批准后的续接 Run）。
+  RUN_KIND_ROOT = 0;
+  // 由父 Run 的 `builtin:spawn_subagent` 创建；`parent_run_id` 指向父 Run。
+  // ListRuns 默认不返回，`include_subagents = true` 时返回。
+  RUN_KIND_SUBAGENT = 1;
+}
+
+message CreateRunRequest {
+  string workspace_root = 1;
+  string user_prompt = 2;
+  RunMode mode = 3;
+  ContextHints hints = 4;
+  RunBudget budget = 5;
+  ModelSpec model = 6;
+  // 非空时把该 Run 的对话历史（不含 system）作为本次上下文前缀，实现多轮会话。
+  string parent_run_id = 7;
+  ApprovalMode approval_mode = 8;
+  // `[[capabilities.presets]].name`；空 = 使用 `[capabilities].default_preset` 或不用 preset。
+  string preset = 9;
+  // 非空 = 本次 Run 仅暴露所列 MCP server 的工具（`mcp:<name>:*`）；空 = Agent 从已连接的全部 MCP 中按需选用。
+  repeated string mcp_servers = 10;
+  // 工具面；0/未传 = CODE。CHAT = 无 builtin schema。
+  ToolSurface tool_surface = 11;
+  // 专家人格 id。空 = 读 `experts-registry.json` 的 activeId；`none` = 本 Run 不注入 persona；非空 = 指定已安装 expert id。
+  string expert = 12;
+  // 非空 = 桌面「自动任务」无人值守执行；daemon 不向模型暴露 ask_questions / switch_mode。
+  string schedule_job_id = 13;
+  // 沙箱策略；0 = 工作区沙箱（默认）。
+  SandboxPolicy sandbox_policy = 14;
+  // true = 创建后入 daemon 排队队列不立即执行（UI 排队语义）；
+  // false = 有并发名额即执行，达到 `[runtime].max_concurrent_runs` 时同样自动入队。
+  bool start_held = 15;
+  // true = 无空闲并发名额时**不**入队、也不落 Run 记录，直接 FAILED_PRECONDITION，
+  // 由调用方把这条消息留在自己的队列里（客户端本地排队语义）。
+  // false/未传 = 沿用旧行为（达到 `[runtime].max_concurrent_runs` 自动入队）。
+  // `start_held = true` 时本字段无效。
+  bool reject_when_no_slot = 16;
+  // 记忆档位；0 = INHERIT（跟随 config.toml `[memory]`）。
+  MemoryPolicy memory_policy = 17;
+}
+
+message CreateRunResponse {
+  string run_id = 1;
+  RunStatus status = 2;
+}
+
+message StreamRunRequest {
+  string run_id = 1;
+  uint64 after_event_seq = 2;
+}
+
+message CancelRunRequest {
+  string run_id = 1;
+}
+
+message CancelRunResponse {
+  RunStatus status = 1;
+}
+
+// 工具级中断的处置方式。与 CancelRun 的区别：Run 本身继续，只影响一次 tool call。
+enum ToolCancelMode {
+  TOOL_CANCEL_MODE_UNSPECIFIED = 0;
+  // 终止该工具调用（shell 进程树被杀），工具立即返回，Run 继续下一步。
+  TOOL_CANCEL_MODE_KILL = 1;
+  // 命令转后台继续运行，工具立即返回已捕获的输出，Run 继续下一步。
+  TOOL_CANCEL_MODE_BACKGROUND = 2;
+}
+
+message CancelToolRequest {
+  string run_id = 1;
+  // ToolCallStarted.call_id；必须是该 Run 当前正在执行的调用。
+  string call_id = 2;
+  ToolCancelMode mode = 3;
+}
+
+message CancelToolResponse {
+  // false = 该 Run 未在执行（已终结或 daemon 重启后残留），信号未送达。
+  bool accepted = 1;
+}
+
+message GetRunRequest {
+  string run_id = 1;
+}
+
+message RunSummary {
+  string run_id = 1;
+  string workspace_root = 2;
+  RunMode mode = 3;
+  RunStatus status = 4;
+  int64 created_at_ms = 5;
+  int64 updated_at_ms = 6;
+  string user_prompt = 7;
+  string parent_run_id = 8;
+  // 创建时生效的审批模式（请求值或 daemon 默认，已解析，不为 UNSPECIFIED）。
+  ApprovalMode approval_mode = 9;
+  // 创建时生效的模型（请求值或 daemon 默认）；base_url 不回传。
+  ModelSpec model = 10;
+  // ROOT 或 SUBAGENT；旧 daemon 不回传即 ROOT。
+  RunKind kind = 11;
+  // 创建时选用的 capability preset；空 = 无 preset。
+  string preset = 12;
+  // 创建时生效的工具面（已解析，不为 UNSPECIFIED）。
+  ToolSurface tool_surface = 13;
+  // 创建时传入的 expert 字段（空 = registry；`none` = 禁用；否则为 expert id）。
+  string expert = 14;
+  // 创建时传入的 schedule_job_id；空 = 普通会话。
+  string schedule_job_id = 15;
+  // 创建时生效的沙箱策略（已解析，不为 UNSPECIFIED 时仍可能为 WORKSPACE_SCOPED 默认值）。
+  SandboxPolicy sandbox_policy = 16;
+}
+
+message GetRunResponse {
+  RunSummary run = 1;
+}
+
+message ListRunsRequest {
+  // false：`limit` 是 run 条数。true：`limit` 是「每个工作区」的会话数（见 by_session）。
+  // 0：非 `by_session` 时为服务端默认（20）；`by_session` 时为**不设窗口**（返回全部会话）。
+  // 非零值由服务端裁剪到 200。
+  uint32 limit = 1;
+  // false（默认）= 只返回 RUN_KIND_ROOT；true = 连同子 agent Run 一起返回。
+  bool include_subagents = 2;
+  // true = 以「会话」为分页单位：**每个工作区**各取最新 `limit` 个会话（`parent_run_id`
+  // 为空的根 run），每个会话的全部轮次一并返回（仍按 created_at_ms 降序）。
+  //
+  // 侧栏一行就是一个会话，而多轮会话每条都占一个 run 名额，按 run 分页会让「最近 N 条」
+  // 只能凑出远少于 N 个会话；窗口又必须按工作区独立，否则一个活跃工作区会把其它工作区的
+  // 会话（含置顶的）顶出列表。侧栏是列表页，`limit = 0` 明确表示「不要把任何会话挡在
+  // 取数窗口外」。
+  bool by_session = 3;
+}
+
+message ListRunsResponse {
+  // 按 created_at_ms 降序。
+  repeated RunSummary runs = 1;
+}
+
+message ApproveToolRequest {
+  string run_id = 1;
+  string call_id = 2;
+  bool approved = 3;
+  // 仅对 PlanProposed（call_id 为其 `call_id`）有意义：非空 = 用户修改后的计划正文，
+  // approved 须为 true；工具审批忽略该字段。
+  string edited_plan = 4;
+  // 工具审批：非空 = 用户编辑后的 arguments JSON（如 apply_patch 部分 hunk 被 Reject）。
+  // Plan 审批忽略该字段。approved 须为 true。
+  string edited_arguments_json = 5;
+  // Questions 卡片：`questions_proposed` 的 call_id；非空或与 question_skipped 时表示作答。
+  string question_answer = 6;
+  bool question_skipped = 7;
+}
+
+message ApproveToolResponse {
+  // 处理后的 Run 状态；未找到待审批项返回 NOT_FOUND。
+  RunStatus status = 1;
+}
+
+// 计划留档状态（Plan Run 交付计划就结束了，没有审批票可解）：客户端在 Build / 拒绝那一刻
+// 把 `.laji/plans/*.plan.md` 的 front-matter `status:` 改成终态。
+// `plan_path` 来自 `PlanProposed.plan_path`，必须是该 Run 工作区内的相对路径（越界 → INVALID_ARGUMENT）。
+message RecordPlanDecisionRequest {
+  string run_id = 1;
+  string plan_path = 2;
+  // true = 用户批准（Build 已发起）；false = 拒绝。
+  bool approved = 3;
+}
+
+message RecordPlanDecisionResponse {
+  // 文件真的被改写了才 true（已存在该状态 / 文件不在 / 路径不合法 → false）。
+  bool updated = 1;
+  // 状态字符串：`approved` / `rejected`。
+  string status = 2;
+}
+
+message ListCheckpointsRequest {
+  string run_id = 1;
+}
+
+message CheckpointSummary {
+  string checkpoint_id = 1;
+  string run_id = 2;
+  string workspace_root = 3;
+  // Run 的 user prompt 前缀，或 "undo: restore <checkpoint_id>"。
+  string label = 4;
+  int64 created_at_ms = 5;
+  // 已快照的文件数（含「原不存在」与「过大未快照」条目）。
+  uint32 file_count = 6;
+}
+
+message ListCheckpointsResponse {
+  // 按创建时间升序。
+  repeated CheckpointSummary checkpoints = 1;
+}
+
+message RestoreCheckpointRequest {
+  string checkpoint_id = 1;
+}
+
+enum RestoreFileStatus {
+  RESTORE_FILE_STATUS_UNSPECIFIED = 0;
+  // 内容已写回快照版本。
+  RESTORE_FILE_STATUS_RESTORED = 1;
+  // 快照时不存在，当前文件已删除。
+  RESTORE_FILE_STATUS_DELETED = 2;
+  // 快照时超过大小上限未保存内容，本次未触碰。
+  RESTORE_FILE_STATUS_SKIPPED = 3;
+  // 写回失败，原因见 detail。
+  RESTORE_FILE_STATUS_FAILED = 4;
+}
+
+message RestoredFile {
+  string path = 1;
+  RestoreFileStatus status = 2;
+  string detail = 3;
+}
+
+// 只允许对已终结 Run 的 checkpoint 执行；未终结返回 FAILED_PRECONDITION。
+// 恢复前先为当前状态建 undo checkpoint（undo_checkpoint_id），对它再 Restore 即撤销本次回滚。
+message RestoreCheckpointResponse {
+  string undo_checkpoint_id = 1;
+  repeated RestoredFile files = 2;
+}
+
+// 读取 checkpoint 中单个文件的快照（= 该 Run 开始前的内容），供客户端作为 diff 的基准侧。
+message GetCheckpointFileRequest {
+  string checkpoint_id = 1;
+  // 相对 workspace_root 的路径（`/` 分隔，与 FilesChanged.files[].path 一致）。
+  // 未被该 checkpoint 快照过的路径返回 NOT_FOUND；checkpoint 不存在同样 NOT_FOUND。
+  string path = 2;
+  // 返回内容的字节上限；0 = 不限制（快照本身不超过 4 MiB，见 CheckpointStore::MAX_SNAPSHOT_BYTES）。
+  // 超过时 content 截断到该长度并置 truncated = true。
+  uint32 max_bytes = 3;
+}
+
+message GetCheckpointFileResponse {
+  // Run 开始前该文件是否存在；false = Run 内新建，content 为空。
+  bool exists_before = 1;
+  // 快照原始字节（不做编码转换）；exists_before = false 或 too_large = true 时为空。
+  bytes content = 2;
+  // content 因 max_bytes 被截断。
+  bool truncated = 3;
+  // 快照时文件超过单文件上限（4 MiB），内容未保存；客户端应回退到其它基准。
+  bool too_large = 4;
+}
+
+enum UsageGroupBy {
+  USAGE_GROUP_BY_UNSPECIFIED = 0;
+  // key = UTC 日期 `YYYY-MM-DD`。
+  USAGE_GROUP_BY_DAY = 1;
+  // key = `provider/model_id`；profile 列为该组内出现的 profile（多个时逗号连接）。
+  USAGE_GROUP_BY_MODEL = 2;
+  // key = run_id。
+  USAGE_GROUP_BY_RUN = 3;
+}
+
+// 模型用量统计（`usage` 表：每次模型调用一行）。过滤条件全部可选：
+// workspace_root 空 = 全部 workspace；since_ms / until_ms 为 0 = 不限；group_by 未指定 = DAY。
+message GetUsageRequest {
+  string workspace_root = 1;
+  // 闭区间 [since_ms, until_ms]，Unix ms。
+  int64 since_ms = 2;
+  int64 until_ms = 3;
+  UsageGroupBy group_by = 4;
+}
+
+message UsageRow {
+  // 分组键，见 UsageGroupBy；totals 行为空。
+  string key = 1;
+  string profile = 2;
+  string provider = 3;
+  string model_id = 4;
+  uint64 input_tokens = 5;
+  uint64 output_tokens = 6;
+  // 已包含在 input_tokens 内的 prompt cache 命中部分。
+  uint64 cache_read_tokens = 7;
+  // 微美元；未知型号的调用计 0。
+  uint64 cost_usd_micros = 8;
+  // 模型调用次数（含本地响应缓存命中）。
+  uint32 calls = 9;
+  // 本地响应缓存命中的调用数。
+  uint32 cached_calls = 10;
+  // 组内去重后的 Run 数。
+  uint32 runs = 11;
+  // 组内最早 / 最晚一次调用时间（Unix ms）。
+  int64 first_ts_ms = 12;
+  int64 last_ts_ms = 13;
+}
+
+message GetUsageResponse {
+  // 按 key 升序（DAY / MODEL）或 by last_ts_ms 降序（RUN）。
+  repeated UsageRow rows = 1;
+  // 全部行的合计；无数据时各计数为 0。
+  UsageRow totals = 2;
+}
+
+// Tab 补全（Inline Completion）：FIM 式前缀/后缀 → 插入文本；空 text = 无建议。
+message CompleteRequest {
+  string workspace_root = 1;
+  // 相对 workspace_root 的路径（`/` 分隔）。
+  string path = 2;
+  uint32 line = 3;
+  uint32 column = 4;
+  // 光标前/后已输入片段（UTF-8）；用于 fill-in-the-middle。
+  string prefix = 5;
+  string suffix = 6;
+}
+
+message CompleteResponse {
+  string text = 1;
+}
+
+message GetCompactionArchiveRequest {
+  // 与 ContextCompacted.compaction_id 一致。
+  string compaction_id = 1;
+}
+
+message GetCompactionArchiveResponse {
+  string compaction_id = 1;
+  string run_id = 2;
+  int64 created_at_ms = 3;
+  // 压缩前 run_messages JSON（ChatMessage[]）。
+  string messages_before_json = 4;
+  // 被摘要替换的中间段 messages JSON。
+  string replaced_middle_json = 5;
+  string summary_text = 6;
+}
+
+// 永久删除整个 chat session：根 turn + 全部 follow-up / 并行分支 / 子 agent run。
+// 运行中的 run 会先 CancelRun；SQLite 中相关行全部删除。
+message DeleteSessionRequest {
+  string workspace_root = 1;
+  // 会话根 run id（Desktop sidebar `sessionTaskRuns` 行的 runId）。
+  string session_root_run_id = 2;
+}
+
+message DeleteSessionResponse {
+  repeated string deleted_run_ids = 1;
+}
+
+// 手动启动排队中的 Run（CreateRunRequest.start_held=true 或并发排队）。
+// run 不在队列 → NOT_FOUND；并发名额已满 → FAILED_PRECONDITION。
+message StartRunRequest {
+  string run_id = 1;
+}
+
+message StartRunResponse {
+  RunStatus status = 1;
+}
+
+// 移除排队中的 Run：出队并落 CANCELLED 终态。run 不在队列 → NOT_FOUND。
+message RemoveRunRequest {
+  string run_id = 1;
+}
+
+message RemoveRunResponse {
+  RunStatus status = 1;
+}
+
+// 修改排队中的 Run 的提示词（UI 排队行编辑，run 尚未开始执行）。
+// run 不在队列（已开跑/已移除）→ NOT_FOUND。
+message UpdateQueuedRunRequest {
+  string run_id = 1;
+  string user_prompt = 2;
+}
+
+message UpdateQueuedRunResponse {
+  // 实际生效的提示词（已 trim）；非空。
+  string user_prompt = 1;
+}
+
+// 运行中热切换本 Run 的审批模式 / 沙箱 / 记忆档位 / 工具选择。
+// 默认「下一次生效」（客户端不调本接口）；客户端设置 `livePolicySwitch` 后才在这里投递。
+// 只影响后续工具调用与模型提示词：已在执行中的工具调用不中断，引擎在本轮边界应用。
+// Run 已终态 / 未注册 → applied = false（不是错误）。
+message RunToolPicks {
+  // 非空 = 仅暴露所列 MCP server 的工具；空 = 全部已连接 MCP。
+  repeated string mcp_servers = 1;
+  // `""` = 跟随 experts-registry；`none` = 禁用 persona；其他 = expert id / `a,b`。
+  string expert = 2;
+  // composer 勾选的技能名（不带 `skill:` 前缀）；空 = 不限技能。
+  repeated string skills = 3;
+}
+
+message SetRunPolicyRequest {
+  string run_id = 1;
+  // 0 = APPROVAL_MODE_UNSPECIFIED，表示本次不改审批模式。
+  ApprovalMode approval_mode = 2;
+  // 0 = SANDBOX_POLICY_UNSPECIFIED，表示本次不改沙箱范围。
+  SandboxPolicy sandbox_policy = 3;
+  // 0 = MEMORY_POLICY_UNSPECIFIED，表示本次不改记忆档位。
+  MemoryPolicy memory_policy = 4;
+  // true 时 `tool_picks` 整体替换本 Run 的工具选择（含「全部清空」）；
+  // false 时忽略该字段。proto3 的 repeated / string 无法区分「未传」与「空」，故用显式开关。
+  bool set_tool_picks = 5;
+  RunToolPicks tool_picks = 6;
+}
+
+message SetRunPolicyResponse {
+  // 实际生效的审批模式（无人值守等规则可能降级，以本字段为准）。
+  ApprovalMode approval_mode = 1;
+  // 实际生效的沙箱范围。
+  SandboxPolicy sandbox_policy = 2;
+  // false = Run 已终态或未注册，切换未生效。
+  bool applied = 3;
+  // 实际生效的记忆档位。
+  MemoryPolicy memory_policy = 4;
+}
+
+service AgentSession {
+  rpc CreateRun(CreateRunRequest) returns (CreateRunResponse);
+  rpc StreamRun(StreamRunRequest) returns (stream RunEvent);
+  rpc CancelRun(CancelRunRequest) returns (CancelRunResponse);
+  // 手动启动排队中的 Run（见 CreateRunRequest.start_held）。
+  rpc StartRun(StartRunRequest) returns (StartRunResponse);
+  // 移除排队中的 Run（出队并取消）。
+  rpc RemoveRun(RemoveRunRequest) returns (RemoveRunResponse);
+  // 修改排队中的 Run 的提示词（尚未开始执行才能改）。
+  rpc UpdateQueuedRun(UpdateQueuedRunRequest) returns (UpdateQueuedRunResponse);
+  // 中断单次 tool call（停止 / 转后台）而不取消整个 Run。
+  rpc CancelTool(CancelToolRequest) returns (CancelToolResponse);
+  rpc GetRun(GetRunRequest) returns (GetRunResponse);
+  rpc ListRuns(ListRunsRequest) returns (ListRunsResponse);
+  rpc ApproveTool(ApproveToolRequest) returns (ApproveToolResponse);
+  // 计划落盘状态（Build / 拒绝后的留档），不改 Run 状态。
+  rpc RecordPlanDecision(RecordPlanDecisionRequest) returns (RecordPlanDecisionResponse);
+  // 运行中热切换审批模式 / 沙箱 / 记忆 / 工具选择（见 SetRunPolicyRequest 的生效语义）。
+  rpc SetRunPolicy(SetRunPolicyRequest) returns (SetRunPolicyResponse);
+  rpc ListCheckpoints(ListCheckpointsRequest) returns (ListCheckpointsResponse);
+  rpc RestoreCheckpoint(RestoreCheckpointRequest) returns (RestoreCheckpointResponse);
+  rpc GetCheckpointFile(GetCheckpointFileRequest) returns (GetCheckpointFileResponse);
+  // 模型用量与成本统计；非法 workspace_root → INVALID_ARGUMENT。
+  rpc GetUsage(GetUsageRequest) returns (GetUsageResponse);
+  // Tab 补全；未配置补全模型时返回空 text。
+  rpc Complete(CompleteRequest) returns (CompleteResponse);
+  // 读取一次对话压缩的可恢复归档；NOT_FOUND 当 compaction_id 不存在。
+  rpc GetCompactionArchive(GetCompactionArchiveRequest) returns (GetCompactionArchiveResponse);
+  // 永久删除 sidebar 会话及其 parent_run_id 子树；NOT_FOUND 当 session_root_run_id 不存在。
+  rpc DeleteSession(DeleteSessionRequest) returns (DeleteSessionResponse);
+}
