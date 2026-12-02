@@ -5,6 +5,7 @@ node_modules/
 target/
 apps/laji-agent/dist/
 apps/laji-agent/release/
+apps/laji-agent/electron-builder.ci.yml
 apps/*/build/dev-backup/
 packages/*/dist/
 apps/*/resources/bin/

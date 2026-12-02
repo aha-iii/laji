@@ -1,0 +1,85 @@
+name: release-windows
+
+# 在 windows-latest 上打 Laji Agent 的 NSIS 安装包。
+#
+# sidecar 用 MSVC 原生构建（-C target-feature=+crt-static，产物不依赖 VC 运行库），
+# 打包配置由 scripts/ci/win-lean-config.mjs 生成：仓库未入库的 packs/plugins、
+# samples/skin-packs、pack/internal-test 与 llvm-mingw 的 libc++.dll / libunwind.dll
+# 会被摘掉，因此产物是精简版（无插件市场包、自带皮肤包、内置测试包）。
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "追加产物的 Release 标签（留空则只产出 artifact）"
+        required: false
+        default: "v2.1.2"
+
+permissions:
+  contents: write
+
+jobs:
+  nsis:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    env:
+      CARGO_TERM_COLOR: always
+      RUSTFLAGS: "-C target-feature=+crt-static"
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: 固定 Rust 工具链
+        run: |
+          rustup show
+          cargo --version
+          node --version
+
+      - name: 构建 sidecar（laji.exe / laji_host.dll）
+        run: cargo build --release -p laji -p laji-host
+
+      - name: 安装依赖
+        run: npm ci
+
+      - name: 构建渲染层与图标
+        working-directory: apps/laji-agent
+        run: npm run predist
+
+      - name: 重建原生模块（失败不阻断，仅失去集成终端）
+        working-directory: apps/laji-agent
+        continue-on-error: true
+        run: npm run rebuild:native
+
+      - name: 生成精简打包配置
+        run: node scripts/ci/win-lean-config.mjs
+
+      - name: 打包 NSIS
+        working-directory: apps/laji-agent
+        env:
+          NERVE_WIN_BIN_DIR: ../../target/release
+        run: npx electron-builder --win nsis --config electron-builder.ci.yml --publish never
+
+      - name: 列出产物
+        run: |
+          Get-ChildItem apps/laji-agent/release -Filter *.exe |
+            Select-Object Name, @{ n = "MB"; e = { [math]::Round($_.Length / 1MB, 1) } } |
+            Format-Table -AutoSize
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: laji-agent-windows-nsis
+          path: apps/laji-agent/release/*.exe
+          if-no-files-found: error
+
+      - name: 追加到 Release
+        if: inputs.tag != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $files = Get-ChildItem apps/laji-agent/release -Filter *.exe | ForEach-Object FullName
+          gh release upload "${{ inputs.tag }}" $files --clobber
