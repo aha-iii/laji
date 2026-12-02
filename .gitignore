@@ -5,6 +5,7 @@ node_modules/
 target/
 apps/laji-agent/dist/
 apps/laji-agent/release/
+apps/*/build/dev-backup/
 packages/*/dist/
 apps/*/resources/bin/
 
@@ -33,4 +34,5 @@ vendor/vscode/
 # ---- 本地 runtime 配置（含凭证） ----
 .env
 .env.local
+*local-api-keys.json
 services/wecom-adapter/config.local.json
