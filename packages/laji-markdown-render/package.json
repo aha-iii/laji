@@ -1,0 +1,43 @@
+{
+  "name": "@laji/markdown-render",
+  "version": "0.1.0",
+  "description": "Default Laji Markdown renderer (marked + rich blocks). Swappable via @laji/markdown-contract.",
+  "license": "SEE LICENSE IN ../../../LICENSE.md",
+  "private": true,
+  "engines": {
+    "node": ">=20"
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./styles.css": "./src/styles/markdown.css",
+    "./legacy/*": "./src/legacy/*"
+  },
+  "files": [
+    "src"
+  ],
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "dependencies": {
+    "@laji/client-core": "*",
+    "@laji/markdown-contract": "*",
+    "dompurify": "^3.2.0",
+    "highlight.js": "^11.10.0",
+    "marked": "^15.0.0",
+    "mermaid": "^11.17.2",
+    "react-zoom-pan-pinch": "^3.7.0",
+    "shiki": "1.29.2"
+  },
+  "peerDependencies": {
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "typescript": "^5.9.0",
+    "vitest": "^4.1.11"
+  }
+}

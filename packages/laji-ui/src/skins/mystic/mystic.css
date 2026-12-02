@@ -1,0 +1,874 @@
+/* mystic 皮肤「天机阁」：玄金 / 朱砂 / 紫微 三变体。
+ * 作用域 [data-workbench-skin="mystic"]；组件类名前缀 .ms-（会话页）/ .msb-（侧栏）。
+ * 语义变量全部为 --laji-*（勿再引入 --vscode-*）。
+ * 字体楷体为主，Noto Serif CJK 兜底（缺字体退系统衬线，行宽略松是命理风代价）。 */
+
+:root[data-workbench-skin="mystic"] {
+  color-scheme: dark;
+
+  /* ── 玄金（默认变体）── */
+  --ms-bg: #14100c;
+  --ms-panel: #1c1610;
+  --ms-panel2: #221a12;
+  --ms-line: #3a2f1e;
+  --ms-fg: #e0d4b4;
+  --ms-bright: #f3e5b8;
+  --ms-dim: #b39a62;
+  --ms-faint: #7d6845;
+  --ms-gold: #d4af37;
+  --ms-red: #c0392b;
+  --ms-ok: #7fae6a;
+  --ms-glow: rgba(212, 175, 55, 0.4);
+  --ms-serif: "KaiTi", "STKaiti", "楷体", "Noto Serif SC", serif;
+  /* 栏目分色（推演/观星/问灵/排盘/朱批/天机）——随变体换色系 */
+  --ms-cat-think: #9ad1a8;
+  --ms-cat-explore: #6fd0c0;
+  --ms-cat-mcp: #82aee8;
+  --ms-cat-shell: #e8c860;
+  --ms-cat-write: #e89278;
+  --ms-cat-files: #b48ae0;
+}
+
+/* ── 朱砂 ── */
+:root[data-workbench-skin="mystic"][data-skin-accent="zhusha"] {
+  --ms-bg: #160d0c; --ms-panel: #1f1210; --ms-panel2: #261714; --ms-line: #42241e;
+  --ms-fg: #e8cdc2; --ms-bright: #f8e0d0; --ms-dim: #c08a72; --ms-faint: #8a5a4c;
+  --ms-gold: #e05a3a; --ms-red: #e05a3a; --ms-ok: #a08a4a; --ms-glow: rgba(224, 90, 58, 0.4);
+  /* 朱砂变体：暖色系栏目（推演玉绿、观星琥珀、问灵乌蓝、排盘鎏金、朱批绯红、天机胭脂紫） */
+  --ms-cat-think: #a8d8b0;
+  --ms-cat-explore: #d8b86a;
+  --ms-cat-mcp: #8aa8d8;
+  --ms-cat-shell: #e8b060;
+  --ms-cat-write: #e07860;
+  --ms-cat-files: #c890d8;
+}
+
+/* ── 紫微 ── */
+:root[data-workbench-skin="mystic"][data-skin-accent="ziwei"] {
+  --ms-bg: #100d16; --ms-panel: #171220; --ms-panel2: #1d1728; --ms-line: #322846;
+  --ms-fg: #d4cce8; --ms-bright: #e8e0f8; --ms-dim: #9c8cc0; --ms-faint: #6e5e8c;
+  --ms-gold: #a078e0; --ms-red: #c05070; --ms-ok: #6a9ac0; --ms-glow: rgba(160, 120, 224, 0.4);
+  /* 紫微变体：星紫冷色系栏目（推演星绿、观星沧青、问灵靛蓝、排盘月金、朱批霞红、天机浅紫） */
+  --ms-cat-think: #8ac8b8;
+  --ms-cat-explore: #6ab8d8;
+  --ms-cat-mcp: #7898e0;
+  --ms-cat-shell: #d8b868;
+  --ms-cat-write: #e090a0;
+  --ms-cat-files: #b098f0;
+}
+
+/* 整壳语义变量接管：让顶栏/菜单/设置页等共享壳也入玄门（CSS 重染区） */
+:root[data-workbench-skin="mystic"] {
+  --laji-editor-background: var(--ms-bg);
+  --laji-sideBar-background: var(--ms-panel);
+  --laji-foreground: var(--ms-fg);
+  --laji-descriptionForeground: var(--ms-dim);
+  --laji-panel-background: var(--ms-panel2);
+  --laji-panel-border: var(--ms-line);
+  --laji-input-background: var(--ms-panel2);
+  --laji-input-border: var(--ms-line);
+  --laji-input-foreground: var(--ms-fg);
+  --laji-button-background: var(--ms-gold);
+  --laji-button-foreground: var(--ms-bg);
+  --laji-focusBorder: var(--ms-gold);
+  --laji-textLink-foreground: var(--ms-gold);
+  --laji-textCodeBlock-background: color-mix(in srgb, var(--ms-gold) 8%, transparent);
+  --nd-bg: var(--ms-bg);
+  --nd-surface: var(--ms-panel);
+  --nd-border: var(--ms-line);
+  --nd-accent: var(--ms-gold);
+  --nd-accent-soft: var(--ms-glow);
+  --nd-radius: 4px;
+  --nd-radius-lg: 8px;
+}
+
+/* ═══ 共享壳染色（无槽位区，CSS-only）：顶栏横幅 ═══
+   .nd-topbar 默认走通用公式（foreground 1.5% 混 editor 底），与玄金面板脱节；
+   这里整体染成玄门面板 + 明显金线 + 楷体。选择器带 .nd-shell 提一级权重，
+   压过 app.css 的 [data-theme="light"] .nd-topbar。 */
+[data-workbench-skin="mystic"] .nd-shell .nd-topbar {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--ms-gold) 8%, var(--ms-panel)), var(--ms-panel) 60%);
+  border-bottom: 1px solid color-mix(in srgb, var(--ms-gold) 38%, var(--ms-line));
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--ms-gold) 14%, transparent), 0 4px 14px rgba(0, 0, 0, 0.35);
+  font-family: var(--ms-serif);
+}
+[data-workbench-skin="mystic"] .nd-shell .nd-topbar .nd-topbar-title {
+  color: var(--ms-gold);
+  letter-spacing: 0.18em;
+  text-shadow: 0 0 10px var(--ms-glow);
+}
+/* 标题两侧卦符点缀（☰ 乾·天，应「天机阁」）：伪元素实现，不动壳层组件 */
+[data-workbench-skin="mystic"] .nd-shell .nd-topbar .nd-topbar-title::before {
+  content: "☰ ";
+  color: color-mix(in srgb, var(--ms-gold) 55%, transparent);
+  font-size: 0.9em;
+}
+
+/* ═══ 应用壳 chrome 条（文件/视图/… 菜单栏 + 右端衣柜按钮）═══
+   原生窗控（— □ ✕）的颜色走主进程 titleBarOverlay（window.ts），CSS 染不到。 */
+[data-workbench-skin="mystic"] .nd-app-chrome {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--ms-gold) 6%, var(--ms-panel)), var(--ms-panel));
+  border-bottom: 1px solid color-mix(in srgb, var(--ms-gold) 30%, var(--ms-line));
+  font-family: var(--ms-serif);
+}
+[data-workbench-skin="mystic"] .nd-app-chrome .nd-menu-trigger,
+[data-workbench-skin="mystic"] .nd-app-chrome .nd-chrome-skin {
+  color: var(--ms-dim);
+  font-family: var(--ms-serif);
+  border-radius: 5px;
+}
+[data-workbench-skin="mystic"] .nd-app-chrome .nd-menu-trigger:hover,
+[data-workbench-skin="mystic"] .nd-app-chrome .nd-menu-trigger.open,
+[data-workbench-skin="mystic"] .nd-app-chrome .nd-chrome-skin:hover,
+[data-workbench-skin="mystic"] .nd-app-chrome .nd-chrome-skin.open {
+  color: var(--ms-gold);
+  background: color-mix(in srgb, var(--ms-gold) 12%, transparent);
+}
+[data-workbench-skin="mystic"] .nd-app-chrome .nd-chrome-skin {
+  border: 1px solid color-mix(in srgb, var(--ms-gold) 34%, transparent);
+}
+[data-workbench-skin="mystic"] .nd-app-chrome .nd-chrome-skin.open {
+  border-color: var(--ms-gold);
+  box-shadow: 0 0 8px var(--ms-glow);
+}
+/* 下拉菜单面板同染 */
+[data-workbench-skin="mystic"] .nd-app-chrome .nd-menu-dropdown {
+  background: var(--ms-panel2);
+  border-color: color-mix(in srgb, var(--ms-gold) 34%, var(--ms-line));
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.5);
+  font-family: var(--ms-serif);
+}
+[data-workbench-skin="mystic"] .nd-shell .nd-topbar .nd-topbar-title::after {
+  content: " ☰";
+  color: color-mix(in srgb, var(--ms-gold) 55%, transparent);
+  font-size: 0.9em;
+}
+[data-workbench-skin="mystic"] .nd-shell .nd-topbar .icon-btn {
+  color: var(--ms-dim);
+}
+[data-workbench-skin="mystic"] .nd-shell .nd-topbar .icon-btn:hover {
+  color: var(--ms-gold);
+  background: color-mix(in srgb, var(--ms-gold) 10%, transparent);
+}
+[data-workbench-skin="mystic"] .nd-shell .nd-topbar .icon-btn[aria-pressed="true"] {
+  color: var(--ms-gold);
+}
+
+/* ═══ 会话页（槽位1：MysticSessionView）═══ */
+/* min-height:0 必须有：列向 flex 里缺了它，flex 子项按内容撑高（min-height:auto），
+   把求签框/状态栏挤出屏幕（案例：2026-10-25 全屏看不到底部）。 */
+[data-workbench-skin="mystic"] .ms-page {
+  display: flex; flex-direction: column; height: 100%; min-height: 0;
+  background: var(--ms-bg); color: var(--ms-fg);
+  font-family: var(--ms-serif); font-size: 13px;
+}
+
+[data-workbench-skin="mystic"] .ms-topbar {
+  display: flex; align-items: center; gap: 12px; padding: 7px 16px; flex: none;
+  background: var(--ms-panel); border-bottom: 1px solid var(--ms-line); font-size: 12px;
+}
+[data-workbench-skin="mystic"] .ms-topbar .ms-brand {
+  color: var(--ms-gold); letter-spacing: 0.3em; text-shadow: 0 0 8px var(--ms-glow);
+}
+[data-workbench-skin="mystic"] .ms-topbar .ms-almanac { color: var(--ms-dim); }
+[data-workbench-skin="mystic"] .ms-topbar .ms-almanac b { color: var(--ms-fg); font-weight: 400; }
+[data-workbench-skin="mystic"] .ms-topbar .ms-right { margin-left: auto; color: var(--ms-dim); font-variant-numeric: tabular-nums; }
+
+[data-workbench-skin="mystic"] .ms-stream { flex: 1; min-height: 0; overflow-y: auto; padding: 14px 22px 8px; line-height: 1.7; }
+/* 卦文与输入框共用同一居中列宽（对齐 default 皮肤的消息列/Composer 同宽布局） */
+[data-workbench-skin="mystic"] .ms-stream .ms-gu,
+[data-workbench-skin="mystic"] .ms-stream > .ms-gu-hd,
+[data-workbench-skin="mystic"] .ms-stream > .ms-rowline {
+  max-width: 880px;
+  margin-left: auto;
+  margin-right: auto;
+}
+/* 卦头原有的上下留白改由 margin 折算（margin:auto 会覆盖水平，垂直保留） */
+[data-workbench-skin="mystic"] .ms-stream .ms-gu-hd { margin-top: 10px; margin-bottom: 8px; }
+
+[data-workbench-skin="mystic"] .ms-gu-hd { font-family: var(--ms-serif); color: var(--ms-dim); margin: 10px 0 8px; font-size: 12.5px; }
+[data-workbench-skin="mystic"] .ms-gu-hd .ms-gold { color: var(--ms-gold); }
+[data-workbench-skin="mystic"] .ms-ask { margin: 6px 0 10px; }
+[data-workbench-skin="mystic"] .ms-ask .ms-mk { color: var(--ms-gold); }
+[data-workbench-skin="mystic"] .ms-ask .ms-tx { color: var(--ms-bright); }
+
+[data-workbench-skin="mystic"] .ms-rowline { display: flex; gap: 10px; margin: 3px 0; align-items: baseline; min-width: 0; }
+[data-workbench-skin="mystic"] .ms-rowline .ms-cat {
+  width: 64px; flex: none; text-align: right; color: var(--ms-dim); font-size: 11.5px; font-weight: 600;
+}
+/* 栏目分色（对齐 terminal 皮肤的 think/explore/mcp/shell/write 各自一色，扫读可辨；
+   色值走 --ms-cat-* 变量，随玄金/朱砂/紫微变体换色系） */
+[data-workbench-skin="mystic"] .ms-rowline .ms-cat.is-think { color: var(--ms-cat-think); }
+[data-workbench-skin="mystic"] .ms-rowline .ms-cat.is-explore { color: var(--ms-cat-explore); }
+[data-workbench-skin="mystic"] .ms-rowline .ms-cat.is-mcp { color: var(--ms-cat-mcp); }
+[data-workbench-skin="mystic"] .ms-rowline .ms-cat.is-shell { color: var(--ms-cat-shell); }
+[data-workbench-skin="mystic"] .ms-rowline .ms-cat.is-write { color: var(--ms-cat-write); }
+[data-workbench-skin="mystic"] .ms-rowline .ms-cat.is-files { color: var(--ms-cat-files); }
+[data-workbench-skin="mystic"] .ms-rowline .ms-cat.is-misc { color: var(--ms-dim); }
+[data-workbench-skin="mystic"] .ms-rowline .ms-tx { color: var(--ms-dim); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+[data-workbench-skin="mystic"] .ms-rowline .ms-tx.is-gold { color: var(--ms-gold); }
+[data-workbench-skin="mystic"] .ms-rowline .ms-tx.is-ok { color: var(--ms-ok); }
+[data-workbench-skin="mystic"] .ms-rowline .ms-tx.is-bad { color: var(--ms-red); }
+[data-workbench-skin="mystic"] .ms-rowline .ms-tx.is-reason { font-style: italic; color: var(--ms-cat-think); opacity: 0.8; }
+[data-workbench-skin="mystic"] .ms-rowline .ms-dur { flex: none; margin-left: auto; color: var(--ms-dim); font-size: 11px; }
+/* 可展开行：点击切内容体 */
+[data-workbench-skin="mystic"] .ms-rowline.has-more { cursor: pointer; }
+[data-workbench-skin="mystic"] .ms-rowline.has-more:hover .ms-tx { color: var(--ms-bright); }
+[data-workbench-skin="mystic"] .ms-rowline .ms-caret { flex: none; color: var(--ms-faint); font-size: 10px; }
+[data-workbench-skin="mystic"] .ms-rowline.is-open .ms-tx { color: var(--ms-fg); }
+/* 内容体：左缩进对齐正文列，逐行可点（文件行） */
+[data-workbench-skin="mystic"] .ms-body {
+  margin: 2px 0 6px 74px; padding: 6px 10px; max-height: 320px; overflow-y: auto;
+  border-left: 2px solid var(--ms-line);
+  color: var(--ms-dim); font-size: 12px; line-height: 1.55;
+  white-space: pre-wrap; word-break: break-all;
+}
+[data-workbench-skin="mystic"] .ms-bln.is-add { color: var(--ms-ok); }
+[data-workbench-skin="mystic"] .ms-bln.is-del { color: var(--ms-red); }
+[data-workbench-skin="mystic"] .ms-bln.is-dim { color: var(--ms-faint); }
+[data-workbench-skin="mystic"] .ms-bln.has-file { cursor: pointer; }
+[data-workbench-skin="mystic"] .ms-bln.has-file:hover { color: var(--ms-gold); }
+
+/* 批命卷轴 */
+[data-workbench-skin="mystic"] .ms-piangu {
+  margin: 10px 0 12px 74px; padding: 12px 16px; max-width: 680px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--ms-bright) 6%, transparent), color-mix(in srgb, var(--ms-bright) 3%, transparent));
+  border: 1px solid var(--ms-line); border-left: 3px double var(--ms-gold); border-radius: 2px;
+  white-space: pre-wrap;
+}
+[data-workbench-skin="mystic"] .ms-piangu .ms-p-hd {
+  font-family: var(--ms-serif); color: var(--ms-gold); letter-spacing: 0.2em; margin-bottom: 6px; font-size: 12.5px;
+}
+[data-workbench-skin="mystic"] .ms-piangu .ms-p-bd { color: var(--ms-fg); }
+
+/* 天机可泄（审批盒） */
+[data-workbench-skin="mystic"] .ms-askbox {
+  margin: 8px 0 10px 74px; padding: 10px 14px; max-width: 680px;
+  border: 1px solid var(--ms-red); border-radius: 4px; background: rgba(192, 57, 43, 0.07);
+}
+[data-workbench-skin="mystic"] .ms-askbox .ms-hd {
+  font-family: var(--ms-serif); color: var(--ms-red); letter-spacing: 0.25em; font-size: 12px; margin-bottom: 6px;
+}
+[data-workbench-skin="mystic"] .ms-askbox .ms-q { color: var(--ms-fg); font-size: 12.5px; margin-bottom: 8px; }
+[data-workbench-skin="mystic"] .ms-askbox .ms-acts { display: flex; gap: 10px; flex-wrap: wrap; }
+[data-workbench-skin="mystic"] .ms-askbox button {
+  background: transparent; border: 1px solid var(--ms-gold); color: var(--ms-gold);
+  border-radius: 3px; padding: 3px 14px; font-family: var(--ms-serif); font-size: 12.5px; cursor: pointer;
+}
+[data-workbench-skin="mystic"] .ms-askbox button:hover {
+  background: var(--ms-gold); color: var(--ms-bg); box-shadow: 0 0 12px var(--ms-glow);
+}
+[data-workbench-skin="mystic"] .ms-askbox button.ms-no { border-color: var(--ms-dim); color: var(--ms-dim); }
+
+/* 天机变动（文件变更） */
+[data-workbench-skin="mystic"] .ms-files { margin: 4px 0 4px 74px; color: var(--ms-dim); font-size: 12px; }
+[data-workbench-skin="mystic"] .ms-files .ms-plus { color: var(--ms-ok); cursor: pointer; }
+[data-workbench-skin="mystic"] .ms-files .ms-minus { color: var(--ms-red); cursor: pointer; }
+[data-workbench-skin="mystic"] .ms-files .ms-path { cursor: pointer; }
+[data-workbench-skin="mystic"] .ms-files .ms-path:hover { color: var(--ms-gold); }
+
+/* 一炷香（runbar） */
+[data-workbench-skin="mystic"] .ms-incense { margin: 8px 0 4px 74px; color: var(--ms-dim); font-size: 11.5px; }
+[data-workbench-skin="mystic"] .ms-incense b { color: var(--ms-gold); font-weight: 400; }
+[data-workbench-skin="mystic"] .ms-error { margin: 4px 0 4px 74px; color: var(--ms-red); }
+
+/* 求签输入 */
+[data-workbench-skin="mystic"] .ms-composer {
+  display: flex; align-items: center; gap: 10px; padding: 10px 16px; flex: none;
+  background: var(--ms-panel); border-top: 1px solid var(--ms-line);
+}
+[data-workbench-skin="mystic"] .ms-composer .ms-shaker { color: var(--ms-gold); font-size: 15px; flex: none; }
+[data-workbench-skin="mystic"] .ms-composer input {
+  flex: 1; background: var(--ms-panel2); border: 1px solid var(--ms-line); border-radius: 4px;
+  padding: 8px 12px; color: var(--ms-fg); font-family: var(--ms-serif); font-size: 13px; outline: none;
+}
+[data-workbench-skin="mystic"] .ms-composer input:focus { border-color: var(--ms-gold); box-shadow: 0 0 10px var(--ms-glow); }
+[data-workbench-skin="mystic"] .ms-composer input::placeholder { color: var(--ms-faint); }
+[data-workbench-skin="mystic"] .ms-composer button {
+  background: transparent; border: 1px solid var(--ms-gold); color: var(--ms-gold);
+  border-radius: 3px; padding: 6px 16px; font-family: var(--ms-serif); cursor: pointer;
+}
+[data-workbench-skin="mystic"] .ms-composer button:disabled { opacity: 0.4; cursor: default; }
+
+/* 输入区（共享 Composer，与 default 皮肤同一组件）整装入玄门：
+   求签龛造型 = 玄门面板底 + 金线圆角龛 + 楷体 + 金色工具按钮。
+   功能（模型/模式/MCP/沙箱/附件/@）全保留，只换皮。 */
+[data-workbench-skin="mystic"] .composer {
+  font-family: var(--ms-serif);
+  background: var(--ms-bg);
+  border-top: none;
+  padding: 6px 16px 8px 56px;
+  position: relative;
+  /* 与卦文同列宽：签筒圆牌 + 求签龛整体居中 */
+  width: 880px;
+  max-width: calc(100% - 72px);
+  margin: 0 auto;
+}
+/* 签筒：恢复旧版求签框的「签」标识（金色圆牌挂在输入区左缘） */
+[data-workbench-skin="mystic"] .composer::before {
+  content: "签";
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 30px;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--ms-gold);
+  border-radius: 50%;
+  color: var(--ms-gold);
+  font-size: 15px;
+  box-shadow: 0 0 10px var(--ms-glow), inset 0 0 6px var(--ms-glow);
+  pointer-events: none;
+}
+/* 求签龛：输入盒 */
+[data-workbench-skin="mystic"] .composer .composer-box {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--ms-gold) 4%, var(--ms-panel)), var(--ms-panel));
+  border: 1px solid color-mix(in srgb, var(--ms-gold) 38%, var(--ms-line));
+  border-radius: 8px;
+  box-shadow: inset 0 0 24px rgba(0, 0, 0, 0.25);
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+/* 工具行整体金字基调（加号/云/盾/书图标走 currentColor） */
+[data-workbench-skin="mystic"] .composer .toolbar-controls {
+  color: var(--ms-dim);
+}
+[data-workbench-skin="mystic"] .composer .composer-box:focus-within {
+  border-color: var(--ms-gold);
+  box-shadow: inset 0 0 24px rgba(0, 0, 0, 0.25), 0 0 14px var(--ms-glow);
+}
+[data-workbench-skin="mystic"] .composer .composer-box textarea {
+  font-family: var(--ms-serif);
+  color: var(--ms-bright);
+  caret-color: var(--ms-gold);
+}
+[data-workbench-skin="mystic"] .composer .composer-box textarea::placeholder {
+  color: var(--ms-faint);
+}
+/* 工具行：左侧加号/选择器，右侧发送钮 */
+[data-workbench-skin="mystic"] .composer .composer-add-btn,
+[data-workbench-skin="mystic"] .composer .composer-picker,
+[data-workbench-skin="mystic"] .composer .composer-mode-pick {
+  color: var(--ms-dim);
+}
+[data-workbench-skin="mystic"] .composer .composer-add-btn:hover,
+[data-workbench-skin="mystic"] .composer .composer-picker:hover,
+[data-workbench-skin="mystic"] .composer .composer-mode-pick:hover,
+[data-workbench-skin="mystic"] .composer .composer-picker.open,
+[data-workbench-skin="mystic"] .composer .composer-mode-pick.open {
+  color: var(--ms-gold);
+  background: color-mix(in srgb, var(--ms-gold) 8%, transparent);
+}
+/* 模型/模式 chip 的触发钮本体（label 文字 + 箭头） */
+[data-workbench-skin="mystic"] .picker-trigger {
+  color: var(--ms-dim);
+}
+[data-workbench-skin="mystic"] .picker-trigger:hover,
+[data-workbench-skin="mystic"] .composer-picker.open .picker-trigger,
+[data-workbench-skin="mystic"] .composer-mode-pick.open .picker-trigger {
+  color: var(--ms-gold);
+  background: color-mix(in srgb, var(--ms-gold) 8%, transparent);
+}
+[data-workbench-skin="mystic"] .picker-trigger .picker-chev {
+  color: var(--ms-faint);
+}
+[data-workbench-skin="mystic"] .composer .send-btn {
+  background: transparent;
+  color: var(--ms-gold);
+  border: 1px solid var(--ms-gold);
+  border-radius: 4px;
+  width: auto;
+  min-width: 68px;
+  height: 30px;
+  font-family: var(--ms-serif);
+}
+[data-workbench-skin="mystic"] .composer .send-btn svg { display: none; }
+[data-workbench-skin="mystic"] .composer .send-btn::before {
+  content: "求 签";
+  font-size: 13px;
+  letter-spacing: 0.25em;
+  margin-right: -0.25em;
+}
+[data-workbench-skin="mystic"] .composer .send-btn:hover {
+  background: var(--ms-gold);
+  color: var(--ms-bg);
+  box-shadow: 0 0 12px var(--ms-glow);
+  filter: none;
+}
+[data-workbench-skin="mystic"] .composer .send-btn:disabled {
+  background: transparent;
+  color: var(--ms-faint);
+  border-color: var(--ms-line);
+  box-shadow: none;
+}
+[data-workbench-skin="mystic"] .composer .send-btn-stop {
+  background: transparent;
+  border-color: var(--ms-red);
+  color: var(--ms-red);
+}
+[data-workbench-skin="mystic"] .composer .send-btn-stop:hover {
+  background: var(--ms-red);
+  color: var(--ms-bg);
+}
+[data-workbench-skin="mystic"] .composer .send-btn-stop::before { content: "收 卦"; }
+
+/* 一行式求签门面：textarea 空且无附件时，盖一层主题占位文案
+   （仿灶王爷皮肤的「点菜：…」；真 placeholder 透明化，功能文案不丢） */
+[data-workbench-skin="mystic"] .composer .composer-box { position: relative; }
+[data-workbench-skin="mystic"] .composer .composer-box::after {
+  content: "求签：诚心求问，一卦一事……（@ 引文件，+ 添图）";
+  position: absolute;
+  left: 16px;
+  top: 15px;
+  color: var(--ms-faint);
+  font-family: var(--ms-serif);
+  font-size: 13.5px;
+  pointer-events: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: calc(100% - 120px);
+}
+[data-workbench-skin="mystic"] .composer .composer-box textarea::placeholder {
+  color: transparent;
+}
+[data-workbench-skin="mystic"] .composer .composer-box:has(textarea:not(:placeholder-shown))::after,
+[data-workbench-skin="mystic"] .composer .composer-box:has(.composer-attachments)::after,
+[data-workbench-skin="mystic"] .composer .composer-box:has(.composer-inline-images)::after {
+  display: none;
+}
+/* 选择器下拉菜单（portal 挂 body，按皮肤根属性染色） */
+[data-workbench-skin="mystic"] .picker-menu {
+  background: var(--ms-panel);
+  border: 1px solid color-mix(in srgb, var(--ms-gold) 30%, var(--ms-line));
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(0, 0, 0, 0.4);
+  font-family: var(--ms-serif);
+}
+[data-workbench-skin="mystic"] .picker-item:hover,
+[data-workbench-skin="mystic"] .picker-item.active {
+  background: color-mix(in srgb, var(--ms-gold) 10%, transparent);
+  color: var(--ms-bright);
+}
+[data-workbench-skin="mystic"] .picker-menu-hint {
+  color: var(--ms-faint);
+}
+[data-workbench-skin="mystic"] .composer-mode-menu {
+  background: var(--ms-panel);
+  border-color: color-mix(in srgb, var(--ms-gold) 30%, var(--ms-line));
+}
+/* 附件卡 / @提及面板 */
+[data-workbench-skin="mystic"] .mention-picker {
+  background: var(--ms-panel);
+  border-color: color-mix(in srgb, var(--ms-gold) 30%, var(--ms-line));
+  font-family: var(--ms-serif);
+}
+[data-workbench-skin="mystic"] .mention-picker-item:hover,
+[data-workbench-skin="mystic"] .mention-picker-item.active {
+  background: color-mix(in srgb, var(--ms-gold) 10%, transparent);
+  color: var(--ms-bright);
+}
+
+/* 压缩输入区高度（对齐一行式门面，别把上面卦文区挤扁） */
+[data-workbench-skin="mystic"] .composer .composer-box textarea {
+  min-height: 30px;
+  max-height: 140px;
+  padding: 9px 14px 5px;
+  line-height: 1.5;
+}
+[data-workbench-skin="mystic"] .composer .composer-toolbar {
+  padding: 1px 6px;
+  border: none;
+  background: transparent;
+  border-radius: 6px;
+  font-size: 10.5px;
+  line-height: 1.4;
+}
+[data-workbench-skin="mystic"] .composer .composer-add-btn {
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+}
+[data-workbench-skin="mystic"] .composer .send-btn {
+  height: 26px;
+  min-width: 62px;
+}
+[data-workbench-skin="mystic"] .composer::before {
+  width: 26px;
+  height: 26px;
+  font-size: 13px;
+  left: 14px;
+}
+[data-workbench-skin="mystic"] .composer .composer-box::after {
+  top: 12px;
+  font-size: 13px;
+}
+
+/* ── 空态开坛（HomeView）：玄学风 welcome ── */
+/* 背景光晕 + 太极水印 */
+[data-workbench-skin="mystic"] .nd-home {
+  position: relative;
+  background:
+    radial-gradient(ellipse 62% 42% at 50% 24%, color-mix(in srgb, var(--ms-gold) 6%, transparent), transparent 72%);
+}
+[data-workbench-skin="mystic"] .nd-home::before {
+  content: "☯";
+  position: absolute;
+  top: 6%;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 210px;
+  line-height: 1;
+  color: color-mix(in srgb, var(--ms-gold) 4%, transparent);
+  pointer-events: none;
+  user-select: none;
+}
+/* 标题换成「起卦问事」+ 装饰副题（原文案 font-size:0 隐藏，功能不丢） */
+[data-workbench-skin="mystic"] .nd-home-inner > h1 {
+  font-size: 0;
+  margin-bottom: 20px;
+}
+[data-workbench-skin="mystic"] .nd-home-inner > h1::before {
+  content: "起 卦 问 事";
+  display: block;
+  font-family: var(--ms-serif);
+  font-size: 27px;
+  font-weight: 400;
+  color: var(--ms-bright);
+  letter-spacing: 0.32em;
+  text-indent: 0.32em;
+}
+[data-workbench-skin="mystic"] .nd-home-inner > h1::after {
+  content: "☰  诚 心 求 问 · 天 机 自 现  ☰";
+  display: block;
+  margin-top: 10px;
+  font-family: var(--ms-serif);
+  font-size: 11.5px;
+  color: var(--ms-gold);
+  opacity: 0.75;
+  letter-spacing: 0.18em;
+}
+/* 场景 chips：金框签牌 */
+[data-workbench-skin="mystic"] .nd-scene-chip {
+  background: var(--ms-panel2);
+  border: 1px solid var(--ms-line);
+  color: var(--ms-dim);
+  font-family: var(--ms-serif);
+  border-radius: 999px;
+  transition: border-color 0.15s, color 0.15s;
+}
+[data-workbench-skin="mystic"] .nd-scene-chip:hover {
+  border-color: var(--ms-gold);
+  color: var(--ms-gold);
+}
+[data-workbench-skin="mystic"] .nd-scene-chip.active {
+  background: color-mix(in srgb, var(--ms-gold) 13%, transparent);
+  border-color: var(--ms-gold);
+  color: var(--ms-bright);
+  box-shadow: 0 0 10px var(--ms-glow);
+}
+/* 底部工作区按钮：金框签脚 */
+[data-workbench-skin="mystic"] .nd-home .nd-workspace-foot {
+  background: transparent;
+  border: 1px solid var(--ms-line);
+  color: var(--ms-dim);
+  font-family: var(--ms-serif);
+  border-radius: 999px;
+}
+[data-workbench-skin="mystic"] .nd-home .nd-workspace-foot:hover {
+  border-color: var(--ms-gold);
+  color: var(--ms-gold);
+}
+/* 空态页：隐藏「签」铜钱挂饰（宽输入区下错位压边框，且与占位文案重叠） */
+[data-workbench-skin="mystic"] .nd-home .composer::before {
+  display: none;
+}
+/* 无工作区警告 */
+[data-workbench-skin="mystic"] .nd-home-warn {
+  color: var(--ms-gold);
+  font-family: var(--ms-serif);
+  opacity: 0.85;
+}
+
+/* ── 右下角活动栏胶囊 → 卦桶 ── */
+/* 桶身：金字 + 微竖纹 + 上直下圆 */
+[data-workbench-skin="mystic"] .nd-float-rail-pill {
+  background:
+    repeating-linear-gradient(90deg, color-mix(in srgb, var(--ms-gold) 7%, transparent) 0 1px, transparent 1px 7px),
+    linear-gradient(180deg, color-mix(in srgb, var(--ms-gold) 9%, var(--ms-panel2)), var(--ms-panel));
+  border: 1px solid color-mix(in srgb, var(--ms-gold) 45%, var(--ms-line));
+  border-radius: 3px 3px 10px 10px;
+  color: var(--ms-gold);
+  font-family: var(--ms-serif);
+  box-shadow: 0 0 12px var(--ms-glow);
+}
+[data-workbench-skin="mystic"] .nd-float-rail-pill:hover {
+  border-color: var(--ms-gold);
+  color: var(--ms-bright);
+  box-shadow: 0 0 16px var(--ms-glow);
+}
+/* 「···」与「工具」原文案替换为「卦 桶」 */
+[data-workbench-skin="mystic"] .nd-float-rail-pill > span:first-child { display: none; }
+[data-workbench-skin="mystic"] .nd-float-rail-pill > span:nth-child(2) { font-size: 0; }
+[data-workbench-skin="mystic"] .nd-float-rail-pill > span:nth-child(2)::before {
+  content: "卦 桶";
+  font-size: 11px;
+  letter-spacing: 0.22em;
+  margin-right: -0.22em;
+}
+/* 桶口探出的签杆（三根细金签） */
+[data-workbench-skin="mystic"] .nd-float-rail-pill::before {
+  content: "";
+  position: absolute;
+  top: -6px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 21px;
+  height: 7px;
+  background: repeating-linear-gradient(90deg, var(--ms-gold) 0 2px, transparent 2px 7px);
+  opacity: 0.85;
+}
+/* 计数徽标 */
+[data-workbench-skin="mystic"] .nd-float-rail-pill .nd-float-rail-pill__n {
+  color: var(--ms-gold);
+  font-weight: 400;
+}
+
+/* ── 批曰/卦象 Markdown 排版（共享 Markdown 组件输出的玄学化瘦身样式） ── */
+[data-workbench-skin="mystic"] .ms-md { font-family: var(--ms-serif); font-size: 12.5px; color: var(--ms-fg); line-height: 1.65; }
+[data-workbench-skin="mystic"] .ms-md p { margin: 0 0 6px; }
+[data-workbench-skin="mystic"] .ms-md p:last-child { margin-bottom: 0; }
+[data-workbench-skin="mystic"] .ms-md strong { color: var(--ms-bright); font-weight: 600; }
+[data-workbench-skin="mystic"] .ms-md em { color: var(--ms-gold); }
+[data-workbench-skin="mystic"] .ms-md del { color: var(--ms-faint); }
+[data-workbench-skin="mystic"] .ms-md a { color: var(--ms-gold); text-decoration: underline; text-underline-offset: 3px; }
+[data-workbench-skin="mystic"] .ms-md ul,
+[data-workbench-skin="mystic"] .ms-md ol { margin: 4px 0 8px; padding-left: 18px; }
+[data-workbench-skin="mystic"] .ms-md li { margin: 2px 0; }
+[data-workbench-skin="mystic"] .ms-md li::marker { color: var(--ms-gold); }
+[data-workbench-skin="mystic"] .ms-md h1,
+[data-workbench-skin="mystic"] .ms-md h2,
+[data-workbench-skin="mystic"] .ms-md h3,
+[data-workbench-skin="mystic"] .ms-md h4 {
+  margin: 10px 0 5px; font-weight: 400; color: var(--ms-gold);
+  letter-spacing: 0.08em; font-size: 13px;
+  border-bottom: 1px solid color-mix(in srgb, var(--ms-gold) 22%, transparent);
+  padding-bottom: 3px;
+}
+[data-workbench-skin="mystic"] .ms-md h1 { font-size: 14.5px; }
+[data-workbench-skin="mystic"] .ms-md blockquote {
+  margin: 6px 0; padding: 4px 10px; border-left: 2px solid var(--ms-gold);
+  color: var(--ms-dim); background: color-mix(in srgb, var(--ms-gold) 4%, transparent);
+}
+[data-workbench-skin="mystic"] .ms-md code {
+  font-family: var(--ms-mono, ui-monospace, monospace); font-size: 11.5px;
+  color: var(--ms-gold); background: color-mix(in srgb, var(--ms-gold) 9%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ms-gold) 18%, transparent);
+  border-radius: 3px; padding: 0 4px;
+}
+[data-workbench-skin="mystic"] .ms-md pre {
+  margin: 6px 0; padding: 8px 10px; overflow-x: auto;
+  background: color-mix(in srgb, var(--ms-gold) 3%, var(--ms-panel));
+  border: 1px solid var(--ms-line); border-radius: 6px;
+}
+[data-workbench-skin="mystic"] .ms-md pre code {
+  background: transparent; border: none; padding: 0; color: var(--ms-fg); font-size: 11.5px;
+}
+[data-workbench-skin="mystic"] .ms-md hr { border: none; border-top: 1px solid var(--ms-line); margin: 8px 0; }
+[data-workbench-skin="mystic"] .ms-md table { border-collapse: collapse; margin: 6px 0; font-size: 11.5px; }
+[data-workbench-skin="mystic"] .ms-md th,
+[data-workbench-skin="mystic"] .ms-md td { border: 1px solid var(--ms-line); padding: 3px 8px; }
+[data-workbench-skin="mystic"] .ms-md th { color: var(--ms-gold); background: color-mix(in srgb, var(--ms-gold) 6%, transparent); font-weight: 400; }
+
+/* 状态栏（黄历） */
+[data-workbench-skin="mystic"] .ms-statusbar {
+  display: flex; align-items: center; gap: 18px; padding: 5px 16px; font-size: 11px; flex: none;
+  background: var(--ms-panel); border-top: 1px solid var(--ms-line); color: var(--ms-dim);
+}
+[data-workbench-skin="mystic"] .ms-statusbar .ms-yi b { color: var(--ms-ok); font-weight: 400; }
+[data-workbench-skin="mystic"] .ms-statusbar .ms-ji b { color: var(--ms-red); font-weight: 400; }
+[data-workbench-skin="mystic"] .ms-statusbar .ms-right { margin-left: auto; display: flex; gap: 14px; }
+
+/* ═══ 侧栏（槽位2：MysticSidebar）═══ */
+/* 注意：皮肤侧栏直接渲染在 .nd-shell 里（不套 .nd-sidebar），必须自定宽度；
+   .is-mini = 折叠成图标条（«/» 开关），给中间工作区让位 */
+[data-workbench-skin="mystic"] .msb {
+  display: flex; flex-direction: column; height: 100%;
+  width: 212px; flex: none; min-width: 0;
+  background: var(--ms-panel); border-right: 1px solid var(--ms-line);
+  font-family: var(--ms-serif); font-size: 12.5px; overflow: hidden;
+  position: relative;
+  transition: width 0.16s ease;
+}
+[data-workbench-skin="mystic"] .msb.is-mini { width: 46px; }
+[data-workbench-skin="mystic"] .msb.is-mini .msb-ft { flex-direction: column; padding: 8px 0 6px; gap: 6px; }
+[data-workbench-skin="mystic"] .msb.is-mini .msb-ft svg { width: 26px; height: 26px; }
+[data-workbench-skin="mystic"] .msb .msb-fold {
+  margin-left: auto; flex: none;
+  width: 20px; height: 20px; display: flex; align-items: center; justify-content: center;
+  background: transparent; border: 1px solid var(--ms-line); border-radius: 4px;
+  color: var(--ms-faint); font-size: 11px; cursor: pointer; font-family: var(--ms-serif);
+}
+[data-workbench-skin="mystic"] .msb .msb-fold:hover { color: var(--ms-gold); border-color: var(--ms-gold); }
+[data-workbench-skin="mystic"] .msb .msb-ft { display: flex; align-items: center; gap: 8px; padding: 7px 10px 3px; }
+[data-workbench-skin="mystic"] .msb .msb-ft svg { width: 30px; height: 30px; flex: none; }
+[data-workbench-skin="mystic"] .msb .msb-nm { color: var(--ms-bright); font-size: 12.5px; }
+[data-workbench-skin="mystic"] .msb .msb-tt { color: var(--ms-dim); font-size: 9.5px; margin-top: 1px; }
+
+/* 卦摊：压到 ~110px，别压过卦签列表 */
+[data-workbench-skin="mystic"] .msb .msb-stall { padding: 0 10px; }
+[data-workbench-skin="mystic"] .msb .msb-stall-body { min-height: 100px; padding-top: 2px; }
+[data-workbench-skin="mystic"] .msb .msb-bagua { display: flex; justify-content: center; padding: 0; }
+[data-workbench-skin="mystic"] .msb .msb-bagua svg { width: 84px; height: 84px; }
+[data-workbench-skin="mystic"] .ms-spin { transform-origin: 64px 64px; animation: ms-turn 80s linear infinite; }
+[data-workbench-skin="mystic"] .ms-taiji { transform-origin: 64px 64px; animation: ms-turn 60s linear infinite reverse; }
+@keyframes ms-turn { to { transform: rotate(360deg); } }
+
+/* ── 卦摊：三档切换（罗盘 / 卦桶 / 八字），占位高度固定防跳 ── */
+[data-workbench-skin="mystic"] .msb .msb-tabs {
+  display: flex; gap: 4px; padding-bottom: 4px; border-bottom: 1px dashed var(--ms-line);
+}
+[data-workbench-skin="mystic"] .msb .msb-tab {
+  flex: 1; background: transparent; border: none; border-bottom: 2px solid transparent;
+  color: var(--ms-faint); font-family: var(--ms-serif); font-size: 10.5px; letter-spacing: 0.12em;
+  padding: 2px 0 3px; cursor: pointer;
+}
+[data-workbench-skin="mystic"] .msb .msb-tab:hover { color: var(--ms-dim); }
+[data-workbench-skin="mystic"] .msb .msb-tab.is-on { color: var(--ms-gold); border-bottom-color: var(--ms-gold); }
+
+/* 卦桶 */
+[data-workbench-skin="mystic"] .msb .msb-guatong { display: flex; flex-direction: column; align-items: center; }
+[data-workbench-skin="mystic"] .msb .msb-tong { width: 52px; height: 52px; }
+[data-workbench-skin="mystic"] .msb .msb-tong svg { width: 100%; height: 100%; }
+[data-workbench-skin="mystic"] .msb .msb-tong.is-shaking { animation: msb-shake 0.22s linear infinite; transform-origin: 50% 80%; }
+@keyframes msb-shake {
+  0% { transform: rotate(-9deg) translateX(-2px); }
+  50% { transform: rotate(9deg) translateX(2px); }
+  100% { transform: rotate(-9deg) translateX(-2px); }
+}
+[data-workbench-skin="mystic"] .msb .msb-cast {
+  background: transparent; border: 1px solid var(--ms-gold); color: var(--ms-gold);
+  border-radius: 3px; padding: 2px 12px; font-family: var(--ms-serif); font-size: 11px;
+  letter-spacing: 0.2em; cursor: pointer; margin-top: 2px;
+}
+[data-workbench-skin="mystic"] .msb .msb-cast:hover:not(:disabled) {
+  background: var(--ms-gold); color: var(--ms-bg); box-shadow: 0 0 12px var(--ms-glow);
+}
+[data-workbench-skin="mystic"] .msb .msb-cast:disabled { opacity: 0.55; cursor: wait; }
+[data-workbench-skin="mystic"] .msb .msb-hexresult { width: 100%; margin-top: 6px; font-size: 11px; }
+[data-workbench-skin="mystic"] .msb .msb-hexresult--empty {
+  text-align: center; color: var(--ms-faint); padding: 14px 6px 4px;
+}
+[data-workbench-skin="mystic"] .msb .msb-hexname { color: var(--ms-bright); font-size: 12px; text-align: center; letter-spacing: 0.08em; }
+/* 六爻：自上爻到初爻；阳爻整条，阴爻两段，动爻金框 */
+[data-workbench-skin="mystic"] .msb .msb-hexlines {
+  display: flex; flex-direction: column; gap: 3px; width: 72px; margin: 6px auto;
+}
+[data-workbench-skin="mystic"] .msb .msb-hexline { display: flex; justify-content: center; gap: 0; }
+[data-workbench-skin="mystic"] .msb .msb-hexline .seg { height: 5px; background: var(--ms-dim); border-radius: 1px; }
+[data-workbench-skin="mystic"] .msb .msb-hexline .seg.solid { width: 72px; }
+[data-workbench-skin="mystic"] .msb .msb-hexline .seg.half { width: 30px; }
+[data-workbench-skin="mystic"] .msb .msb-hexline .gap { width: 12px; }
+[data-workbench-skin="mystic"] .msb .msb-hexline.is-moving .seg { background: var(--ms-gold); box-shadow: 0 0 6px var(--ms-glow); }
+[data-workbench-skin="mystic"] .msb .msb-hexnote { color: var(--ms-dim); line-height: 1.45; margin-top: 3px; font-size: 10.5px; }
+
+/* 八字 */
+[data-workbench-skin="mystic"] .msb .msb-bazi { display: flex; flex-direction: column; }
+[data-workbench-skin="mystic"] .msb .msb-bazi-row { display: flex; gap: 6px; }
+[data-workbench-skin="mystic"] .msb .msb-bazi-row input,
+[data-workbench-skin="mystic"] .msb .msb-bazi-row select {
+  flex: 1; min-width: 0; background: var(--ms-panel2); border: 1px solid var(--ms-line);
+  border-radius: 4px; color: var(--ms-fg); font-family: var(--ms-serif); font-size: 11px;
+  padding: 3px 5px; outline: none; color-scheme: dark;
+}
+[data-workbench-skin="mystic"] .msb .msb-bazi-row input:focus,
+[data-workbench-skin="mystic"] .msb .msb-bazi-row select:focus { border-color: var(--ms-gold); }
+[data-workbench-skin="mystic"] .msb .msb-cast { margin-top: 8px; align-self: center; }
+[data-workbench-skin="mystic"] .msb .msb-bazi-plate { margin-top: 6px; font-size: 10.5px; }
+[data-workbench-skin="mystic"] .msb .msb-pillars { display: flex; justify-content: center; gap: 4px; }
+[data-workbench-skin="mystic"] .msb .msb-pillar {
+  flex: 1; display: flex; flex-direction: column; align-items: center; gap: 1px;
+  border: 1px solid var(--ms-line); border-radius: 4px; padding: 3px 2px 4px; background: var(--ms-panel2);
+}
+[data-workbench-skin="mystic"] .msb .msb-pillar-label { color: var(--ms-faint); font-size: 10px; }
+[data-workbench-skin="mystic"] .msb .msb-pillar-gz { display: flex; gap: 5px; font-size: 14px; }
+[data-workbench-skin="mystic"] .msb .msb-wxbar { display: flex; justify-content: center; gap: 10px; margin: 8px 0 4px; }
+[data-workbench-skin="mystic"] .msb .msb-wx { font-size: 12px; }
+[data-workbench-skin="mystic"] .msb .msb-wx i { font-style: normal; color: var(--ms-faint); font-size: 10px; margin-left: 2px; }
+
+[data-workbench-skin="mystic"] .msb .msb-qian {
+  margin: 0 10px 5px; padding: 4px 8px; border: 1px solid var(--ms-line); border-radius: 6px;
+  background: var(--ms-panel2); font-size: 10px; color: var(--ms-dim); line-height: 1.4;
+}
+[data-workbench-skin="mystic"] .msb .msb-qian b { color: var(--ms-gold); font-weight: 400; }
+
+[data-workbench-skin="mystic"] .msb .msb-sec {
+  padding: 5px 10px 2px; font-size: 9px; letter-spacing: 0.2em;
+  color: var(--ms-gold); opacity: 0.75;
+}
+/* 卦桶区头：左标题 + 右侧「＋卦 / ＋摊」小按钮 */
+[data-workbench-skin="mystic"] .msb .msb-sec-row {
+  display: flex; align-items: center; justify-content: space-between;
+}
+[data-workbench-skin="mystic"] .msb .msb-sec-acts { display: inline-flex; gap: 4px; }
+[data-workbench-skin="mystic"] .msb .msb-secbtn {
+  background: transparent; border: 1px solid var(--ms-line); border-radius: 3px;
+  color: var(--ms-dim); font-family: var(--ms-serif); font-size: 9px;
+  padding: 1px 5px; cursor: pointer; letter-spacing: 0.05em; opacity: 0.9;
+}
+[data-workbench-skin="mystic"] .msb .msb-secbtn:hover { color: var(--ms-gold); border-color: var(--ms-gold); opacity: 1; }
+[data-workbench-skin="mystic"] .msb .msb-rows { flex: 1; min-height: 0; overflow-y: auto; }
+/* 仙门：一行四格小按钮（不占卦签的纵向空间） */
+[data-workbench-skin="mystic"] .msb .msb-navgrid {
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px;
+  padding: 4px 10px 2px;
+}
+[data-workbench-skin="mystic"] .msb .msb-navbtn {
+  background: transparent; border: 1px solid var(--ms-line); border-radius: 4px;
+  color: var(--ms-dim); font-family: var(--ms-serif); font-size: 10px;
+  padding: 3px 0; cursor: pointer; letter-spacing: 0.05em;
+}
+[data-workbench-skin="mystic"] .msb .msb-navbtn:hover { color: var(--ms-gold); border-color: var(--ms-gold); }
+[data-workbench-skin="mystic"] .msb .msb-navbtn.is-active {
+  color: var(--ms-bright); border-color: var(--ms-gold);
+  background: color-mix(in srgb, var(--ms-gold) 10%, transparent);
+}
+/* 工作区分组头：◆ 名称 · n 卦（点击切到该工作区） */
+[data-workbench-skin="mystic"] .msb .msb-grp {
+  display: flex; align-items: center; gap: 6px; padding: 7px 12px 3px; cursor: pointer;
+  color: var(--ms-gold); font-size: 11px; letter-spacing: 0.06em;
+}
+[data-workbench-skin="mystic"] .msb .msb-grp:hover .msb-grp-t { text-decoration: underline; text-underline-offset: 3px; }
+[data-workbench-skin="mystic"] .msb .msb-grp-mk { font-size: 9px; opacity: 0.8; }
+[data-workbench-skin="mystic"] .msb .msb-grp-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+[data-workbench-skin="mystic"] .msb .msb-grp-n { flex: none; color: var(--ms-faint); font-size: 10px; }
+/* └─ 还有 N 卦 …（展开/收起） */
+[data-workbench-skin="mystic"] .msb .msb-more {
+  padding: 2px 12px 6px 24px; color: var(--ms-faint); font-size: 10.5px; cursor: pointer;
+}
+[data-workbench-skin="mystic"] .msb .msb-more:hover { color: var(--ms-gold); }
+[data-workbench-skin="mystic"] .msb .msb-row {
+  display: flex; align-items: center; gap: 8px; width: 100%;
+  padding: 6px 12px; background: transparent; border: none; border-left: 2px solid transparent;
+  color: var(--ms-fg); font-family: var(--ms-serif); font-size: 12.5px; text-align: left; cursor: pointer;
+}
+[data-workbench-skin="mystic"] .msb .msb-row:hover { background: color-mix(in srgb, var(--ms-gold) 6%, transparent); }
+[data-workbench-skin="mystic"] .msb .msb-row.is-active {
+  background: color-mix(in srgb, var(--ms-gold) 10%, transparent); border-left-color: var(--ms-gold); color: var(--ms-bright);
+}
+[data-workbench-skin="mystic"] .msb .msb-stick { width: 36px; flex: none; color: var(--ms-gold); font-size: 12px; }
+[data-workbench-skin="mystic"] .msb .msb-tx { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+[data-workbench-skin="mystic"] .msb .msb-st { font-size: 10px; }
+[data-workbench-skin="mystic"] .msb .msb-st.is-up { color: var(--ms-ok); }
+[data-workbench-skin="mystic"] .msb .msb-st.is-mid { color: var(--ms-dim); }
+[data-workbench-skin="mystic"] .msb .msb-st.is-down { color: var(--ms-red); }
+[data-workbench-skin="mystic"] .msb .msb-st.is-live { color: var(--ms-gold); }
+[data-workbench-skin="mystic"] .msb .msb-empty { padding: 6px 14px; color: var(--ms-faint); }
+
+[data-workbench-skin="mystic"] .msb .msb-foot { margin-top: auto; padding: 8px 12px; border-top: 1px solid var(--ms-line); display: flex; gap: 8px; }
+[data-workbench-skin="mystic"] .msb .msb-foot button {
+  flex: 1; background: transparent; border: 1px solid var(--ms-line); color: var(--ms-dim);
+  border-radius: 4px; padding: 5px 0; font-size: 11px; cursor: pointer; font-family: var(--ms-serif);
+}
+[data-workbench-skin="mystic"] .msb .msb-foot button:hover { color: var(--ms-gold); border-color: var(--ms-gold); }

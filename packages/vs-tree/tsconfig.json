@@ -1,0 +1,21 @@
+// Mirrors microsoft/vscode src/tsconfig.base.json for the ported subset.
+// `useDefineForClassFields: false` is load-bearing: VS Code's classes rely on
+// define-semantics-off field initialisation order.
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022", "ESNext.Disposable", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "strict": true,
+    "experimentalDecorators": true,
+    "useDefineForClassFields": false,
+    "noImplicitReturns": true,
+    "allowUnreachableCode": false,
+    "useUnknownInCatchVariables": false,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "types": ["trusted-types"]
+  },
+  "include": ["src"]
+}

@@ -1,0 +1,241 @@
+/* ==========================================================================
+   Laji 清透玻璃皮肤 · aurora
+   --------------------------------------------------------------------------
+   作用域：:root[data-workbench-skin="aurora"]
+
+   设计目标（对应需求 3 / 5 / 7）：
+   - 清透：近白玻璃底 + 一层柔和彩色光晕 + 纤细描边 + 漫射投影，
+     不用纯白也不压暗，避免"糊成一片纸"。
+   - 主题色：主色由 `--au-h` 一个数字驱动，四套变体只换 hue，
+     因此粉 / 蓝 / 绿 / 紫四色共享全部其余规则。
+   - 醒目分隔：设置卡与模型卡加左侧色带 + 同色柔光，
+     让"要做决定的地方"从正文里跳出来。
+
+   实现方式与 terminal 一致：覆盖 theme.css 的语义变量，不逐个改组件类名。
+   特异性 :root[...] (0,1,1) 高于 [data-theme="dark"] (0,1,0)，
+   因此本皮肤在深色主题下也保持亮色观感 —— 这是刻意的，暗色会让"清透"失效。
+
+   刻意不做：
+   - 全局 backdrop-filter：整页合成层，长列表滚动会掉帧。只在光晕层与卡片上用。
+   - 正文换字体：中文优先，跟随系统。
+   ========================================================================== */
+
+/* --- 1. 调色板：主色只有两个数字 ---------------------------------------- */
+
+:root[data-workbench-skin="aurora"] {
+  color-scheme: light;
+
+  --au-h: 336; /* 粉 */
+  --au-h2: 268; /* 渐变尾：淡紫 */
+  --au-s: 76%;
+  --au-l: 60%;
+
+  /* 由 hue 推导出的整套色阶 */
+  --au-accent: hsl(var(--au-h) var(--au-s) var(--au-l));
+  --au-accent-deep: hsl(var(--au-h) 72% 46%);
+  --au-accent-soft: hsl(var(--au-h) 92% var(--au-l) / 0.14);
+  --au-accent-line: hsl(var(--au-h) 62% 84%);
+  --au-tint: hsl(var(--au-h) 100% 97%);
+  --au-tint-2: hsl(var(--au-h2) 100% 97.5%);
+  --au-ink: #1e2433;
+  --au-ink-dim: #5b6478;
+  --au-ink-faint: #8d97a9;
+  --au-glass: hsl(0 0% 100% / 0.72);
+  --au-glass-solid: hsl(0 0% 100% / 0.92);
+  --au-line: hsl(var(--au-h) 40% 90%);
+
+  /* 语义变量映射 —— 这一层是整站换色的真正开关 */
+  --laji-editor-background: var(--au-tint);
+  --laji-sideBar-background: var(--au-glass);
+  --laji-panel-background: var(--au-glass-solid);
+  --laji-editorWidget-background: var(--au-glass-solid);
+  --laji-dropdown-background: var(--au-glass-solid);
+  --laji-terminal-background: var(--au-tint);
+  --laji-editorGroupHeader-tabsBackground: var(--au-glass);
+  --laji-textCodeBlock-background: var(--au-accent-soft);
+  --laji-textBlockQuote-background: var(--au-accent-soft);
+
+  --laji-foreground: var(--au-ink);
+  --laji-input-foreground: var(--au-ink);
+  --laji-terminal-foreground: var(--au-ink);
+  --laji-descriptionForeground: var(--au-ink-dim);
+  --laji-input-placeholderForeground: var(--au-ink-faint);
+
+  --laji-widget-border: var(--au-line);
+  --laji-panel-border: var(--au-line);
+  --laji-input-border: var(--au-accent-line);
+  --laji-dropdown-border: var(--au-line);
+
+  --laji-focusBorder: var(--au-accent);
+  --laji-button-background: var(--au-accent);
+  --laji-button-hoverBackground: var(--au-accent-deep);
+  --laji-button-secondaryBackground: var(--au-accent-soft);
+  --laji-button-secondaryForeground: var(--au-accent-deep);
+  --laji-button-secondaryHoverBackground: hsl(var(--au-h) 86% var(--au-l) / 0.22);
+  --laji-inputOption-activeBackground: var(--au-accent);
+  --laji-textLink-foreground: var(--au-accent-deep);
+  --laji-list-hoverBackground: hsl(var(--au-h) 80% 96%);
+  --laji-list-activeSelectionBackground: hsl(var(--au-h) 84% 93%);
+  --laji-list-inactiveSelectionBackground: hsl(var(--au-h) 60% 96%);
+  --laji-toolbar-hoverBackground: hsl(var(--au-h) 70% 94%);
+  --laji-badge-background: var(--au-accent-soft);
+  --laji-badge-foreground: var(--au-accent-deep);
+
+  --laji-errorForeground: #d63a52;
+  --laji-editorWarning-foreground: #a86a00;
+  --laji-testing-iconPassed: #14875a;
+  --laji-gitDecoration-addedResourceForeground: #14875a;
+  --laji-gitDecoration-deletedResourceForeground: #d63a52;
+
+  --nd-bg: var(--au-tint);
+  --nd-surface: var(--au-glass-solid);
+  --nd-surface-2: hsl(var(--au-h) 100% 98.5%);
+  --nd-border: var(--au-line);
+  --nd-accent: var(--au-accent);
+  --nd-accent-soft: var(--au-accent-soft);
+  --nd-ok: #14875a;
+  --nd-warn: #a86a00;
+  --nd-error: #d63a52;
+  --nd-running: var(--au-accent-deep);
+  --nd-shadow: 0 1px 2px hsl(var(--au-h) 40% 40% / 0.06),
+    0 10px 30px hsl(var(--au-h) 60% 60% / 0.1);
+}
+
+/* --- 2. 四个变体：只换 hue ---------------------------------------------- */
+
+:root[data-workbench-skin="aurora"][data-skin-accent="sky"] {
+  --au-h: 210;
+  --au-h2: 186;
+}
+
+:root[data-workbench-skin="aurora"][data-skin-accent="mint"] {
+  --au-h: 158;
+  --au-h2: 188;
+}
+
+:root[data-workbench-skin="aurora"][data-skin-accent="lilac"] {
+  --au-h: 268;
+  --au-h2: 320;
+}
+
+/* 设置页的配色色块：走 app.css 的 --sw-* 契约。
+   带本皮肤作用域是必要的 —— `mint` / `sky` 不与其他皮肤的变体重名，
+   但 `data-accent` 是全局属性，不限定范围会被其它皮肤的色块规则接走。 */
+:root[data-workbench-skin="aurora"] .nd-skin-accent[data-accent="sakura"] {
+  --sw-bg: hsl(336 100% 97.5%);
+  --sw-fg: #1e2433;
+  --sw-accent: hsl(336 76% 60%);
+}
+
+:root[data-workbench-skin="aurora"] .nd-skin-accent[data-accent="sky"] {
+  --sw-bg: hsl(210 100% 97%);
+  --sw-fg: #1e2433;
+  --sw-accent: hsl(210 76% 56%);
+}
+
+:root[data-workbench-skin="aurora"] .nd-skin-accent[data-accent="mint"] {
+  --sw-bg: hsl(158 100% 97%);
+  --sw-fg: #1e2433;
+  --sw-accent: hsl(158 70% 42%);
+}
+
+:root[data-workbench-skin="aurora"] .nd-skin-accent[data-accent="lilac"] {
+  --sw-bg: hsl(268 100% 98%);
+  --sw-fg: #1e2433;
+  --sw-accent: hsl(268 72% 62%);
+}
+
+/* --- 3. 清透感：一层柔和光晕 -------------------------------------------- */
+
+/* 固定层，pointer-events 关掉，不参与布局；属合成层，不与内容一起重绘。 */
+:root[data-workbench-skin="aurora"] body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(52% 44% at 12% 0%, hsl(var(--au-h) 100% 82% / 0.5), transparent 70%),
+    radial-gradient(46% 40% at 92% 8%, hsl(var(--au-h2) 100% 84% / 0.42), transparent 72%),
+    radial-gradient(60% 50% at 50% 108%, hsl(var(--au-h) 100% 88% / 0.4), transparent 70%);
+}
+
+/* --- 4. 醒目分隔：要做决定的地方加左侧色带 ------------------------------- */
+
+:root[data-workbench-skin="aurora"] .nd-settings-card,
+:root[data-workbench-skin="aurora"] .nd-model-card {
+  position: relative;
+  border: 1px solid var(--au-accent-line);
+  box-shadow: 0 1px 2px hsl(var(--au-h) 40% 40% / 0.05),
+    0 8px 24px hsl(var(--au-h) 60% 60% / 0.08);
+  overflow: hidden;
+}
+
+:root[data-workbench-skin="aurora"] .nd-settings-card::before,
+:root[data-workbench-skin="aurora"] .nd-model-card::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 3px;
+  background: linear-gradient(
+    180deg,
+    hsl(var(--au-h) 90% 70%),
+    hsl(var(--au-h2) 90% 72%)
+  );
+}
+
+/* 选中态：色带加粗 + 同色内发光，避免只靠文字变色分辨。 */
+:root[data-workbench-skin="aurora"] .nd-settings-card:hover,
+:root[data-workbench-skin="aurora"] .nd-model-card:hover {
+  border-color: var(--au-accent);
+  box-shadow: 0 2px 4px hsl(var(--au-h) 60% 50% / 0.1),
+    0 14px 34px hsl(var(--au-h) 70% 60% / 0.16);
+}
+
+/* --- 5. 玻璃质感：只给会悬浮在内容之上的层 ------------------------------- */
+
+:root[data-workbench-skin="aurora"] .nd-settings-card,
+:root[data-workbench-skin="aurora"] .nd-model-card {
+  backdrop-filter: blur(14px) saturate(1.35);
+}
+
+/* --- 6. 公仔与宠物层：气泡、托盘、宠物气泡都跟前皮肤走 -------------------- */
+
+:root[data-workbench-skin="aurora"] .nd-mascot__bubble {
+  background: var(--au-glass-solid);
+  border: 1px solid var(--au-accent-line);
+  color: var(--au-ink);
+  box-shadow: 0 8px 20px hsl(var(--au-h) 60% 55% / 0.18);
+  backdrop-filter: blur(8px) saturate(1.3);
+}
+
+/* 提醒文案比闲聊长，给气泡一个上限宽度，不让它横挂到半屏。 */
+:root[data-workbench-skin="aurora"] .nd-mascot__bubble {
+  max-width: 200px;
+  line-height: 1.45;
+}
+
+:root[data-workbench-skin="aurora"] .nd-mascot-tray__btn,
+:root[data-workbench-skin="aurora"] .nd-mascot-tray__panel {
+  background: var(--au-glass-solid);
+  border-color: var(--au-accent-line);
+  box-shadow: 0 8px 22px hsl(var(--au-h) 60% 55% / 0.16);
+  backdrop-filter: blur(12px) saturate(1.3);
+}
+
+/* 宠物（PetLayer）的气泡：公仔气泡是装饰台词，宠物气泡是提醒，用强调描边拉开区别。 */
+:root[data-workbench-skin="aurora"] .nd-pet__bubble {
+  max-width: 208px;
+  background: var(--au-glass-solid);
+  border: 1px solid var(--au-accent-line);
+  border-left: 3px solid hsl(var(--au-h) 78% 62% / 0.85);
+  color: var(--au-ink);
+  box-shadow:
+    0 10px 26px hsl(var(--au-h) 62% 52% / 0.22),
+    0 1px 0 hsl(0 0% 100% / 0.7) inset;
+  backdrop-filter: blur(10px) saturate(1.35);
+}
+
+:root[data-workbench-skin="aurora"] .nd-pet__art {
+  filter: drop-shadow(0 8px 14px hsl(var(--au-h) 45% 48% / 0.26));
+}

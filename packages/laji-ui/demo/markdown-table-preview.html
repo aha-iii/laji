@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Laji Markdown 表格预览</title>
+  <style>
+    /* ── 与 laji-ui styles.css 对齐的 token（webview 里走 VS Code 变量） ── */
+    :root {
+      --nv-bg: #ffffff;
+      --nv-fg: #3b3b3b;
+      --nv-muted: #717171;
+      --nv-border: rgba(0, 0, 0, 0.1);
+      --nv-card: #ffffff;
+      --nv-link: #006ab1;
+      --nv-code-bg: rgba(0, 0, 0, 0.06);
+      --nv-mono: ui-monospace, "Cascadia Mono", "SF Mono", Menlo, Consolas, monospace;
+      --nv-mono-size: 12px;
+      --nv-radius: 10px;
+      --nv-radius-sm: 6px;
+      --nv-ui: system-ui, -apple-system, "Segoe UI", sans-serif;
+    }
+
+    [data-theme="dark"] {
+      --nv-bg: #1e1e1e;
+      --nv-fg: #cccccc;
+      --nv-muted: #9d9d9d;
+      --nv-border: rgba(255, 255, 255, 0.12);
+      --nv-card: #252526;
+      --nv-link: #3794ff;
+      --nv-code-bg: rgba(255, 255, 255, 0.08);
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      padding: 32px 24px 48px;
+      font-family: var(--nv-ui);
+      font-size: 13.5px;
+      line-height: 1.68;
+      color: var(--nv-fg);
+      background: var(--nv-bg);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .toolbar {
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      margin-bottom: 28px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--nv-border);
+    }
+
+    .toolbar h1 {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 600;
+      flex: 1;
+    }
+
+    .toolbar button {
+      font: inherit;
+      font-size: 12px;
+      padding: 6px 12px;
+      border-radius: var(--nv-radius-sm);
+      border: 1px solid var(--nv-border);
+      background: var(--nv-card);
+      color: var(--nv-fg);
+      cursor: pointer;
+    }
+
+    .toolbar button:hover {
+      background: color-mix(in srgb, var(--nv-code-bg) 80%, var(--nv-card));
+    }
+
+    .demo-section {
+      max-width: 720px;
+      margin-bottom: 40px;
+    }
+
+    .demo-label {
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--nv-muted);
+      margin-bottom: 10px;
+    }
+
+    /* ── 结论区上下文（assistant-answer） ── */
+    .assistant-answer {
+      line-height: 1.68;
+    }
+
+    .assistant-answer h3 {
+      margin: 14px 0 8px;
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--nv-fg);
+    }
+
+    .assistant-answer strong,
+    .assistant-answer b {
+      font-weight: 700;
+      color: var(--nv-fg);
+    }
+
+    .assistant-answer p {
+      margin: 0 0 10px;
+    }
+
+    .assistant-answer ul {
+      margin: 8px 0 12px;
+      padding-left: 20px;
+    }
+
+    .assistant-answer li {
+      margin: 4px 0;
+    }
+
+    .assistant-answer code {
+      font-family: var(--nv-mono);
+      font-size: var(--nv-mono-size);
+      background: var(--nv-code-bg);
+      padding: 1px 5px;
+      border-radius: 4px;
+    }
+
+    /* ══════════════════════════════════════════
+       新表格：卡片容器 + 无竖线 + 行分隔
+       ══════════════════════════════════════════ */
+
+    .md-table-wrap {
+      margin: 10px 0 14px;
+      border: 1px solid color-mix(in srgb, var(--nv-border) 80%, transparent);
+      border-radius: var(--nv-radius);
+      overflow: hidden;
+      background: color-mix(in srgb, var(--nv-code-bg) 35%, var(--nv-card));
+      box-shadow: 0 1px 0 color-mix(in srgb, var(--nv-fg) 3%, transparent);
+    }
+
+    .md-table {
+      width: 100%;
+      border-collapse: collapse;
+      border-spacing: 0;
+      font-size: 13px;
+    }
+
+    .md-table thead th {
+      padding: 9px 14px;
+      text-align: left;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      color: var(--nv-fg);
+      background: color-mix(in srgb, var(--nv-code-bg) 55%, transparent);
+      border-bottom: 1px solid var(--nv-border);
+    }
+
+    .md-table tbody tr {
+      border-bottom: 1px solid color-mix(in srgb, var(--nv-border) 65%, transparent);
+    }
+
+    .md-table tbody tr:last-child {
+      border-bottom: none;
+    }
+
+    .md-table tbody tr:hover {
+      background: color-mix(in srgb, var(--nv-link) 4%, transparent);
+    }
+
+    .md-table td {
+      padding: 9px 14px;
+      vertical-align: top;
+      line-height: 1.55;
+    }
+
+    /* 键值表：左列标签 */
+    .md-table--kv td:first-child {
+      width: 28%;
+      max-width: 160px;
+      font-weight: 700;
+      color: var(--nv-fg);
+      white-space: nowrap;
+    }
+
+    .md-table--kv td:last-child {
+      color: var(--nv-fg);
+      word-break: break-word;
+    }
+
+    /* 对比表：首列维度 */
+    .md-table--compare td:first-child,
+    .md-table--compare th:first-child {
+      width: 22%;
+      max-width: 120px;
+    }
+
+    .md-table--compare td:first-child {
+      font-weight: 700;
+      color: var(--nv-fg);
+    }
+
+    .md-table--compare th:not(:first-child),
+    .md-table--compare td:not(:first-child) {
+      font-size: 12.5px;
+    }
+
+    /* 单元格内 code：轻量 chip，不撑满整格 */
+    .md-table .cell-code {
+      display: inline;
+      font-family: var(--nv-mono);
+      font-size: var(--nv-mono-size);
+      background: color-mix(in srgb, var(--nv-code-bg) 90%, var(--nv-card));
+      padding: 2px 6px;
+      border-radius: 4px;
+      word-break: break-all;
+    }
+
+    .md-table .cell-muted {
+      color: var(--nv-muted);
+      font-size: 12px;
+    }
+
+    /* 可选：表格外标题（Markdown h3 已有时可省略 thead 文案） */
+    .md-table-caption {
+      padding: 8px 14px 0;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--nv-muted);
+    }
+  </style>
+</head>
+<body>
+  <div class="toolbar">
+    <h1>Laji · Markdown 表格 redesign 预览</h1>
+    <button type="button" id="toggle-theme">切换深色</button>
+  </div>
+
+  <!-- ── 场景 1：查询参数（键值表） ── -->
+  <section class="demo-section">
+    <div class="demo-label">场景 1 · 查询参数（项 / 值）</div>
+    <div class="assistant-answer">
+      <p>案例查询已执行成功。下面是结果摘要。</p>
+      <h3>查询参数</h3>
+
+      <div class="md-table-wrap">
+        <table class="md-table md-table--kv">
+          <thead>
+            <tr>
+              <th scope="col">项</th>
+              <th scope="col">值</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>视图 queryid</td>
+              <td>
+                <span class="cell-code">28340072-0ea8-c001-0000-05a8ddfd6d72</span>
+                <span class="cell-muted">（案例）</span>
+              </td>
+            </tr>
+            <tr>
+              <td>实体</td>
+              <td><span class="cell-code">incident</span></td>
+            </tr>
+            <tr>
+              <td>分页</td>
+              <td><span class="cell-code">PageIndex=1, PageSize=10, Paging=true</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>返回概况</h3>
+      <ul>
+        <li><code>success: true</code>，HTTP 200</li>
+        <li><code>TotalRecordCount: 0</code>，当前页 <code>DataCount: 0</code></li>
+        <li>实体 <code>incident</code>，视图 <code>28340072-…</code></li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- ── 场景 2：多列对比表 ── -->
+  <section class="demo-section">
+    <div class="demo-label">场景 2 · 对比表（维度 / A / B）</div>
+    <div class="assistant-answer">
+      <p>也就是说：<strong>Laji 模型已经在按 flow 格式写</strong>，差的主要在 <strong>前端怎么画</strong>。</p>
+      <h3>为什么以前显得干</h3>
+
+      <div class="md-table-wrap">
+        <table class="md-table md-table--compare">
+          <thead>
+            <tr>
+              <th scope="col">维度</th>
+              <th scope="col">Cursor（截图里）</th>
+              <th scope="col">我们之前</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Prompt</td>
+              <td>会引导用编号步骤、<span class="cell-code">→</span> 流转、表格、mermaid</td>
+              <td>只写了「用 Markdown + 代码引用格式」，没要求流程/架构怎么排版</td>
+            </tr>
+            <tr>
+              <td>代码引用</td>
+              <td>文件名 + 行号卡片，可点开</td>
+              <td>
+                Prompt 要求
+                <span class="cell-code">20:28:path</span>，但 UI 当成普通 code fence
+              </td>
+            </tr>
+            <tr>
+              <td>流程说明</td>
+              <td>灰色卡片 + 复制按钮 + 等宽步骤</td>
+              <td>没有 <span class="cell-code">flow</span> 块，只能靠纯文本</td>
+            </tr>
+            <tr>
+              <td>Mermaid</td>
+              <td>架构/时序图</td>
+              <td>引擎有，但 Prompt 没鼓励用</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── 场景 3：无表头键值（两列数据、thead 可省略） ── -->
+  <section class="demo-section">
+    <div class="demo-label">场景 3 · 无表头（Markdown 只有 | key | val | 两列）</div>
+    <div class="assistant-answer">
+      <h3>地址对照</h3>
+      <div class="md-table-wrap">
+        <table class="md-table md-table--kv md-table--no-head">
+          <tbody>
+            <tr>
+              <td>正式 redirect_uri</td>
+              <td><span class="cell-code">workbuddy://workbuddy/mcp/…/oauth/callback</span></td>
+            </tr>
+            <tr>
+              <td>浏览器回调</td>
+              <td><span class="cell-code">http://localhost:8787/callback</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <script>
+    const root = document.documentElement;
+    const btn = document.getElementById("toggle-theme");
+    btn.addEventListener("click", () => {
+      const dark = root.getAttribute("data-theme") === "dark";
+      root.setAttribute("data-theme", dark ? "light" : "dark");
+      btn.textContent = dark ? "切换深色" : "切换浅色";
+    });
+  </script>
+</body>
+</html>

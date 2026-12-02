@@ -1,0 +1,681 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Laji · MCP 连接器日志弹窗预览</title>
+  <style>
+    /* ── Laji demo tokens（对齐 code-block-preview / webview --nv-*） ── */
+    :root {
+      --nv-bg: #ffffff;
+      --nv-fg: #3b3b3b;
+      --nv-muted: #717171;
+      --nv-border: rgba(0, 0, 0, 0.1);
+      --nv-card: #ffffff;
+      --nv-surface-2: #f7f9fc;
+      --nv-link: #006ab1;
+      --nv-code-bg: rgba(0, 0, 0, 0.05);
+      --nv-code-head: #f3f3f3;
+      --nv-editor: #ffffff;
+      --nv-log-bg: #fafafa;
+      --nv-log-panel: #1e1e1e;
+      --nv-log-fg: #d4d4d4;
+      --nv-log-muted: #858585;
+      --nv-log-ts: #6a9955;
+      --nv-log-info: #3794ff;
+      --nv-log-warn: #cca700;
+      --nv-log-err: #f48771;
+      --nv-log-ok: #89d185;
+      --nv-ok: #389e0d;
+      --nv-ok-bg: #f6ffed;
+      --nv-overlay: rgba(15, 23, 42, 0.38);
+      --nv-mono: ui-monospace, "Cascadia Code", "Cascadia Mono", "SF Mono", Menlo, Consolas, monospace;
+      --nv-mono-size: 12.5px;
+      --nv-radius: 10px;
+      --nv-radius-sm: 6px;
+      --nv-ui: system-ui, -apple-system, "Segoe UI", sans-serif;
+      --nv-shadow: 0 16px 48px rgba(15, 23, 42, 0.16);
+    }
+
+    [data-theme="dark"] {
+      --nv-bg: #1e1e1e;
+      --nv-fg: #cccccc;
+      --nv-muted: #9d9d9d;
+      --nv-border: rgba(255, 255, 255, 0.12);
+      --nv-card: #252526;
+      --nv-surface-2: #2d2d2d;
+      --nv-link: #3794ff;
+      --nv-code-bg: rgba(255, 255, 255, 0.06);
+      --nv-code-head: #2d2d2d;
+      --nv-editor: #1e1e1e;
+      --nv-log-bg: #1a1a1a;
+      --nv-log-panel: #1e1e1e;
+      --nv-log-fg: #cccccc;
+      --nv-log-muted: #858585;
+      --nv-log-ts: #6a9955;
+      --nv-log-info: #3794ff;
+      --nv-log-warn: #cca700;
+      --nv-log-err: #f48771;
+      --nv-log-ok: #89d185;
+      --nv-ok: #73c991;
+      --nv-ok-bg: color-mix(in srgb, var(--nv-ok) 14%, var(--nv-card));
+      --nv-overlay: rgba(0, 0, 0, 0.55);
+      --nv-shadow: 0 20px 56px rgba(0, 0, 0, 0.45);
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: var(--nv-ui);
+      font-size: 13.5px;
+      line-height: 1.68;
+      color: var(--nv-fg);
+      background: var(--nv-bg);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* ── demo chrome ── */
+    .demo-toolbar {
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      padding: 16px 24px;
+      border-bottom: 1px solid var(--nv-border);
+      background: var(--nv-card);
+      position: sticky;
+      top: 0;
+      z-index: 100;
+    }
+
+    .demo-toolbar h1 {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 700;
+      flex: 1;
+    }
+
+    .demo-toolbar button,
+    .state-tabs button {
+      font: inherit;
+      font-size: 12px;
+      padding: 6px 12px;
+      border-radius: var(--nv-radius-sm);
+      border: 1px solid var(--nv-border);
+      background: var(--nv-card);
+      color: var(--nv-fg);
+      cursor: pointer;
+    }
+
+    .demo-toolbar button:hover,
+    .state-tabs button:hover {
+      background: color-mix(in srgb, var(--nv-code-bg) 80%, var(--nv-card));
+    }
+
+    .state-tabs {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .state-tabs button.active {
+      border-color: color-mix(in srgb, var(--nv-link) 45%, var(--nv-border));
+      color: var(--nv-link);
+      background: color-mix(in srgb, var(--nv-link) 8%, var(--nv-card));
+    }
+
+    .demo-note {
+      padding: 10px 24px;
+      font-size: 12px;
+      color: var(--nv-muted);
+      border-bottom: 1px solid var(--nv-border);
+      line-height: 1.55;
+    }
+
+    /* ── simulated connectors page ── */
+    .connectors-page {
+      max-width: 920px;
+      margin: 0 auto;
+      padding: 24px 20px 48px;
+    }
+
+    .connectors-page h2 {
+      margin: 0 0 6px;
+      font-size: 18px;
+      font-weight: 600;
+    }
+
+    .connectors-page .page-sub {
+      margin: 0 0 20px;
+      font-size: 13px;
+      color: var(--nv-muted);
+    }
+
+    .connector-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    @media (max-width: 720px) {
+      .connector-grid { grid-template-columns: 1fr; }
+    }
+
+    .connector-tile {
+      padding: 12px 14px;
+      border: 1px solid var(--nv-border);
+      border-radius: 12px;
+      background: var(--nv-surface-2);
+    }
+
+    .connector-tile-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+
+    .connector-brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .connector-avatar {
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      background: #c0392b;
+      color: #fff;
+      font-weight: 700;
+      font-size: 12px;
+      line-height: 32px;
+      text-align: center;
+      flex-shrink: 0;
+      box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.12);
+    }
+
+    .connector-title {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 2px;
+      min-width: 0;
+    }
+
+    .connector-title h3 {
+      margin: 0;
+      font-size: 13px;
+      font-weight: 600;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      max-width: 100%;
+    }
+
+    .status-badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 1px 6px;
+      border-radius: 999px;
+      font-size: 10px;
+      font-weight: 500;
+      line-height: 1.4;
+      background: var(--nv-ok-bg);
+      color: var(--nv-ok);
+    }
+
+    .connector-desc {
+      margin: 0 0 8px;
+      font-size: 12px;
+      color: var(--nv-muted);
+      line-height: 1.5;
+      word-break: break-all;
+    }
+
+    .connector-foot {
+      display: flex;
+      gap: 10px;
+      margin-top: 8px;
+      font-size: 11px;
+    }
+
+    .connector-foot button {
+      border: none;
+      background: none;
+      padding: 0;
+      font: inherit;
+      color: var(--nv-link);
+      cursor: pointer;
+    }
+
+    .connector-foot button:hover { text-decoration: underline; }
+
+    /* ── modal overlay ── */
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px 16px;
+      background: var(--nv-overlay);
+      backdrop-filter: blur(2px);
+    }
+
+    .modal-overlay.hidden { display: none; }
+
+    /* ── logs modal（无 footer 关闭按钮） ── */
+    .logs-modal {
+      width: min(680px, 96vw);
+      max-height: min(78vh, 620px);
+      display: flex;
+      flex-direction: column;
+      border-radius: var(--nv-radius);
+      border: 1px solid var(--nv-border);
+      background: var(--nv-card);
+      box-shadow: var(--nv-shadow);
+      overflow: hidden;
+    }
+
+    /* header: 32px 工具行对齐（同 rc-code-head） */
+    .logs-modal-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      height: 32px;
+      padding: 0 8px 0 12px;
+      background: var(--nv-code-head);
+      border-bottom: 1px solid var(--nv-border);
+      flex-shrink: 0;
+    }
+
+    .logs-modal-head-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+      flex: 1;
+      height: 100%;
+    }
+
+    .logs-modal-avatar {
+      width: 18px;
+      height: 18px;
+      border-radius: 4px;
+      background: #c0392b;
+      color: #fff;
+      font-size: 9px;
+      font-weight: 800;
+      line-height: 18px;
+      text-align: center;
+      flex-shrink: 0;
+    }
+
+    .logs-modal-title {
+      margin: 0;
+      font-size: 13px;
+      font-weight: 600;
+      line-height: 1;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .logs-modal-head-right {
+      display: flex;
+      align-items: center;
+      gap: 2px;
+      flex-shrink: 0;
+      height: 100%;
+    }
+
+    .logs-icon-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      height: 24px;
+      min-width: 24px;
+      margin: 0;
+      padding: 0 8px;
+      font-family: var(--nv-ui);
+      font-size: 12px;
+      font-weight: 400;
+      line-height: 1;
+      color: var(--nv-muted);
+      background: none;
+      border: none;
+      border-radius: var(--nv-radius-sm);
+      cursor: pointer;
+    }
+
+    .logs-icon-btn:hover {
+      color: var(--nv-fg);
+      background: color-mix(in srgb, var(--nv-fg) 6%, transparent);
+    }
+
+    .logs-icon-btn.copied {
+      color: var(--nv-ok);
+    }
+
+    .logs-close-btn {
+      width: 24px;
+      padding: 0;
+      font-size: 16px;
+      line-height: 1;
+    }
+
+    /* log body */
+    .logs-modal-body {
+      flex: 1;
+      min-height: 0;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      background: var(--nv-log-bg);
+    }
+
+    .logs-scroll {
+      flex: 1;
+      overflow: auto;
+      margin: 0;
+      padding: 12px 14px;
+      font-family: var(--nv-mono);
+      font-size: var(--nv-mono-size);
+      line-height: 1.55;
+      tab-size: 2;
+      background: var(--nv-log-panel);
+      color: var(--nv-log-fg);
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .log-line { display: block; }
+    .log-ts { color: var(--nv-log-ts); }
+    .log-info { color: var(--nv-log-info); }
+    .log-warn { color: var(--nv-log-warn); }
+    .log-err { color: var(--nv-log-err); }
+    .log-ok { color: var(--nv-log-ok); }
+    .log-dim { color: var(--nv-log-muted); }
+
+    /* empty / loading states */
+    .logs-state {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      padding: 32px 24px;
+      text-align: center;
+      background: var(--nv-log-panel);
+      color: var(--nv-log-muted);
+      font-size: 13px;
+    }
+
+    .logs-state.hidden { display: none; }
+
+    .logs-state-icon {
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 18px;
+      background: color-mix(in srgb, var(--nv-log-muted) 12%, transparent);
+    }
+
+    .logs-spinner {
+      width: 28px;
+      height: 28px;
+      border: 2px solid color-mix(in srgb, var(--nv-log-muted) 25%, transparent);
+      border-top-color: var(--nv-log-info);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .logs-state-title {
+      margin: 0;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--nv-log-fg);
+    }
+
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <!-- demo chrome -->
+  <div class="demo-toolbar">
+    <h1>Laji · MCP 连接器「查看日志」弹窗 preview</h1>
+    <div class="state-tabs" role="tablist" aria-label="弹窗状态">
+      <!-- i18n: demo.state.default -->
+      <button type="button" class="active" data-state="default">默认（有日志）</button>
+      <!-- i18n: demo.state.loading -->
+      <button type="button" data-state="loading">加载中</button>
+      <!-- i18n: demo.state.empty -->
+      <button type="button" data-state="empty">空状态</button>
+    </div>
+    <button type="button" id="toggle-theme">切换深色</button>
+  </div>
+  <p class="demo-note">
+    点击卡片「查看日志」打开弹窗 · 仅 header 右上角 ✕ 关闭（无 footer）· 复制在 header 工具行 · loading/empty 无底部说明
+  </p>
+
+  <!-- simulated connectors page (dimmed when modal open) -->
+  <div class="connectors-page" id="page-bg">
+    <h2>连接器</h2>
+    <p class="page-sub">MCP 服务器与 OAuth 连接器</p>
+    <div class="connector-grid">
+      <article class="connector-tile">
+        <div class="connector-tile-head">
+          <div class="connector-brand">
+            <div class="connector-avatar">M</div>
+            <div class="connector-title">
+              <h3>my-mcp-server1</h3>
+              <!-- i18n: connectors.badge.online -->
+              <span class="status-badge">在线</span>
+            </div>
+          </div>
+        </div>
+        <p class="connector-desc">https://test-mars.rektec.cn/mcp/apitest</p>
+        <div class="connector-foot">
+          <!-- i18n: connectors.action.reconnect -->
+          <button type="button">重连</button>
+          <!-- i18n: connectors.action.logout -->
+          <button type="button">登出</button>
+          <!-- i18n: connectors.action.showLog -->
+          <button type="button" id="open-logs">查看日志</button>
+        </div>
+      </article>
+
+      <article class="connector-tile" style="opacity: 0.75">
+        <div class="connector-tile-head">
+          <div class="connector-brand">
+            <div class="connector-avatar" style="background: #8c8c8c">S</div>
+            <div class="connector-title">
+              <h3>slack-mcp</h3>
+              <span class="status-badge" style="background: var(--nv-code-bg); color: var(--nv-muted)">已禁用</span>
+            </div>
+          </div>
+        </div>
+        <p class="connector-desc">stdio · slack workspace</p>
+      </article>
+    </div>
+  </div>
+
+  <!-- ══════════════════════════════════════════
+       Modal: MCP connector logs
+       i18n keys: connectors.logs.* / connectors.action.copy / common.close
+       ══════════════════════════════════════════ -->
+  <div class="modal-overlay" id="modal" role="dialog" aria-modal="true" aria-labelledby="logs-title">
+    <div class="logs-modal" onclick="event.stopPropagation()">
+      <header class="logs-modal-head">
+        <div class="logs-modal-head-left">
+          <span class="logs-modal-avatar" aria-hidden="true">M</span>
+          <!-- i18n: connectors.logs.title (uses server name) -->
+          <h2 class="logs-modal-title" id="logs-title">my-mcp-server1</h2>
+          <!-- i18n: connectors.badge.online -->
+          <span class="status-badge">在线</span>
+        </div>
+        <div class="logs-modal-head-right">
+          <!-- i18n: connectors.action.copy / connectors.copied -->
+          <button type="button" class="logs-icon-btn" id="copy-logs" title="复制全部日志">
+            <span class="copy-label">复制</span>
+          </button>
+          <!-- i18n: common.close -->
+          <button type="button" class="logs-icon-btn logs-close-btn" id="close-modal" aria-label="关闭">×</button>
+        </div>
+      </header>
+
+      <div class="logs-modal-body">
+        <!-- default: scrollable log output -->
+        <pre class="logs-scroll" id="logs-content" aria-live="polite"><span class="log-line"><span class="log-ts">2026-09-23 11:42:01.128</span> <span class="log-info">[mcp]</span> connector <span class="log-dim">my-mcp-server1</span> starting transport=sse url=https://test-mars.rektec.cn/mcp/apitest</span>
+<span class="log-line"><span class="log-ts">2026-09-23 11:42:01.412</span> <span class="log-info">[mcp]</span> handshake ok protocol=2024-11-05 server=<span class="log-dim">recloud-mcp-entity-reads</span></span>
+<span class="log-line"><span class="log-ts">2026-09-23 11:42:01.518</span> <span class="log-ok">[auth]</span> OAuth token valid expires_in=3542s</span>
+<span class="log-line"><span class="log-ts">2026-09-23 11:42:02.003</span> <span class="log-info">[tools]</span> list_tools → 12 tools registered</span>
+<span class="log-line"><span class="log-ts">2026-09-23 11:43:15.771</span> <span class="log-warn">[mcp]</span> connection idle 73s, sending ping</span>
+<span class="log-line"><span class="log-ts">2026-09-23 11:43:15.892</span> <span class="log-ok">[mcp]</span> pong received latency=121ms</span>
+<span class="log-line"><span class="log-ts">2026-09-23 11:44:02.104</span> <span class="log-info">[tool]</span> call <span class="log-dim">search</span> args={"query":"incident","limit":10}</span>
+<span class="log-line"><span class="log-ts">2026-09-23 11:44:02.891</span> <span class="log-ok">[tool]</span> search finished in 787ms rows=3</span>
+<span class="log-line"><span class="log-ts">2026-09-23 11:44:18.556</span> <span class="log-info">[tool]</span> call <span class="log-dim">getEntitySchema</span> args={"entity":"incident"}</span>
+<span class="log-line"><span class="log-ts">2026-09-23 11:44:18.702</span> <span class="log-ok">[tool]</span> getEntitySchema finished in 146ms fields=42</span>
+<span class="log-line"><span class="log-ts">2026-09-23 11:45:33.019</span> <span class="log-warn">[mcp]</span> reconnect scheduled reason=stream_closed attempt=1/5</span>
+<span class="log-line"><span class="log-ts">2026-09-23 11:45:33.224</span> <span class="log-info">[mcp]</span> reconnecting… backoff=500ms</span>
+<span class="log-line"><span class="log-ts">2026-09-23 11:45:33.891</span> <span class="log-ok">[mcp]</span> reconnected session=<span class="log-dim">sess_a8f3c2</span></span>
+<span class="log-line"><span class="log-ts">2026-09-23 11:45:34.012</span> <span class="log-info">[auth]</span> token refresh skipped (still valid)</span>
+<span class="log-line"><span class="log-ts">2026-09-23 11:45:34.118</span> <span class="log-ok">[mcp]</span> state=<span class="log-ok">ONLINE</span> tools=12</span></pre>
+
+        <!-- i18n: connectors.logs.loading -->
+        <div class="logs-state hidden" id="state-loading">
+          <div class="logs-spinner" aria-hidden="true"></div>
+          <p class="logs-state-title">正在加载日志…</p>
+        </div>
+
+        <!-- i18n: connectors.logs.empty -->
+        <div class="logs-state hidden" id="state-empty">
+          <div class="logs-state-icon" aria-hidden="true">—</div>
+          <p class="logs-state-title">暂无日志</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!--
+  ══ Alternate markup (commented for React port) ══
+
+  Empty state only:
+  <div class="logs-modal-body">
+    <div class="logs-state">
+      <div class="logs-state-icon">—</div>
+      <p class="logs-state-title">{t("connectors.logs.empty")}</p>
+    </div>
+  </div>
+
+  Loading state only:
+  <div class="logs-modal-body">
+    <div class="logs-state">
+      <div class="logs-spinner" />
+      <p class="logs-state-title">{t("connectors.logs.loading")}</p>
+    </div>
+  </div>
+  -->
+
+  <script>
+    const root = document.documentElement;
+    const modal = document.getElementById("modal");
+    const logsContent = document.getElementById("logs-content");
+    const stateLoading = document.getElementById("state-loading");
+    const stateEmpty = document.getElementById("state-empty");
+    const copyBtn = document.getElementById("copy-logs");
+    const copyLabel = copyBtn.querySelector(".copy-label");
+
+    const SAMPLE_LOG_TEXT = `[11:42:01] [mcp] connector my-mcp-server1 starting transport=sse
+[11:42:01] [mcp] handshake ok protocol=2024-11-05
+[11:42:01] [auth] OAuth token valid expires_in=3542s
+[11:42:02] [tools] list_tools → 12 tools registered
+[11:43:15] [mcp] connection idle 73s, sending ping
+[11:43:15] [mcp] pong received latency=121ms
+[11:44:02] [tool] call search args={"query":"incident","limit":10}
+[11:44:02] [tool] search finished in 787ms rows=3
+[11:44:18] [tool] call getEntitySchema args={"entity":"incident"}
+[11:44:18] [tool] getEntitySchema finished in 146ms fields=42
+[11:45:33] [mcp] reconnect scheduled reason=stream_closed attempt=1/5
+[11:45:33] [mcp] reconnecting… backoff=500ms
+[11:45:33] [mcp] reconnected session=sess_a8f3c2
+[11:45:34] [auth] token refresh skipped (still valid)
+[11:45:34] [mcp] state=ONLINE tools=12`;
+
+    function openModal() {
+      modal.classList.remove("hidden");
+    }
+
+    function closeModal() {
+      modal.classList.add("hidden");
+    }
+
+    function setModalState(state) {
+      document.querySelectorAll(".state-tabs button").forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.state === state);
+      });
+      const isDefault = state === "default";
+      const isLoading = state === "loading";
+      const isEmpty = state === "empty";
+      logsContent.classList.toggle("hidden", !isDefault);
+      stateLoading.classList.toggle("hidden", !isLoading);
+      stateEmpty.classList.toggle("hidden", !isEmpty);
+      copyBtn.disabled = !isDefault;
+      copyBtn.style.opacity = isDefault ? "1" : "0.45";
+    }
+
+    document.getElementById("open-logs").addEventListener("click", openModal);
+    document.getElementById("close-modal").addEventListener("click", closeModal);
+    modal.addEventListener("click", (e) => {
+      if (e.target === modal) closeModal();
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && !modal.classList.contains("hidden")) closeModal();
+    });
+
+    copyBtn.addEventListener("click", async () => {
+      const text = logsContent.innerText.trim() || SAMPLE_LOG_TEXT;
+      try {
+        await navigator.clipboard.writeText(text);
+        copyBtn.classList.add("copied");
+        copyLabel.textContent = "已复制";
+        setTimeout(() => {
+          copyBtn.classList.remove("copied");
+          copyLabel.textContent = "复制";
+        }, 1600);
+      } catch {
+        copyLabel.textContent = "失败";
+        setTimeout(() => { copyLabel.textContent = "复制"; }, 1600);
+      }
+    });
+
+    document.querySelectorAll(".state-tabs button").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        setModalState(btn.dataset.state);
+        openModal();
+      });
+    });
+
+    document.getElementById("toggle-theme").addEventListener("click", () => {
+      const dark = root.getAttribute("data-theme") === "dark";
+      root.setAttribute("data-theme", dark ? "light" : "dark");
+      document.getElementById("toggle-theme").textContent = dark ? "切换深色" : "切换浅色";
+    });
+
+    /* prototype: modal visible on load for screenshot */
+    openModal();
+    setModalState("default");
+  </script>
+</body>
+</html>

@@ -1,0 +1,483 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Laji 代码块 / 引用预览</title>
+  <style>
+    :root {
+      --nv-bg: #ffffff;
+      --nv-fg: #3b3b3b;
+      --nv-muted: #717171;
+      --nv-border: rgba(0, 0, 0, 0.1);
+      --nv-card: #ffffff;
+      --nv-link: #006ab1;
+      --nv-code-bg: rgba(0, 0, 0, 0.05);
+      --nv-code-head: #f3f3f3;
+      --nv-editor: #ffffff;
+      --nv-mono: ui-monospace, "Cascadia Code", "Cascadia Mono", "SF Mono", Menlo, Consolas, monospace;
+      --nv-mono-size: 13px;
+      --nv-radius: 10px;
+      --nv-ui: system-ui, -apple-system, "Segoe UI", sans-serif;
+      /* hljs-like (light) */
+      --hl-kw: #0000ff;
+      --hl-type: #267f99;
+      --hl-str: #a31515;
+      --hl-num: #098658;
+      --hl-cmt: #008000;
+      --hl-fn: #795e26;
+    }
+
+    [data-theme="dark"] {
+      --nv-bg: #1e1e1e;
+      --nv-fg: #cccccc;
+      --nv-muted: #9d9d9d;
+      --nv-border: rgba(255, 255, 255, 0.12);
+      --nv-card: #252526;
+      --nv-link: #3794ff;
+      --nv-code-bg: rgba(255, 255, 255, 0.06);
+      --nv-code-head: #2d2d2d;
+      --nv-editor: #1e1e1e;
+      --hl-kw: #569cd6;
+      --hl-type: #4ec9b0;
+      --hl-str: #ce9178;
+      --hl-num: #b5cea8;
+      --hl-cmt: #6a9955;
+      --hl-fn: #dcdcaa;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      padding: 32px 24px 56px;
+      font-family: var(--nv-ui);
+      font-size: 13.5px;
+      line-height: 1.68;
+      color: var(--nv-fg);
+      background: var(--nv-bg);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .toolbar {
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      margin-bottom: 28px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--nv-border);
+    }
+
+    .toolbar h1 { margin: 0; font-size: 15px; font-weight: 700; flex: 1; }
+
+    .toolbar button {
+      font: inherit;
+      font-size: 12px;
+      padding: 6px 12px;
+      border-radius: 6px;
+      border: 1px solid var(--nv-border);
+      background: var(--nv-card);
+      cursor: pointer;
+    }
+
+    .demo-section { max-width: 760px; margin-bottom: 44px; }
+
+    .demo-label {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--nv-muted);
+      margin-bottom: 10px;
+    }
+
+    .assistant-answer h3 {
+      margin: 16px 0 8px;
+      font-size: 14px;
+      font-weight: 700;
+    }
+
+    .assistant-answer p { margin: 0 0 10px; }
+
+    .assistant-answer code {
+      font-family: var(--nv-mono);
+      font-size: 12px;
+      background: var(--nv-code-bg);
+      padding: 1px 5px;
+      border-radius: 4px;
+    }
+
+    .compare-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      align-items: start;
+    }
+
+    @media (max-width: 900px) {
+      .compare-row { grid-template-columns: 1fr; }
+    }
+
+    .compare-tag {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--nv-muted);
+      margin-bottom: 6px;
+    }
+
+    /* ── 旧版（Laji 现状） ── */
+    .code-block-old {
+      margin: 8px 0 12px;
+      border: 1px solid var(--nv-border);
+      border-radius: var(--nv-radius);
+      overflow: hidden;
+      background: var(--nv-editor);
+    }
+
+    .code-block-old .code-head {
+      display: flex;
+      justify-content: space-between;
+      padding: 2px 8px;
+      font-size: 11px;
+      color: var(--nv-muted);
+      background: var(--nv-code-bg);
+      border-bottom: 1px solid var(--nv-border);
+    }
+
+    .code-block-old pre {
+      margin: 0;
+      padding: 8px 10px;
+      font-family: var(--nv-mono);
+      font-size: 12px;
+      line-height: 1.5;
+      overflow-x: auto;
+    }
+
+    /* ══════════════════════════════════════════
+       新版：Cursor 风格代码引用 / 配置块
+       ══════════════════════════════════════════ */
+
+    .rc-code {
+      margin: 10px 0 14px;
+      border: 1px solid color-mix(in srgb, var(--nv-border) 85%, transparent);
+      border-radius: var(--nv-radius);
+      overflow: hidden;
+      background: var(--nv-editor);
+      box-shadow: 0 1px 0 color-mix(in srgb, var(--nv-fg) 3%, transparent);
+    }
+
+    .rc-code-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      height: 32px;
+      padding: 0 10px 0 12px;
+      background: var(--nv-code-head);
+      border-bottom: 1px solid var(--nv-border);
+    }
+
+    .rc-code-head-left {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+      flex: 1;
+      height: 100%;
+    }
+
+    /* 文件类型小图标（可换真实 SVG / vscode icon font） */
+    .rc-file-icon {
+      flex: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 3px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 9px;
+      font-weight: 800;
+      line-height: 1;
+      letter-spacing: -0.02em;
+      color: #fff;
+    }
+
+    .rc-file-icon--java { background: #b07219; }
+    .rc-file-icon--json { background: #854600; }
+    .rc-file-icon--yaml { background: #cb171e; }
+    .rc-file-icon--rs   { background: #dea584; color: #4a3000; }
+    .rc-file-icon--toml { background: #6c6c6c; }
+
+    .rc-code-file {
+      flex: 0 1 auto;
+      display: inline-flex;
+      align-items: center;
+      height: 20px;
+      margin: 0;
+      font-family: var(--nv-ui);
+      font-size: 13px;
+      font-weight: 500;
+      line-height: 1;
+      color: var(--nv-link);
+      background: none;
+      border: none;
+      padding: 0;
+      cursor: pointer;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      max-width: min(380px, 52vw);
+    }
+
+    .rc-code-file:hover { text-decoration: underline; }
+
+    .rc-code-file-static {
+      flex: 0 1 auto;
+      display: inline-flex;
+      align-items: center;
+      height: 20px;
+      font-family: var(--nv-ui);
+      font-size: 13px;
+      font-weight: 500;
+      line-height: 1;
+      color: var(--nv-fg);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .rc-code-lines {
+      flex: none;
+      display: inline-flex;
+      align-items: center;
+      height: 20px;
+      font-family: var(--nv-ui);
+      font-size: 12px;
+      font-weight: 400;
+      line-height: 1;
+      color: var(--nv-muted);
+      white-space: nowrap;
+    }
+
+    .rc-lang-badge {
+      flex: none;
+      display: inline-flex;
+      align-items: center;
+      height: 20px;
+      font-family: var(--nv-mono);
+      font-size: 11px;
+      font-weight: 500;
+      line-height: 1;
+      color: var(--nv-muted);
+      text-transform: lowercase;
+    }
+
+    .rc-code-copy {
+      flex: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      height: 24px;
+      margin: 0;
+      padding: 0 8px;
+      font-family: var(--nv-ui);
+      font-size: 12px;
+      font-weight: 400;
+      line-height: 1;
+      color: var(--nv-muted);
+      background: none;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+
+    .rc-code-copy:hover {
+      color: var(--nv-fg);
+      background: color-mix(in srgb, var(--nv-fg) 6%, transparent);
+    }
+
+    .rc-code-body {
+      margin: 0;
+      padding: 12px 14px;
+      overflow-x: auto;
+      font-family: var(--nv-mono);
+      font-size: var(--nv-mono-size);
+      line-height: 1.55;
+      tab-size: 4;
+      background: var(--nv-editor);
+      color: var(--nv-fg);
+    }
+
+    .rc-code-body code {
+      font: inherit;
+      background: none;
+      padding: 0;
+    }
+
+    /* syntax */
+    .kw { color: var(--hl-kw); }
+    .ty { color: var(--hl-type); }
+    .st { color: var(--hl-str); }
+    .nu { color: var(--hl-num); }
+    .cm { color: var(--hl-cmt); }
+    .fn { color: var(--hl-fn); }
+    .op { color: var(--nv-fg); }
+  </style>
+</head>
+<body>
+  <div class="toolbar">
+    <h1>Laji · 代码引用 / 配置块 redesign 预览</h1>
+    <button type="button" id="toggle-theme">切换深色</button>
+  </div>
+
+  <!-- 场景 1：代码引用（Cursor 截图：文件名 + 行号） -->
+  <section class="demo-section">
+    <div class="demo-label">场景 1 · 代码引用（154:176:path）</div>
+    <div class="assistant-answer">
+      <h3>中间页</h3>
+      <p>中间页用 <code>code</code> + <code>state</code> 拼成最终跳转目标，例如：</p>
+
+      <div class="rc-code rc-citation">
+        <div class="rc-code-head">
+          <div class="rc-code-head-left">
+            <span class="rc-file-icon rc-file-icon--java" title="Java">J</span>
+            <button type="button" class="rc-code-file" title="src/.../ClientRedirectUriSupport.java">
+              ClientRedirectUriSupport.java
+            </button>
+            <span class="rc-code-lines">第 154–176 行</span>
+          </div>
+          <button type="button" class="rc-code-copy">复制</button>
+        </div>
+        <pre class="rc-code-body"><code><span class="kw">public static</span> <span class="ty">String</span> <span class="fn">buildRedirectTarget</span>(<span class="ty">String</span> baseUri, <span class="ty">String</span> code, <span class="ty">String</span> state) {
+    <span class="kw">if</span> (code == <span class="kw">null</span> || state == <span class="kw">null</span>) {
+        <span class="kw">return</span> baseUri;
+    }
+    <span class="ty">StringBuilder</span> sb = <span class="kw">new</span> <span class="ty">StringBuilder</span>(baseUri);
+    sb.append(baseUri.contains(<span class="st">"?"</span>) ? <span class="st">"&amp;"</span> : <span class="st">"?"</span>);
+    sb.append(<span class="st">"code="</span>).append(code);
+    sb.append(<span class="st">"&amp;state="</span>).append(state);
+    <span class="kw">return</span> sb.toString();
+}</code></pre>
+      </div>
+    </div>
+  </section>
+
+  <!-- 场景 2：根因分析引用 -->
+  <section class="demo-section">
+    <div class="demo-label">场景 2 · 根因代码片段</div>
+    <div class="assistant-answer">
+      <h3>根因</h3>
+      <p>分页上限在 <code>reliveLimitPagesize(50000)</code> 里被写死，真正生效的是 <code>Xml2SqlLimitBuilder</code>：</p>
+
+      <div class="rc-code rc-citation">
+        <div class="rc-code-head">
+          <div class="rc-code-head-left">
+            <span class="rc-file-icon rc-file-icon--java">J</span>
+            <button type="button" class="rc-code-file">Xml2SqlLimitBuilder.java</button>
+            <span class="rc-code-lines">Lines 33–41</span>
+          </div>
+          <button type="button" class="rc-code-copy">复制</button>
+        </div>
+        <pre class="rc-code-body"><code><span class="kw">if</span> (pageSize != <span class="kw">null</span> &amp;&amp; !(pageSize <span class="kw">instanceof</span> <span class="ty">XmlMetadata</span>)) {
+    <span class="kw">if</span> (pageSize &lt;= <span class="nu">0</span> || pageSize &gt; <span class="nu">5000</span>) {
+        pageSize = <span class="nu">5000</span>;
+    }
+    setCount(pageSize);
+}</code></pre>
+      </div>
+
+      <p>因此<strong>实际导出 / query 永远 ≤5000 行</strong>，与 UI 上填的 50000 不一致。</p>
+    </div>
+  </section>
+
+  <!-- 场景 3：配置 / mcp.json -->
+  <section class="demo-section">
+    <div class="demo-label">场景 3 · 配置块（语言 + 可选路径）</div>
+    <div class="assistant-answer">
+      <p>在 <code>.cursor/mcp.json</code> 里增加：</p>
+
+      <div class="rc-code rc-code--lang">
+        <div class="rc-code-head">
+          <div class="rc-code-head-left">
+            <span class="rc-file-icon rc-file-icon--json">{ }</span>
+            <span class="rc-code-file-static">.cursor/mcp.json</span>
+            <span class="rc-lang-badge">json</span>
+          </div>
+          <button type="button" class="rc-code-copy">复制</button>
+        </div>
+        <pre class="rc-code-body"><code>{
+  <span class="st">"mcpServers"</span>: {
+    <span class="st">"recloud"</span>: {
+      <span class="st">"url"</span>: <span class="st">"http://127.0.0.1:1111/mcp/knowledgeSearch"</span>
+    }
+  }
+}</code></pre>
+      </div>
+    </div>
+  </section>
+
+  <!-- 场景 4：纯语言块（无路径） -->
+  <section class="demo-section">
+    <div class="demo-label">场景 4 · 新建代码（仅语言标签）</div>
+    <div class="assistant-answer">
+      <div class="rc-code rc-code--lang">
+        <div class="rc-code-head">
+          <div class="rc-code-head-left">
+            <span class="rc-lang-badge">rust</span>
+          </div>
+          <button type="button" class="rc-code-copy">复制</button>
+        </div>
+        <pre class="rc-code-body"><code><span class="kw">pub fn</span> <span class="fn">parse_citation_lang</span>(lang: &amp;<span class="ty">str</span>) -&gt; <span class="ty">Option</span>&lt;<span class="ty">CitationFence</span>&gt; {
+    <span class="cm">// startLine:endLine:filepath</span>
+    <span class="kw">let</span> m = CITATION_LANG.captures(lang.trim())?;
+    <span class="kw">Some</span>(CitationFence { .. })
+}</code></pre>
+      </div>
+    </div>
+  </section>
+
+  <!-- 对比：旧 vs 新 -->
+  <section class="demo-section">
+    <div class="demo-label">对比 · 旧版 vs 新版（同一 snippet）</div>
+    <div class="compare-row">
+      <div>
+        <div class="compare-tag">旧版 Laji</div>
+        <div class="code-block-old">
+          <div class="code-head">
+            <span>154:176:ClientRedirectUriSupport.java</span>
+            <span>复制</span>
+          </div>
+          <pre><code>public static String buildRedirectTarget(...) {
+  ...
+}</code></pre>
+        </div>
+      </div>
+      <div>
+        <div class="compare-tag">新版（Cursor 风格）</div>
+        <div class="rc-code rc-citation">
+          <div class="rc-code-head">
+            <div class="rc-code-head-left">
+              <span class="rc-file-icon rc-file-icon--java">J</span>
+              <button type="button" class="rc-code-file">ClientRedirectUriSupport.java</button>
+              <span class="rc-code-lines">第 154–176 行</span>
+            </div>
+            <button type="button" class="rc-code-copy">复制</button>
+          </div>
+          <pre class="rc-code-body"><code>public static String buildRedirectTarget(...) {
+  ...
+}</code></pre>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <script>
+    const root = document.documentElement;
+    document.getElementById("toggle-theme").addEventListener("click", () => {
+      const dark = root.getAttribute("data-theme") === "dark";
+      root.setAttribute("data-theme", dark ? "light" : "dark");
+      document.getElementById("toggle-theme").textContent = dark ? "切换深色" : "切换浅色";
+    });
+  </script>
+</body>
+</html>

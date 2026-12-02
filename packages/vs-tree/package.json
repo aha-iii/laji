@@ -1,0 +1,23 @@
+{
+  "name": "@laji/vs-tree",
+  "version": "0.1.0",
+  "description": "VS Code's base browser widgets (tree, list, scrollbar, actionbar, contextview) ported for the Laji Explorer.",
+  "license": "MIT",
+  "private": true,
+  "engines": {
+    "node": ">=20"
+  },
+  "exports": {
+    "./*": "./src/*"
+  },
+  "files": [
+    "src",
+    "PORTED-FILES.txt"
+  ],
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.0"
+  }
+}

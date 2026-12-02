@@ -1,0 +1,3157 @@
+/* ==========================================================================
+   Laji 终端皮肤 · terminal
+   --------------------------------------------------------------------------
+   设计来源：docs/prototypes/laji-terminal-steps-events.html
+   作用域：   :root[data-workbench-skin="terminal"]
+
+   实现方式：接管 theme.css 定义的语义变量，而不是逐个覆盖组件类名。
+   整站 4400+ 处 `var(--laji-*  |  --nd-*)` 引用因此一起换色；第 4 节以后
+   只处理配色表达不了的东西：等宽、直角、发光、事件色标。
+
+   刻意不做：
+   - 全局 CRT 扫描线：整页重绘成本高，且压暗正文可读性。原型里它只覆盖演示窗口。
+   - 全局 text-shadow 发光：4400 个引用点里大半在长列表，逐项发光会掉帧。
+     只在活动行上开。
+   - 回答正文改等宽：中文长段落等宽后行宽错乱、可读性下降，
+     `--nv-answer-font` 保持无衬线，其余界面用等宽。
+
+   特异性说明：theme.css 用 `[data-theme="dark"]`（0,1,0），
+   本文件用 `:root[data-workbench-skin="terminal"]...`（≥0,2,0），无需依赖加载顺序。
+   ========================================================================== */
+
+/* --- 1. 调色板 ----------------------------------------------------------- */
+
+:root[data-workbench-skin="terminal"] {
+  /* 磷绿三色 */
+  --laji-tty-bg: #0a0c0a;
+  --laji-tty-panel: #0d100d;
+  --laji-tty-panel-2: #121712;
+  --laji-tty-line: #1c231c;
+  --laji-tty-fg: #3dff88;
+  --laji-tty-bright: #c8ffe0;
+  --laji-tty-dim: #35b96b;
+  --laji-tty-faint: #1d6b3c;
+  --laji-tty-glow: rgba(61, 255, 136, 0.45);
+  --laji-tty-ok: #4ade80;
+  --laji-tty-bad: #ff6c5c;
+  --laji-tty-warn: #ffe27a;
+  --laji-tty-neutral: #9db8a8;
+
+  --laji-tty-mono: ui-monospace, "Cascadia Mono", "Cascadia Code", Consolas,
+    "Noto Sans Mono CJK SC", "Microsoft YaHei", monospace;
+  --laji-tty-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+    "Microsoft YaHei", system-ui, sans-serif;
+}
+
+/* 琥珀 / Laji紫：原型里的另外两套配色。用 data-skin-accent 切换，
+   目前设置页只暴露皮肤、不暴露配色，留给二期。 */
+:root[data-workbench-skin="terminal"][data-skin-accent="amber"] {
+  --laji-tty-bg: #0c0a06;
+  --laji-tty-panel: #100d08;
+  --laji-tty-panel-2: #16110a;
+  --laji-tty-line: #241d10;
+  --laji-tty-fg: #ffc14d;
+  --laji-tty-bright: #ffedc4;
+  --laji-tty-dim: #c08a2a;
+  --laji-tty-faint: #6b4a16;
+  --laji-tty-glow: rgba(255, 193, 77, 0.45);
+}
+
+:root[data-workbench-skin="terminal"][data-skin-accent="laji"] {
+  --laji-tty-bg: #0e0c14;
+  --laji-tty-panel: #12101a;
+  --laji-tty-panel-2: #181423;
+  --laji-tty-line: #221d30;
+  --laji-tty-fg: #b9a8ff;
+  --laji-tty-bright: #ece7ff;
+  --laji-tty-dim: #8f7ce0;
+  --laji-tty-faint: #4a3d7a;
+  --laji-tty-glow: rgba(157, 133, 255, 0.45);
+}
+
+/* V3 Laji黑：近黑底 + 淡紫白正文 + 紫罗兰命令色，品牌深空感（区别于 Laji紫 的紫底紫字） */
+:root[data-workbench-skin="terminal"][data-skin-accent="lajiDark"] {
+  --laji-tty-bg: #0a090c;
+  --laji-tty-panel: #0e0d11;
+  --laji-tty-panel-2: #141218;
+  --laji-tty-line: #232028;
+  --laji-tty-fg: #d6d2e4;
+  --laji-tty-bright: #f4f2fb;
+  --laji-tty-dim: #8b8798;
+  --laji-tty-faint: #4e4b58;
+  --laji-tty-glow: rgba(124, 92, 240, 0.35);
+  --laji-tty-ok: #a78bfa;
+  --laji-tty-warn: #e8c56a;
+  --laji-tty-bad: #ff7a6b;
+  --laji-tty-neutral: #9d99ac;
+}
+
+/* V4 Acme / Plan9 亮色：米白 + 水青分区 + 蓝色命令色，唯一浅色，日间友好 */
+:root[data-workbench-skin="terminal"][data-skin-accent="acme"] {
+  --laji-tty-bg: #fffff8;
+  --laji-tty-panel: #eaffff;
+  --laji-tty-panel-2: #fffff8;
+  --laji-tty-line: #99997a;
+  --laji-tty-fg: #000000;
+  --laji-tty-bright: #000000;
+  --laji-tty-dim: #4b4b45;
+  --laji-tty-faint: #88887f;
+  --laji-tty-glow: transparent;
+  --laji-tty-ok: #7a1fa2;
+  --laji-tty-warn: #155bb5;
+  --laji-tty-bad: #a32d2d;
+  --laji-tty-neutral: #4b4b45;
+}
+
+/* V5 Laji白：纸白底 + 墨色正文 + Laji 紫命令色，日间友好（比 Acme 更现代的中性白） */
+:root[data-workbench-skin="terminal"][data-skin-accent="lajiWhite"] {
+  --laji-tty-bg: #fafafb;
+  --laji-tty-panel: #ffffff;
+  --laji-tty-panel-2: #f2f1f6;
+  --laji-tty-line: #dcd9e6;
+  --laji-tty-fg: #2a2738;
+  --laji-tty-bright: #0c0b12;
+  --laji-tty-dim: #6f6b82;
+  --laji-tty-faint: #a8a4ba;
+  --laji-tty-glow: transparent;
+  --laji-tty-ok: #7c5cf0;
+  --laji-tty-warn: #b45309;
+  --laji-tty-bad: #c23a2e;
+  --laji-tty-neutral: #6f6b82;
+}
+
+/* V6 现代 TUI（k9s/lazygit）：GitHub 暗色 + 绿色模式块，最不古董 */
+:root[data-workbench-skin="terminal"][data-skin-accent="modern"] {
+  --laji-tty-bg: #0d1117;
+  --laji-tty-panel: #161b22;
+  --laji-tty-panel-2: #0a0d12;
+  --laji-tty-line: #30363d;
+  --laji-tty-fg: #c9d1d9;
+  --laji-tty-bright: #f0f6fc;
+  --laji-tty-dim: #8b949e;
+  --laji-tty-faint: #6e7681;
+  --laji-tty-glow: transparent;
+  --laji-tty-ok: #3fb950;
+  --laji-tty-warn: #d29922;
+  --laji-tty-bad: #f85149;
+  --laji-tty-neutral: #c9d1d9;
+}
+
+/* --- 2. 语义变量接管 -----------------------------------------------------
+   终端皮肤本身是暗色，light 主题下也强制暗色（color-scheme: dark）。
+   这是有意的：给终端风做一套亮色版会失去它的辨识度。 */
+
+:root[data-workbench-skin="terminal"][data-theme="dark"],
+:root[data-workbench-skin="terminal"][data-theme="light"] {
+  color-scheme: dark;
+
+  /* 字体：界面整体等宽，回答正文在第 3 节单独留无衬线 */
+  --laji-font-family: var(--laji-tty-mono);
+
+  /* 形状：一律直角，靠边框分层而不是阴影 */
+  --nd-radius: 0px;
+  --nd-radius-lg: 0px;
+  --nd-shadow: none;
+
+  /* 底色 */
+  --laji-editor-background: var(--laji-tty-bg);
+  --laji-sideBar-background: var(--laji-tty-panel);
+  --laji-panel-background: var(--laji-tty-bg);
+  --laji-editorWidget-background: var(--laji-tty-panel);
+  --laji-editorGroupHeader-tabsBackground: var(--laji-tty-panel);
+  --nd-bg: var(--laji-tty-bg);
+  --nd-surface: var(--laji-tty-panel);
+  --nd-surface-2: var(--laji-tty-panel-2);
+
+  /* 文字 */
+  --laji-foreground: var(--laji-tty-bright);
+  --laji-descriptionForeground: var(--laji-tty-dim);
+
+  /* 边框 */
+  --laji-widget-border: var(--laji-tty-line);
+  --laji-panel-border: var(--laji-tty-line);
+  --nd-border: var(--laji-tty-line);
+
+  /* 输入 */
+  --laji-input-background: var(--laji-tty-panel);
+  --laji-input-border: var(--laji-tty-line);
+  --laji-input-foreground: var(--laji-tty-bright);
+  --laji-input-placeholderForeground: var(--laji-tty-faint);
+  --laji-inputOption-activeBackground: var(--laji-tty-fg);
+  --laji-inputOption-activeForeground: var(--laji-tty-bg);
+
+  /* 按钮与强调 */
+  --laji-button-background: var(--laji-tty-fg);
+  --laji-button-foreground: var(--laji-tty-bg);
+  --laji-button-hoverBackground: var(--laji-tty-bright);
+  --laji-button-secondaryBackground: var(--laji-tty-panel-2);
+  --laji-button-secondaryForeground: var(--laji-tty-bright);
+  --laji-button-secondaryHoverBackground: var(--laji-tty-line);
+  --laji-focusBorder: var(--laji-tty-fg);
+  --laji-textLink-foreground: var(--laji-tty-fg);
+  --nd-accent: var(--laji-tty-fg);
+  --nd-accent-soft: rgba(61, 255, 136, 0.12);
+
+  /* 状态 */
+  --nd-running: var(--laji-tty-fg);
+  --nd-ok: var(--laji-tty-ok);
+  --nd-warn: var(--laji-tty-warn);
+  --nd-error: var(--laji-tty-bad);
+  --laji-errorForeground: var(--laji-tty-bad);
+  --laji-editorWarning-foreground: var(--laji-tty-warn);
+  --laji-testing-iconPassed: var(--laji-tty-ok);
+
+  /* 列表与徽标 */
+  --laji-list-hoverBackground: rgba(61, 255, 136, 0.07);
+  --laji-list-inactiveSelectionBackground: rgba(61, 255, 136, 0.1);
+  --laji-list-activeSelectionBackground: rgba(61, 255, 136, 0.16);
+  --laji-badge-background: var(--laji-tty-line);
+  --laji-badge-foreground: var(--laji-tty-bright);
+
+  /* 代码块与 diff */
+  --laji-textCodeBlock-background: rgba(61, 255, 136, 0.06);
+  --laji-textBlockQuote-background: rgba(61, 255, 136, 0.05);
+  --laji-diffEditor-insertedTextBackground: rgba(74, 222, 128, 0.16);
+  --laji-diffEditor-removedTextBackground: rgba(255, 108, 92, 0.16);
+  --laji-gitDecoration-addedResourceForeground: var(--laji-tty-ok);
+  --laji-gitDecoration-deletedResourceForeground: var(--laji-tty-bad);
+  --laji-charts-blue: #7ab8ff;
+
+  /* 终端面板与下拉 */
+  --laji-terminal-background: var(--laji-tty-bg);
+  --laji-terminal-foreground: var(--laji-tty-fg);
+  --laji-dropdown-background: var(--laji-tty-panel);
+  --laji-dropdown-border: var(--laji-tty-line);
+  --laji-dropdown-foreground: var(--laji-tty-bright);
+}
+
+/* --- 3. 全等宽：正文也走等宽，这是终端风的第一识别特征 ------------------ */
+
+:root[data-workbench-skin="terminal"] {
+  --nv-answer-font: var(--laji-tty-mono);
+}
+
+/* --- 4. 页面外表层 ------------------------------------------------------- */
+
+:root[data-workbench-skin="terminal"] body {
+  background: var(--laji-tty-bg);
+  color: var(--laji-tty-bright);
+  font-family: var(--laji-tty-mono);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* --- 5. 时间线行：CAT 固定列 + 正文对齐 + 耗时右靠 -------------------
+   对应原型 `.tr`：`[mark 16px][cat 78px][text flex][dur right]`。
+   真实 DOM 是 `[icon][body: tag · verb/name ... meta]`，靠本段重排成同一栅格。 */
+
+[data-workbench-skin="terminal"] .activity-stream .harness-stream-row {
+  align-items: baseline;
+  gap: 8px;
+  padding: 1px 0;
+  border-radius: 0;
+  transition: background 0.15s;
+}
+
+[data-workbench-skin="terminal"] .activity-stream .harness-stream-row:hover {
+  background: rgba(61, 255, 136, 0.04);
+}
+
+/* 行正文容器：这里是内容，不是折叠块——不要加竖线与字号。 */
+[data-workbench-skin="terminal"] .activity-stream .harness-stream-body {
+  flex: 1;
+  min-width: 0;
+  align-items: baseline;
+  gap: 8px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: inherit;
+  line-height: inherit;
+  font-style: normal;
+}
+
+[data-workbench-skin="terminal"] .activity-stream .harness-stream-icon {
+  width: 16px;
+  border: 0;
+  outline: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--laji-tty-faint);
+  /* 行首标记整列隐藏：保留 16px 占位维持栅格，但不显示任何内容。 */
+  visibility: hidden;
+}
+
+/* 原型没有 `·` 分隔符，去掉后 CAT 列与正文直接相邻。 */
+[data-workbench-skin="terminal"] .activity-stream .harness-stream-sep {
+  display: none;
+}
+
+[data-workbench-skin="terminal"] .activity-stream .harness-stream-verb,
+[data-workbench-skin="terminal"] .activity-stream .harness-stream-name,
+[data-workbench-skin="terminal"] .activity-stream .harness-stream-preview {
+  color: var(--laji-tty-dim);
+  font-family: var(--laji-tty-mono);
+}
+
+[data-workbench-skin="terminal"] .activity-stream .harness-stream-row.is-done .harness-stream-verb,
+[data-workbench-skin="terminal"] .activity-stream .harness-stream-row.is-done .harness-stream-name {
+  color: var(--laji-tty-fg);
+}
+
+/* 耗时 / 附加信息推到最右，对应原型 `.tr .dur{margin-left:auto}` */
+[data-workbench-skin="terminal"] .activity-stream .harness-stream-meta {
+  flex: none;
+  margin-left: auto;
+  padding-left: 14px;
+  color: var(--laji-tty-faint);
+  font-family: var(--laji-tty-mono);
+  font-size: 10.5px;
+}
+
+[data-workbench-skin="terminal"] .activity-stream .harness-stream-row.is-live .harness-stream-meta {
+  color: var(--laji-tty-fg);
+  text-shadow: 0 0 8px var(--laji-tty-glow);
+}
+
+/* --- 6. 事件色标：固定宽 CAT 列 + 小写等宽，对齐原型 `.tr .cat` --------- */
+
+[data-workbench-skin="terminal"] .activity-stream .harness-stream-tag {
+  flex: none;
+  width: auto;
+  margin-right: 10px;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  text-transform: lowercase;
+  font-family: var(--laji-tty-mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--laji-tty-neutral);
+}
+
+/* 取自原型的 --c-* 调色板，逐 kind 对齐；特异性必须到 `.activity-stream`。 */
+[data-workbench-skin="terminal"] .activity-stream .harness-stream-tag--think { color: #8affb6; }
+[data-workbench-skin="terminal"] .activity-stream .harness-stream-tag--explore { color: #5cf0d0; }
+[data-workbench-skin="terminal"] .activity-stream .harness-stream-tag--read { color: #5cf0d0; }
+[data-workbench-skin="terminal"] .activity-stream .harness-stream-tag--search { color: #5cf0d0; }
+[data-workbench-skin="terminal"] .activity-stream .harness-stream-tag--plan { color: var(--laji-tty-bright); }
+[data-workbench-skin="terminal"] .activity-stream .harness-stream-tag--todos { color: var(--laji-tty-ok); }
+[data-workbench-skin="terminal"] .activity-stream .harness-stream-tag--subagents { color: #b48aff; }
+[data-workbench-skin="terminal"] .activity-stream .harness-stream-tag--skill { color: #ffd27a; }
+[data-workbench-skin="terminal"] .activity-stream .harness-stream-tag--questions { color: #ffd27a; }
+[data-workbench-skin="terminal"] .activity-stream .harness-stream-tag--wait { color: #ffe27a; }
+[data-workbench-skin="terminal"] .activity-stream .harness-stream-tag--pause { color: #ffe27a; }
+[data-workbench-skin="terminal"] .activity-stream .harness-stream-tag--shell { color: #ffe27a; }
+[data-workbench-skin="terminal"] .activity-stream .harness-stream-tag--mcp { color: #7ab8ff; }
+[data-workbench-skin="terminal"] .activity-stream .harness-stream-tag--write { color: #ff9d8a; }
+[data-workbench-skin="terminal"] .activity-stream .harness-stream-tag--files { color: #ff9d8a; }
+[data-workbench-skin="terminal"] .activity-stream .harness-stream-tag--tool { color: var(--laji-tty-neutral); }
+[data-workbench-skin="terminal"] .activity-stream .harness-stream-tag--note { color: var(--laji-tty-neutral); }
+[data-workbench-skin="terminal"] .activity-stream .harness-stream-tag--general { color: var(--laji-tty-neutral); }
+[data-workbench-skin="terminal"] .activity-stream .harness-stream-tag--memory { color: #9d85ff; }
+[data-workbench-skin="terminal"] .activity-stream .harness-stream-tag--mode { color: #7fe6db; }
+[data-workbench-skin="terminal"] .activity-stream .harness-stream-tag--next { color: #8f9d94; }
+[data-workbench-skin="terminal"] .activity-stream .harness-stream-tag--compact { color: #8f9d94; }
+
+/* --- 7. 折叠内容块：左侧竖线缩进，对应原型 .cbox / .nest ----------------
+   注意只选真正的展开正文，不含 `.harness-stream-body`（那是行容器）。 */
+
+[data-workbench-skin="terminal"] .activity-stream-thought-body,
+[data-workbench-skin="terminal"] .activity-stream-explore-body,
+[data-workbench-skin="terminal"] .shell-harness-output,
+[data-workbench-skin="terminal"] .write-harness-body {
+  border-left: 1.5px solid var(--laji-tty-line);
+  border-radius: 0;
+  background: transparent;
+  color: var(--laji-tty-dim);
+  font-family: var(--laji-tty-mono);
+  font-size: 11.5px;
+  line-height: 1.75;
+  padding-left: 10px;
+}
+
+/* 思考行：原型用 `│` 前缀 + 斜体 */
+[data-workbench-skin="terminal"] .activity-stream-thought-body {
+  font-style: italic;
+}
+
+[data-workbench-skin="terminal"] .activity-stream-error,
+[data-workbench-skin="terminal"] .harness-stream-error {
+  color: var(--laji-tty-bad);
+}
+
+/* --- 8. Composer --------------------------------------------------------- */
+
+[data-workbench-skin="terminal"] .composer-box {
+  border: 1px solid var(--laji-tty-line);
+  border-radius: 0;
+  background: var(--laji-tty-panel);
+  box-shadow: none;
+}
+
+[data-workbench-skin="terminal"] .composer-box:focus-within {
+  border-color: var(--laji-tty-fg);
+  box-shadow: 0 0 0 1px var(--laji-tty-glow);
+}
+
+[data-workbench-skin="terminal"] .composer textarea,
+[data-workbench-skin="terminal"] .composer input {
+  background: transparent;
+  color: var(--laji-tty-bright);
+  caret-color: var(--laji-tty-fg);
+  font-family: var(--laji-tty-mono);
+}
+
+/* --- 9. 去容器化：卡片降为纯文本块 ---------------------------------------
+   终端里没有卡片、阴影、圆角面板。内容块一律变成左侧竖线 + 缩进。 */
+
+[data-workbench-skin="terminal"] .activity-stream [class*="harness-block"],
+[data-workbench-skin="terminal"] .activity-stream [class*="harness-card"],
+[data-workbench-skin="terminal"] .activity-stream [class*="harness-panel"] {
+  background: transparent;
+  border: 0;
+  border-left: 1.5px solid var(--laji-tty-line);
+  border-radius: 0;
+  box-shadow: none;
+  padding-left: 10px;
+}
+
+[data-workbench-skin="terminal"] button,
+[data-workbench-skin="terminal"] [role="button"],
+[data-workbench-skin="terminal"] input,
+[data-workbench-skin="terminal"] textarea,
+[data-workbench-skin="terminal"] select {
+  border-radius: 0;
+}
+
+/* --- 10. CRT 扫描线 -----------------------------------------------------
+   fixed 叠层是合成层，不随内容重绘；这是上一版误判为「成本高」的地方。 */
+
+:root[data-workbench-skin="terminal"] body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 9998;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    0deg,
+    rgba(255, 255, 255, 0.014) 0 1px,
+    transparent 1px 3px
+  );
+}
+
+/* --- 11. Composer 提示符 ------------------------------------------------- */
+
+[data-workbench-skin="terminal"] .composer-box {
+  position: relative;
+  padding-left: 26px;
+}
+
+[data-workbench-skin="terminal"] .composer-box::before {
+  content: "❯";
+  position: absolute;
+  left: 8px;
+  top: 7px;
+  color: var(--laji-tty-fg);
+  font-family: var(--laji-tty-mono);
+  font-size: 13px;
+  text-shadow: 0 0 8px var(--laji-tty-glow);
+  pointer-events: none;
+}
+
+/* --- 12. 选区与滚动条 ---------------------------------------------------- */
+
+[data-workbench-skin="terminal"] ::selection {
+  background: var(--laji-tty-glow);
+  color: #000;
+}
+
+/* 滚动条默认隐身（占位不变、布局不跳），hover 到滚动区域才浮现 */
+[data-workbench-skin="terminal"] ::-webkit-scrollbar {
+  width: 9px;
+  height: 9px;
+}
+
+[data-workbench-skin="terminal"] ::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+[data-workbench-skin="terminal"] ::-webkit-scrollbar-thumb {
+  background: transparent;
+}
+
+/* 指针进入滚动容器（含其滚动条）时浮现 */
+[data-workbench-skin="terminal"] *:hover::-webkit-scrollbar-thumb {
+  background: var(--laji-tty-faint);
+}
+
+[data-workbench-skin="terminal"] ::-webkit-scrollbar-thumb:hover {
+  background: var(--laji-tty-dim);
+}
+
+/* --- 13. 会话页骨架（换骨层）---------------------------------------------
+   由 `TerminalSessionView` 渲染：顶栏 + 会话侧栏 + 舞台。
+   这三个区域不经过任何内置布局组件，是第二套 UI 自己排的。 */
+
+[data-workbench-skin="terminal"] .tty-page {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  background: var(--laji-tty-bg);
+  font-family: var(--laji-tty-mono);
+}
+
+[data-workbench-skin="terminal"] .tty-topbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: none;
+  height: 30px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--laji-tty-line);
+  background: var(--laji-tty-panel);
+  font-size: 11px;
+  letter-spacing: 0.02em;
+}
+
+[data-workbench-skin="terminal"] .tty-brand {
+  flex: none;
+  color: var(--laji-tty-bright);
+  letter-spacing: 0.08em;
+  text-shadow: 0 0 8px var(--laji-tty-glow);
+}
+
+[data-workbench-skin="terminal"] .tty-sep {
+  flex: none;
+  color: var(--laji-tty-faint);
+}
+
+[data-workbench-skin="terminal"] .tty-kv {
+  flex: none;
+  display: inline-flex;
+  gap: 5px;
+  min-width: 0;
+  color: var(--laji-tty-dim);
+}
+
+[data-workbench-skin="terminal"] .tty-kv-k {
+  color: var(--laji-tty-faint);
+}
+
+[data-workbench-skin="terminal"] .tty-kv-v {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--laji-tty-fg);
+}
+
+[data-workbench-skin="terminal"] .tty-clock {
+  flex: none;
+  margin-left: auto;
+  color: var(--laji-tty-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 状态栏右端的时钟：:cmd 已挪到最前，这里用 auto margin 推到最右 */
+[data-workbench-skin="terminal"] .tty-statusbar .tty-clock {
+  margin-left: auto;
+}
+
+/* 顶栏右侧留白（+ new / settings 已删，入口在右活动栏与侧栏 :new/:set） */
+[data-workbench-skin="terminal"] .tty-topbar__spring {
+  flex: 1;
+}
+
+[data-workbench-skin="terminal"] .tty-conn-connected {
+  color: var(--laji-tty-ok);
+}
+
+[data-workbench-skin="terminal"] .tty-conn-connecting,
+[data-workbench-skin="terminal"] .tty-conn-starting {
+  color: var(--laji-tty-warn);
+}
+
+[data-workbench-skin="terminal"] .tty-conn-disconnected {
+  color: var(--laji-tty-bad);
+}
+
+[data-workbench-skin="terminal"] .tty-topbar-btn {
+  flex: none;
+  border: 1px solid var(--laji-tty-line);
+  background: transparent;
+  color: var(--laji-tty-dim);
+  font-family: inherit;
+  font-size: 11px;
+  padding: 2px 8px;
+  cursor: pointer;
+}
+
+[data-workbench-skin="terminal"] .tty-topbar-btn:hover {
+  color: var(--laji-tty-bright);
+  border-color: var(--laji-tty-fg);
+}
+
+[data-workbench-skin="terminal"] .tty-main {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+[data-workbench-skin="terminal"] .tty-statusbar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex: none;
+  padding: 4px 12px;
+  border-top: 1px solid var(--laji-tty-line);
+  background: var(--laji-tty-panel);
+  color: var(--laji-tty-dim);
+  font-size: 11px;
+}
+
+[data-workbench-skin="terminal"] .tty-status-k {
+  color: var(--laji-tty-faint);
+}
+
+[data-workbench-skin="terminal"] .tty-status-v {
+  color: var(--laji-tty-fg);
+  font-variant-numeric: tabular-nums;
+}
+
+[data-workbench-skin="terminal"] .tty-prompt {
+  margin-left: auto;
+  color: var(--laji-tty-faint);
+}
+
+[data-workbench-skin="terminal"] .tty-stage {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* --- 14. 原型对齐补丁（laji-terminal-steps-events.html）------------------
+   逐项补齐第一版实装与原型的差异：
+   ① CAT 78px 固定列  ② done 行荧光  ③ braille 转轮 + 闪烁方块光标
+   ④ think 行 `│ ` 前缀  ⑤ 用户行 ❯ 去气泡  ⑥ MONITOR 列对齐  ⑦ 弹窗终端化 */
+
+/* ① 原型 `.tr .cat{width:78px}`：所有行文字从同一列起笔 */
+[data-workbench-skin="terminal"] .activity-stream .harness-stream-tag {
+  flex: none;
+  width: 78px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ② 原型 `.tr.done .tx{color:fg;text-shadow:glow}`：完成行正文带磷光 */
+[data-workbench-skin="terminal"] .activity-stream .harness-stream-row.is-done .harness-stream-verb,
+[data-workbench-skin="terminal"] .activity-stream .harness-stream-row.is-done .harness-stream-name,
+[data-workbench-skin="terminal"] .activity-stream .harness-stream-row.is-done .harness-stream-preview {
+  color: var(--laji-tty-fg);
+  text-shadow:
+    0 0 7px var(--laji-tty-glow),
+    0 0 18px rgba(61, 255, 136, 0.22);
+}
+
+/* 原型 `.tr .mark`：done 行行首 `·` 弱标记（占位图标列复用） */
+[data-workbench-skin="terminal"] .activity-stream .harness-stream-row.is-done .harness-stream-icon {
+  visibility: visible;
+  text-align: center;
+}
+
+[data-workbench-skin="terminal"] .activity-stream .harness-stream-row.is-done .harness-stream-icon .spinner,
+[data-workbench-skin="terminal"] .activity-stream .harness-stream-row.is-done .harness-stream-icon svg {
+  display: none;
+}
+
+[data-workbench-skin="terminal"] .activity-stream .harness-stream-row.is-done .harness-stream-icon::before {
+  content: "·";
+  color: var(--laji-tty-dim);
+  font-family: var(--laji-tty-mono);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 16px;
+}
+
+/* ③ 运行行：图标列重新可见，circle spinner 换成原型的 braille 转轮 */
+[data-workbench-skin="terminal"] .activity-stream .harness-stream-row.is-live .harness-stream-icon {
+  visibility: visible;
+  color: var(--laji-tty-fg);
+}
+
+[data-workbench-skin="terminal"] .activity-stream .harness-stream-row.is-live .harness-stream-icon .spinner {
+  display: none;
+}
+
+[data-workbench-skin="terminal"] .activity-stream .harness-stream-row.is-live .harness-stream-icon::before {
+  content: "⠋";
+  animation: laji-tty-braille 0.8s steps(1) infinite;
+  font-family: var(--laji-tty-mono);
+  font-size: 12px;
+  line-height: 16px;
+  text-shadow: 0 0 8px var(--laji-tty-glow);
+}
+
+@keyframes laji-tty-braille {
+  0% { content: "⠋"; }
+  10% { content: "⠙"; }
+  20% { content: "⠹"; }
+  30% { content: "⠸"; }
+  40% { content: "⠼"; }
+  50% { content: "⠴"; }
+  60% { content: "⠦"; }
+  70% { content: "⠧"; }
+  80% { content: "⠇"; }
+  90% { content: "⠏"; }
+}
+
+/* 运行行文字尾部闪烁方块光标（原型 .tr .cursor）。
+   有 preview 的行 cursor 跟在 preview 后；没有的行跟在 name/verb 后。 */
+[data-workbench-skin="terminal"] .activity-stream .harness-stream-row.is-live .harness-stream-preview::after,
+[data-workbench-skin="terminal"] .activity-stream .harness-stream-row.is-live .harness-stream-verb::after {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 12px;
+  margin-left: 4px;
+  vertical-align: -1px;
+  background: var(--laji-tty-fg);
+  box-shadow: 0 0 8px var(--laji-tty-glow);
+  animation: laji-tty-blink 1s steps(1) infinite;
+}
+
+/* 独立成条：:has() 不被支持时只丢这一条，不影响上面两条 */
+[data-workbench-skin="terminal"] .activity-stream .harness-stream-row.is-live:not(:has(.harness-stream-tail-slot)) .harness-stream-name::after {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 12px;
+  margin-left: 4px;
+  vertical-align: -1px;
+  background: var(--laji-tty-fg);
+  box-shadow: 0 0 8px var(--laji-tty-glow);
+  animation: laji-tty-blink 1s steps(1) infinite;
+}
+
+@keyframes laji-tty-blink {
+  0%, 49% { opacity: 1; }
+  50%, 100% { opacity: 0; }
+}
+
+/* ④ 原型 thinkline：`│ ` 前缀 + 斜体，容器自身不带左边线 */
+[data-workbench-skin="terminal"] .activity-stream .activity-stream-thought-body {
+  border-left: 0;
+  padding-left: 0;
+}
+
+[data-workbench-skin="terminal"] .activity-stream .activity-stream-thought-body > p:not(.activity-stream-thought-body-empty-hint)::before {
+  content: "│ ";
+  color: var(--laji-tty-faint);
+  font-style: normal;
+}
+
+/* ⑤ 原型 userline：`❯ 文字` 荧光直排，去气泡化 */
+[data-workbench-skin="terminal"] .user-msg {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  padding: 6px 0 2px;
+}
+
+[data-workbench-skin="terminal"] .user-msg-body {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  padding: 0;
+}
+
+[data-workbench-skin="terminal"] .user-msg-body::before {
+  content: "❯ ";
+  color: var(--laji-tty-fg);
+  text-shadow: 0 0 8px var(--laji-tty-glow);
+  font-family: var(--laji-tty-mono);
+}
+
+/* ⑦ 弹窗终端化：方角、面板底、细边框（审批 / 确认类对话框） */
+[data-workbench-skin="terminal"] .nd-dialog {
+  background: var(--laji-tty-panel);
+  border: 1px solid var(--laji-tty-line);
+  border-radius: 0;
+  box-shadow: 0 0 40px rgba(0, 0, 0, 0.6);
+}
+
+[data-workbench-skin="terminal"] .nd-dialog button {
+  border-radius: 0;
+}
+
+/* ⑧ 密排：原型 .tr 是 12.5px / 每行 ~22px 的日志密度，不是卡片流 */
+[data-workbench-skin="terminal"] .activity-stream .harness-stream-row {
+  padding: 1px 0;
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+
+[data-workbench-skin="terminal"] .activity-stream .harness-stream-meta {
+  font-size: 10.5px;
+}
+
+[data-workbench-skin="terminal"] .activity-stream .activity-stream-line {
+  padding: 1px 0;
+}
+
+[data-workbench-skin="terminal"] .activity-stream .activity-stream-shell-block {
+  margin: 0;
+}
+
+[data-workbench-skin="terminal"] .activity-stream .activity-stream-thought-flat {
+  padding: 2px 0;
+}
+
+/* 内容体跟随密排：11.5px / 1.7（原型 .cbox .ln） */
+[data-workbench-skin="terminal"] .activity-stream .activity-stream-thought-body,
+[data-workbench-skin="terminal"] .activity-stream .activity-stream-explore-body,
+[data-workbench-skin="terminal"] .activity-stream .shell-harness-output,
+[data-workbench-skin="terminal"] .activity-stream .write-harness-body {
+  font-size: 11.5px;
+  line-height: 1.7;
+}
+
+/* ⑨ 单一标记列：原型只有 ▸/▾/· 一个符号。
+   summary 自带的 chevron 隐藏，展开态走 mark 列（图标位）。 */
+[data-workbench-skin="terminal"] .activity-stream summary > .chev {
+  display: none;
+}
+
+[data-workbench-skin="terminal"] .activity-stream details > summary .harness-stream-row.is-done .harness-stream-icon::before {
+  content: "▸";
+  color: var(--laji-tty-faint);
+}
+
+[data-workbench-skin="terminal"] .activity-stream details[open] > summary .harness-stream-row.is-done .harness-stream-icon::before {
+  content: "▾";
+  color: var(--laji-tty-dim);
+}
+
+/* --- 15. 原型级内容区（TerminalStreamView）------------------------------
+   对应原型 laji-terminal-steps-events.html：round 头 / 用户行 / 密排行 /
+   内容体 / TASKS / PERMISSION / AWAITING INPUT / PLAN 盒 / subagent 嵌套 / 输入条 */
+
+[data-workbench-skin="terminal"] .tty-stream {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  position: relative;
+}
+
+/* ---- 新建任务空态开屏 MOTD：左原色照片 + 右 vim 波浪列 ---- */
+[data-workbench-skin="terminal"] .tty-motd {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 40px;
+  /* 占满滚动视口再 flex 居中：空态内容垂直+水平居中（拍 85vh 在窗口比例变化时偏上） */
+  min-height: 100%;
+  box-sizing: border-box;
+  padding: 30px 20px;
+  font-family: var(--laji-tty-mono);
+  font-size: 12.5px;
+  line-height: 2;
+}
+[data-workbench-skin="terminal"] .tty-motd__photo {
+  position: relative;
+  flex: none;
+  border: 1px solid var(--laji-tty-faint);
+  background: #000;
+  padding: 4px;
+  box-shadow: 0 0 24px rgba(138, 255, 182, 0.14);
+}
+[data-workbench-skin="terminal"] .tty-motd__photo::after {
+  content: "";
+  position: absolute;
+  inset: 4px;
+  pointer-events: none;
+  background: repeating-linear-gradient(0deg, transparent 0 3px, rgba(0, 0, 0, 0.07) 3px 4px);
+}
+[data-workbench-skin="terminal"] .tty-motd__photo img {
+  display: block;
+  width: 170px;
+  height: 226px;
+  object-fit: cover;
+  object-position: 50% 18%;
+  user-select: none;
+}
+[data-workbench-skin="terminal"] .tty-motd__row {
+  display: flex;
+  white-space: pre;
+}
+[data-workbench-skin="terminal"] .tty-motd__row .t {
+  color: var(--laji-tty-faint);
+  width: 18px;
+  flex: none;
+}
+[data-workbench-skin="terminal"] .tty-motd__row .t:last-child {
+  width: auto;
+  color: var(--laji-tty-dim);
+}
+[data-workbench-skin="terminal"] .tty-motd__row .tx {
+  color: var(--laji-tty-dim);
+}
+[data-workbench-skin="terminal"] .tty-motd__row .tx b {
+  color: var(--laji-tty-fg);
+  font-weight: normal;
+}
+[data-workbench-skin="terminal"] .tty-motd__row .tx .d {
+  color: var(--laji-tty-faint);
+  margin-left: 14px;
+}
+[data-workbench-skin="terminal"] .tty-motd__row .tx .tty-motd__cursor {
+  display: inline-block;
+  width: 8px;
+  height: 14px;
+  margin-left: 6px;
+  background: var(--laji-tty-fg);
+  vertical-align: -2px;
+  animation: tty-blink 1.1s steps(2) infinite;
+}
+@keyframes tty-blink {
+  50% { opacity: 0; }
+}
+/* HomeView 内嵌变体：不做整屏垂直居中，作为开屏块放在 Composer 上方；水平同样居中自适应 */
+[data-workbench-skin="terminal"] .tty-motd--home {
+  min-height: 0;
+  padding: 6px 0 2px;
+  gap: 30px;
+  justify-content: center;
+  font-size: 12px;
+  line-height: 1.9;
+}
+/* HomeView（terminal 皮肤）：内容整组在可视区内垂直居中（空态下方不再大片留白） */
+[data-workbench-skin="terminal"] .nd-home-inner {
+  flex: 1;
+  justify-content: center;
+}
+[data-workbench-skin="terminal"] .tty-motd--home .tty-motd__photo img {
+  width: 138px;
+  height: 184px;
+}
+
+/* ---- HomeView 纯终端 prompt：MOTD vim 列底部的真实输入行（替代完整 Composer） ---- */
+[data-workbench-skin="terminal"] .tty-prompt {
+  position: relative;
+  margin-top: 4px;
+}
+[data-workbench-skin="terminal"] .tty-prompt .t {
+  color: var(--laji-tty-fg);
+}
+[data-workbench-skin="terminal"] .tty-prompt__input {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  border: none;
+  outline: none;
+  padding: 0;
+  font-family: var(--laji-tty-mono);
+  font-size: inherit;
+  line-height: inherit;
+  color: var(--laji-tty-fg);
+  caret-color: var(--laji-tty-fg);
+}
+[data-workbench-skin="terminal"] .tty-prompt__input::placeholder {
+  color: var(--laji-tty-faint);
+}
+[data-workbench-skin="terminal"] .tty-prompt__input:disabled {
+  color: var(--laji-tty-faint);
+}
+/* 只闪 prompt 自己的 ❯（直接子元素），不波及弹层菜单里的 .t 文字列 */
+[data-workbench-skin="terminal"] .tty-prompt:focus-within > .t {
+  animation: tty-blink 1.1s steps(2) infinite;
+}
+/* :命令 补全弹层 / :help 帮助面板（锚定 prompt 行，向上弹出） */
+[data-workbench-skin="terminal"] .tty-cmdmenu {
+  position: absolute;
+  left: 18px;
+  bottom: calc(100% + 6px);
+  min-width: 340px;
+  z-index: 30;
+  padding: 4px 0;
+  background: var(--laji-tty-panel);
+  border: 1px solid var(--laji-tty-line);
+  box-shadow: 0 0 24px rgba(0, 0, 0, 0.55);
+  font-family: var(--laji-tty-mono);
+  font-size: 12px;
+  line-height: 1.7;
+}
+[data-workbench-skin="terminal"] .tty-cmdmenu__item {
+  display: flex;
+  gap: 14px;
+  padding: 1px 12px;
+  white-space: pre;
+  cursor: pointer;
+  color: var(--laji-tty-dim);
+}
+[data-workbench-skin="terminal"] .tty-cmdmenu__item.is-active {
+  background: var(--laji-tty-fg);
+  color: var(--laji-tty-bg);
+}
+[data-workbench-skin="terminal"] .tty-cmdmenu__item.is-active .d {
+  color: var(--laji-tty-bg);
+  opacity: 0.7;
+}
+[data-workbench-skin="terminal"] .tty-cmdmenu__item .t {
+  color: var(--laji-tty-fg);
+  min-width: 70px;
+}
+[data-workbench-skin="terminal"] .tty-cmdmenu__item.is-active .t {
+  color: var(--laji-tty-bg);
+}
+[data-workbench-skin="terminal"] .tty-cmdmenu__item .d {
+  color: var(--laji-tty-faint);
+}
+/* 选择器行的 ☑/☐ 列 */
+[data-workbench-skin="terminal"] .tty-cmdmenu__item .c {
+  width: 18px;
+  flex: none;
+  color: var(--laji-tty-faint);
+}
+[data-workbench-skin="terminal"] .tty-cmdmenu__item.is-active .c {
+  color: var(--laji-tty-bg);
+}
+/* 菜单/帮助头部右侧的操作提示 */
+[data-workbench-skin="terminal"] .tty-help__head {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+}
+[data-workbench-skin="terminal"] .tty-help__head .h {
+  color: var(--laji-tty-faint);
+}
+[data-workbench-skin="terminal"] .tty-cmdmenu__item.is-unknown {
+  cursor: default;
+  color: var(--laji-tty-faint);
+}
+[data-workbench-skin="terminal"] .tty-help__head {
+  padding: 2px 12px 4px;
+  color: var(--laji-tty-faint);
+  border-bottom: 1px solid var(--laji-tty-line);
+  margin-bottom: 4px;
+}
+[data-workbench-skin="terminal"] .tty-help__foot {
+  padding: 5px 12px 2px;
+  color: var(--laji-tty-faint);
+  border-top: 1px solid var(--laji-tty-line);
+  margin-top: 4px;
+  font-size: 11px;
+}
+/* 工作区脚钮 → 终端文本风 */
+[data-workbench-skin="terminal"] .nd-home .nd-workspace-foot {
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  color: var(--laji-tty-faint);
+  font-family: var(--laji-tty-mono);
+  font-size: 11.5px;
+}
+[data-workbench-skin="terminal"] .nd-home .nd-workspace-foot:hover {
+  color: var(--laji-tty-dim);
+}
+
+/* ---- RUN 导航 RAIL：右缘刻度条 ---- */
+[data-workbench-skin="terminal"] .tty-rail {
+  position: absolute;
+  right: 1px;
+  top: 10px;
+  bottom: 10px;
+  width: 24px;
+  z-index: 5;
+  pointer-events: none;
+}
+[data-workbench-skin="terminal"] .tty-rail::before {
+  content: "";
+  position: absolute;
+  right: 4px;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--laji-tty-line);
+  opacity: 0.55;
+}
+[data-workbench-skin="terminal"] .tty-rail__tick {
+  pointer-events: auto;
+  display: block;
+  position: absolute;
+  right: 0;
+  height: 5px;
+  width: 9px;
+  background: var(--laji-tty-faint);
+  cursor: pointer;
+  transition: width 0.12s, background 0.12s, box-shadow 0.12s;
+}
+[data-workbench-skin="terminal"] .tty-rail__tick:hover {
+  background: var(--laji-tty-dim);
+  width: 15px;
+}
+[data-workbench-skin="terminal"] .tty-rail__tick.is-cur {
+  background: var(--laji-tty-dim);
+}
+[data-workbench-skin="terminal"] .tty-rail__tick.act {
+  background: var(--laji-tty-fg);
+  width: 17px;
+  box-shadow: 0 0 7px rgba(138, 255, 182, 0.55);
+}
+[data-workbench-skin="terminal"] .tty-rail__tick.err {
+  background: var(--laji-tty-bad);
+}
+[data-workbench-skin="terminal"] .tty-rail__tick.warn {
+  background: var(--laji-tty-warn);
+}
+[data-workbench-skin="terminal"] .tty-rail__tip {
+  position: absolute;
+  right: 22px;
+  top: -4px;
+  white-space: nowrap;
+  background: var(--laji-tty-bg);
+  border: 1px solid var(--laji-tty-fg);
+  color: var(--laji-tty-fg);
+  padding: 2px 8px;
+  font-size: 10.5px;
+  font-family: var(--laji-tty-mono);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s;
+  z-index: 6;
+}
+[data-workbench-skin="terminal"] .tty-rail__tick:hover .tty-rail__tip {
+  opacity: 1;
+}
+
+[data-workbench-skin="terminal"] .tty-stream__scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 14px 18px 10px;
+  font-family: var(--laji-tty-mono);
+  font-size: 12.5px;
+  line-height: 1.6;
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+
+[data-workbench-skin="terminal"] .tty-stream__scroll:hover {
+  scrollbar-color: var(--laji-tty-line) transparent;
+}
+
+[data-workbench-skin="terminal"] .tty-round {
+  margin-bottom: 14px;
+}
+
+[data-workbench-skin="terminal"] .tty-round__hd {
+  color: var(--laji-tty-dim);
+  letter-spacing: 0.14em;
+  font-size: 11px;
+  margin-bottom: 4px;
+  text-shadow: 0 0 8px var(--laji-tty-glow);
+}
+
+[data-workbench-skin="terminal"] .tty-userline {
+  color: var(--laji-tty-bright);
+  margin: 6px 0 4px;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+[data-workbench-skin="terminal"] .tty-pr {
+  color: var(--laji-tty-fg);
+  text-shadow: 0 0 8px var(--laji-tty-glow);
+}
+
+[data-workbench-skin="terminal"] .tty-userline__tx {
+  text-shadow: 0 0 8px var(--laji-tty-glow);
+}
+
+/* 用户行附件：图片缩略图 + 文件路径 chip（与默认皮肤同一份 run.explicitPaths）。 */
+[data-workbench-skin="terminal"] .tty-user-atts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+  margin: 4px 0 6px 20px;
+}
+
+[data-workbench-skin="terminal"] .tty-user-atts .inline-image-card {
+  background: transparent;
+  border: 1px solid var(--laji-tty-line);
+  border-radius: 2px;
+  padding: 3px;
+}
+
+[data-workbench-skin="terminal"] .tty-user-atts .inline-image-card-caption {
+  color: var(--laji-tty-dim);
+  font-family: var(--laji-tty-mono);
+  font-size: 10px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 94px;
+}
+
+[data-workbench-skin="terminal"] .tty-user-atts .inline-image-card-placeholder {
+  color: var(--laji-tty-faint);
+  font-family: var(--laji-tty-mono);
+  font-size: 10px;
+}
+
+[data-workbench-skin="terminal"] .tty-att-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  padding: 1px 0;
+  background: none;
+  border: none;
+  border-radius: 0;
+  color: var(--laji-tty-dim);
+  font-family: var(--laji-tty-mono);
+  font-size: 11px;
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+[data-workbench-skin="terminal"] .tty-att-chip:hover {
+  color: var(--laji-tty-bright);
+  text-shadow: 0 0 8px var(--laji-tty-glow);
+}
+
+[data-workbench-skin="terminal"] .tty-att-chip__mark {
+  color: var(--laji-tty-faint);
+  flex: none;
+}
+
+/* 行：[mark 16px][cat 78px][text flex][dur right] */
+[data-workbench-skin="terminal"] .tty-tr {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 1px 0;
+  white-space: pre-wrap;
+  word-break: break-all;
+  border-radius: 0;
+  transition: background 0.15s;
+}
+
+[data-workbench-skin="terminal"] .tty-tr.has-body {
+  cursor: pointer;
+}
+
+[data-workbench-skin="terminal"] .tty-tr:hover {
+  background: rgba(255, 255, 255, 0.03);
+}
+
+[data-workbench-skin="terminal"] .tty-tr__mark {
+  flex: none;
+  width: 16px;
+  text-align: center;
+  color: var(--laji-tty-faint);
+}
+
+[data-workbench-skin="terminal"] .tty-tr__cat {
+  flex: none;
+  width: 78px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+  font-size: 11.5px;
+  letter-spacing: 0.02em;
+  color: var(--laji-tty-neutral);
+}
+
+[data-workbench-skin="terminal"] .tty-tr__cat--think { color: #8affb6; }
+[data-workbench-skin="terminal"] .tty-tr__cat--explore { color: #5cf0d0; }
+[data-workbench-skin="terminal"] .tty-tr__cat--mcp { color: #7ab8ff; }
+[data-workbench-skin="terminal"] .tty-tr__cat--shell { color: #ffe27a; }
+[data-workbench-skin="terminal"] .tty-tr__cat--write,
+[data-workbench-skin="terminal"] .tty-tr__cat--files { color: #ff9d8a; }
+[data-workbench-skin="terminal"] .tty-tr__cat--plan { color: var(--laji-tty-bright); }
+[data-workbench-skin="terminal"] .tty-tr__cat--todos { color: var(--laji-tty-ok); }
+[data-workbench-skin="terminal"] .tty-tr__cat--subagents { color: #b48aff; }
+[data-workbench-skin="terminal"] .tty-tr__cat--skill { color: #ffd27a; }
+[data-workbench-skin="terminal"] .tty-tr__cat--memory { color: #9d85ff; }
+[data-workbench-skin="terminal"] .tty-tr__cat--mode { color: #7fe6db; }
+[data-workbench-skin="terminal"] .tty-tr__cat--questions { color: #ffd27a; }
+[data-workbench-skin="terminal"] .tty-tr__cat--pause,
+[data-workbench-skin="terminal"] .tty-tr__cat--compact { color: #8f9d94; }
+[data-workbench-skin="terminal"] .tty-tr__cat--danger { color: var(--laji-tty-bad); }
+
+[data-workbench-skin="terminal"] .tty-tr__tx {
+  flex: 1;
+  min-width: 0;
+  color: var(--laji-tty-dim);
+}
+
+[data-workbench-skin="terminal"] .tty-tr.is-done .tty-tr__tx {
+  color: var(--laji-tty-fg);
+  text-shadow: 0 0 7px var(--laji-tty-glow);
+}
+
+[data-workbench-skin="terminal"] .tty-tr.is-warn .tty-tr__tx { color: var(--laji-tty-warn); }
+[data-workbench-skin="terminal"] .tty-tr.is-bad .tty-tr__tx,
+[data-workbench-skin="terminal"] .tty-tr.is-bad .tty-tr__mark {
+  color: var(--laji-tty-bad);
+}
+
+[data-workbench-skin="terminal"] .tty-tr__tx--link {
+  text-decoration: underline;
+  text-decoration-color: var(--laji-tty-faint);
+  text-underline-offset: 3px;
+}
+
+[data-workbench-skin="terminal"] .tty-tr__tx--link:hover {
+  text-decoration-color: var(--laji-tty-fg);
+}
+
+[data-workbench-skin="terminal"] .tty-tr__dur {
+  flex: none;
+  margin-left: auto;
+  padding-left: 14px;
+  color: var(--laji-tty-faint);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* braille 转轮 + 方块光标 */
+[data-workbench-skin="terminal"] .tty-spin {
+  display: inline-block;
+  color: var(--laji-tty-fg);
+  text-shadow: 0 0 8px var(--laji-tty-glow);
+  animation: laji-tty-braille 0.8s steps(1) infinite;
+}
+
+[data-workbench-skin="terminal"] .tty-cursor {
+  display: inline-block;
+  width: 6px;
+  height: 12px;
+  margin-left: 4px;
+  vertical-align: -1px;
+  background: var(--laji-tty-fg);
+  box-shadow: 0 0 8px var(--laji-tty-glow);
+  animation: laji-tty-blink 1s steps(1) infinite;
+}
+
+/* 内容体 */
+[data-workbench-skin="terminal"] .tty-cbox {
+  margin: 1px 0 2px 16px;
+  border-left: 1.5px solid var(--laji-tty-line);
+  padding-left: 10px;
+  overflow: hidden;
+}
+
+/* shell 输出限高滚筒：对齐默认皮肤（min(280px, 40vh) + 内部滚动 + 到边链回会话） */
+[data-workbench-skin="terminal"] .tty-cbox__scroll {
+  max-height: min(280px, 40vh);
+  overflow-y: auto;
+  overscroll-behavior: auto;
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+
+[data-workbench-skin="terminal"] .tty-cbox__scroll:hover {
+  scrollbar-color: var(--laji-tty-line) transparent;
+}
+
+[data-workbench-skin="terminal"] .tty-ln {
+  font-size: 11.5px;
+  line-height: 1.7;
+  white-space: pre-wrap;
+  word-break: break-all;
+  color: var(--laji-tty-dim);
+}
+
+[data-workbench-skin="terminal"] .tty-ln--thinkline {
+  color: var(--laji-tty-dim);
+  font-style: italic;
+}
+
+[data-workbench-skin="terminal"] .tty-ln--thinkline::before {
+  content: "│ ";
+  color: var(--laji-tty-faint);
+  font-style: normal;
+}
+
+[data-workbench-skin="terminal"] .tty-ln--codeline { color: var(--laji-tty-neutral); }
+
+[data-workbench-skin="terminal"] .tty-ln--diffadd { color: var(--laji-tty-ok); }
+[data-workbench-skin="terminal"] .tty-ln--diffdel { color: var(--laji-tty-bad); }
+
+[data-workbench-skin="terminal"] .tty-ln--shout {
+  color: var(--laji-tty-bright);
+  text-shadow: 0 0 7px var(--laji-tty-glow);
+}
+
+[data-workbench-skin="terminal"] .tty-ln--dim { color: var(--laji-tty-faint); }
+[data-workbench-skin="terminal"] .tty-ln--bad { color: var(--laji-tty-bad); }
+
+[data-workbench-skin="terminal"] .tty-ln__no {
+  display: inline-block;
+  width: 56px;
+  margin-right: 8px;
+  text-align: right;
+  color: var(--laji-tty-faint);
+  font-variant-numeric: tabular-nums;
+  /* 行号/±统计列不许折行：+.tty-ln 的 pre-wrap+break-all 会把 `+24 −0` 拆成竖排 */
+  white-space: nowrap;
+  word-break: normal;
+  vertical-align: top;
+}
+
+/* 文件行：左键打开 / 右键文件菜单（与默认皮肤文件变更卡同一套动作） */
+[data-workbench-skin="terminal"] .tty-ln.has-file {
+  cursor: pointer;
+}
+
+[data-workbench-skin="terminal"] .tty-ln.has-file:hover {
+  color: var(--laji-tty-bright);
+  background: var(--laji-tty-panel);
+  text-shadow: 0 0 7px var(--laji-tty-glow);
+}
+
+[data-workbench-skin="terminal"] .tty-stream__empty {
+  margin: 8px 0;
+  color: var(--laji-tty-faint);
+  font-size: 11.5px;
+}
+
+/* 盒子：TASKS / PERMISSION / AWAITING INPUT / PLAN / MODE */
+[data-workbench-skin="terminal"] .tty-box {
+  margin: 4px 0 6px 16px;
+  max-width: 560px;
+  border: 1px solid var(--laji-tty-line);
+  border-radius: 0;
+  background: var(--laji-tty-panel);
+  padding: 9px 13px;
+  font-size: 11.5px;
+}
+
+[data-workbench-skin="terminal"] .tty-box--warn { border-color: var(--laji-tty-warn); }
+[data-workbench-skin="terminal"] .tty-box--ask { border-color: #ffd27a; }
+[data-workbench-skin="terminal"] .tty-box.is-ok { border-color: var(--laji-tty-ok); }
+[data-workbench-skin="terminal"] .tty-box.is-bad,
+[data-workbench-skin="terminal"] .tty-box.is-rejected,
+[data-workbench-skin="terminal"] .tty-box.is-denied { border-color: var(--laji-tty-bad); }
+[data-workbench-skin="terminal"] .tty-box.is-allowed,
+[data-workbench-skin="terminal"] .tty-box.is-approved { border-color: var(--laji-tty-ok); }
+
+[data-workbench-skin="terminal"] .tty-box__hd {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+  color: var(--laji-tty-faint);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+}
+
+[data-workbench-skin="terminal"] .tty-box__body {
+  color: var(--laji-tty-neutral);
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+[data-workbench-skin="terminal"] .tty-box__actions {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin-top: 8px;
+}
+
+[data-workbench-skin="terminal"] .tty-box__opts {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+
+[data-workbench-skin="terminal"] .tty-box__custom {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+[data-workbench-skin="terminal"] .tty-box__custom input {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  border: 0;
+  outline: 0;
+  color: var(--laji-tty-bright);
+  font-family: var(--laji-tty-mono);
+  font-size: 12px;
+  caret-color: var(--laji-tty-fg);
+}
+
+[data-workbench-skin="terminal"] .tty-box__custom input::placeholder {
+  color: var(--laji-tty-faint);
+}
+
+[data-workbench-skin="terminal"] .tty-trow {
+  display: flex;
+  gap: 9px;
+  padding: 2px 0;
+  color: var(--laji-tty-dim);
+  transition: color 0.3s;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+[data-workbench-skin="terminal"] .tty-trow__ch {
+  flex: none;
+  width: 14px;
+}
+
+[data-workbench-skin="terminal"] .tty-trow.is-in_progress { color: var(--laji-tty-bright); }
+[data-workbench-skin="terminal"] .tty-trow.is-completed,
+[data-workbench-skin="terminal"] .tty-trow.is-completed .tty-trow__ch {
+  color: var(--laji-tty-fg);
+  text-shadow: 0 0 7px var(--laji-tty-glow);
+}
+[data-workbench-skin="terminal"] .tty-trow.is-cancelled { color: var(--laji-tty-faint); text-decoration: line-through; }
+
+[data-workbench-skin="terminal"] .tty-opt {
+  padding: 2px 11px;
+  border: 1px solid var(--laji-tty-line);
+  border-radius: 0;
+  background: transparent;
+  color: var(--laji-tty-dim);
+  font-family: var(--laji-tty-mono);
+  font-size: 11.5px;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+[data-workbench-skin="terminal"] .tty-opt:hover {
+  color: var(--laji-tty-bg);
+  background: var(--laji-tty-fg);
+  border-color: var(--laji-tty-fg);
+}
+
+[data-workbench-skin="terminal"] .tty-btn {
+  padding: 2.5px 13px;
+  border: 1px solid var(--laji-tty-line);
+  border-radius: 0;
+  background: transparent;
+  color: var(--laji-tty-dim);
+  font-family: var(--laji-tty-mono);
+  font-size: 11.5px;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+[data-workbench-skin="terminal"] .tty-btn--y:hover {
+  color: #04140a;
+  background: var(--laji-tty-ok);
+  border-color: var(--laji-tty-ok);
+}
+
+[data-workbench-skin="terminal"] .tty-btn--n:hover {
+  color: #140404;
+  background: var(--laji-tty-bad);
+  border-color: var(--laji-tty-bad);
+}
+
+[data-workbench-skin="terminal"] .tty-ok { color: var(--laji-tty-ok); }
+[data-workbench-skin="terminal"] .tty-bad { color: var(--laji-tty-bad); }
+[data-workbench-skin="terminal"] .tty-warn { color: var(--laji-tty-warn); }
+
+/* subagent 嵌套 */
+[data-workbench-skin="terminal"] .tty-nest {
+  margin: 2px 0 4px 16px;
+  border-left: 1.5px solid var(--laji-tty-line);
+  padding-left: 10px;
+}
+
+[data-workbench-skin="terminal"] .tty-nrow {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 1px 0;
+  font-size: 11.5px;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+[data-workbench-skin="terminal"] .tty-nrow.is-run .tty-nrow__ag {
+  text-shadow: 0 0 8px var(--laji-tty-glow);
+}
+
+[data-workbench-skin="terminal"] .tty-nrow[role="button"] {
+  cursor: pointer;
+}
+
+[data-workbench-skin="terminal"] .tty-nrow[role="button"]:hover .tty-nrow__nt {
+  color: var(--laji-tty-bright);
+}
+
+[data-workbench-skin="terminal"] .tty-nrow__ag {
+  flex: none;
+  color: #b48aff;
+}
+
+[data-workbench-skin="terminal"] .tty-nrow__nt {
+  flex: 1;
+  min-width: 0;
+  color: var(--laji-tty-dim);
+}
+
+/* assistant 回答：亮色正文块 */
+[data-workbench-skin="terminal"] .tty-answer {
+  margin: 8px 0 10px 16px;
+  color: var(--laji-tty-bright);
+}
+
+[data-workbench-skin="terminal"] .tty-answer .tty-ln {
+  font-size: 12px;
+  color: var(--laji-tty-bright);
+}
+
+/* assistant 结论 markdown 轻排版（全部走 --laji-tty-* 变量，随 accent 变体换色） */
+[data-workbench-skin="terminal"] .tty-md {
+  font-size: 12px;
+  line-height: 1.75;
+  word-break: break-all;
+}
+
+[data-workbench-skin="terminal"] .tty-md-p {
+  margin: 2px 0;
+}
+
+[data-workbench-skin="terminal"] .tty-md-h {
+  margin: 10px 0 4px;
+  font-weight: 700;
+  color: var(--laji-tty-bright);
+  text-shadow: 0 0 7px var(--laji-tty-glow);
+  letter-spacing: 0.02em;
+}
+
+[data-workbench-skin="terminal"] .tty-md-h--1 { font-size: 14px; }
+[data-workbench-skin="terminal"] .tty-md-h--2 { font-size: 13px; }
+[data-workbench-skin="terminal"] .tty-md-h--3,
+[data-workbench-skin="terminal"] .tty-md-h--4,
+[data-workbench-skin="terminal"] .tty-md-h--5,
+[data-workbench-skin="terminal"] .tty-md-h--6 { font-size: 12px; color: var(--laji-tty-fg); }
+
+[data-workbench-skin="terminal"] .tty-md-hr {
+  margin: 8px 0;
+  border-top: 1px solid var(--laji-tty-line);
+}
+
+[data-workbench-skin="terminal"] .tty-md-q {
+  margin: 4px 0;
+  padding-left: 8px;
+  border-left: 2px solid var(--laji-tty-faint);
+  color: var(--laji-tty-dim);
+  font-style: italic;
+}
+
+[data-workbench-skin="terminal"] .tty-md-li {
+  position: relative;
+  margin: 2px 0;
+  padding-left: 16px;
+}
+
+[data-workbench-skin="terminal"] .tty-md-li__mk {
+  position: absolute;
+  left: 0;
+  min-width: 14px;
+  color: var(--laji-tty-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+[data-workbench-skin="terminal"] .tty-md-b {
+  font-weight: 700;
+  color: var(--laji-tty-fg);
+}
+
+[data-workbench-skin="terminal"] .tty-md-c {
+  padding: 0 4px;
+  border: 1px solid var(--laji-tty-line);
+  border-radius: 0;
+  background: var(--laji-tty-panel);
+  color: var(--laji-tty-fg);
+  font-size: 11px;
+}
+
+[data-workbench-skin="terminal"] .tty-md-a {
+  color: var(--laji-tty-fg);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+[data-workbench-skin="terminal"] .tty-md-pre {
+  margin: 6px 0;
+  padding: 6px 10px;
+  border: 1px solid var(--laji-tty-line);
+  border-left: 2px solid var(--laji-tty-faint);
+  background: var(--laji-tty-panel);
+  color: var(--laji-tty-neutral);
+  font-size: 11.5px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+[data-workbench-skin="terminal"] .tty-md-tbl {
+  display: table;
+  width: 100%;
+  margin: 8px 0;
+  border: 1px solid var(--laji-tty-line);
+  border-collapse: collapse;
+  font-size: 11.5px;
+  line-height: 1.6;
+}
+
+[data-workbench-skin="terminal"] .tty-md-tr {
+  display: table-row;
+}
+
+[data-workbench-skin="terminal"] .tty-md-th,
+[data-workbench-skin="terminal"] .tty-md-td {
+  display: table-cell;
+  padding: 3px 10px;
+  border: 1px solid var(--laji-tty-line);
+  text-align: left;
+  vertical-align: top;
+  word-break: break-all;
+}
+
+[data-workbench-skin="terminal"] .tty-md-tr--head {
+  background: var(--laji-tty-panel);
+}
+
+[data-workbench-skin="terminal"] .tty-md-tr--head .tty-md-th {
+  color: var(--laji-tty-bright);
+  font-weight: 700;
+}
+
+[data-workbench-skin="terminal"] .tty-md-td {
+  color: var(--laji-tty-bright);
+}
+
+[data-workbench-skin="terminal"] .tty-md-more {
+  color: var(--laji-tty-faint);
+}
+
+/* 输入条 */
+[data-workbench-skin="terminal"] .tty-inputbar {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex: none;
+  padding: 11px 16px;
+  border-top: 1px solid var(--laji-tty-line);
+  background: var(--laji-tty-panel);
+}
+
+/* 排队条：运行中入队的后续指令（与共享 Composer 队列同一存储），空闲自动放行队首 */
+[data-workbench-skin="terminal"] .tty-queue {
+  flex: none;
+  padding: 5px 16px 3px;
+  border-top: 1px dashed var(--laji-tty-line);
+  background: var(--laji-tty-panel);
+  font-family: var(--laji-tty-mono);
+  font-size: 11px;
+  color: var(--laji-tty-dim);
+}
+
+[data-workbench-skin="terminal"] .tty-queue__hd {
+  display: block;
+  color: var(--laji-tty-faint);
+  letter-spacing: 0.04em;
+}
+
+[data-workbench-skin="terminal"] .tty-queue__row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 0 0 14px;
+  min-width: 0;
+}
+
+[data-workbench-skin="terminal"] .tty-queue__no {
+  flex: none;
+  color: var(--laji-tty-faint);
+}
+
+[data-workbench-skin="terminal"] .tty-queue__tx {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--laji-tty-dim);
+}
+
+[data-workbench-skin="terminal"] .tty-queue__rm {
+  flex: none;
+  border: 0;
+  background: transparent;
+  padding: 0 3px;
+  cursor: pointer;
+  color: var(--laji-tty-faint);
+  font: inherit;
+}
+
+[data-workbench-skin="terminal"] .tty-queue__rm:hover {
+  color: var(--laji-tty-bad);
+}
+
+/* 立即发送：与移除键同尺寸，但颜色是「前进」而不是「丢弃」。 */
+[data-workbench-skin="terminal"] .tty-queue__go {
+  flex: none;
+  border: 0;
+  background: transparent;
+  padding: 0 3px;
+  cursor: pointer;
+  color: var(--laji-tty-faint);
+  font: inherit;
+}
+
+[data-workbench-skin="terminal"] .tty-queue__go:hover {
+  color: var(--laji-tty-fg);
+}
+
+[data-workbench-skin="terminal"] .tty-inputbar .tty-pr {
+  font-size: 13px;
+}
+
+[data-workbench-skin="terminal"] .tty-inputbar input {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  border: 0;
+  outline: 0;
+  color: var(--laji-tty-bright);
+  font-family: var(--laji-tty-mono);
+  font-size: 13px;
+  caret-color: var(--laji-tty-fg);
+}
+
+[data-workbench-skin="terminal"] .tty-inputbar input::placeholder {
+  color: var(--laji-tty-faint);
+}
+
+[data-workbench-skin="terminal"] .tty-send {
+  padding: 4px 12px;
+  border: 1px solid var(--laji-tty-line);
+  border-radius: 0;
+  background: transparent;
+  color: var(--laji-tty-dim);
+  font-family: var(--laji-tty-mono);
+  font-size: 10px;
+  cursor: pointer;
+}
+
+[data-workbench-skin="terminal"] .tty-send:hover {
+  color: var(--laji-tty-bg);
+  background: var(--laji-tty-fg);
+  border-color: var(--laji-tty-fg);
+}
+
+/* 运行中：SEND 换 STOP（与 Composer 的 send-btn-stop 同语义） */
+[data-workbench-skin="terminal"] .tty-send.tty-stop {
+  color: var(--laji-tty-bad);
+  border-color: var(--laji-tty-bad);
+  animation: tty-stop-pulse 1.6s ease-in-out infinite;
+}
+
+[data-workbench-skin="terminal"] .tty-send.tty-stop:hover {
+  color: var(--laji-tty-bg);
+  background: var(--laji-tty-bad);
+  border-color: var(--laji-tty-bad);
+  animation: none;
+}
+
+@keyframes tty-stop-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.55;
+  }
+}
+
+/* 阶段分隔线：todo 开始处标记后续行归属（不折叠） */
+[data-workbench-skin="terminal"] .tty-phase {
+  margin: 8px 0 3px;
+  color: var(--laji-tty-dim);
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  text-shadow: 0 0 7px var(--laji-tty-glow);
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+/* 跳步补记行：弱化，不做边界观感 */
+[data-workbench-skin="terminal"] .tty-phase--note {
+  margin: 5px 0 1px;
+  color: var(--laji-tty-faint);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-shadow: none;
+}
+
+/* --- 16. 顶栏分段选择器 + : 命令行（原型 laji-tty-selectors-prototype.html） --- */
+
+[data-workbench-skin="terminal"] .tty-topbar {
+  position: relative;
+}
+
+[data-workbench-skin="terminal"] .tty-seg {
+  cursor: pointer;
+  user-select: none;
+  padding: 1px 2px;
+  border-bottom: 1px dashed transparent;
+  white-space: nowrap;
+}
+
+[data-workbench-skin="terminal"] .tty-seg:hover {
+  border-bottom-color: var(--laji-tty-fg);
+}
+
+[data-workbench-skin="terminal"] .tty-seg.is-on {
+  background: rgba(138, 255, 182, 0.08);
+  outline: 1px solid var(--laji-tty-line);
+}
+
+[data-workbench-skin="terminal"] .tty-seg.is-locked {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+[data-workbench-skin="terminal"] .tty-seg__k {
+  color: var(--laji-tty-faint);
+}
+
+[data-workbench-skin="terminal"] .tty-seg__v {
+  color: var(--laji-tty-bright);
+  text-shadow: 0 0 7px var(--laji-tty-glow);
+}
+
+[data-workbench-skin="terminal"] .tty-seg__v.is-warn {
+  color: var(--laji-tty-warn);
+}
+
+[data-workbench-skin="terminal"] .tty-seg__caret {
+  color: var(--laji-tty-dim);
+  margin-left: 3px;
+}
+
+/* 菜单经 portal 渲染在 body 下，由 .tty-dd-layer 定位（fixed，锚定触发段） */
+[data-workbench-skin="terminal"] .tty-dd-layer {
+  position: fixed;
+  z-index: 999;
+}
+[data-workbench-skin="terminal"] .tty-dd-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 998;
+}
+[data-workbench-skin="terminal"] .tty-dd {
+  position: static;
+  max-height: 60vh;
+  overflow-y: auto;
+  min-width: 360px;
+  z-index: 50;
+  border: 1px solid var(--laji-tty-fg);
+  background: var(--laji-tty-panel);
+  box-shadow: 0 0 34px rgba(0, 0, 0, 0.75);
+  font-family: var(--laji-tty-mono);
+  font-size: 11.5px;
+}
+
+[data-workbench-skin="terminal"] .tty-dd__hd {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--laji-tty-line);
+  color: var(--laji-tty-faint);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+}
+
+/* 标题行自适应菜单宽：hint 超出省略号截断，不许溢出框外 */
+[data-workbench-skin="terminal"] .tty-dd__hd span {
+  white-space: nowrap;
+}
+[data-workbench-skin="terminal"] .tty-dd__hd span + span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: right;
+}
+
+[data-workbench-skin="terminal"] .tty-dd__row,
+[data-workbench-skin="terminal"] .tty-dd__tg {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 4px 12px;
+  cursor: pointer;
+  color: var(--laji-tty-dim);
+  white-space: nowrap;
+}
+
+[data-workbench-skin="terminal"] .tty-dd__row:hover,
+[data-workbench-skin="terminal"] .tty-dd__tg:hover {
+  background: rgba(138, 255, 182, 0.09);
+}
+
+[data-workbench-skin="terminal"] .tty-dd__chk {
+  flex: none;
+  width: 16px;
+  color: var(--laji-tty-faint);
+}
+
+[data-workbench-skin="terminal"] .tty-dd__row .tty-dd__chk {
+  color: var(--laji-tty-bright);
+}
+
+[data-workbench-skin="terminal"] .tty-dd__sw {
+  flex: none;
+  width: 28px;
+  color: var(--laji-tty-faint);
+}
+
+[data-workbench-skin="terminal"] .tty-dd__tg.is-on {
+  color: var(--laji-tty-fg);
+}
+
+[data-workbench-skin="terminal"] .tty-dd__tg.is-on .tty-dd__sw {
+  color: var(--laji-tty-bright);
+  text-shadow: 0 0 7px var(--laji-tty-glow);
+}
+
+[data-workbench-skin="terminal"] .tty-dd__nm {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--laji-tty-fg);
+}
+
+[data-workbench-skin="terminal"] .tty-dd__tg.is-on .tty-dd__nm {
+  color: var(--laji-tty-bright);
+}
+
+[data-workbench-skin="terminal"] .tty-dd__meta {
+  color: var(--laji-tty-faint);
+  font-size: 10.5px;
+}
+
+[data-workbench-skin="terminal"] .tty-dd__ft {
+  border-top: 1px solid var(--laji-tty-line);
+  padding: 5px 12px;
+  color: var(--laji-tty-faint);
+  font-size: 10px;
+  cursor: pointer;
+}
+
+[data-workbench-skin="terminal"] .tty-cmder {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-left: 0;
+}
+
+[data-workbench-skin="terminal"] .tty-cmder__pr {
+  color: var(--laji-tty-warn);
+}
+
+[data-workbench-skin="terminal"] .tty-cmder input {
+  width: 300px;
+  background: transparent;
+  border: 0;
+  outline: 0;
+  color: var(--laji-tty-bright);
+  font-family: var(--laji-tty-mono);
+  font-size: 11.5px;
+  caret-color: var(--laji-tty-fg);
+}
+
+[data-workbench-skin="terminal"] .tty-cmder input::placeholder {
+  color: var(--laji-tty-faint);
+}
+
+[data-workbench-skin="terminal"] .tty-flash {
+  position: fixed;
+  left: 50%;
+  bottom: 40px;
+  transform: translateX(-50%);
+  z-index: 80;
+  padding: 5px 16px;
+  border: 1px solid var(--laji-tty-fg);
+  background: var(--laji-tty-panel);
+  color: var(--laji-tty-bright);
+  font-family: var(--laji-tty-mono);
+  font-size: 12px;
+  text-shadow: 0 0 8px var(--laji-tty-glow);
+}
+
+/* 顶栏横向弹性：空间不足时段内滚动而非截断 */
+[data-workbench-skin="terminal"] .tty-topbar {
+  overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+  flex-wrap: nowrap;
+}
+
+[data-workbench-skin="terminal"] .tty-topbar:hover {
+  scrollbar-color: var(--laji-tty-line) transparent;
+}
+
+[data-workbench-skin="terminal"] .tty-topbar .tty-seg,
+[data-workbench-skin="terminal"] .tty-topbar .tty-kv,
+[data-workbench-skin="terminal"] .tty-topbar .tty-brand {
+  flex: none;
+}
+
+[data-workbench-skin="terminal"] .tty-topbar .tty-seg .tty-seg__v {
+  max-width: 200px;
+  display: inline-block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: bottom;
+}
+
+/* --- 16b. 选择器条（输入框上方）：model/mode/expert/mcp/skill/sandbox 从顶栏下移 --- */
+
+[data-workbench-skin="terminal"] .tty-pickbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 3px 12px;
+  border-top: 1px solid var(--laji-tty-line);
+  overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+  flex-wrap: nowrap;
+  flex: none;
+  font-size: 11px;
+}
+
+[data-workbench-skin="terminal"] .tty-pickbar:hover {
+  scrollbar-color: var(--laji-tty-line) transparent;
+}
+
+[data-workbench-skin="terminal"] .tty-pickbar .tty-seg,
+[data-workbench-skin="terminal"] .tty-pickbar .tty-sep {
+  flex: none;
+}
+
+[data-workbench-skin="terminal"] .tty-pickbar .tty-seg__v {
+  max-width: 180px;
+  display: inline-block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: bottom;
+}
+
+/* --- 17. 壳层侧栏（TtySidebar，V1 磷光 CRT）--- */
+
+[data-workbench-skin="terminal"] .tty-side2 {
+  display: flex;
+  flex-direction: column;
+  width: 250px;
+  flex: none;
+  min-height: 0;
+  background: var(--laji-tty-panel);
+  border-right: 1px solid var(--laji-tty-line);
+  font-family: var(--laji-tty-mono);
+  font-size: 12px;
+  transition: width 0.15s;
+}
+
+/* 头部/命令行不许被 flex-shrink 压缩（否则文字溢出叠印，视觉上"顶部被遮盖"） */
+[data-workbench-skin="terminal"] .tty-side2 .tty-side__grp,
+[data-workbench-skin="terminal"] .tty-side2 .tty-side__cmd {
+  flex: none;
+}
+
+/* 分组折叠行：└─ +N older … */
+[data-workbench-skin="terminal"] .tty-side2 .tty-side__more {
+  flex: none;
+  padding: 2px 12px 4px 34px;
+  color: var(--laji-tty-faint);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+[data-workbench-skin="terminal"] .tty-side2 .tty-side__more:hover {
+  color: var(--laji-tty-dim);
+  background: rgba(138, 255, 182, 0.05);
+}
+
+/* 可滚动列表区：钉死头部(:new)与底栏，中间溢出滚动 */
+[data-workbench-skin="terminal"] .tty-side2 .tty-side__list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+[data-workbench-skin="terminal"] .tty-side2 .tty-side__list:hover {
+  scrollbar-color: var(--laji-tty-line) transparent;
+}
+[data-workbench-skin="terminal"] .tty-side2 .tty-side__list::-webkit-scrollbar {
+  width: 6px;
+}
+[data-workbench-skin="terminal"] .tty-side2 .tty-side__list::-webkit-scrollbar-thumb {
+  background: transparent;
+}
+[data-workbench-skin="terminal"] .tty-side2 .tty-side__list:hover::-webkit-scrollbar-thumb {
+  background: var(--laji-tty-line);
+}
+[data-workbench-skin="terminal"] .tty-side2 .tty-side__list::-webkit-scrollbar-track {
+  background: transparent;
+}
+[data-workbench-skin="terminal"] .tty-side2 .tty-side__ft {
+  flex: none;
+}
+
+[data-workbench-skin="terminal"] .tty-side2.is-mini {
+  width: 44px;
+}
+
+[data-workbench-skin="terminal"] .tty-side2.is-mini .tty-side__txt,
+[data-workbench-skin="terminal"] .tty-side2.is-mini .tty-side__nm,
+[data-workbench-skin="terminal"] .tty-side2.is-mini .tty-side__age,
+[data-workbench-skin="terminal"] .tty-side2.is-mini .tty-side__mdl {
+  display: none;
+}
+
+[data-workbench-skin="terminal"] .tty-side2.is-mini .tty-side__row,
+[data-workbench-skin="terminal"] .tty-side2.is-mini .tty-side__cmd {
+  justify-content: center;
+  padding: 5px 0;
+}
+
+[data-workbench-skin="terminal"] .tty-side2.is-mini .tty-side__ft {
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
+[data-workbench-skin="terminal"] .tty-side__grp {
+  display: flex;
+  justify-content: space-between;
+  padding: 9px 12px 3px;
+  color: var(--laji-tty-faint);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+[data-workbench-skin="terminal"] .tty-side__fold {
+  cursor: pointer;
+  color: var(--laji-tty-dim);
+}
+
+/* 工作区分组头：文本段截断 + 右侧 + 新建任务（hover 显形） */
+[data-workbench-skin="terminal"] .tty-side__grp .tty-side__grp-t {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+[data-workbench-skin="terminal"] .tty-side__grp .tty-side__add {
+  flex: none;
+  cursor: pointer;
+  color: var(--laji-tty-faint);
+  padding: 0 3px;
+  font-size: 12px;
+  line-height: 1;
+  transition: color 0.12s ease;
+}
+
+[data-workbench-skin="terminal"] .tty-side__grp:hover .tty-side__add,
+[data-workbench-skin="terminal"] .tty-side__grp .tty-side__add:hover {
+  color: var(--laji-tty-fg);
+  text-shadow: 0 0 6px var(--laji-tty-glow);
+}
+
+/* --- 22. 工作区 + 弹窗（复用 WorkspaceAddPopover，套终端皮）----------------
+   功能与 default 皮肤完全同一组件（新建任务 / 绑定技能·MCP·专家 + 二级面板），
+   这里只换壳：方角、面板底、磷光边框、等宽、hover 磷光行。 */
+
+[data-workbench-skin="terminal"] .composer-add-root {
+  border-radius: 0;
+  border: 1px solid color-mix(in srgb, var(--laji-tty-fg) 45%, transparent);
+  background: var(--laji-tty-panel);
+  box-shadow: 0 0 34px rgba(0, 0, 0, 0.8);
+  font-family: var(--laji-tty-mono);
+  font-size: 11.5px;
+}
+
+[data-workbench-skin="terminal"] .composer-add-root .composer-add-menu,
+[data-workbench-skin="terminal"] .composer-add-root .composer-add-flyout,
+[data-workbench-skin="terminal"] .composer-add-root .composer-add-flyout-wrap,
+[data-workbench-skin="terminal"] .composer-add-root .composer-add-item {
+  border-radius: 0;
+}
+
+[data-workbench-skin="terminal"] .composer-add-root .composer-add-item:hover {
+  background: color-mix(in srgb, var(--laji-tty-fg) 9%, transparent);
+  color: var(--laji-tty-bright);
+}
+
+[data-workbench-skin="terminal"] .composer-add-root .composer-add-item.is-active {
+  background: color-mix(in srgb, var(--laji-tty-fg) 12%, transparent);
+  color: var(--laji-tty-bright);
+}
+
+[data-workbench-skin="terminal"] .tty-side__fold:hover {
+  color: var(--laji-tty-bright);
+}
+
+[data-workbench-skin="terminal"] .tty-side__cmd {
+  display: flex;
+  gap: 9px;
+  align-items: baseline;
+  padding: 4px 12px;
+  color: var(--laji-tty-dim);
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+/* ❯ 提示符保持亮，行文本只有 hover 才点亮 */
+[data-workbench-skin="terminal"] .tty-side__cmd .tty-side__pr {
+  color: var(--laji-tty-fg);
+}
+
+[data-workbench-skin="terminal"] .tty-side__cmd:hover {
+  background: rgba(138, 255, 182, 0.07);
+  color: var(--laji-tty-bright);
+}
+
+/* 底部钉死的 :open 行：比 :new 弱一档，贴边条 */
+[data-workbench-skin="terminal"] .tty-side2 .tty-side__open {
+  flex: none;
+  border-top: 1px solid var(--laji-tty-line);
+  color: var(--laji-tty-dim);
+  font-size: 11px;
+}
+[data-workbench-skin="terminal"] .tty-side2 .tty-side__open:hover {
+  color: var(--laji-tty-bright);
+}
+
+/* ❯ 提示符列与会话行图标列同宽（14px + 8px gap），三行导航文本对齐同一栅格 */
+[data-workbench-skin="terminal"] .tty-side2 .tty-side__cmd {
+  gap: 8px;
+}
+
+[data-workbench-skin="terminal"] .tty-side__pr {
+  flex: none;
+  width: 14px;
+  color: var(--laji-tty-bright);
+  text-shadow: 0 0 7px var(--laji-tty-glow);
+}
+
+[data-workbench-skin="terminal"] .tty-side__row {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  padding: 3px 12px;
+  cursor: pointer;
+  color: var(--laji-tty-dim);
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+[data-workbench-skin="terminal"] .tty-side__row:hover {
+  background: rgba(138, 255, 182, 0.06);
+  color: var(--laji-tty-fg);
+}
+
+[data-workbench-skin="terminal"] .tty-side__row.is-on {
+  background: rgba(138, 255, 182, 0.09);
+  color: var(--laji-tty-bright);
+}
+
+[data-workbench-skin="terminal"] .tty-side__row.is-on .tty-side__nm {
+  text-shadow: 0 0 7px var(--laji-tty-glow);
+}
+
+[data-workbench-skin="terminal"] .tty-side__ic {
+  flex: none;
+  width: 14px;
+  color: var(--laji-tty-faint);
+}
+
+[data-workbench-skin="terminal"] .tty-side__row.is-on .tty-side__ic {
+  color: var(--laji-tty-bright);
+}
+
+[data-workbench-skin="terminal"] .tty-side__nm {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+[data-workbench-skin="terminal"] .tty-side__age {
+  flex: none;
+  color: var(--laji-tty-faint);
+  font-size: 10.5px;
+}
+
+/* 置顶标记：行首小三角，琥珀色 */
+[data-workbench-skin="terminal"] .tty-side__pin {
+  flex: none;
+  color: var(--laji-tty-warn);
+  font-size: 9px;
+}
+
+[data-workbench-skin="terminal"] .tty-side__ft {
+  margin-top: auto;
+  border-top: 1px solid var(--laji-tty-line);
+  padding: 7px 12px;
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  color: var(--laji-tty-dim);
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+[data-workbench-skin="terminal"] .tty-side__user {
+  color: var(--laji-tty-bright);
+  text-shadow: 0 0 7px var(--laji-tty-glow);
+}
+
+[data-workbench-skin="terminal"] .tty-side__mdl {
+  color: var(--laji-tty-faint);
+}
+
+[data-workbench-skin="terminal"] .tty-side__set {
+  margin-left: auto;
+  cursor: pointer;
+}
+
+[data-workbench-skin="terminal"] .tty-side__set:hover {
+  color: var(--laji-tty-bright);
+}
+
+/* --- 18. 壳层 chrome：菜单栏 + 会话标题栏 + 下拉 --------------------------
+   截图红框区（文件/视图/… 菜单栏 + 会话标题 topbar）此前无接管规则，
+   终端皮肤下仍是亮色。全部规则挂在本皮肤作用域下，default 皮肤零影响。
+   结构层（logo 槽位 / 提示符标题 / V3 方角图标）由 App.tsx / AppMenuBar
+   按 workbenchSkin === "terminal" 条件渲染，本文件只负责配色与语言。 */
+
+/* 菜单栏整条（含窗口拖动区） */
+[data-workbench-skin="terminal"] .nd-app-chrome {
+  background: var(--laji-tty-panel);
+  border-bottom: 1px solid var(--laji-tty-line);
+}
+
+/* 菜单项：等宽、方角、hover 荧光 */
+[data-workbench-skin="terminal"] .nd-menu-trigger {
+  color: var(--laji-tty-dim);
+  border-radius: 0;
+  letter-spacing: 0.03em;
+}
+
+[data-workbench-skin="terminal"] .nd-menu-trigger:hover,
+[data-workbench-skin="terminal"] .nd-menu-trigger.open {
+  background: color-mix(in srgb, var(--laji-tty-fg) 9%, transparent);
+  color: var(--laji-tty-bright);
+  text-shadow: 0 0 7px var(--laji-tty-glow);
+}
+
+/* 品牌槽位：磷光原子环（真实 favicon path，currentColor 上色）+ 字标 */
+[data-workbench-skin="terminal"] .tty-chrome-logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 100%;
+  padding: 0 10px 0 4px;
+  margin-right: 4px;
+  border-right: 1px solid var(--laji-tty-line);
+  color: var(--laji-tty-fg);
+  -webkit-app-region: no-drag;
+}
+
+[data-workbench-skin="terminal"] .tty-chrome-logo svg {
+  width: 17px;
+  height: 17px;
+  filter: drop-shadow(0 0 4px var(--laji-tty-glow));
+}
+
+[data-workbench-skin="terminal"] .tty-chrome-logo-word {
+  color: var(--laji-tty-fg);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-shadow: 0 0 8px var(--laji-tty-glow);
+  user-select: none;
+}
+
+/* 菜单下拉（AppMenuBar portal）：终端面板 + `❯` 行光标 */
+[data-workbench-skin="terminal"] .nd-menu-dropdown,
+[data-workbench-skin="terminal"] .nd-topbar-more-pop {
+  border: 1px solid var(--laji-tty-fg);
+  border-radius: 0;
+  background: var(--laji-tty-panel);
+  box-shadow: 0 0 34px rgba(0, 0, 0, 0.8);
+}
+
+[data-workbench-skin="terminal"] .nd-menu-item,
+[data-workbench-skin="terminal"] .nd-topbar-more-item {
+  border-radius: 0;
+  color: var(--laji-tty-dim);
+}
+
+[data-workbench-skin="terminal"] .nd-menu-item::before,
+[data-workbench-skin="terminal"] .nd-topbar-more-item::before {
+  content: "";
+  flex: none;
+  width: 12px;
+  color: var(--laji-tty-fg);
+}
+
+[data-workbench-skin="terminal"] .nd-menu-item:hover,
+[data-workbench-skin="terminal"] .nd-menu-item:focus-visible,
+[data-workbench-skin="terminal"] .nd-topbar-more-item:hover {
+  background: color-mix(in srgb, var(--laji-tty-fg) 9%, transparent);
+  color: var(--laji-tty-bright);
+}
+
+[data-workbench-skin="terminal"] .nd-menu-item:hover::before,
+[data-workbench-skin="terminal"] .nd-menu-item:focus-visible::before,
+[data-workbench-skin="terminal"] .nd-topbar-more-item:hover::before {
+  content: "❯";
+  text-shadow: 0 0 6px var(--laji-tty-glow);
+}
+
+[data-workbench-skin="terminal"] .nd-menu-shortcut {
+  color: var(--laji-tty-faint);
+}
+
+[data-workbench-skin="terminal"] .nd-menu-check {
+  color: var(--laji-tty-fg);
+}
+
+[data-workbench-skin="terminal"] .nd-menu-sep {
+  border-color: var(--laji-tty-line);
+}
+
+/* 会话标题栏：CRT 底 + 细线 + 磷光标题。
+   必须 :root 前缀（0,2,1）：app.css 的 [data-theme="light"] .nd-topbar { background:#fff }
+   是 (0,2,0)，裸前缀 (0,2,0) 同级时按加载顺序被它压过 —— 终端皮肤在 light 主题下
+   整壳强制暗色，顶栏却刷白，琥珀标题直接看不清（2026-10-26 用户案例）。 */
+:root[data-workbench-skin="terminal"] .nd-topbar {
+  background: var(--laji-tty-bg);
+  border-bottom: 1px solid var(--laji-tty-line);
+  box-shadow: none;
+}
+
+[data-workbench-skin="terminal"] .nd-topbar .icon-btn {
+  color: var(--laji-tty-faint);
+  border-radius: 0;
+}
+
+[data-workbench-skin="terminal"] .nd-topbar .icon-btn:hover:not(:disabled),
+[data-workbench-skin="terminal"] .nd-topbar .icon-btn[aria-pressed="true"] {
+  color: var(--laji-tty-fg);
+  background: transparent;
+  filter: drop-shadow(0 0 4px var(--laji-tty-glow));
+}
+
+/* lucide 残留图标（如「更多」⋯）也压成细线方角语言 */
+[data-workbench-skin="terminal"] .nd-topbar .icon-btn svg {
+  stroke-width: 1.4;
+  stroke-linecap: square;
+  stroke-linejoin: miter;
+}
+
+[data-workbench-skin="terminal"] .nd-topbar .nd-sidebar-open-code {
+  color: var(--laji-tty-faint);
+  border-radius: 0;
+}
+
+[data-workbench-skin="terminal"] .nd-topbar .nd-sidebar-open-code:hover:not(:disabled) {
+  color: var(--laji-tty-fg);
+  filter: drop-shadow(0 0 4px var(--laji-tty-glow));
+}
+
+[data-workbench-skin="terminal"] .nd-topbar .nd-sidebar-open-code svg {
+  stroke-width: 1.4;
+  stroke-linecap: square;
+  stroke-linejoin: miter;
+}
+
+[data-workbench-skin="terminal"] .nd-topbar-title {
+  color: var(--laji-tty-fg);
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  text-shadow:
+    0 0 7px var(--laji-tty-glow),
+    0 0 18px color-mix(in srgb, var(--laji-tty-fg) 18%, transparent);
+}
+
+/* 提示符前缀：~ session ❯ */
+[data-workbench-skin="terminal"] .tty-ps1 {
+  color: var(--laji-tty-faint);
+  font-size: 0.82em;
+  letter-spacing: 0.04em;
+  user-select: none;
+}
+
+[data-workbench-skin="terminal"] .tty-ps1 b {
+  color: var(--laji-tty-dim);
+  font-weight: 600;
+}
+
+/* 闪烁方块光标 */
+[data-workbench-skin="terminal"] .tty-cursor {
+  display: inline-block;
+  width: 0.45em;
+  height: 0.9em;
+  margin-left: 0.3em;
+  vertical-align: -0.08em;
+  background: var(--laji-tty-fg);
+  box-shadow: 0 0 8px var(--laji-tty-glow);
+  animation: laji-tty-blink 1s steps(1) infinite;
+}
+
+@keyframes laji-tty-blink {
+  0%,
+  49% {
+    opacity: 1;
+  }
+
+  50%,
+  100% {
+    opacity: 0;
+  }
+}
+
+/* --- 19. 撕离活动栏（TtyFloatRail，V2 tear-off rail）----------------------
+   terminal 皮肤下右缘活动栏可撕离：docked = 文档流内吸右缘（与内置同位），
+   float = portal 到 body 的悬浮件（fixed，位置持久化），:rail 隐藏/唤回。
+   default 皮肤不渲染本组件，规则全部挂本皮肤作用域。 */
+
+[data-workbench-skin="terminal"] .tty-float-rail {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  width: 48px;
+  background: var(--laji-tty-panel);
+}
+
+/* 吸附态：占住右缘，边线由 wrapper 画，nav 自身退场 */
+[data-workbench-skin="terminal"] .tty-float-rail.is-docked {
+  border-left: 1px solid var(--laji-tty-line);
+}
+
+[data-workbench-skin="terminal"] .tty-float-rail.is-docked .nd-panel-strip {
+  width: 100%;
+  border-left: 0;
+}
+
+/* 悬浮态：撕离后的小窗（grip + 栏体），压过内容层、低于弹窗（.nd-panel-strip 本身 z100） */
+[data-workbench-skin="terminal"] .tty-float-rail.is-float {
+  position: fixed;
+  z-index: 96;
+  width: 38px;
+  border: 1px solid color-mix(in srgb, var(--laji-tty-fg) 55%, transparent);
+  box-shadow: 0 0 22px rgba(0, 0, 0, 0.8);
+}
+
+/* 悬浮态比吸附态更紧凑：按钮 38px、图标 14px */
+[data-workbench-skin="terminal"] .tty-float-rail.is-float .nd-strip-btn {
+  height: 38px;
+}
+
+[data-workbench-skin="terminal"] .tty-float-rail.is-float .nd-strip-btn svg {
+  width: 14px;
+  height: 14px;
+}
+
+[data-workbench-skin="terminal"] .tty-float-rail.is-float .nd-strip-badge {
+  font-size: 9px;
+  min-width: 12px;
+  height: 12px;
+  line-height: 12px;
+  padding: 0 2px;
+  border-radius: 0;
+}
+
+[data-workbench-skin="terminal"] .tty-float-rail.is-float .nd-panel-strip {
+  width: 100%;
+  border-left: 0;
+  background: transparent;
+}
+
+[data-workbench-skin="terminal"] .tty-float-rail.is-dragging {
+  cursor: grabbing;
+}
+
+/* grip：撕离把手（····），float 态右端带 ▸▸ dock 吸回按钮 */
+[data-workbench-skin="terminal"] .tty-float-rail__grip {
+  flex: none;
+  height: 15px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  padding: 0 4px;
+  font-family: var(--laji-tty-mono);
+  font-size: 9px;
+  letter-spacing: 0.06em;
+  color: var(--laji-tty-dim);
+  cursor: grab;
+  user-select: none;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--laji-tty-line);
+  -webkit-app-region: no-drag;
+  touch-action: none;
+}
+
+/* 悬浮态（带 » dock 按钮）两端分布；吸附态只有 ··· 居中 */
+[data-workbench-skin="terminal"] .tty-float-rail__grip:has(.tty-float-rail__col) {
+  justify-content: space-between;
+}
+
+[data-workbench-skin="terminal"] .tty-float-rail__grip:hover {
+  color: var(--laji-tty-fg);
+}
+
+[data-workbench-skin="terminal"] .tty-float-rail__grip:active {
+  cursor: grabbing;
+}
+
+
+/* 收起态：`··· TOOLS ⁴` 把手胶囊（A 方案）——点击展开、拖动磁吸、双击吸回 */
+[data-workbench-skin="terminal"] .tty-float-rail-pill {
+  position: fixed;
+  z-index: 96;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 20px;
+  padding: 0 7px;
+  background: var(--laji-tty-panel);
+  border: 1px solid color-mix(in srgb, var(--laji-tty-fg) 55%, transparent);
+  box-shadow: 0 0 16px rgba(0, 0, 0, 0.7);
+  font-family: var(--laji-tty-mono);
+  font-size: 10px;
+  color: var(--laji-tty-dim);
+  cursor: grab;
+  user-select: none;
+  white-space: nowrap;
+  -webkit-app-region: no-drag;
+  touch-action: none;
+}
+
+[data-workbench-skin="terminal"] .tty-float-rail-pill:hover {
+  color: var(--laji-tty-fg);
+  border-color: var(--laji-tty-fg);
+}
+
+[data-workbench-skin="terminal"] .tty-float-rail-pill.is-dragging {
+  cursor: grabbing;
+}
+
+[data-workbench-skin="terminal"] .tty-float-rail-pill__n {
+  color: var(--laji-tty-warn);
+  font-size: 9px;
+}
+
+/* 展开态 grip 上的收起钮 */
+[data-workbench-skin="terminal"] .tty-float-rail__col {
+  cursor: pointer;
+  color: var(--laji-tty-faint);
+  padding: 0 1px;
+}
+
+[data-workbench-skin="terminal"] .tty-float-rail__col:hover {
+  color: var(--laji-tty-bad);
+}
+
+/* --- 20. tty 右键菜单（ContextMenu variant="tty"）------------------------
+   会话行 / 工作区分组的右键菜单与 default 皮肤同一套动作（编辑器窗口 /
+   重命名 / 置顶 / 删除 / 分享、编辑器打开 / 文件夹显示 / 移除），
+   只换皮：面板底 + 磷光边框 + 等宽 + hover `❯` 行光标（同第 18 节菜单语言）。 */
+
+[data-workbench-skin="terminal"] .nd-context-menu.tty-ctx {
+  border: 1px solid var(--laji-tty-fg);
+  border-radius: 0;
+  background: var(--laji-tty-panel);
+  box-shadow: 0 0 34px rgba(0, 0, 0, 0.8);
+  padding: 3px 0;
+}
+
+[data-workbench-skin="terminal"] .tty-ctx .nd-context-menu-item {
+  border-radius: 0;
+  background: transparent;
+  color: var(--laji-tty-dim);
+  font-family: var(--laji-tty-mono);
+  font-size: 11.5px;
+  letter-spacing: 0.02em;
+}
+
+/* 静止态 `- ` 列表前缀（同欢迎页 "- laji — ..." 的行语言），hover 换 ❯ 行光标 */
+[data-workbench-skin="terminal"] .tty-ctx .nd-context-menu-item-icon {
+  display: none;
+}
+
+[data-workbench-skin="terminal"] .tty-ctx .nd-context-menu-item::before {
+  content: "- ";
+  flex: none;
+  white-space: pre;
+  color: var(--laji-tty-faint);
+}
+
+[data-workbench-skin="terminal"] .tty-ctx .nd-context-menu-item:hover:not(:disabled),
+[data-workbench-skin="terminal"] .tty-ctx .nd-context-menu-item:focus-visible {
+  background: color-mix(in srgb, var(--laji-tty-fg) 9%, transparent);
+  color: var(--laji-tty-bright);
+}
+
+[data-workbench-skin="terminal"] .tty-ctx .nd-context-menu-item:hover:not(:disabled)::before,
+[data-workbench-skin="terminal"] .tty-ctx .nd-context-menu-item:focus-visible::before {
+  content: "❯ ";
+  color: var(--laji-tty-fg);
+  text-shadow: 0 0 6px var(--laji-tty-glow);
+}
+
+/* danger（删除）：磷红，hover 提亮 */
+[data-workbench-skin="terminal"] .tty-ctx .nd-context-menu-item.danger {
+  color: var(--laji-tty-bad);
+}
+
+[data-workbench-skin="terminal"] .tty-ctx .nd-context-menu-item.danger:hover:not(:disabled) {
+  color: #ffb3a8;
+  background: color-mix(in srgb, var(--laji-tty-bad) 10%, transparent);
+}
+
+/* --- 21. 顶栏 :cmd 命令胶囊（B 方案）--------------------------------------
+   顶栏按钮在终端皮肤下用 `:pane` / `:rename` / `:code` / `:panel` / `:more`
+   文字胶囊替代图标，与侧栏 `:new`、欢迎页 `type :help` 同一命令语言。
+   高度与 default 皮肤图标按钮对齐，宽度随文字自适应；aria-pressed（开合态）
+   亮磷光。 */
+
+[data-workbench-skin="terminal"] .nd-topbar .icon-btn.tty-cmd,
+[data-workbench-skin="terminal"] .nd-topbar .nd-sidebar-open-code.tty-cmd {
+  width: auto;
+  height: calc(var(--laji-font-size, 14px) * 2.43);
+  padding: 0 9px;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  font-family: var(--laji-tty-mono);
+  font-size: calc(var(--laji-font-size, 14px) * 0.82);
+  letter-spacing: 0.03em;
+  color: var(--laji-tty-dim);
+}
+
+[data-workbench-skin="terminal"] .nd-topbar .tty-cmd:hover:not(:disabled),
+[data-workbench-skin="terminal"] .nd-topbar .tty-cmd:focus-visible {
+  background: color-mix(in srgb, var(--laji-tty-fg) 9%, transparent);
+  color: var(--laji-tty-bright);
+  outline: none;
+}
+
+/* 开合态（面板/侧栏当前打开）磷光提亮 */
+[data-workbench-skin="terminal"] .nd-topbar .icon-btn.tty-cmd[aria-pressed="true"] {
+  color: var(--laji-tty-fg);
+  text-shadow: 0 0 6px var(--laji-tty-glow);
+  background: transparent;
+}
+
+[data-workbench-skin="terminal"] .nd-topbar .tty-cmd:disabled {
+  opacity: 0.4;
+}
+
+[data-workbench-skin="terminal"] .nd-topbar .tty-cmd .tty-cmd-chip {
+  font: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+}
+
+/* :code loading 态：spinner 顶替文字（与 default 皮肤 icon 淡出同一行为） */
+[data-workbench-skin="terminal"] .nd-topbar .nd-sidebar-open-code[data-state="loading"] .tty-cmd-chip {
+  opacity: 0;
+}
+
+/* ===== 第 21 节：ROUND 头折叠 + runbar（V2 收尾行）+ 上/下轮浮动箭头 ===== */
+
+[data-workbench-skin="terminal"] .tty-round__hd.has-proc {
+  cursor: pointer;
+}
+
+[data-workbench-skin="terminal"] .tty-round__hd.has-proc:hover {
+  color: var(--laji-tty-bright);
+}
+
+[data-workbench-skin="terminal"] .tty-round__caret {
+  color: var(--laji-tty-fg);
+}
+
+[data-workbench-skin="terminal"] .tty-foldline {
+  margin: 2px 0 4px 16px;
+  color: var(--laji-tty-faint);
+  font-size: 11.5px;
+  font-style: italic;
+}
+
+/* runbar：└─ ◇ ↑in ↓out · cache · model · wall */
+[data-workbench-skin="terminal"] .tty-runbar {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin: 4px 0 2px 14px;
+  color: var(--laji-tty-faint);
+  font-size: 11.5px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+[data-workbench-skin="terminal"] .tty-runbar b {
+  color: var(--laji-tty-dim);
+  font-weight: 400;
+}
+
+[data-workbench-skin="terminal"] .tty-runbar__lead {
+  color: var(--laji-tty-faint);
+}
+
+[data-workbench-skin="terminal"] .tty-runbar__mdl {
+  color: var(--laji-tty-neutral);
+}
+
+/* 上/下轮浮动箭头（逻辑同默认皮肤 turn nav：视口内当前轮 ±1） */
+[data-workbench-skin="terminal"] .tty-turnnav {
+  position: absolute;
+  right: 48px;
+  bottom: 58px;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+[data-workbench-skin="terminal"] .tty-turnnav__btn {
+  width: 26px;
+  height: 26px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border-radius: 0;
+  background: var(--laji-tty-panel);
+  border: 1px solid var(--laji-tty-line);
+  color: var(--laji-tty-dim);
+  font-family: var(--laji-tty-mono);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+[data-workbench-skin="terminal"] .tty-turnnav__btn:hover:not(:disabled) {
+  color: var(--laji-tty-bg);
+  background: var(--laji-tty-fg);
+  border-color: var(--laji-tty-fg);
+}
+
+[data-workbench-skin="terminal"] .tty-turnnav__btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+/* --- 22. 侧栏「+」弹层（WorkspaceAddPopover + Composer*Flyout）终端换肤 ---
+   弹层 portal 到 body，但 [data-workbench-skin] 挂在 documentElement 上照样命中；
+   default 皮肤不受影响（作用域铁律）。 */
+
+[data-workbench-skin="terminal"] .composer-add-root {
+  font-family: var(--laji-tty-mono);
+  font-size: 12px;
+  color: var(--laji-tty-dim);
+  background: var(--laji-tty-panel);
+  border: 1px solid color-mix(in srgb, var(--laji-tty-fg) 55%, transparent);
+  border-radius: 0;
+  box-shadow: 0 0 34px rgba(0, 0, 0, 0.75);
+}
+
+[data-workbench-skin="terminal"] .composer-add-menu {
+  background: transparent;
+  border-radius: 0;
+}
+
+[data-workbench-skin="terminal"] .composer-add-section-label,
+[data-workbench-skin="terminal"] .composer-connector-section-label {
+  color: var(--laji-tty-faint);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+}
+
+[data-workbench-skin="terminal"] .composer-add-divider {
+  border-top: 1px solid var(--laji-tty-line);
+}
+
+[data-workbench-skin="terminal"] .composer-add-item {
+  color: var(--laji-tty-dim);
+  background: transparent;
+  border-radius: 0;
+}
+
+[data-workbench-skin="terminal"] .composer-add-item:hover:not(:disabled) {
+  background: rgba(138, 255, 182, 0.09);
+  color: var(--laji-tty-fg);
+}
+
+[data-workbench-skin="terminal"] .composer-add-item .sub-chev {
+  color: var(--laji-tty-faint);
+}
+
+[data-workbench-skin="terminal"] .composer-add-item-badge {
+  border-radius: 0;
+  background: transparent;
+  border: 1px solid var(--laji-tty-faint);
+  color: var(--laji-tty-warn);
+  font-family: var(--laji-tty-mono);
+}
+
+[data-workbench-skin="terminal"] .composer-add-flyout {
+  background: var(--laji-tty-panel);
+  border: 1px solid var(--laji-tty-line);
+  border-radius: 0;
+}
+
+[data-workbench-skin="terminal"] .composer-add-search input {
+  background: var(--laji-tty-bg);
+  border: 1px solid var(--laji-tty-line);
+  border-radius: 0;
+  color: var(--laji-tty-fg);
+  font-family: var(--laji-tty-mono);
+  caret-color: var(--laji-tty-fg);
+}
+
+[data-workbench-skin="terminal"] .composer-add-search input::placeholder {
+  color: var(--laji-tty-faint);
+}
+
+[data-workbench-skin="terminal"] .composer-add-search input:focus {
+  outline: none;
+  border-color: var(--laji-tty-fg);
+}
+
+[data-workbench-skin="terminal"] .composer-connector-row {
+  border-radius: 0;
+  color: var(--laji-tty-dim);
+}
+
+[data-workbench-skin="terminal"] .composer-connector-row:hover {
+  background: rgba(138, 255, 182, 0.07);
+}
+
+[data-workbench-skin="terminal"] .composer-connector-row.selected {
+  background: rgba(138, 255, 182, 0.12);
+}
+
+[data-workbench-skin="terminal"] .composer-connector-row-name {
+  color: var(--laji-tty-bright);
+}
+
+[data-workbench-skin="terminal"] .composer-connector-row-name-btn:hover {
+  color: var(--laji-tty-fg);
+  text-decoration: underline;
+}
+
+[data-workbench-skin="terminal"] .composer-connector-row-desc {
+  color: var(--laji-tty-faint);
+}
+
+[data-workbench-skin="terminal"] .composer-connector-row-icon {
+  border-radius: 0;
+}
+
+[data-workbench-skin="terminal"] .composer-add-empty {
+  color: var(--laji-tty-faint);
+}
+
+/* 开关：圆角胶囊 → 方形拨杆，on 用磷光绿 */
+[data-workbench-skin="terminal"] .composer-connector-toggle {
+  border-radius: 0;
+  background: color-mix(in srgb, var(--laji-tty-faint) 30%, var(--laji-tty-bg));
+}
+
+[data-workbench-skin="terminal"] .composer-connector-toggle::after {
+  border-radius: 0;
+}
+
+[data-workbench-skin="terminal"] .composer-connector-toggle.on {
+  background: color-mix(in srgb, var(--laji-tty-fg) 45%, var(--laji-tty-bg));
+}
+
+/* 专家市场 tab 与安装按钮 */
+[data-workbench-skin="terminal"] .composer-experts-tabs {
+  border-bottom-color: var(--laji-tty-line);
+}
+
+[data-workbench-skin="terminal"] .composer-expert-install-btn {
+  border-radius: 0;
+  background: transparent;
+  border: 1px solid var(--laji-tty-line);
+  color: var(--laji-tty-fg);
+  font-family: var(--laji-tty-mono);
+}
+
+[data-workbench-skin="terminal"] .composer-expert-install-btn:hover {
+  border-color: var(--laji-tty-fg);
+}
+
+/* --- tty 输入区：复用共享 ComposerAttachments 附件卡（缩略图/点击打开/移除） --- */
+[data-workbench-skin="terminal"] .tty-media {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: none;
+  padding: 6px 16px 0;
+}
+
+[data-workbench-skin="terminal"] .tty-media .composer-inline-images,
+[data-workbench-skin="terminal"] .tty-media .composer-attachments {
+  margin: 0;
+}

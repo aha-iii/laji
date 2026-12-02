@@ -1,0 +1,261 @@
+/* ==========================================================================
+   Laji 皮肤 · whale-pond（鲸池）
+   --------------------------------------------------------------------------
+   作用域：:root[data-workbench-skin="whale-pond"]
+
+   这套皮肤是给 dsh-whale-pond 视觉插件（鲸/光点/洋流 canvas）做壳的：
+   - 壳层让位：结构容器一律透明，插件那块 position:fixed; z-index:-1 的画布
+     才看得见；没有插件时透出的是这里铺的深海底色（不会露出白底）。
+   - 玻璃面板：会话区 / 顶栏 / 卡片的表面色是半透明的，海从面板里透出来；
+     浮层（菜单、下拉、弹层）按核心底线保持近不透明，保证可读。
+   - 不改布局：只覆盖 --laji-* 语义变量与少量结构容器背景。
+
+   刻意不做：
+   - 全局 backdrop-filter：整页合成层，长列表滚动掉帧。
+   - 在默认皮肤上生效：所有规则都锁在本皮肤作用域内。
+   ========================================================================== */
+
+/* --- 1. 深海调色板 ------------------------------------------------------- */
+
+:root[data-workbench-skin="whale-pond"] {
+  color-scheme: dark;
+
+  /* 海：从水面到深渊的三档 */
+  --wp-abyss: #03080f;
+  --wp-deep: #071523;
+  --wp-shelf: #0d2334;
+  /* 生物光：面板描边 / 强调色 */
+  --wp-glow: #4fd8e8;
+  --wp-glow-soft: #7ef0d2;
+  /* 玻璃：工作台本体（可透）、浮层（近不透明） */
+  --wp-glass: rgb(9 26 40 / 0.42);
+  --wp-glass-soft: rgb(11 31 47 / 0.3);
+  --wp-glass-solid: rgb(10 27 42 / 0.96);
+  --wp-line: rgb(110 205 235 / 0.2);
+  --wp-line-strong: rgb(110 205 235 / 0.42);
+
+  --wp-ink: #dff2ff;
+  --wp-ink-dim: #93b6cc;
+  --wp-ink-faint: #6c8ea6;
+
+  /* 语义变量映射 —— 整站换色的开关 */
+  --laji-editor-background: var(--wp-deep);
+  --laji-sideBar-background: var(--wp-glass);
+  --laji-panel-background: var(--wp-glass);
+  --laji-editorWidget-background: var(--wp-glass-solid);
+  --laji-dropdown-background: var(--wp-glass-solid);
+  --laji-menu-background: var(--wp-glass-solid);
+  --laji-terminal-background: var(--wp-abyss);
+  --laji-editorGroupHeader-tabsBackground: var(--wp-glass-soft);
+  --laji-textCodeBlock-background: rgb(79 216 232 / 0.12);
+  --laji-textBlockQuote-background: rgb(126 240 210 / 0.08);
+
+  --laji-foreground: var(--wp-ink);
+  --laji-input-foreground: var(--wp-ink);
+  --laji-terminal-foreground: var(--wp-ink);
+  --laji-descriptionForeground: var(--wp-ink-dim);
+  --laji-input-placeholderForeground: var(--wp-ink-faint);
+
+  --laji-widget-border: var(--wp-line);
+  --laji-panel-border: var(--wp-line);
+  --laji-input-border: var(--wp-line-strong);
+  --laji-dropdown-border: var(--wp-line);
+
+  --laji-focusBorder: var(--wp-glow);
+  --laji-button-background: var(--wp-glow);
+  --laji-button-foreground: #04121a;
+  --laji-button-hoverBackground: var(--wp-glow-soft);
+  --laji-button-secondaryBackground: rgb(79 216 232 / 0.16);
+  --laji-button-secondaryForeground: var(--wp-glow-soft);
+  --laji-button-secondaryHoverBackground: rgb(79 216 232 / 0.26);
+  --laji-textLink-foreground: var(--wp-glow-soft);
+  --laji-list-hoverBackground: rgb(79 216 232 / 0.1);
+  --laji-list-activeSelectionBackground: rgb(79 216 232 / 0.18);
+  --laji-list-inactiveSelectionBackground: rgb(79 216 232 / 0.08);
+  --laji-toolbar-hoverBackground: rgb(79 216 232 / 0.12);
+
+  /* 计划模式卡片：shared 默认的 --nv-plan-* 是浅色琥珀（#fffbeb 卡片 + 深茶字），
+     在深海里就是一块奶油色。保留“预警色”语义，只换成发光琥珀 + 暗底。 */
+  --nv-plan-accent: #f0b45a;
+  --nv-plan-accent-strong: #ffd08a;
+  --nv-plan-soft: rgb(240 180 90 / 0.1);
+  --nv-plan-soft-2: rgb(240 180 90 / 0.16);
+  --nv-plan-border: rgb(240 180 90 / 0.42);
+  --nv-plan-border-mix: rgb(240 180 90 / 0.3);
+  --nv-plan-surface: rgb(29 27 20 / 0.96);
+
+  /* 桌面自有 --nd-* 一套：设置面板、工具窗、代码预览都吃它。
+     不映射的话它们留在 theme.css 的中性灰，和皮肤里的海色对不上。 */
+  --nd-bg: var(--wp-abyss);
+  --nd-surface: var(--wp-deep);
+  --nd-surface-2: var(--wp-shelf);
+  --nd-bg-subtle: rgb(79 216 232 / 0.07);
+  --nd-bg-soft: rgb(79 216 232 / 0.05);
+  --nd-border: var(--wp-line);
+  --nd-muted: var(--wp-ink-dim);
+  --nd-link: var(--wp-glow-soft);
+  --nd-danger: #ff8a80;
+  --nd-chip-bg: rgb(79 216 232 / 0.14);
+  --nd-accent: var(--wp-glow);
+  --nd-accent-soft: rgb(79 216 232 / 0.18);
+  --nd-shadow: 0 12px 40px rgb(0 0 0 / 0.55);
+
+  /* 壁纸模式的纱色：本皮肤不吃壁纸，留 0 浓度避免叠灰 */
+  --laji-wallpaper-scrim: transparent;
+}
+
+/* --- 2. 没有插件时的海底兜底 -------------------------------------------- */
+
+:root[data-workbench-skin="whale-pond"] body {
+  background-color: var(--wp-abyss);
+  background-image:
+    radial-gradient(120% 80% at 50% -10%, rgb(79 216 232 / 0.14), transparent 62%),
+    radial-gradient(90% 60% at 20% 110%, rgb(126 240 210 / 0.1), transparent 60%),
+    linear-gradient(180deg, var(--wp-shelf), var(--wp-abyss) 72%);
+  background-attachment: fixed;
+}
+
+/* --- 3. 壳层让位 --------------------------------------------------------
+   插件画布挂成 body 下 position:fixed; z-index:-1，只有结构容器全透明才透得出来。
+   `#root` 前缀是必须的：ui-styles.css:7484 那批浅色硬编码白底特异性 (0,6,0)，
+   不加 id 会被压成一块白卡（2026-10-30 实测）。 */
+
+:root[data-workbench-skin="whale-pond"] #root,
+:root[data-workbench-skin="whale-pond"] #root .nd-root,
+:root[data-workbench-skin="whale-pond"] #root .nd-shell,
+:root[data-workbench-skin="whale-pond"] #root .nd-app-chrome,
+:root[data-workbench-skin="whale-pond"] #root .nd-sidebar,
+:root[data-workbench-skin="whale-pond"] #root .nd-main,
+:root[data-workbench-skin="whale-pond"] #root .nd-body,
+:root[data-workbench-skin="whale-pond"] #root .nd-column,
+:root[data-workbench-skin="whale-pond"] #root .chat-column {
+  background-color: transparent;
+}
+
+:root[data-workbench-skin="whale-pond"] #root .nd-root.nd-ui-laji .nd-conversation-scroll,
+:root[data-workbench-skin="whale-pond"] #root .nd-root.nd-ui-laji .nd-topbar,
+:root[data-workbench-skin="whale-pond"] #root .nd-root.nd-ui-laji .composer,
+:root[data-workbench-skin="whale-pond"] #root .nd-root.nd-ui-laji .user-msg,
+:root[data-workbench-skin="whale-pond"] #root .nd-root.nd-ui-laji .run-status,
+:root[data-workbench-skin="whale-pond"] #root .nd-root.nd-ui-laji .chat-edge-dock-stack {
+  background: transparent;
+  box-shadow: none;
+}
+
+/* 顶栏与 Composer 只留一条发光线，不做整块底板。 */
+:root[data-workbench-skin="whale-pond"] #root .nd-root.nd-ui-laji .nd-topbar {
+  border-bottom: 1px solid var(--wp-line);
+}
+
+:root[data-workbench-skin="whale-pond"] #root .nd-root.nd-ui-laji .composer {
+  border-top: 1px solid var(--wp-line);
+}
+
+/* --- 4. 会话内的卡片：玻璃而不是白块 ------------------------------------ */
+
+:root[data-workbench-skin="whale-pond"] #root .nd-root.nd-ui-laji .harness-card,
+:root[data-workbench-skin="whale-pond"] #root .nd-root.nd-ui-laji .harness-panel {
+  background: var(--wp-glass-soft);
+  border: 1px solid var(--wp-line);
+  backdrop-filter: blur(6px);
+}
+
+/* Composer 的玻璃另走一层：模糊交给 ::before 伪元素，本体不碰 filter。
+   --------------------------------------------------------------------------
+   backdrop-filter / filter / transform / will-change 都会让宿主成为
+   position:fixed 后代的包含块。composer 里那排下拉（附件 / 记忆 / 工作区读写 /
+   模型 / 档位）都是行内渲染、用视口坐标写 top/left 的 .picker-menu-fixed，
+   宿主一带模糊，坐标就变成「相对 composer-box」——整体下推一个 composer 顶部
+   距离，落到窗口底部之外，表现为「点了没反应」。
+   Electron 44 / Chromium 152 实测：宿主带 backdrop-filter 时 fixed 子元素
+   top 400 → 700；改成伪元素承载后回到 400（isolation 只为保住原本由
+   backdrop-filter 顺带建立的层叠上下文）。 */
+:root[data-workbench-skin="whale-pond"] #root .nd-root.nd-ui-laji .composer-box {
+  position: relative;
+  isolation: isolate;
+  background: transparent;
+  border: 1px solid var(--wp-line);
+}
+
+:root[data-workbench-skin="whale-pond"] #root .nd-root.nd-ui-laji .composer-box::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--wp-glass-soft);
+  backdrop-filter: blur(6px);
+  pointer-events: none;
+}
+
+/* 浮层保持近不透明（核心底线：弹层可读优先）。 */
+:root[data-workbench-skin="whale-pond"] .nd-menu-dropdown,
+:root[data-workbench-skin="whale-pond"] .nd-dialog,
+:root[data-workbench-skin="whale-pond"] .chat-edge-dock-menu {
+  background: var(--wp-glass-solid);
+  border: 1px solid var(--wp-line);
+}
+
+/* --- 5. 滚动条 ----------------------------------------------------------- */
+
+:root[data-workbench-skin="whale-pond"] ::-webkit-scrollbar-thumb {
+  background: rgb(79 216 232 / 0.22);
+  border-radius: 8px;
+}
+
+:root[data-workbench-skin="whale-pond"] ::-webkit-scrollbar-thumb:hover {
+  background: rgb(79 216 232 / 0.36);
+}
+
+/* --- 6. 发送 / 停止按钮：生物光实心 -------------------------------------
+   shared 的 .send-btn 底色取 --laji-editor-foreground（本皮肤没定义，落到
+   --nv-fg = --wp-ink 近白），图标再取 --laji-editor-background 深墨——在深海里
+   就是一颗白圆挖个黑洞，比强调色还亮。这里按皮肤主色重染：青光底 + 深海墨标。 */
+
+:root[data-workbench-skin="whale-pond"] #root .nd-root.nd-ui-laji .composer .send-btn {
+  background: var(--wp-glow);
+  color: var(--wp-abyss);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.35), 0 0 12px rgb(79 216 232 / 0.26);
+}
+
+:root[data-workbench-skin="whale-pond"] #root .nd-root.nd-ui-laji .composer .send-btn:hover:not(:disabled) {
+  background: var(--wp-glow-soft);
+  box-shadow: 0 2px 12px rgb(126 240 210 / 0.42);
+}
+
+/* 空草稿的发送键退回玻璃态，别拿满亮的生物光和停止键抢注意力。 */
+:root[data-workbench-skin="whale-pond"] #root .nd-root.nd-ui-laji .composer .send-btn:disabled {
+  background: rgb(79 216 232 / 0.12);
+  color: rgb(79 216 232 / 0.45);
+  box-shadow: none;
+}
+
+/* --- 7. 让开 dsh-whale-pond 钉在右上角的两颗圆钮 -----------------------
+   插件 lib/client.js 里写死了
+     #whale-pond-power{position:fixed;right:52px;top:46px;width:30px;height:30px}
+     #whale-pond-gear {position:fixed;right:14px;top:46px;width:30px;height:30px}
+   而顶栏右端那排按钮的中心距窗口右边只有 36 / 72 / 108px（自右向左：面板、
+   Laji Code、重命名）——两颗圆钮正好盖在这排按钮上，点下去要么落在插件身上，
+   要么直接拖走窗口。
+   属性选择器把特异性抬到 (1,2,0)，插件自带的 (1,0,0) 无论注入先后都输，
+   而插件升级只换文件、DOM id 不变，这条覆盖继续有效。
+   （能不能点另说：它们 floating 在顶栏拖动区里，需要在 app.css 里显式
+   no-drag —— 已由 #whale-pond-gear/#whale-pond-power 那条规则技掉。） */
+:root[data-workbench-skin="whale-pond"] #whale-pond-power {
+  /* 140px ≈ 按钮群左界（≈125px）+ 15px 呼吸位；想再往左就往大里调。 */
+  right: 140px;
+}
+
+/* 齿轮（设置）跟在它左边，保持插件原有 8px 间距、成对成形。 */
+:root[data-workbench-skin="whale-pond"] #whale-pond-gear {
+  right: 178px;
+}
+
+/* 垂直对齐：插件写死了 top:46px，圆钮中心落在 61px，比顶栏那排按钮的中心
+   （菜单栏 40px + 行高 51.8px 的一半 = 65.9px）高约 5px，看着像浮在上面。
+   改成跟行高/字号一起算：行内居中，不随 --laji-font-size 漂。
+   颜色（停用态 #ffb066 / 停用圆环）一律不动。 */
+:root[data-workbench-skin="whale-pond"] #whale-pond-power,
+:root[data-workbench-skin="whale-pond"] #whale-pond-gear {
+  top: calc(40px + var(--nd-chrome-row-h, 51.8px) / 2 - 15px);
+}

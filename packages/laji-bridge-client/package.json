@@ -1,0 +1,32 @@
+{
+  "name": "@laji/bridge-client",
+  "version": "0.1.0",
+  "description": "Deep-link URL builders for Laji Agent and Laji Editor — separate Electron apps that communicate via OS protocol handlers, not shared main process.",
+  "license": "SEE LICENSE IN ../../../LICENSE.md",
+  "private": true,
+  "engines": {
+    "node": ">=20"
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./agent": "./src/agent-link.ts",
+    "./editor": "./src/editor-link.ts",
+    "./schemes": "./src/schemes.ts",
+    "./electron-app-path": "./src/electron-app-path.ts"
+  },
+  "files": [
+    "src"
+  ],
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "lint": "eslint src test",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "^20.14.0",
+    "eslint": "^9.14.0",
+    "typescript": "^5.9.0",
+    "typescript-eslint": "^8.14.0",
+    "vitest": "^4.1.11"
+  }
+}

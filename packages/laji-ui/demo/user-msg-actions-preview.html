@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Laji 用户气泡动作行 · 原型</title>
+<style>
+  :root {
+    --nv-bg: #1e1e1e;
+    --nv-fg: #cccccc;
+    --nv-muted: #9d9d9d;
+    --nv-surface: #252526;
+    --nv-card: #252526;
+    --nv-border: rgba(255, 255, 255, 0.12);
+    --nv-link: #3794ff;
+    --nv-radius-lg: 12px;
+    --nv-transition: 0.12s ease;
+    --nv-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
+    --nv-shadow-md: 0 4px 14px rgba(0, 0, 0, 0.45);
+    --nv-ui: system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+    --icon-size: 13px;
+  }
+
+  [data-theme="light"] {
+    --nv-bg: #ffffff;
+    --nv-fg: #3b3b3b;
+    --nv-muted: #717171;
+    --nv-surface: #ffffff;
+    --nv-card: #ffffff;
+    --nv-border: rgba(0, 0, 0, 0.1);
+    --nv-link: #006ab1;
+    --nv-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.06);
+    --nv-shadow-md: 0 4px 14px rgba(0, 0, 0, 0.1);
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    padding: 20px 24px 72px;
+    font-family: var(--nv-ui);
+    font-size: 13.5px;
+    line-height: 1.6;
+    color: var(--nv-fg);
+    background: var(--nv-bg);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 16px;
+    padding-bottom: 14px;
+    margin-bottom: 20px;
+    border-bottom: 1px solid var(--nv-border);
+  }
+
+  .toolbar h1 { margin: 0 auto 0 0; font-size: 15px; font-weight: 700; }
+
+  .grp { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--nv-muted); }
+
+  .seg { display: flex; border: 1px solid var(--nv-border); border-radius: 7px; overflow: hidden; }
+
+  .seg button {
+    font: inherit;
+    font-size: 12px;
+    padding: 5px 10px;
+    border: 0;
+    background: var(--nv-card);
+    color: var(--nv-fg);
+    cursor: pointer;
+  }
+
+  .seg button + button { border-left: 1px solid var(--nv-border); }
+  .seg button.on { background: var(--nv-link); color: #fff; }
+
+  h2 { margin: 30px 0 4px; font-size: 13px; }
+  .hint { max-width: 760px; margin: 0 0 16px; font-size: 12px; color: var(--nv-muted); }
+  code { font-family: ui-monospace, Consolas, monospace; font-size: 11.5px; }
+
+  .stage { max-width: 720px; }
+
+  .run { padding: 8px 0 14px; }
+
+  .run + .run {
+    border-top: 1px solid color-mix(in srgb, var(--nv-border) 65%, transparent);
+    margin-top: 4px;
+    padding-top: 14px;
+  }
+
+  .assistant { margin-top: 10px; color: var(--nv-muted); }
+  .msg-group { position: relative; }
+
+  /* —— 真实样式（自 packages/laji-ui/src/styles.css 复制）—— */
+  .user-msg {
+    background: color-mix(in srgb, var(--nv-fg) 3.5%, var(--nv-card));
+    border: 1px solid color-mix(in srgb, var(--nv-border) 72%, transparent);
+    box-shadow: var(--nv-shadow-sm);
+    border-radius: var(--nv-radius-lg);
+    padding: 12px 14px;
+    margin-bottom: 12px;
+    transition: box-shadow var(--nv-transition), border-color var(--nv-transition);
+  }
+
+  .user-msg:hover {
+    box-shadow: var(--nv-shadow-md);
+    border-color: color-mix(in srgb, var(--nv-border) 60%, var(--nv-link) 10%);
+  }
+
+  .user-msg-body {
+    display: block;
+    white-space: pre-wrap;
+    word-break: break-word;
+    font-size: 13.5px;
+    line-height: 1.55;
+  }
+
+  .user-msg-head { display: flow-root; }
+
+  .user-msg-actions {
+    display: flex;
+    gap: 2px;
+    margin: 0 0 4px;
+    padding: 8px 0 0;
+    opacity: 0;
+    pointer-events: none;
+    user-select: none;
+    transition: opacity var(--nv-transition);
+  }
+
+  .user-msg.has-actions { margin-bottom: 0; }
+
+  .user-msg:hover + .user-msg-actions,
+  .user-msg:focus-within + .user-msg-actions,
+  .user-msg-actions:hover,
+  .user-msg-actions:focus-within { opacity: 1; pointer-events: auto; }
+
+  /* 常显：用来对比「永不隐藏」是不是更省心。 */
+  [data-pin="1"] .user-msg-actions { opacity: 1; pointer-events: auto; }
+
+  .user-msg-action {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--nv-muted);
+    font-size: 11px;
+    cursor: pointer;
+    transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+  }
+
+  .user-msg-action:hover:not(:disabled) {
+    color: var(--nv-fg);
+    border-color: color-mix(in srgb, var(--nv-border) 70%, var(--nv-link) 12%);
+    background: color-mix(in srgb, var(--nv-fg) 9%, var(--nv-surface));
+  }
+
+  .user-msg-action:disabled { opacity: 0.45; cursor: default; }
+  .user-msg-action svg { width: var(--icon-size); height: var(--icon-size); }
+
+  .user-msg-action::after {
+    content: attr(data-tip);
+    position: absolute;
+    top: calc(100% + 7px);
+    left: 50%;
+    z-index: 40;
+    padding: 3px 7px;
+    border: 1px solid var(--nv-border);
+    border-radius: 5px;
+    background: var(--nv-surface);
+    color: var(--nv-fg);
+    font-size: 11px;
+    line-height: 1.4;
+    white-space: nowrap;
+    box-shadow: 0 6px 16px rgb(0 0 0 / 30%);
+    opacity: 0;
+    visibility: hidden;
+    transform: translate(-50%, -3px);
+    transition: opacity 0.12s ease, transform 0.12s ease, visibility 0.12s ease;
+    pointer-events: none;
+  }
+
+  .user-msg-action:hover::after,
+  .user-msg-action:focus-visible::after {
+    opacity: 1;
+    visibility: visible;
+    transform: translate(-50%, 0);
+  }
+
+  /* —— 位置变体：DOM 完全相同，只改动作行的定位 —— */
+  .stage[data-pos="A"] .user-msg-actions { justify-content: flex-start; }
+
+  .stage[data-pos="B"] .user-msg-actions { justify-content: flex-end; }
+
+  /* B：整行靠右后，最后一个按钮的右缘贴着气泡右缘，提示改为右锚定才不会越出容器 */
+  .stage[data-pos="B"] .user-msg-action:last-child::after {
+    left: auto;
+    right: 0;
+    transform: translate(0, -3px);
+  }
+
+  .stage[data-pos="B"] .user-msg-action:last-child:hover::after,
+  .stage[data-pos="B"] .user-msg-action:last-child:focus-visible::after { transform: translate(0, 0); }
+
+  /* C：气泡右侧竖排，容器需要横向留白 */
+  .stage[data-pos="C"] { padding-right: 46px; }
+
+  .stage[data-pos="C"] .user-msg-actions {
+    position: absolute;
+    top: 8px;
+    right: -38px;
+    left: auto;
+    flex-direction: column;
+    gap: 2px;
+    margin: 0;
+    padding: 0;
+  }
+
+  .stage[data-pos="C"] .user-msg-action::after {
+    top: 50%;
+    left: auto;
+    right: calc(100% + 7px);
+    transform: translate(3px, -50%);
+  }
+
+  .stage[data-pos="C"] .user-msg-action:hover::after,
+  .stage[data-pos="C"] .user-msg-action:focus-visible::after { transform: translate(0, -50%); }
+
+  /* D：叠在泡内右下角，不占文档流、不额外留白（长文本会被压住） */
+  .stage[data-pos="D"] .user-msg-actions {
+    position: absolute;
+    right: 8px;
+    bottom: 6px;
+    margin: 0;
+    padding: 0;
+  }
+
+  /* —— 悬停死区对照 —— */
+  .dz-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 16px;
+    max-width: 760px;
+  }
+
+  .dz-cell { border: 1px dashed var(--nv-border); border-radius: 8px; padding: 10px 12px 18px; }
+  .dz-cell h3 { margin: 0 0 8px; font-size: 12px; font-weight: 600; color: var(--nv-muted); }
+  /* 左边：留白写成 margin-top，与气泡下边距折叠出一条谁都不属于的死区 */
+  .dz-margin .user-msg { margin-bottom: 4px; }
+  .dz-margin .user-msg-actions { margin: 8px 0 0; padding: 0; }
+  /* 右边：留白写成 padding-top，属于行自己的盒 */
+  .dz-pad .user-msg { margin-bottom: 0; }
+  .dz-pad .user-msg-actions { margin: 0; padding: 8px 0 0; }
+
+</style>
+</head>
+<body>
+  <div class="toolbar">
+    <h1>用户气泡动作行 · 原型</h1>
+    <div class="grp">
+      <span>位置</span>
+      <div class="seg" id="seg-pos">
+        <button data-pos="A">A 下方·左</button>
+        <button data-pos="B" class="on">B 下方·右</button>
+        <button data-pos="C">C 右侧·竖排</button>
+        <button data-pos="D">D 泡内·右下</button>
+      </div>
+    </div>
+    <div class="grp">
+      <span>图标</span>
+      <div class="seg" id="seg-size">
+        <button data-size="12">12</button>
+        <button data-size="13" class="on">13</button>
+        <button data-size="14">14</button>
+      </div>
+    </div>
+    <div class="grp">
+      <span>显形</span>
+      <div class="seg" id="seg-pin">
+        <button data-pin="0" class="on">悬停</button>
+        <button data-pin="1">常显</button>
+      </div>
+    </div>
+    <div class="grp">
+      <div class="seg" id="seg-theme">
+        <button data-theme-btn="dark" class="on">深色</button>
+        <button data-theme-btn="light">浅色</button>
+      </div>
+    </div>
+  </div>
+
+  <h2>1 · 位置变体</h2>
+  <p class="hint">默认 <code>B 下方·右</code>：整行靠气泡右下，最后一个按钮的提示改成右锚定，不再越出气泡右缘。鼠标移到气泡上出现动作行，再向目标方向移一格：看中途会不会闪断、与气泡的距离是否顺手。第二个气泡是「重试」禁用的状态（run 未结束）。</p>
+
+  <div class="stage" id="stage" data-pos="B" data-pin="0">
+    <div class="run">
+      <div class="msg-group">
+        <div class="user-msg has-actions">
+          <div class="user-msg-head">
+            <div class="user-msg-body">把 <code>Conversation.tsx</code> 里用户气泡的复制 / 重试 / 编辑改成悬停显形。</div>
+          </div>
+        </div>
+        <div class="user-msg-actions" data-row></div>
+      </div>
+      <div class="assistant">已完成：动作行挂在气泡外侧下方，悬停气泡或动作行都会显形。</div>
+    </div>
+
+    <div class="run">
+      <div class="msg-group">
+        <div class="user-msg has-actions">
+          <div class="user-msg-head">
+            <div class="user-msg-body">再跑一遍测试，这次带一段很长的文本，看看长文本气泡右下角叠一排图标会不会压住最后一行字。</div>
+          </div>
+        </div>
+        <div class="user-msg-actions" data-row data-disable-retry></div>
+      </div>
+      <div class="assistant">这段气泡故意留长：变体 D 的图标是绝对定位叠上去的，长文本最后一行会被盖住。</div>
+    </div>
+  </div>
+
+  <h2>2 · 悬停死区对照</h2>
+  <p class="hint">把鼠标从气泡内部慢慢往下移。左边留白写成 <code>margin-top</code>（与气泡下边距折叠成一条谁都不属于的死区），动作行闪断后接不上；右边写成 <code>padding-top</code>，指针一进缓冲带就命中。</p>
+
+  <div class="dz-grid">
+    <div class="dz-cell dz-margin">
+      <h3>margin-top 留白 · 会闪断</h3>
+      <div class="user-msg"><div class="user-msg-body">从气泡里往下移。</div></div>
+      <div class="user-msg-actions" data-row></div>
+    </div>
+    <div class="dz-cell dz-pad">
+      <h3>padding-top 留白 · 连续</h3>
+      <div class="user-msg"><div class="user-msg-body">从气泡里往下移。</div></div>
+      <div class="user-msg-actions" data-row></div>
+    </div>
+  </div>
+
+  <script>
+    // 图标 d 值取自 packages/laji-ui/src/components/Icon.tsx
+    const ICON_PATHS = {
+      copy: "M8 8h12v12H8zM4 16V4h12",
+      check: "m5 12 5 5L20 7",
+      refresh: "M21 12a9 9 0 1 1-2.6-6.4M21 3v6h-6",
+      pencil: "M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z",
+    };
+
+    const svg = (name) =>
+      `<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${ICON_PATHS[name]}"/></svg>`;
+
+    const rowHtml = () => [
+      `<button type="button" class="user-msg-action" data-act="copy" data-tip="复制" aria-label="复制">${svg("copy")}</button>`,
+      `<button type="button" class="user-msg-action" data-act="retry" data-tip="重试" aria-label="重试">${svg("refresh")}</button>`,
+      `<button type="button" class="user-msg-action" data-act="edit" data-tip="编辑" aria-label="编辑">${svg("pencil")}</button>`,
+    ].join("");
+
+    document.querySelectorAll("[data-row]").forEach((row) => {
+      row.innerHTML = rowHtml();
+      if (row.hasAttribute("data-disable-retry")) row.querySelector('[data-act="retry"]').disabled = true;
+    });
+
+    // 复制反馈：图标换 check、气泡文字换「已复制」，1.2s 后复原
+    document.addEventListener("click", (event) => {
+      const btn = event.target.closest('.user-msg-action[data-act="copy"]');
+      if (!btn) return;
+      const original = btn.dataset.tip;
+      btn.dataset.tip = "已复制";
+      btn.innerHTML = svg("check");
+      window.setTimeout(() => {
+        btn.dataset.tip = original;
+        btn.innerHTML = svg("copy");
+      }, 1200);
+    });
+
+    const bindSeg = (sel, attr, apply) => {
+      const box = document.querySelector(sel);
+      box.addEventListener("click", (event) => {
+        const btn = event.target.closest("button");
+        if (!btn) return;
+        box.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b === btn));
+        apply(btn.getAttribute(attr));
+      });
+    };
+
+    const stage = document.getElementById("stage");
+    bindSeg("#seg-pos", "data-pos", (v) => { stage.dataset.pos = v; });
+    bindSeg("#seg-pin", "data-pin", (v) => { stage.dataset.pin = v; });
+    bindSeg("#seg-size", "data-size", (v) => { document.documentElement.style.setProperty("--icon-size", v + "px"); });
+    bindSeg("#seg-theme", "data-theme-btn", (v) => { document.documentElement.dataset.theme = v; });
+  </script>
+
+</body>
+</html>

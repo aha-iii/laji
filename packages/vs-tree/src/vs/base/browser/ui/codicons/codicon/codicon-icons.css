@@ -1,0 +1,27 @@
+/* Codicon glyph rules for the tree port.
+ *
+ * Upstream, `iconsStyleSheet.ts` generates one `.codicon-<id>::before` rule per
+ * registered icon at runtime. The tree widget only ever reads a handful of them
+ * (twistie + loading spinner), plus the ones the Explorer toolbar asks for, so
+ * they are written out here with their code points from `codiconsLibrary.ts`
+ * instead of porting the theme service. */
+
+.codicon-chevron-down::before { content: "\eab4"; }
+.codicon-chevron-right::before { content: "\eab6"; }
+.codicon-collapse-all::before { content: "\eac5"; }
+.codicon-close::before { content: "\ea76"; }
+.codicon-eye::before { content: "\ea70"; }
+.codicon-eye-closed::before { content: "\eae7"; }
+.codicon-folder-opened::before { content: "\eaf7"; }
+.codicon-loading::before { content: "\eb19"; }
+.codicon-more::before { content: "\ea7c"; }
+.codicon-new-file::before { content: "\ea7f"; }
+.codicon-new-folder::before { content: "\ea80"; }
+.codicon-refresh::before { content: "\eb37"; }
+.codicon-target::before { content: "\ebf8"; }
+.codicon-tree-item-expanded::before { content: "\eab4"; }
+.codicon-tree-item-loading::before { content: "\eb19"; }
+
+@keyframes codicon-spin {
+	100% { transform: rotate(360deg); }
+}

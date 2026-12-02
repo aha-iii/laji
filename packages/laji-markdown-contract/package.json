@@ -1,0 +1,26 @@
+{
+  "name": "@laji/markdown-contract",
+  "version": "0.1.0",
+  "description": "Stable Port types for Laji Markdown rendering (segments, profiles, renderer seam). No parser or UI implementation.",
+  "license": "SEE LICENSE IN ../../../LICENSE.md",
+  "private": true,
+  "engines": {
+    "node": ">=20"
+  },
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "files": [
+    "src"
+  ],
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "peerDependencies": {
+    "react": "^19.0.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.0",
+    "typescript": "^5.9.0"
+  }
+}

@@ -1,0 +1,38 @@
+{
+  "name": "@laji/ui",
+  "version": "0.1.0",
+  "description": "Shared Laji Agent chat UI (Conversation, Composer, tool cards, i18n). Consumed by VS Code extension, Laji Agent desktop, and legacy desktop.",
+  "license": "SEE LICENSE IN ../../../LICENSE.md",
+  "private": true,
+  "engines": {
+    "node": ">=20"
+  },
+  "exports": {
+    "./*": "./src/*",
+    "./styles.css": "./src/styles.css",
+    "./ui-styles.css": "./src/ui-styles.css"
+  },
+  "files": [
+    "src"
+  ],
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "lint": "eslint src"
+  },
+  "peerDependencies": {
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "dependencies": {
+    "@laji/client-core": "*",
+    "@laji/markdown-contract": "*",
+    "@laji/markdown-render": "*"
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "eslint": "^9.14.0",
+    "typescript": "^5.9.0",
+    "typescript-eslint": "^8.14.0"
+  }
+}
