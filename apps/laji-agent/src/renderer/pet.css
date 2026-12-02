@@ -1,0 +1,298 @@
+/* 桌面宠物层独立样式。
+   这块窗不加载 app.css（1.7 万行、且整壳变量依赖主窗），只复刻宠物自身的样子。
+   变量给一套中性浅底兜底：气泡必须压在任意壁纸上都能读，不能跟着深色皮肤一起沉下去。 */
+
+:root {
+  --laji-background: #f6f8fc;
+  --laji-foreground: #1b2838;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: transparent;
+  font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+}
+
+#pet-root {
+  position: fixed;
+  inset: 0;
+}
+
+.nd-pet-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.nd-pet {
+  position: absolute;
+  left: var(--px, 0);
+  top: var(--py, 0);
+  width: 96px;
+  height: 106px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  /* 同 app.css：盒子比皮肤大（顶部还有 28px 空档），整块接收指针会把悬在它
+     下方的卡片按钮一起吃掉。只让宠物本体与气泡接管事件。 */
+  pointer-events: none;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  /* 滚轮缩放以脚底为基准，不往上浮。 */
+  transform-origin: bottom center;
+  scale: var(--pet-scale, 1);
+}
+
+.nd-pet.is-drag {
+  cursor: grabbing;
+}
+
+.nd-pet.is-drag .nd-pet__art {
+  transform: scale(1.05) rotate(-3deg);
+  cursor: grabbing;
+}
+
+.nd-pet__art {
+  width: 72px;
+  height: 72px;
+  line-height: 0;
+  pointer-events: auto;
+  cursor: grab;
+  filter: drop-shadow(0 6px 10px color-mix(in srgb, #000 26%, transparent));
+  transition: transform 0.16s ease;
+  animation: nd-pet-breathe 3.6s ease-in-out infinite;
+}
+
+/* 图集形象：1536×2288 图集按 0.375 缩放，单格 72×78。 */
+.nd-pet__art--atlas {
+  width: 72px;
+  height: 78px;
+  overflow: hidden;
+  /* 大图每帧重算投影是主要卡顿源，图集形象不投影。 */
+  filter: none;
+}
+
+.nd-pet .nd-pet__art--atlas img {
+  display: block;
+  width: 576px;
+  height: 858px;
+  max-width: none;
+  max-height: none;
+  will-change: transform;
+  transform: translate3d(0, 0, 0);
+}
+
+/* 全动作库：9 张图叠放，只显示 data-active 那张。
+   源格 144×128，一律按 0.6 显示，切动作时角色不会忽大忽小。 */
+.nd-pet__art--acts {
+  position: relative;
+  width: 86.4px;
+  height: 76.8px;
+  /* 窗口只有一格大，整张图集靠平移滑过，必须裁切。 */
+  overflow: hidden;
+  /* 和 --atlas 同理：图集远大于可视窗口，每帧平移都要重算一次 drop-shadow，
+     透明置顶窗上表现为持续重绘（抽搐）。 */
+  filter: none;
+}
+
+.nd-pet .nd-pet__art--acts img {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: block;
+  /* 图集是 4 格宽，必须显式给整张的显示尺寸（144×128 格 × 4 × 0.6）。
+     否则会落到 `.nd-pet__art img { width:100% }` 被压进 86.4px 的一格窗口，
+     而帧推进仍按 86.4px 步进平移，除了首列其余帧全部移出可见区。 */
+  width: 345.6px;
+  height: auto;
+  visibility: hidden;
+  max-width: none;
+  max-height: none;
+  will-change: transform;
+  transform: translate3d(0, 0, 0);
+}
+
+.nd-pet .nd-pet__art--acts img[data-active] {
+  visibility: visible;
+}
+
+.nd-pet:hover .nd-pet__art {
+  transform: scale(1.06) rotate(-2deg);
+}
+
+.nd-pet__art svg,
+.nd-pet__art img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  overflow: visible;
+}
+
+.nd-pet.is-walk .nd-pet__art {
+  animation: nd-pet-walkbob 0.44s ease-in-out infinite;
+}
+
+.nd-pet.is-happy .nd-pet__art {
+  animation: nd-pet-happy 0.46s ease-in-out;
+}
+
+.nd-pet.is-jump .nd-pet__art {
+  animation: nd-pet-jump 0.62s cubic-bezier(0.3, 0, 0.4, 1);
+}
+
+/* 落地挤压：下落接地的瞬间压一压再弹回，不播 jump 的腾空段。 */
+.nd-pet.is-land .nd-pet__art {
+  animation: nd-pet-land 0.28s cubic-bezier(0.3, 0, 0.4, 1);
+}
+
+.nd-pet.is-sleep .nd-pet__art {
+  animation: nd-pet-sleep 4.2s ease-in-out infinite;
+}
+
+/* 大肥鱼「原版」：形变由 canvas 采样器逐帧画出，容器上不能再叠任何 CSS 关键帧，
+   否则逐帧形变会和采样叠加成抽搐。规则与 app.css 的同名块保持一致。 */
+.nd-pet .nd-pet__art--whale {
+  width: 96px;
+  height: 106px;
+  overflow: visible;
+  animation: none !important;
+}
+
+.nd-pet .nd-pet__art--whale canvas {
+  display: block;
+  width: 96px;
+  height: 106px;
+}
+
+@keyframes nd-pet-land {
+  0% {
+    transform: scale(1.14, 0.82);
+  }
+  55% {
+    transform: scale(0.96, 1.06);
+  }
+  100% {
+    transform: scale(1, 1);
+  }
+}
+
+@keyframes nd-pet-sleep {
+  0%,
+  100% {
+    transform: translateY(0) scale(1);
+  }
+  50% {
+    transform: translateY(1.5px) scale(0.99);
+  }
+}
+
+@keyframes nd-pet-breathe {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-2px);
+  }
+}
+
+@keyframes nd-pet-walkbob {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-3deg);
+  }
+  50% {
+    transform: translateY(-4px) rotate(3deg);
+  }
+}
+
+.nd-pet__bubble {
+  position: absolute;
+  bottom: calc(100% - 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: 208px;
+  pointer-events: auto;
+  padding: 6px 10px;
+  border: 1px solid color-mix(in srgb, var(--laji-foreground, #1b2838) 16%, transparent);
+  border-radius: 12px;
+  border-bottom-left-radius: 4px;
+  background: color-mix(in srgb, var(--laji-background, #fff) 92%, transparent);
+  color: var(--laji-foreground, #1b2838);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.45;
+  text-align: left;
+  white-space: normal;
+  cursor: pointer;
+  box-shadow: 0 6px 18px color-mix(in srgb, #000 18%, transparent);
+  backdrop-filter: blur(6px);
+  animation: nd-pet-bubble-in 0.24s ease;
+}
+
+.nd-pet__bubble:hover {
+  filter: brightness(1.03);
+}
+
+@keyframes nd-pet-happy {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  35% {
+    transform: scale(1.08, 0.94);
+  }
+  68% {
+    transform: scale(0.97, 1.03);
+  }
+}
+
+/* 单次抛物线：先下压蓄力，起跳，落地那帧挤压回弹。 */
+@keyframes nd-pet-jump {
+  0% {
+    transform: translateY(0) scale(1);
+  }
+  18% {
+    transform: translateY(0) scale(1.06, 0.93);
+  }
+  52% {
+    transform: translateY(-38px) scale(1);
+  }
+  84% {
+    transform: translateY(0) scale(0.94, 1.06);
+  }
+  100% {
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes nd-pet-bubble-in {
+  0% {
+    transform: translate(-50%, 4px) scale(0.86);
+    opacity: 0;
+  }
+  100% {
+    transform: translate(-50%, 0) scale(1);
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nd-pet__art,
+  .nd-pet.is-walk .nd-pet__art,
+  .nd-pet.is-happy .nd-pet__art,
+  .nd-pet.is-jump .nd-pet__art {
+    animation: none;
+  }
+}

@@ -1,0 +1,635 @@
+/* Right-hand Explorer + editor chrome, aligned with VS Code's "Dark Modern"
+   and "Light Modern" defaults: row geometry, every list state, the tab strip,
+   breadcrumbs, splitters and scrollbars.
+
+   Panel-local tokens (`--vsc-*`) instead of the shared `--laji-*` set, because
+   the chat UI reuses several of those names with this product's own palette and
+   must not shift. Values are the VS Code defaults, per theme. */
+
+:root {
+  --vsc-icon: #cccccc;
+  --vsc-tree-guide: #404040;
+  --vsc-row-hover: #2a2d2e;
+  --vsc-row-selected: #37373d;
+  --vsc-row-selected-focus: #04395e;
+  --vsc-row-selected-fg: #ffffff;
+  --vsc-focus-outline: #0078d4;
+  --vsc-tabs-bg: #181818;
+  --vsc-tab-bg: #1e1e1e;
+  --vsc-tab-inactive-bg: #181818;
+  --vsc-tab-hover-bg: #1e1e1e;
+  --vsc-tab-fg: #cccccc;
+  --vsc-tab-inactive-fg: #9d9d9d;
+  --vsc-tab-border: #2b2b2b;
+  --vsc-tab-active-top: #0078d4;
+  --vsc-git-added: #81b88b;
+  --vsc-git-modified: #e2c08d;
+  --vsc-git-untracked: #73c991;
+  --vsc-git-deleted: #c74e39;
+  --vsc-git-conflict: #e4676b;
+  --vsc-git-renamed: #73c991;
+  --vsc-git-ignored: #8c8c8c;
+  --vsc-slider: rgba(121, 121, 121, 0.4);
+  --vsc-slider-hover: rgba(100, 100, 100, 0.7);
+  --vsc-slider-active: rgba(191, 191, 191, 0.4);
+  --vsc-breadcrumb-fg: rgba(204, 204, 204, 0.8);
+}
+
+[data-theme="light"] {
+  --vsc-icon: #3b3b3b;
+  --vsc-tree-guide: #d3d3d3;
+  --vsc-row-hover: #f2f2f2;
+  --vsc-row-selected: #e8e8e8;
+  --vsc-row-selected-focus: #005fb8;
+  --vsc-row-selected-fg: #ffffff;
+  --vsc-focus-outline: #005fb8;
+  --vsc-tabs-bg: #f8f8f8;
+  --vsc-tab-bg: #ffffff;
+  --vsc-tab-inactive-bg: #f8f8f8;
+  --vsc-tab-hover-bg: #ffffff;
+  --vsc-tab-fg: #3b3b3b;
+  --vsc-tab-inactive-fg: #6b6b6b;
+  --vsc-tab-border: #e5e5e5;
+  --vsc-tab-active-top: #005fb8;
+  --vsc-git-added: #2ea043;
+  --vsc-git-modified: #895503;
+  --vsc-git-untracked: #007100;
+  --vsc-git-deleted: #ad0707;
+  --vsc-git-conflict: #ad0707;
+  --vsc-git-renamed: #007100;
+  --vsc-git-ignored: #8e8e90;
+  --vsc-slider: rgba(100, 100, 100, 0.4);
+  --vsc-slider-hover: rgba(100, 100, 100, 0.7);
+  --vsc-slider-active: rgba(0, 0, 0, 0.6);
+  --vsc-breadcrumb-fg: rgba(95, 95, 95, 0.9);
+}
+
+/* ── Explorer tree ─────────────────────────────────────────────────────── */
+
+.nd-files-tree-pane {
+  background: var(--laji-sideBar-background, var(--nd-surface));
+  border-right: 1px solid var(--laji-editorGroup-border, var(--nd-border));
+}
+
+.nd-tree {
+  font-size: 13px;
+  line-height: 22px;
+}
+
+/* Base row: 22px, no radius, indent from the inline `--tree-indent`.
+   The indent guides ride on `background-image` so they sit behind the label
+   (a positioned ::before would paint over the glyphs). */
+.nd-tree-row {
+  height: 22px;
+  gap: 4px;
+  padding-right: 8px;
+  border-radius: 0;
+  color: var(--laji-foreground);
+  background-color: transparent;
+  background-image: repeating-linear-gradient(
+    to right,
+    transparent 0 7px,
+    var(--vsc-tree-guide) 7px 8px
+  );
+  background-repeat: no-repeat;
+  background-position: 8px 0;
+  background-size: calc(var(--tree-indent, 8px) - 8px) 100%;
+}
+
+.nd-tree-row:hover {
+  background-color: var(--vsc-row-hover);
+}
+
+/* Selection: dimmed while the explorer is not focused, VS Code blue when it is. */
+.nd-tree-row.active {
+  background-color: var(--vsc-row-selected);
+}
+
+.nd-files-tree-pane:focus-within .nd-tree-row.active {
+  background-color: var(--vsc-row-selected-focus);
+  color: var(--vsc-row-selected-fg);
+}
+
+.nd-tree-row:focus-visible {
+  outline: 1px solid var(--vsc-focus-outline);
+  outline-offset: -1px;
+}
+
+.nd-tree-row .nd-tree-name {
+  font-size: 13px;
+  line-height: 22px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nd-tree-row .chev {
+  width: 16px;
+  height: 16px;
+  color: var(--vsc-icon);
+  opacity: 1;
+  transition: transform 70ms ease;
+}
+
+.nd-tree-row .nd-tree-ico-dir {
+  color: var(--vsc-icon);
+}
+
+/* Gitignored entries: VS Code tints the label, not the row. */
+.nd-tree-row.ignored .nd-tree-name {
+  color: var(--vsc-git-ignored);
+}
+
+.nd-tree-row.ignored .seti-ico,
+.nd-tree-row.ignored .nd-tree-ico-dir,
+.nd-tree-row.ignored .chev {
+  opacity: 0.55;
+}
+
+.nd-tree-row .nd-tree-name.nd-tree-git-added {
+  color: var(--vsc-git-added);
+}
+
+.nd-tree-row .nd-tree-name.nd-tree-git-untracked {
+  color: var(--vsc-git-untracked);
+}
+
+.nd-tree-row .nd-tree-name.nd-tree-git-modified {
+  color: var(--vsc-git-modified);
+}
+
+.nd-tree-row .nd-tree-name.nd-tree-git-deleted {
+  color: var(--vsc-git-deleted);
+}
+
+.nd-tree-row .nd-tree-name.nd-tree-git-conflict {
+  color: var(--vsc-git-conflict);
+}
+
+.nd-tree-row .nd-tree-name.nd-tree-git-renamed {
+  color: var(--vsc-git-renamed);
+}
+
+/* Selected row keeps its decoration readable on the blue selection. */
+.nd-files-tree-pane:focus-within .nd-tree-row.active .nd-tree-name,
+.nd-files-tree-pane:focus-within .nd-tree-row.active .seti-ico,
+.nd-files-tree-pane:focus-within .nd-tree-row.active .nd-tree-ico-dir,
+.nd-files-tree-pane:focus-within .nd-tree-row.active .chev {
+  color: var(--vsc-row-selected-fg);
+}
+
+/* ── Editor tab strip ──────────────────────────────────────────────────── */
+
+.nd-doc-tabs {
+  gap: 0;
+  border-bottom: 1px solid var(--vsc-tab-border);
+  background: var(--vsc-tabs-bg);
+  scrollbar-width: none;
+}
+
+.nd-doc-tabs::-webkit-scrollbar {
+  height: 0;
+}
+
+.nd-doc-tab {
+  position: relative;
+  flex: 0 0 auto;
+  height: 35px;
+  padding: 0 10px;
+  gap: 6px;
+  border: none;
+  border-right: 1px solid var(--vsc-tab-border);
+  border-radius: 0;
+  background: var(--vsc-tab-inactive-bg);
+  color: var(--vsc-tab-inactive-fg);
+  font-size: 13px;
+  max-width: 240px;
+}
+
+.nd-doc-tab:hover {
+  background: var(--vsc-tab-hover-bg);
+}
+
+.nd-doc-tab.active {
+  background: var(--vsc-tab-bg);
+  color: var(--vsc-tab-fg);
+  box-shadow: inset 0 1px 0 var(--vsc-tab-active-top);
+}
+
+/* Plan docs keep their product-specific accent, in the VS Code tab geometry. */
+.nd-doc-tab-plan {
+  color: #d7a35a;
+}
+
+.nd-doc-tab-plan.active {
+  background: var(--vsc-tab-bg);
+  color: var(--vsc-tab-fg);
+  box-shadow: inset 0 1px 0 #f59e0b;
+}
+
+[data-theme="light"] .nd-doc-tab-plan {
+  color: #92400e;
+}
+
+/* Close button appears on hover / for the active tab, like the tab's × widget. */
+.nd-doc-tab .icon-btn {
+  width: 16px;
+  height: 16px;
+  opacity: 0;
+  border-radius: 3px;
+  pointer-events: none;
+}
+
+.nd-doc-tab:hover .icon-btn,
+.nd-doc-tab.active .icon-btn,
+.nd-doc-tab:focus-within .icon-btn {
+  opacity: 0.8;
+  pointer-events: auto;
+}
+
+.nd-doc-tab .icon-btn:hover {
+  opacity: 1;
+  background: var(--vsc-row-hover);
+}
+
+.nd-doc-dirty {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+/* ── Breadcrumb bar ────────────────────────────────────────────────────── */
+
+.nd-panel-breadcrumb {
+  min-height: 22px;
+  padding: 0 6px;
+  border-bottom: none;
+  background: var(--laji-editor-background);
+}
+
+.nd-panel-bc-trail {
+  font-size: 13px;
+}
+
+.nd-panel-bc-item {
+  padding: 1px 4px;
+  border-radius: 3px;
+  color: var(--vsc-breadcrumb-fg);
+}
+
+.nd-panel-bc-item:hover {
+  color: var(--laji-foreground);
+  background: var(--vsc-row-hover);
+}
+
+/* ── Splitter + scrollbars ─────────────────────────────────────────────── */
+
+.nd-files-split ::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+.nd-files-split ::-webkit-scrollbar-thumb {
+  background: var(--vsc-slider);
+}
+
+.nd-files-split ::-webkit-scrollbar-thumb:hover {
+  background: var(--vsc-slider-hover);
+}
+
+.nd-files-split ::-webkit-scrollbar-thumb:active {
+  background: var(--vsc-slider-active);
+}
+
+.nd-files-split ::-webkit-scrollbar-track,
+.nd-files-split ::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+.nd-panel-empty {
+  color: var(--laji-descriptionForeground);
+}
+
+/* ── Run review: multi-diff layout (file list + collapsible sections) ───── */
+
+.nd-review-root {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--laji-editor-background, var(--nd-panel-bg));
+}
+
+.nd-review-toolbar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 35px;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--vsc-tab-border);
+  background: var(--vsc-tabs-bg);
+}
+
+.nd-review-count {
+  font-size: 12px;
+  color: var(--vsc-tab-inactive-fg);
+}
+
+.nd-review-toolbar-spacer {
+  flex: 1;
+}
+
+.nd-review-tool {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--vsc-icon);
+  cursor: pointer;
+}
+
+.nd-review-tool:hover {
+  background: var(--vsc-row-hover);
+  color: var(--vsc-tab-fg);
+}
+
+.nd-review-tool.is-on {
+  background: var(--vsc-row-selected);
+  color: var(--vsc-tab-fg);
+}
+
+.nd-review-tool:focus-visible {
+  outline: 1px solid var(--vsc-focus-outline);
+  outline-offset: -1px;
+}
+
+.nd-review-ic {
+  color: inherit;
+}
+
+.nd-review-ic-prev {
+  transform: rotate(-90deg);
+}
+
+.nd-review-ic-next,
+.nd-review-ic-down {
+  transform: rotate(90deg);
+}
+
+.nd-review-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+.nd-review-body ::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+.nd-review-body ::-webkit-scrollbar-thumb {
+  background: var(--vsc-slider);
+}
+
+.nd-review-body ::-webkit-scrollbar-thumb:hover {
+  background: var(--vsc-slider-hover);
+}
+
+.nd-review-body ::-webkit-scrollbar-thumb:active {
+  background: var(--vsc-slider-active);
+}
+
+.nd-review-body ::-webkit-scrollbar-track,
+.nd-review-body ::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+.nd-review-nav {
+  flex: 0 0 clamp(140px, 30%, 220px);
+  overflow: auto;
+  padding: 4px 0;
+  border-right: 1px solid var(--vsc-tab-border);
+  background: var(--laji-sideBar-background, var(--nd-surface));
+}
+
+.nd-review-nav-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  height: 22px;
+  padding: 0 8px;
+  border: none;
+  background: transparent;
+  color: var(--vsc-tab-fg);
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.nd-review-nav-row:hover {
+  background: var(--vsc-row-hover);
+}
+
+.nd-review-nav-row.is-active {
+  background: var(--vsc-row-selected);
+}
+
+.nd-review-nav-row:focus-visible {
+  outline: 1px solid var(--vsc-focus-outline);
+  outline-offset: -1px;
+}
+
+.nd-review-nav-name {
+  flex: 0 0 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nd-review-nav-dir {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11.5px;
+  color: var(--vsc-breadcrumb-fg);
+}
+
+.nd-review-status {
+  flex: 0 0 auto;
+  width: 10px;
+  font-family: var(--laji-editor-font-family, var(--nv-mono, ui-monospace, monospace));
+  font-size: 11px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.nd-review-status-A {
+  color: var(--vsc-git-added);
+}
+
+.nd-review-status-M {
+  color: var(--vsc-git-modified);
+}
+
+.nd-review-status-D {
+  color: var(--vsc-git-deleted);
+}
+
+.nd-review-stats {
+  display: inline-flex;
+  flex: 0 0 auto;
+  gap: 6px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.nd-review-add {
+  color: var(--vsc-git-added);
+}
+
+.nd-review-del {
+  color: var(--vsc-git-deleted);
+}
+
+.nd-review-sections {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  scroll-behavior: smooth;
+}
+
+.nd-review-section {
+  border-bottom: 1px solid var(--vsc-tab-border);
+}
+
+.nd-review-section-head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--vsc-tab-border);
+  background: color-mix(in srgb, var(--laji-editor-background, #1e1e1e) 93%, var(--vsc-tab-fg) 5%);
+}
+
+.nd-review-section.is-active .nd-review-section-head {
+  background: color-mix(in srgb, var(--laji-editor-background, #1e1e1e) 88%, var(--vsc-tab-fg) 10%);
+}
+
+.nd-review-twisty {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: none;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--vsc-icon);
+  cursor: pointer;
+}
+
+.nd-review-twisty:hover {
+  background: var(--vsc-row-hover);
+}
+
+.nd-review-twisty:focus-visible {
+  outline: 1px solid var(--vsc-focus-outline);
+  outline-offset: -1px;
+}
+
+.nd-review-section-name {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: baseline;
+  gap: 8px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--vsc-tab-fg);
+  font-size: 12.5px;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.nd-review-section-name:hover {
+  text-decoration: underline;
+}
+
+.nd-review-head-dir {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 11.5px;
+  color: var(--vsc-breadcrumb-fg);
+}
+
+.nd-review-pane-slot {
+  width: 100%;
+}
+
+/* Single-file review (dialog): the one file and its diff fill the dialog body
+   instead of being sized from the change count, so short diffs leave no hole. */
+.nd-review-root.is-single .nd-review-sections {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.nd-review-root.is-single .nd-review-section {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  border-bottom: none;
+}
+
+.nd-review-pane-slot.is-fill {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.nd-review-diff-pane {
+  border: none;
+}
+
+.nd-review-missing {
+  margin: 0;
+  padding: 10px 12px;
+  font-size: 12.5px;
+}
+
+/* One file's diff in the changes panel: toolbar on top, a single Monaco diff
+   editor filling the rest (no fixed pixel height — the panel resizes live). */
+.nd-single-diff {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.nd-single-diff-path {
+  flex: 0 1 auto;
+  text-overflow: ellipsis;
+}
+

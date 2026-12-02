@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="laji-mark" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#7dd3fc"/>
+      <stop offset="0.55" stop-color="#a78bfa"/>
+      <stop offset="1" stop-color="#ef7b78"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="#14121c"/>
+  <path d="M202 132V340H362" fill="none" stroke="url(#laji-mark)" stroke-width="62" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="202" cy="132" r="31" fill="#14121c"/>
+  <circle cx="202" cy="132" r="19" fill="#7dd3fc"/>
+</svg>

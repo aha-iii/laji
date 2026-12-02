@@ -1,0 +1,102 @@
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  background: transparent;
+  overflow: hidden;
+  font-family: "Segoe UI", "PingFang SC", system-ui, sans-serif;
+  color: #1f2328;
+  user-select: none;
+}
+.shell {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 28px 24px;
+  background-color: #eef1f6;
+  background-image:
+    linear-gradient(rgba(22, 119, 255, 0.04) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(22, 119, 255, 0.04) 1px, transparent 1px),
+    radial-gradient(ellipse 120% 80% at 50% -20%, rgba(22, 119, 255, 0.08), transparent 55%);
+  background-size: 24px 24px, 24px 24px, auto;
+  border-radius: 12px;
+  box-shadow: 0 12px 40px rgba(15, 23, 42, 0.14);
+}
+.content {
+  width: 100%;
+  max-width: 320px;
+  text-align: center;
+}
+.logo { line-height: 0; margin-bottom: 10px; }
+.brand {
+  margin: 0 0 18px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #8b949e;
+}
+h1 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.hint {
+  margin: 10px 0 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: #57606a;
+}
+.hint[hidden] { display: none; }
+.spinner-wrap { margin-top: 22px; display: flex; justify-content: center; }
+.spinner {
+  width: 26px;
+  height: 26px;
+  border: 2.5px solid #e8ecf1;
+  border-top-color: #1677ff;
+  border-radius: 50%;
+  animation: spin 0.85s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+.alert {
+  display: flex;
+  gap: 12px;
+  text-align: left;
+  margin-top: 4px;
+  padding: 14px 14px 12px;
+  border-radius: 10px;
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+}
+.alert-icon { flex: none; padding-top: 2px; }
+.alert-body h1 { font-size: 15px; margin-bottom: 6px; }
+.detail {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.55;
+  color: #78716c;
+  word-break: break-word;
+}
+.actions { margin-top: 20px; display: flex; gap: 10px; }
+button {
+  flex: 1;
+  border-radius: 8px;
+  padding: 10px 16px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+button.primary {
+  border: 1px solid #c7000b;
+  background: #c7000b;
+  color: #fff;
+}
+button.ghost {
+  border: 1px solid #d0d7de;
+  background: #fff;
+  color: #424a53;
+}

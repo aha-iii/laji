@@ -1,0 +1,136 @@
+/* Explorer rows rendered by VS Code's AsyncDataTree (packages/vs-tree).
+ *
+ * VS Code's own list.css/tree.css ship global `.monaco-*` rules; they are left
+ * untouched upstream, so the widget's chrome is themed here through the
+ * `--vscode-*` tokens those rules read. */
+
+.laji-explorer-tree {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  font-size: 12.5px;
+  color: var(--laji-foreground, inherit);
+
+  /* Tokens read by vs/base/ui/list + ui/tree */
+  --vscode-font-family: inherit;
+  --vscode-font-size: 12.5px;
+  --vscode-foreground: var(--laji-foreground, inherit);
+  --vscode-sideBar-background: transparent;
+  --vscode-widget-border: var(--nd-border);
+  --vscode-list-hoverBackground: var(--laji-list-hoverBackground);
+  --vscode-list-activeSelectionBackground: var(--laji-list-activeSelectionBackground);
+  --vscode-tree-indentGuidesStroke: var(--nd-border);
+  --vscode-tree-inactiveIndentGuidesStroke: transparent;
+}
+
+.laji-explorer-tree .monaco-list-row {
+  color: inherit;
+}
+
+.laji-explorer-tree .monaco-list-row.focused,
+.laji-explorer-tree .monaco-list-row.selected {
+  background: var(--laji-list-activeSelectionBackground);
+}
+
+.laji-tree-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding-right: 8px;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.laji-tree-row.ignored {
+  opacity: 0.55;
+}
+
+.laji-tree-row.active .laji-tree-label {
+  font-weight: 600;
+}
+
+/* 折叠箭头：widget 自己给 .monaco-tl-twistie 挂 codicon 类（tree-item-expanded /
+ * collapsed 靠 rotate），字体已在 packages/vs-tree 里注册，这里只调色。
+ *
+ * box-sizing 必须是 content-box：上游的 16px 是字形区，缩进靠 padding-left、与图标
+ * 的 6px 间隙靠 padding-right。宿主样式表若把它压成 border-box，字形就溢出到 padding
+ * 里，箭头会和文件夹图标贴到一起。*/
+.laji-explorer-tree .monaco-tl-twistie,
+.laji-explorer-tree .monaco-tl-indent {
+  box-sizing: content-box;
+}
+
+.laji-explorer-tree .monaco-tl-twistie {
+  color: var(--laji-descriptionForeground);
+}
+
+.laji-explorer-tree .monaco-tl-twistie.collapsed {
+  color: var(--laji-descriptionForeground);
+}
+
+.laji-tree-icon {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  font-size: 14px;
+  line-height: 1;
+}
+
+/* Folder glyph: a tab + body shape, tinted from the theme's icon colour. */
+.laji-tree-icon.folder::before {
+  content: "";
+  width: 13px;
+  height: 10px;
+  border-radius: 1.5px;
+  background:
+    linear-gradient(to bottom, var(--nd-border) 0 2px, transparent 2px) no-repeat 0 0 / 5px 3px,
+    var(--laji-descriptionForeground);
+  opacity: 0.85;
+}
+
+.laji-tree-icon.folder.open::before {
+  opacity: 1;
+}
+
+.laji-tree-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Git decoration, matching VS Code's explorer colours. */
+.laji-tree-row[data-mark="added"] .laji-tree-label,
+.laji-tree-row[data-mark="untracked"] .laji-tree-label {
+  color: var(--vsc-git-added);
+}
+
+.laji-tree-row[data-mark="modified"] .laji-tree-label {
+  color: var(--vsc-git-modified);
+}
+
+.laji-tree-row[data-mark="deleted"] .laji-tree-label {
+  color: var(--vsc-git-deleted);
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+}
+
+.laji-tree-row[data-mark="conflict"] .laji-tree-label {
+  color: var(--vsc-git-conflict);
+}
+
+/* 挂载点：手写 <ul> 换成 widget 后，容器必须是纵向 flex 盒才能撑满面板 */
+.nd-tree {
+  display: flex;
+  flex-direction: column;
+}
+
+/* IDEA「定位当前文件」的闪烁高亮 */
+.laji-tree-row.laji-tree-row-flash {
+  box-shadow: inset 0 0 0 2px var(--laji-focusBorder, var(--nd-accent));
+  transition: box-shadow 0.5s ease;
+}

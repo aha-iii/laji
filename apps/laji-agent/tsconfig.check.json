@@ -1,0 +1,21 @@
+{
+  "extends": "./tsconfig.renderer.json",
+  "compilerOptions": {
+    "baseUrl": ".",
+    "paths": {
+      "@laji/ui/*": ["../../packages/laji-ui/src/*"],
+      "@nerve/agent-ui/*": ["../../packages/laji-ui/src/*"],
+      "@nerve-ext/webview/*": ["../../packages/laji-ui/src/*"],
+      "@laji/client-core/*": ["../../packages/laji-client-core/src/*"],
+      "@nerve/client-core/*": ["../../packages/laji-client-core/src/*"],
+      "@laji/vs-tree/*": ["../../packages/vs-tree/src/*"],
+      "@nerve/workbench/*": ["../../packages/laji-workbench/src/*"],
+      "@laji/markdown-contract": ["../../packages/laji-markdown-contract/src/index.ts"],
+      "@laji/markdown-render": ["../../packages/laji-markdown-render/src/index.ts"],
+      "@laji/markdown-render/styles.css": ["../../packages/laji-markdown-render/src/styles/markdown.css"],
+      "react": ["./node_modules/@types/react", "../../node_modules/@types/react"],
+      "react/jsx-runtime": ["./node_modules/@types/react/jsx-runtime", "../../node_modules/@types/react/jsx-runtime"],
+      "react-dom/client": ["./node_modules/@types/react-dom/client", "../../node_modules/@types/react-dom/client"]
+    }
+  }
+}

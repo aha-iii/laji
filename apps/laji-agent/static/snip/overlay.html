@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src data: blob: 'self'" />
+<title>Laji</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: transparent;
+    font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; user-select: none; }
+  #stage { position: relative; width: 100vw; height: 100vh; cursor: crosshair; }
+  #shot { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: fill; object-position: left top; pointer-events: none;
+    /* The overlay shows the live desktop; the frozen bitmap is only kept for the export pipeline. */
+    visibility: hidden; }
+  #dim { position: absolute; inset: 0; background: rgba(0, 0, 0, .45); pointer-events: none; }
+  #dim.off { display: none; }
+  #sel { position: absolute; border: 1.5px solid #1677ff; box-shadow: 0 0 0 9999px rgba(0, 0, 0, .45); pointer-events: none; display: none; }
+  .size-tag { position: absolute; left: 0; top: -22px; background: #1677ff; color: #fff; font-size: 12px;
+    padding: 1px 6px; border-radius: 4px; white-space: nowrap; }
+  .handle { position: absolute; width: 8px; height: 8px; background: #fff; border: 1px solid #1677ff; border-radius: 1px; pointer-events: auto; margin: -4px 0 0 -4px; }
+  #toolbar, #stylebar { position: absolute; display: none; align-items: center; gap: 2px; background: #fff;
+    border-radius: 12px; padding: 6px 8px; z-index: 5; color: #1f2329;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16), 0 0 1px rgba(0, 0, 0, 0.08); }
+  #toolbar.show, #stylebar.show { display: flex; }
+  #stylebar { z-index: 6; }
+  #stylebar::before {
+    content: ""; position: absolute; left: var(--caret-x, 24px); transform: translateX(-50%);
+    border-left: 7px solid transparent; border-right: 7px solid transparent;
+  }
+  #stylebar[data-caret="up"]::before { top: -7px; border-bottom: 7px solid #fff; }
+  #stylebar[data-caret="down"]::before { bottom: -7px; border-top: 7px solid #fff; }
+  .tb { width: 36px; height: 36px; padding: 0; border: 0; background: transparent; border-radius: 8px; color: #1f2329;
+    cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+  .tb svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }
+  .tb svg .ink { fill: currentColor; stroke: none; }
+  .tb:hover { background: rgba(0, 0, 0, 0.06); }
+  .tb.on { background: #e8f3ff; }
+  .tb.ok { color: #1677ff; }
+  .tb.ok svg { stroke-width: 2.1; }
+  .tb.ok:hover { background: rgba(22, 119, 255, 0.1); }
+  .tb.no:hover { color: #e5484d; background: rgba(229, 72, 77, 0.1); }
+  .sep { width: 1px; height: 16px; background: #e5e6eb; margin: 0 6px; flex: none; }
+  .size-dot, .chip { width: 28px; height: 28px; padding: 0; border: 0; background: transparent; border-radius: 8px;
+    cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+  .size-dot span { display: block; border-radius: 50%; background: #1f2329; }
+  .size-dot.on { background: #e8f3ff; }
+  .size-dot.on span { background: #1485ee; }
+  .chip i { width: 16px; height: 16px; border-radius: 4px; display: block; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12); }
+  #draw { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  .text-draft { position: absolute; border: 1px dashed #1677ff; pointer-events: none; box-sizing: border-box; display: none; }
+  .text-frame { position: absolute; z-index: 4; box-sizing: border-box; border: 1px dashed #1677ff;
+    background: transparent; pointer-events: auto; cursor: move; min-width: 28px; min-height: 28px; padding: 6px; }
+  .text-frame textarea { display: block; width: 100%; height: 100%; margin: 0; padding: 0; border: none; outline: none;
+    background: transparent; resize: none; overflow: hidden; pointer-events: auto; user-select: text; cursor: text;
+    white-space: pre; caret-color: currentColor; line-height: 1.25;
+    font-family: "Microsoft YaHei", "Segoe UI", sans-serif; }
+  .text-frame.wrap textarea { white-space: pre-wrap; word-break: break-all; }
+  .text-grip { position: absolute; right: -5px; bottom: -5px; width: 8px; height: 8px; background: #fff;
+    border: 1px solid #1677ff; cursor: nwse-resize; pointer-events: auto; }
+  #toast { position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%); background: #fff; color: #1f2329;
+    font-size: 13px; padding: 8px 12px; border-radius: 8px; display: none; z-index: 6;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16); }
+  /* Scrolling capture: the frozen bitmap steps aside so the live content shows through the
+     selection, while the selection's own shadow keeps dimming everything around it. */
+  body.scrolling #shot { visibility: hidden; }
+  /* While capturing, the cursor belongs to the window underneath, not to the overlay. */
+  body.scrolling #stage { cursor: default; }
+  body.scrolling #toolbar, body.scrolling #stylebar, body.scrolling #sizeTag { display: none; }
+  #scrollbar { position: absolute; display: none; align-items: center; gap: 2px; background: #fff;
+    border-radius: 12px; padding: 6px 8px; z-index: 7; color: #1f2329;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16), 0 0 1px rgba(0, 0, 0, 0.08); }
+  #scrollbar.show { display: flex; }
+</style>
+</head>
+<body>
+  <div id="stage">
+    <img id="shot" alt="" />
+    <div id="dim"></div>
+    <div id="sel">
+      <div class="size-tag" id="sizeTag"></div>
+      <canvas id="draw"></canvas>
+    </div>
+    <div id="stylebar"></div>
+    <div id="toolbar"></div>
+    <div id="scrollbar"></div>
+    <div id="toast"></div>
+  </div>
+  <script src="./overlay.js"></script>
+</body>
+</html>

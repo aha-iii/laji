@@ -1,0 +1,56 @@
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  background: #000;
+  overflow: hidden;
+  user-select: none;
+  font-family: "Segoe UI", "PingFang SC", system-ui, sans-serif;
+}
+/* Full-bleed stage: the window itself is the frame, so there is no rounded
+   panel here — any padding would show up as letterboxing around the video. */
+.stage {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: #000;
+  opacity: 0;
+  transition: opacity 320ms ease;
+}
+.stage.in { opacity: 1; }
+.stage.out { opacity: 0; transition-duration: 300ms; }
+video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  /* Cover, not contain: crop the overflow instead of letterboxing. */
+  object-fit: cover;
+  background: #000;
+}
+/* Opaque cover for the window between mounting <video> and its first decodable
+   frame, so no black-to-black flash or partially painted frame is visible. */
+.cover {
+  position: absolute;
+  inset: 0;
+  background: #000;
+  pointer-events: none;
+}
+.cover[hidden] { display: none; }
+.skip {
+  position: absolute;
+  right: 22px;
+  bottom: 20px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(0, 0, 0, 0.42);
+  color: #fff;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  opacity: 0.72;
+  transition: opacity 120ms ease;
+}
+.skip:hover, .skip:focus-visible { opacity: 1; }
+.skip[hidden] { display: none; }

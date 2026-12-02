@@ -1,0 +1,272 @@
+# Agent + embedded minified Laji Code (gulp VSCode-win32-x64 staged as pack/laji-code).
+# Used by scripts/pack/pack-combined-windows.ps1 and build-windows.ps1 -IncludeVscodeMin.
+
+appId: com.nerve.laji.agent
+productName: Laji Agent
+copyright: Laji contributors
+
+directories:
+  output: release
+  buildResources: build
+
+files:
+  - dist/**/*
+  - package.json
+  - "!**/*.map"
+
+asarUnpack:
+  - "**/node_modules/node-pty/**"
+  - "**/node_modules/koffi/**"
+  - "**/dist/splash/media/**"
+
+npmRebuild: false
+
+# normal = reliable NSIS extract on AV-heavy machines (maximum often triggers WinShell.dll Temp errors).
+compression: normal
+
+protocols:
+  - name: Laji Agent
+    schemes:
+      - laji-agent
+
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+    - target: msi
+      arch:
+        - x64
+  executableName: LajiAgent
+  icon: build/icon.ico
+  artifactName: ${productName}-${version}-${arch}.${ext}
+  extraResources:
+    # 托盘 / 窗口图标。必须是 resources/ 下的真实文件：nativeImage 的文件加载器不认
+    # asar 内部路径，读到空图时 Windows 只画一个空白托盘槽（index.ts 的 iconPath）。
+    - from: build/icon.png
+      to: icon.png
+    - from: ${env.NERVE_WIN_BIN_DIR}/laji.exe
+      to: bin/laji.exe
+    - from: ${env.NERVE_WIN_BIN_DIR}/laji_host.dll
+      to: bin/laji_host.dll
+    - from: ${env.NERVE_WIN_BIN_DIR}/libc++.dll
+      to: bin/libc++.dll
+    - from: ${env.NERVE_WIN_BIN_DIR}/libunwind.dll
+      to: bin/libunwind.dll
+    - from: build/laji-path.ps1
+      to: laji-path.ps1
+    - from: ../../packs/skills
+      to: packs/skills
+    - from: ../../packs/experts
+      to: packs/experts
+    - from: ../../packs/skillhub
+      to: packs/skillhub
+    # 插件市场：packaged 态只读 `<resourcesPath>/packs/plugins` 与
+    # `packs/pluginhub/index.json`（plugin-market.ts / plugin-hub.ts），两个都不在包里时
+    # 目录 URL 会回退到不存在的远端地址，插件页空白。
+    - from: ../../packs/plugins
+      to: packs/plugins
+      # `laji-pet` is a Python plugin *workspace*: `.build*`, `bin*`, `dist-onedir` and the
+      # tool caches are local build output (`bin/laji-pet` alone is ~1.7 GB) that nothing in
+      # the manifest references. `laji.plugin.toml` starts the pet only through the
+      # `${env:LAJI_PET_EXE}` / `${env:LAJI_PET_PYTHON}` placeholders and the host
+      # skips the entry when they are unset, so shipping those trees only bloats the
+      # installer (a 3.9 GB payload, which then fails makensis with no disk left).
+      # 桌宠由插件市场按需下载（见下方 `!laji-pet/**`）。
+      filter:
+        - "**/*"
+        - "!**/laji-pet.prev-*"
+        - "!**/laji-pet.prev-*/**"
+        - "!laji-pet/.build/**"
+        - "!laji-pet/.build-next/**"
+        - "!laji-pet/bin/**"
+        - "!laji-pet/bin-next/**"
+        - "!laji-pet/dist-onedir/**"
+        - "!laji-pet/.pytest_cache/**"
+        - "!laji-pet/.ruff_cache/**"
+        # frameseq 是运行期从 videos 自动生成的 WebP 帧序列缓存（见
+        # pet/frameseq_provision.py），构建机上跑过桌宠后 src/ 下会留下 1.4 GB 生成物；
+        # 把它收进安装包既撑爆 payload，用户机也用不到（各自重转）。
+        - "!laji-pet/src/assets/characters/*/frameseq/**"
+        - "!**/__pycache__/**"
+        - "!**/*.egg-info/**"
+        # 桌宠一律由插件市场按需下载：市场包（com.nerve.laji-pet）自带 src + 打好的 exe，
+        # 装完落在用户 userData。装机态没有 Python 解释器（LAJI_PET_PYTHON 未设），
+        # 这里的 Python 源码进包只会多出 ~332 MB。
+        - "!laji-pet/**"
+    - from: ../../packs/pluginhub
+      to: packs/pluginhub
+    # 「下载模板」的模板源（技能包 + 专家包）。顶层 `templates/` 与 resources 下同路径，
+    # 装机版与开发态读的是同一份，不再依赖只有仓库才有的 docs/。
+    - from: ../../templates
+      to: templates
+    - from: pack/internal-test
+      to: internal-test
+    - from: pack/laji-code
+      to: laji-code
+      # 内嵌 Code 不需要自带 daemon：Agent 的 `resources/bin`（laji-path.ps1 已把它放上 PATH）
+      # 是唯一一份。vendor\VSCode-win32-x64 缓存里那套 sidecar 是 pack-code 时误入的，
+      # 直接打进包会让 laji.exe + laji_host.dll 等 52.5 MB 重复两份。
+      filter:
+        - "**/*"
+        - "!resources/bin/**"
+
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  allowElevation: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Laji Agent
+  menuCategory: Nerve
+  artifactName: ${productName} Setup ${version}.${ext}
+  include: build/installer.nsh
+  deleteAppDataOnUninstall: false
+
+msi:
+  perMachine: false
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  artifactName: ${productName}-${version}-${arch}.${ext}
+
+mac:
+  target:
+    - dmg
+  category: public.app-category.developer-tools
+  # Both arches are shipped (Intel + Apple Silicon); without ${arch} the second build
+  # overwrites the first in release/ and the hash check can no longer tell them apart.
+  artifactName: ${productName}-${version}-${arch}.${ext}
+  hardenedRuntime: false
+  extraResources:
+    - from: build/icon.png
+      to: icon.png
+    - from: ../../target/release/laji
+      to: bin/laji
+    - from: ../../target/release/liblaji_host.dylib
+      to: bin/liblaji_host.dylib
+    # Embedded Laji Code. Mirrors the `win:` section: the pack is staged by
+    # scripts/pack/stage-code-mac.sh (gulp `vscode-darwin-*-min`) into
+    # apps/laji-agent/pack/laji-code. Without this pair the dmg ships the Agent only,
+    # even though `pack-mac.sh --with-code` reported success.
+    - from: pack/laji-code
+      to: laji-code
+    # Dev machine config + API keys + skills/experts. Same caveat as win: this embeds
+    # credentials, so the dmg is internal-use only.
+    - from: pack/internal-test
+      to: internal-test
+    - from: ../../packs/skills
+      to: packs/skills
+    - from: ../../packs/experts
+      to: packs/experts
+    - from: ../../packs/skillhub
+      to: packs/skillhub
+    # 插件市场：packaged 态只读 `<resourcesPath>/packs/plugins` 与
+    # `packs/pluginhub/index.json`（plugin-market.ts / plugin-hub.ts），两个都不在包里时
+    # 目录 URL 会回退到不存在的远端地址，插件页空白。
+    - from: ../../packs/plugins
+      to: packs/plugins
+      # `laji-pet` is a Python plugin *workspace*: `.build*`, `bin*`, `dist-onedir` and the
+      # tool caches are local build output (`bin/laji-pet` alone is ~1.7 GB) that nothing in
+      # the manifest references. `laji.plugin.toml` starts the pet only through the
+      # `${env:LAJI_PET_EXE}` / `${env:LAJI_PET_PYTHON}` placeholders and the host
+      # skips the entry when they are unset, so shipping those trees only bloats the
+      # installer (a 3.9 GB payload, which then fails makensis with no disk left).
+      # 桌宠由插件市场按需下载（见下方 `!laji-pet/**`）。
+      filter:
+        - "**/*"
+        - "!**/laji-pet.prev-*"
+        - "!**/laji-pet.prev-*/**"
+        - "!laji-pet/.build/**"
+        - "!laji-pet/.build-next/**"
+        - "!laji-pet/bin/**"
+        - "!laji-pet/bin-next/**"
+        - "!laji-pet/dist-onedir/**"
+        - "!laji-pet/.pytest_cache/**"
+        - "!laji-pet/.ruff_cache/**"
+        # frameseq 是运行期从 videos 自动生成的 WebP 帧序列缓存（见
+        # pet/frameseq_provision.py），构建机上跑过桌宠后 src/ 下会留下 1.4 GB 生成物；
+        # 把它收进安装包既撑爆 payload，用户机也用不到（各自重转）。
+        - "!laji-pet/src/assets/characters/*/frameseq/**"
+        - "!**/__pycache__/**"
+        - "!**/*.egg-info/**"
+        # Drops the desktop pet entirely (1.9.x only excluded its build output). Requested
+        # so the mac payload stays small; the catalog entry in packs/pluginhub still lists
+        # it, so installing it from the market will fail until this line is removed.
+        - "!laji-pet/**"
+    - from: ../../packs/pluginhub
+      to: packs/pluginhub
+    # 「下载模板」的模板源（技能包 + 专家包）。顶层 `templates/` 与 resources 下同路径，
+    # 装机版与开发态读的是同一份，不再依赖只有仓库才有的 docs/。
+    - from: ../../templates
+      to: templates
+
+linux:
+  target:
+    - AppImage
+    - deb
+  category: Development
+  maintainer: Laji contributors
+  synopsis: Desktop client for the Laji local daemon
+  syncDesktopName: true
+  extraResources:
+    - from: build/icon.png
+      to: icon.png
+    - from: ../../target/release/laji
+      to: bin/laji
+    - from: ../../target/release/liblaji_host.so
+      to: bin/liblaji_host.so
+    - from: ../../packs/skills
+      to: packs/skills
+    - from: ../../packs/experts
+      to: packs/experts
+    - from: ../../packs/skillhub
+      to: packs/skillhub
+    # 插件市场：packaged 态只读 `<resourcesPath>/packs/plugins` 与
+    # `packs/pluginhub/index.json`（plugin-market.ts / plugin-hub.ts），两个都不在包里时
+    # 目录 URL 会回退到不存在的远端地址，插件页空白。
+    - from: ../../packs/plugins
+      to: packs/plugins
+      # `laji-pet` is a Python plugin *workspace*: `.build*`, `bin*`, `dist-onedir` and the
+      # tool caches are local build output (`bin/laji-pet` alone is ~1.7 GB) that nothing in
+      # the manifest references. `laji.plugin.toml` starts the pet only through the
+      # `${env:LAJI_PET_EXE}` / `${env:LAJI_PET_PYTHON}` placeholders and the host
+      # skips the entry when they are unset, so shipping those trees only bloats the
+      # installer (a 3.9 GB payload, which then fails makensis with no disk left).
+      # 桌宠由插件市场按需下载（见下方 `!laji-pet/**`）。
+      filter:
+        - "**/*"
+        - "!**/laji-pet.prev-*"
+        - "!**/laji-pet.prev-*/**"
+        - "!laji-pet/.build/**"
+        - "!laji-pet/.build-next/**"
+        - "!laji-pet/bin/**"
+        - "!laji-pet/bin-next/**"
+        - "!laji-pet/dist-onedir/**"
+        - "!laji-pet/.pytest_cache/**"
+        - "!laji-pet/.ruff_cache/**"
+        # frameseq 是运行期从 videos 自动生成的 WebP 帧序列缓存（见
+        # pet/frameseq_provision.py），构建机上跑过桌宠后 src/ 下会留下 1.4 GB 生成物；
+        # 把它收进安装包既撑爆 payload，用户机也用不到（各自重转）。
+        - "!laji-pet/src/assets/characters/*/frameseq/**"
+        - "!**/__pycache__/**"
+        - "!**/*.egg-info/**"
+        # 桌宠一律由插件市场按需下载：市场包（com.nerve.laji-pet）自带 src + 打好的 exe，
+        # 装完落在用户 userData。装机态没有 Python 解释器（LAJI_PET_PYTHON 未设），
+        # 这里的 Python 源码进包只会多出 ~332 MB。
+        - "!laji-pet/**"
+    - from: ../../packs/pluginhub
+      to: packs/pluginhub
+    # 「下载模板」的模板源（技能包 + 专家包）。顶层 `templates/` 与 resources 下同路径，
+    # 装机版与开发态读的是同一份，不再依赖只有仓库才有的 docs/。
+    - from: ../../templates
+      to: templates
+  desktop:
+    entry:
+      Name: Laji
+      Comment: Local AI coding agent
+      Categories: Development;IDE;
+
+publish:
+  provider: generic
+  url: ${env.NERVE_UPDATE_URL}/${os}

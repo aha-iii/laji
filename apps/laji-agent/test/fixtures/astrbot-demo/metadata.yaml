@@ -1,0 +1,6 @@
+metadata_version: 1.0.0
+name: laji_demo_bridge
+author: Laji
+desc: 桥自测用的最小 AstrBot 插件
+version: 0.1.0
+repo: https://example.com/laji/astrbot-demo

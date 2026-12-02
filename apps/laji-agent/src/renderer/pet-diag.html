@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <title>pet diag</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        background: #dfe6ee;
+      }
+      #diag {
+        position: fixed;
+        left: 0;
+        top: 0;
+        z-index: 99999;
+        margin: 0;
+        padding: 8px;
+        font: 11px/1.55 ui-monospace, monospace;
+        background: rgba(255, 255, 255, 0.94);
+        white-space: pre;
+        pointer-events: none;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="pet-root"></div>
+    <pre id="diag">booting…</pre>
+    <script type="module">
+      import React from "react";
+      import { createRoot } from "react-dom/client";
+      import { PetLayer } from "./components/PetLayer.tsx";
+      import "./pet.css";
+
+      localStorage.setItem("laji.petArt", "motion");
+      localStorage.removeItem("laji.petLayer.v1");
+
+      createRoot(document.getElementById("pet-root")).render(
+        React.createElement(PetLayer, { enabled: true }),
+      );
+
+      const dts = [];
+      let last = performance.now();
+      const loop = (t) => {
+        dts.push(t - last);
+        last = t;
+        requestAnimationFrame(loop);
+      };
+      requestAnimationFrame(loop);
+
+      const lines = [];
+      const hist = [];
+      setInterval(() => {
+        const pets = document.querySelectorAll(".nd-pet");
+        const sheets = document.querySelectorAll("[data-act-sheet]");
+        const active = document.querySelectorAll("[data-act-sheet][data-active]");
+        const pet = pets[0] ?? null;
+        const img = active[0] ?? null;
+        const art = pet ? pet.querySelector(".nd-pet__art") : null;
+        const cs = pet ? getComputedStyle(pet) : null;
+        const acs = art ? getComputedStyle(art) : null;
+        const rect = img ? img.getBoundingClientRect() : null;
+        const box = pet ? pet.getBoundingClientRect() : null;
+        const d = dts.splice(0, dts.length);
+        const maxDt = d.length ? Math.max(...d) : 0;
+        const slow = d.filter((v) => v > 34).length;
+        const pos = box ? `${box.x.toFixed(0)},${box.y.toFixed(0)}` : "-";
+        const tr = img ? getComputedStyle(img).transform : "-";
+        hist.push(`${pos}  ${tr}`);
+        if (hist.length > 10) hist.shift();
+        lines.unshift(
+          `pets=${pets.length} sheets=${sheets.length} active=${active.length}` +
+            `  box=${box ? `${box.width.toFixed(1)}x${box.height.toFixed(1)}` : "-"}` +
+            `  img=${rect ? `${rect.width.toFixed(1)}x${rect.height.toFixed(1)}` : "-"}` +
+            `  scale=${cs ? cs.scale : "-"}  filter=${acs ? acs.filter : "-"}` +
+            `  maxDt=${maxDt.toFixed(1)}ms slow=${slow}/${d.length}`,
+        );
+        if (lines.length > 5) lines.length = 5;
+        document.getElementById("diag").textContent =
+          lines.join("\n") + "\n--- pos | imgTransform ---\n" + hist.join("\n");
+      }, 150);
+    </script>
+  </body>
+</html>

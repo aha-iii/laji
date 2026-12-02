@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self'" />
+  <link rel="stylesheet" href="./splash.css" />
+  <title>Laji Agent</title>
+</head>
+<body>
+  <div class="shell">
+    <div class="content">
+      <div class="logo" aria-hidden="true">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="64" height="64">
+          <defs>
+            <linearGradient id="laji-splash" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stop-color="#7dd3fc"/>
+              <stop offset="0.55" stop-color="#a78bfa"/>
+              <stop offset="1" stop-color="#ef7b78"/>
+            </linearGradient>
+          </defs>
+          <rect width="512" height="512" rx="112" fill="#14121c"/>
+          <path d="M202 132V340H362" fill="none" stroke="url(#laji-splash)" stroke-width="62" stroke-linecap="round" stroke-linejoin="round"/>
+          <circle cx="202" cy="132" r="31" fill="#14121c"/>
+          <circle cx="202" cy="132" r="19" fill="#7dd3fc"/>
+        </svg>
+      </div>
+      <p class="brand">Laji Agent</p>
+      <div class="alert">
+        <div class="alert-icon" aria-hidden="true">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#b45309" stroke-width="2" stroke-linecap="round">
+            <path d="M12 9v4m0 4h.01M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
+          </svg>
+        </div>
+        <div class="alert-body">
+          <h1 id="err-title">启动失败</h1>
+          <p class="detail" id="err-detail"></p>
+        </div>
+      </div>
+      <div class="actions">
+        <button type="button" class="primary" id="btn-retry">重试</button>
+        <button type="button" class="ghost" id="btn-quit">退出</button>
+      </div>
+    </div>
+  </div>
+  <script src="./splash-error.js"></script>
+</body>
+</html>

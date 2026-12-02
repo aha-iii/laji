@@ -1,0 +1,49 @@
+# laji-config-version = 1
+#
+# Laji Code 单包（Inno 安装包）内置的初始 daemon 配置 —— 空模板 + 两个 Auto profile。
+#
+# 打包时由 scripts/vscode/dist-windows.ps1 拷进 resources/internal-test/config.toml，
+# 不再读开发机的 %LOCALAPPDATA%\laji\config.toml：新机器拿到的是干净配置，
+# 没有 dev 的 MCP 服务器、没有 tavily key、没有 dev 的自定义域名/受保护路径/允许规则。
+#
+# 和 build/clean/config.toml 的唯一区别：单包里没有 Electron 主进程去跑
+# `builtin-auto-models` 那套渲染，所以两个 Auto profile 必须写在这里，否则装完
+# 没有可选模型。
+#
+# profile 名与 key 槽跟 `shared/auto-models.ts` 的 AUTO_MODELS 保持一致
+# （`auto-<model>` / `NERVE_MODEL_AUTO_<MODEL>`）：Agent 与 Laji Code 共用同一份
+# 内置凭据，命名分叉会让其中一个入口拿不到 key。其余表段照旧不写：
+#   [permissions] / [security*]        首启由设置同步写入
+#   [[mcp.servers]]                    由 mcp-custom.json（McpCustomStore）独占
+#   [tools.web]                        用户自己的搜索 provider 与 key，不预置
+#
+# 这里刻意不写 api_key：扩展启动 daemon 时会把内置 local-api-keys.json 里的
+# NERVE_MODEL_AUTO_* 注入进程环境（apps/vscode-extension/src/packaged-install.ts
+# 的 buildPackagedSpawnEnv），凭据不落在 TOML 里。
+
+[[model.profiles]]
+name = "auto-deepseek-v4-1-flash"
+provider = "openai_compatible"
+model_id = "deepseek-v4.1-flash"
+base_url = "https://opencode.ai/zen/go/v1"
+api_key_env = "NERVE_MODEL_AUTO_DEEPSEEK_V4_1_FLASH"
+supports_vision = true
+extra_headers = { "x-opencode-session" = "laji-auto-deepseek-v4-1-flash" }
+supports_reasoning = true
+
+[[model.profiles]]
+name = "auto-glm-5-3-flash"
+provider = "openai_compatible"
+model_id = "glm-5.3-flash"
+base_url = "https://opencode.ai/zen/go/v1"
+api_key_env = "NERVE_MODEL_AUTO_GLM_5_3_FLASH"
+supports_vision = true
+extra_headers = { "x-opencode-session" = "laji-auto-glm-5-3-flash" }
+supports_reasoning = true
+
+[model.routing.by_approval_mode]
+ask = "auto-deepseek-v4-1-flash"
+auto = "auto-deepseek-v4-1-flash"
+read_only = "auto-deepseek-v4-1-flash"
+plan = "auto-deepseek-v4-1-flash"
+debug = "auto-deepseek-v4-1-flash"

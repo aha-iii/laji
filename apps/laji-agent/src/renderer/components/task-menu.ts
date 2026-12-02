@@ -1,0 +1,100 @@
+// Shared sidebar context-menu builders.
+//
+// 内置 Sidebar（default 皮肤）与 TtySidebar（terminal 皮肤）吃同一份 props，
+// 右键菜单项也必须一致：这里把「会话行」与「工作区分组」两组菜单项抽出来，
+// 两个侧栏各自传入回调即可，文案 / 图标 / danger 标记只有一处定义。
+
+import { sidebarTaskTitle, type RunListEntry } from "../../shared/run-list";
+import type { MessageKey } from "../i18n";
+import type { ContextMenuItem } from "./ContextMenu";
+
+type T = (key: MessageKey, params?: Record<string, string | number>) => string;
+
+/** 会话行右键菜单：草稿只有删除；正式会话 = 编辑器窗口 / 重命名 / 置顶 / 删除 / 分享。 */
+export function buildTaskMenuItems(args: {
+  t: T;
+  run: RunListEntry;
+  /** workspace.taskTitlesByPath — 重命名标题的覆盖 map。 */
+  taskTitlesByPath: Record<string, Record<string, string>>;
+  isPinned: boolean;
+  onOpenEditorWindow(): void;
+  onRename(label: string): void;
+  onTogglePin(pinned: boolean): void;
+  onDismiss(): void;
+  onShare(): void;
+}): ContextMenuItem[] {
+  const { t, run, taskTitlesByPath, isPinned } = args;
+  if (run.isDraft) {
+    return [
+      {
+        id: "delete",
+        label: t("sidebar.tasks.menu.delete"),
+        icon: "trash",
+        danger: true,
+        onClick: args.onDismiss,
+      },
+    ];
+  }
+  const label = sidebarTaskTitle(run, taskTitlesByPath);
+  return [
+    {
+      id: "open-editor",
+      label: t("sidebar.tasks.menu.openEditorWindow"),
+      icon: "externalLaunch",
+      onClick: args.onOpenEditorWindow,
+    },
+    {
+      id: "rename",
+      label: t("sidebar.tasks.menu.rename"),
+      icon: "pencil",
+      onClick: () => args.onRename(label),
+    },
+    {
+      id: "pin",
+      label: isPinned ? t("sidebar.tasks.menu.unpin") : t("sidebar.tasks.menu.pin"),
+      icon: "bookmark",
+      onClick: () => args.onTogglePin(!isPinned),
+    },
+    {
+      id: "delete",
+      label: t("sidebar.tasks.menu.delete"),
+      icon: "trash",
+      danger: true,
+      onClick: args.onDismiss,
+    },
+  ];
+}
+
+/** 工作区分组行右键菜单：编辑器打开 / 文件夹显示 / 从列表移除（仅最近列表里的非 workbench）。 */
+export function buildSpaceMenuItems(args: {
+  t: T;
+  /** 出现在最近工作区列表里且非内置 workbench 时才可移除。 */
+  removable: boolean;
+  onOpenEditor(): void;
+  onRevealInFolder(): void;
+  onRemove(): void;
+}): ContextMenuItem[] {
+  const { t } = args;
+  const items: ContextMenuItem[] = [
+    {
+      id: "open-editor",
+      label: t("context.openInEditor"),
+      icon: "externalLaunch",
+      onClick: args.onOpenEditor,
+    },
+    {
+      id: "reveal-in-folder",
+      label: t("context.revealInFolder"),
+      icon: "externalLaunch",
+      onClick: args.onRevealInFolder,
+    },
+  ];
+  if (args.removable) {
+    items.push({
+      id: "remove",
+      label: t("sidebar.spaces.remove"),
+      onClick: args.onRemove,
+    });
+  }
+  return items;
+}

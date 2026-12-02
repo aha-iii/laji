@@ -1,0 +1,18 @@
+# laji-config-version = 1
+#
+# 安装包内置的初始 daemon 配置 —— 空模板。
+#
+# 打包时从这里拷贝（scripts/build-windows.ps1 的 2b 步），不再读取开发机的
+# %LOCALAPPDATA%\laji\config.toml，所以别人的机器拿到的是一份干净的配置：
+# 没有 dev 的 MCP 服务器、没有自建 capabilities preset、没有 tavily key、
+# 没有 dev 的自定义域名/受保护路径/允许规则。
+#
+# 这里故意不写任何表段：
+#   [permissions] / [security*]        首启由 settings.json 的 syncSecurityConfig 写入
+#   [[mcp.servers]]                    由 mcp-custom.json（McpCustomStore）独占
+#   [[model.profiles]] / [model.routing.by_approval_mode]
+#                                      由 settings.models（default-settings.json）渲染，
+#                                      写在这里会被覆盖，或留下重复的 profile 名
+#   [tools.web]                        用户自己的搜索 provider 与 key，不预置
+#
+# 需要"开发机对齐"的包时用 build-windows.ps1 -WithDevData（仅内部使用）。

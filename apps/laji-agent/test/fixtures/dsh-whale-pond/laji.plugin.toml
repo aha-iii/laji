@@ -1,0 +1,25 @@
+# 验收样本：把上游 DSH 插件 github.com/wenwubei5/dsh-whale-pond 接成 Laji 的
+# 视觉插件（`laji-plugin://` 客户端模块）。
+#
+# 本文件是**适配层**，插件源码（lib/ src/ test/）保持上游原样，一个字节没改：
+# 上游是 DSH 的浏览器半侧插件，由 DSH 的客户端模块系统按 package.json 的
+# `dsh.client` 加载；Laji 这边改用本清单声明 `[[contributions.workbench]]`，
+# 由 renderer 的 visual-plugins.ts 走同一套 `__ModuleLoader__` 契约加载。
+#
+# 装：插件市场「从本地目录安装」指向本目录；装完默认**不注入**，
+# 需要在插件卡片上显式授权（registry 的 workbenchTrusted）才会加载。
+
+[plugin]
+id = "com.nerve.dsh-whale-pond"
+name = "小鲸鱼壁纸（DSH）"
+version = "1.2.0"
+min_laji = "0.1.0"
+description = "把会游动的鲸鱼海铺在界面背后：鱼群、气泡、潮汐等 20 项效果实时可调。"
+
+[permissions]
+network = []
+
+[[contributions.workbench]]
+id = "whale-pond"
+title = "小鲸鱼壁纸"
+entry = "lib/client.js"

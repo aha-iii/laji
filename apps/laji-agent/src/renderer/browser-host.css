@@ -1,0 +1,59 @@
+/* Browser tab at http://127.0.0.1:5174 — Electron shell unchanged. */
+
+html[data-host="browser"] {
+  --laji-browser-scale: 1.4;
+  --laji-font-size: 15px;
+  --laji-editor-font-size: 14px;
+  --nd-chat-rail-max: 60rem;
+  --nd-sidebar-width: 272px;
+  overflow-x: hidden;
+  height: 100%;
+}
+
+html[data-host="browser"] body {
+  overflow-x: hidden;
+  min-height: 100%;
+  margin: 0;
+}
+
+/* `zoom` on html is unreliable; scale the React root instead. */
+html[data-host="browser"] #root {
+  transform: scale(var(--laji-browser-scale));
+  transform-origin: top left;
+  width: calc(100% / var(--laji-browser-scale));
+  min-height: calc(100vh / var(--laji-browser-scale));
+}
+
+html[data-host="browser"] .nd-root.nd-ui-laji {
+  font-size: var(--laji-font-size, 15px);
+}
+
+html[data-host="browser"] .assistant-answer,
+html[data-host="browser"] .nd-root.nd-ui-laji .assistant-answer {
+  font-size: 14px;
+  line-height: 1.65;
+}
+
+html[data-host="browser"] .activity-stream .activity-stream-reasoning-body,
+html[data-host="browser"] .activity-stream .activity-stream-thought-body {
+  font-size: 15px;
+  line-height: 1.65;
+}
+
+html[data-host="browser"] .nd-space-name {
+  font-size: 14px;
+}
+
+html[data-host="browser"] .nd-column .composer textarea {
+  font-size: 16px;
+}
+
+html[data-host="browser"] .workspace-symmetric {
+  width: 100%;
+  max-width: none;
+  --ws-grid-columns: minmax(0, 0px) minmax(0, 1fr) minmax(10rem, 14rem);
+}
+
+html[data-host="browser"] .workspace-gutter-left {
+  display: none;
+}

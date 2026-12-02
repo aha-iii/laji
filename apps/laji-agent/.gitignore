@@ -1,0 +1,10 @@
+node_modules/
+dist/
+release/
+dev/local-api-keys.json
+pack/internal-test/config.toml
+pack/internal-test/local-api-keys.json
+pack/internal-test/default-settings.json
+pack/laji-vscode/
+# Generated from an inline SVG by `npm run icon`.
+build/icon.png

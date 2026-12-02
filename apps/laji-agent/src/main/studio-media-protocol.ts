@@ -1,0 +1,50 @@
+// laji-media://——把工作区素材直接喂给渲染进程，用来预览参考图/参考视频/配乐。
+//
+// 为什么不走 data URL：一张 4K 参考图或一段 30MB 的参考视频塞进 IPC 会把主进程和渲染进程
+// 都拖住，而且 mediaDataUrl 有体积上限。协议层用 net.fetch(file://) 转发，Electron 自己
+// 处理 Range 请求，所以视频能拖进度条。
+//
+// 路径规则（工作区相对路径 ↔ URL）在 shared/studio-media-path.ts，纯函数、可单测。
+
+import { net, protocol } from "electron";
+import type { CustomScheme } from "electron";
+import { pathToFileURL } from "node:url";
+import path from "node:path";
+
+import { STUDIO_MEDIA_HOST, STUDIO_MEDIA_SCHEME, relFromMediaUrl } from "../shared/studio-media-path";
+
+/**
+ * Declared by `index.ts` together with the plugin scheme: a second
+ * registerSchemesAsPrivileged() call replaces the list rather than extending it.
+ */
+export const STUDIO_MEDIA_SCHEME_REGISTRATION: CustomScheme = {
+  scheme: STUDIO_MEDIA_SCHEME,
+  privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true },
+};
+
+/**
+ * 把 laji-media://media/<工作区相对路径> 映射到工作区里的真实文件。
+ *
+ * 只放行工作区内的文件：解析出的绝对路径必须以工作区根为前缀，否则 403。
+ */
+export function handleStudioMediaProtocol(workspaceOf: () => string | null): void {
+  protocol.handle(STUDIO_MEDIA_SCHEME, async (request) => {
+    let url: URL;
+    try {
+      url = new URL(request.url);
+    } catch {
+      return new Response("bad url", { status: 400 });
+    }
+    if (url.hostname !== STUDIO_MEDIA_HOST) return new Response("forbidden", { status: 403 });
+    const workspace = workspaceOf();
+    if (workspace === null || workspace === "") return new Response("no workspace", { status: 409 });
+    const rel = relFromMediaUrl(url.pathname);
+    if (rel === null) return new Response("forbidden", { status: 403 });
+    const root = path.resolve(workspace);
+    const abs = path.resolve(root, rel);
+    if (abs !== root && !abs.startsWith(root + path.sep)) return new Response("forbidden", { status: 403 });
+
+    // net.fetch 走 Electron 自己的文件加载器：Range、缓存、断点都交给它。
+    return net.fetch(pathToFileURL(abs).toString());
+  });
+}

@@ -1,0 +1,226 @@
+/* 透明无边框窗：卡片自己撑圆角与阴影，页面背景必须全透明。 */
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  overflow: hidden;
+  color: var(--fg, #e6e6e6);
+  font-family: var(--font-ui, "Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif);
+  -webkit-font-smoothing: antialiased;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+#root,
+.approval-toast-root {
+  width: 100%;
+}
+
+.approval-toast-root {
+  padding: 8px;
+}
+
+.approval-toast-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px 13px;
+  border-radius: 16px;
+  border: 1px solid var(--border-strong, rgba(255, 255, 255, 0.14));
+  background: var(--surface-raised, #1c1f24);
+  box-shadow: 0 14px 38px rgba(0, 0, 0, 0.5);
+}
+
+/* 高风险：左缘一道警示条，和审批卡的告警态同语义。 */
+.approval-toast-card--severe {
+  border-color: color-mix(in srgb, #f0703a 55%, transparent);
+  box-shadow:
+    inset 3px 0 0 #f0703a,
+    0 14px 38px rgba(0, 0, 0, 0.5);
+}
+
+.approval-toast-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.approval-toast-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 21px;
+  height: 21px;
+  border-radius: 7px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #0d1117;
+  background: var(--accent, #6aa9ff);
+}
+
+.approval-toast-title {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.approval-toast-source {
+  overflow: hidden;
+  max-width: 190px;
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--fg-muted, #9aa3ad);
+}
+
+.approval-toast-x {
+  margin-left: auto;
+  padding: 0 4px;
+  border: none;
+  background: transparent;
+  color: var(--fg-muted, #9aa3ad);
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+/* 定位图标紧跟在 ✕ 左侧，不抢标题栏的自动外边距。 */
+.approval-toast-x.approval-toast-locate {
+  margin-left: auto;
+  font-size: 15px;
+}
+
+.approval-toast-x.approval-toast-locate + .approval-toast-x {
+  margin-left: 2px;
+}
+
+.approval-toast-x:hover {
+  color: var(--fg, #e6e6e6);
+}
+
+/* harness 行在浮窗里只留一行摘要：命令 / 文件名过长时截断，完整值交给 title。 */
+.approval-toast-stream {
+  min-width: 0;
+}
+
+.approval-toast-stream .harness-stream-row {
+  padding: 0;
+  background: transparent;
+  font-size: 13px;
+}
+
+.approval-toast-stream .harness-stream-body {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.approval-toast-reason {
+  overflow: hidden;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.045);
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--fg-muted, #9aa3ad);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+}
+
+.approval-toast-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
+  font-size: 12px;
+  color: var(--fg-muted, #9aa3ad);
+}
+
+.approval-toast-risk {
+  padding: 0 6px;
+  border-radius: 999px;
+  color: #ffb08a;
+  background: rgba(240, 112, 58, 0.16);
+}
+
+.approval-toast-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.approval-toast-actions .toast-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 31px;
+  padding: 0 14px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  font-family: inherit;
+  font-size: 12.5px;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.toast-btn--primary {
+  background: var(--nv-accent, #4c8dff);
+  color: var(--nv-accent-fg, #0b1220);
+  font-weight: 600;
+}
+
+.toast-btn--primary:hover {
+  background: var(--nv-accent-hover, #6ba1ff);
+}
+
+.toast-btn--danger {
+  border-color: color-mix(in srgb, var(--nv-error, #f14c4c) 70%, transparent);
+  background: transparent;
+  color: var(--nv-error, #ff7b72);
+}
+
+.toast-btn--danger:hover {
+  background: rgba(241, 76, 76, 0.14);
+}
+
+.toast-btn--ghost {
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--fg, #e6e6e6);
+}
+
+.toast-btn--ghost:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.approval-toast-locate {
+  margin-left: 0;
+  font-size: 13px;
+}
+
+.approval-toast-x + .approval-toast-x {
+  margin-left: 2px;
+}
+
+.approval-toast-locate:hover {
+  color: var(--fg, #e6e6e6);
+  text-decoration: underline;
+}
+
+.approval-toast-settled {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--fg-muted, #9aa3ad);
+}

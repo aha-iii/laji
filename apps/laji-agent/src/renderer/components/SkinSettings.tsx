@@ -1,0 +1,638 @@
+// 皮肤设置页（QQ NT 外观式）：顶部实时预览 + 皮肤卡网格 + 自定义皮肤入口。
+//
+// 预览是两套整壳快照（default 跟随当前主题语义变量；terminal 用 terminal.css
+// 的固定磷光配色），与真实换肤共用同一视觉语言：选卡即 `saveAppearance`
+// 立即生效，App.tsx 挂 `data-workbench-skin` 全壳切换。
+
+import { useMemo, useState, useEffect } from "react";
+import type { CSSProperties } from "react";
+
+import { THEMES, WALLPAPER_ROTATE_MIN, WORKBENCH_SKINS, skinOwnerPlugin, type DesktopSettings, type ThemePreference, type WorkbenchSkin } from "../../shared/settings";
+
+/** 设置页里的「定时切换」区块开关（目前关掉）：平时在顶栏皮肤快切弹层的下拉里调档位。 */
+const ROTATE_SECTION_IN_SETTINGS = false;
+import type { SkinPackCard } from "../../shared/skin-pack";
+import { SKIN_PACKAGES } from "@laji/ui/skins";
+import { useT } from "../i18n";
+import type { MessageKey } from "../i18n";
+import { invoke } from "../bridge";
+import { useSkinPacks, useSkinPreview } from "../skin-packs-client";
+import { SkinBgPicker } from "./SkinBgPicker";
+import previewDefaultLight from "../assets/preview-default-light.png";
+import previewDefaultDark from "../assets/preview-default-dark.png";
+import previewWhalePond from "../assets/preview-whale-pond.png";
+
+interface Props {
+  draft: DesktopSettings;
+  onCommit(patch: Partial<DesktopSettings>): void;
+  onNotify(level: "info" | "error", message: string): void;
+}
+
+export function SkinSettings({ draft, onCommit, onNotify }: Props) {
+  const t = useT();
+  const { packs, refresh } = useSkinPacks({ fresh: true });
+  const [busy, setBusy] = useState(false);
+  // 网格分页：全部 / 系统（内置 default+terminal）/ 自定义（皮肤包）。
+  const [tab, setTab] = useState<"all" | "builtin" | "custom">("all");
+  // 插件提供的皮肤随插件存在：装插件才有卡（null = 还没问到，先按未装隐藏）。
+  const [pluginIds, setPluginIds] = useState<ReadonlySet<string> | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    invoke("plugins:list", {}).then(
+      (list) => {
+        if (alive) setPluginIds(new Set(list.plugins.map((p) => p.id)));
+      },
+      () => {
+        if (alive) setPluginIds(new Set());
+      },
+    );
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const builtinSkins = useMemo(
+    () =>
+      WORKBENCH_SKINS.filter((sk) => {
+        const owner = skinOwnerPlugin(sk.id);
+        return owner === undefined || (pluginIds !== null && pluginIds.has(owner));
+      }),
+    [pluginIds],
+  );
+
+  // 选中的是插件皮肤而插件已不在（刚卸载）：立刻回落 default，不留在死皮肤上。
+  useEffect(() => {
+    if (pluginIds === null) return;
+    const owner = skinOwnerPlugin(draft.workbenchSkin);
+    if (owner !== undefined && !pluginIds.has(owner)) onCommit({ workbenchSkin: "default" });
+  }, [pluginIds, draft.workbenchSkin, onCommit]);
+  // 配色变体按当前皮肤动态取：内置皮肤走组件包注册表，皮肤包走 skin.json 的 accents。
+  const selectedPack = packs.find((p: SkinPackCard) => p.id === draft.workbenchSkin);
+  const skinAccents: readonly string[] = selectedPack
+    ? selectedPack.accents
+    : (SKIN_PACKAGES.find((p: { id: string; accents: readonly string[] }) => p.id === draft.workbenchSkin)?.accents ?? []);
+  // 选中皮肤包声明的预览图：卡片缩略图与顶部大预览共用。
+  // 大预览进一步按「当前选中背景」取 previewByBackground 映射图（未选 = 包缺省背景，"" = 显式无背景）。
+  const bgKey = selectedPack ? (draft.workbenchSkinBg[selectedPack.id] ?? selectedPack.defaultBackground ?? "") : "";
+  const bgPreviewFile = selectedPack?.previewByBackground?.[bgKey];
+  const selectedPreview = useSkinPreview(
+    selectedPack?.id,
+    selectedPack?.rev ?? 0,
+    selectedPack !== undefined,
+    bgPreviewFile ?? selectedPack?.preview,
+  );
+
+  /**
+   * 切皮肤必须连配色一起切：变体名是各皮肤私有的（terminal 的 lajiDark 在
+   * tianjige 下是死值，UI 无选中态）。目标皮肤变体表里有当前值就保留，
+   * 否则回落该皮肤第一项。default 无变体表，保留现值。
+   */
+  const pickSkin = (id: WorkbenchSkin, packAccents?: readonly string[]) => {
+    const choices = packAccents ?? SKIN_PACKAGES.find((p: { id: string; accents: readonly string[] }) => p.id === id)?.accents ?? [];
+    const accent =
+      choices.length > 0
+        ? choices.includes(draft.workbenchSkinAccent)
+          ? draft.workbenchSkinAccent
+          : choices[0]
+        : draft.workbenchSkinAccent;
+    onCommit({ workbenchSkin: id, workbenchSkinAccent: accent });
+  };
+
+  /** 上传安装：选 zip → 主进程解压校验 → 替换 `userData/skins/<id>/`。 */
+  async function handleInstall() {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const picked = await invoke("skins:pickInstall", {});
+      if (picked === null) return;
+      const res = await invoke("skins:install", { sourcePath: picked });
+      if (res.ok) {
+        refresh();
+        onNotify("info", t("settings.skin.installOk", { name: res.name }));
+      } else {
+        onNotify("error", `${t("settings.skin.installFail")}${res.error}`);
+      }
+    } catch (e) {
+      onNotify("error", `${t("settings.skin.installFail")}${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleDelete(card: SkinPackCard) {
+    try {
+      await invoke("skins:delete", { id: card.id });
+      refresh();
+      // 删的是当前皮肤：显式回 default（主进程 normalize 也会兜底，这里避免设置页停留死值）。
+      if (draft.workbenchSkin === card.id) onCommit({ workbenchSkin: "default" });
+      onNotify("info", t("settings.skin.packDeleted", { name: card.name }));
+    } catch (e) {
+      onNotify("error", `${t("settings.skin.installFail")}${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+
+  return (
+    <>
+      <section className="nd-settings-group">
+        <div className="nd-skin-stage">
+          <SkinPreview skin={draft.workbenchSkin} accent={draft.workbenchSkinAccent} packPreview={selectedPreview} />
+        </div>
+      </section>
+
+      <section className="nd-settings-group">
+        <div className="nd-settings-group-head">
+          <div className="nd-segmented nd-skin-segment" role="tablist" aria-label={t("settings.skin.grid")}>
+            {([
+              ["all", "settings.skin.tabAll"],
+              ["builtin", "settings.skin.tabBuiltin"],
+              ["custom", "settings.skin.tabCustom"],
+            ] as const).map(([k, key]) => (
+              <button
+                key={k}
+                type="button"
+                role="tab"
+                aria-selected={tab === k}
+                className={tab === k ? "active" : ""}
+                onClick={() => setTab(k)}
+              >
+                {t(key as MessageKey)}
+                {k === "custom" && packs.length > 0 ? <span className="nd-skin-tab-count">{packs.length}</span> : null}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="nd-skin-grid">
+          {tab !== "custom"
+            ? builtinSkins.map((sk) => (
+                <SkinCardBuiltin key={sk.id} id={sk.id} selected={draft.workbenchSkin === sk.id} pending={sk.pending} accent={draft.workbenchSkinAccent} onPick={() => pickSkin(sk.id)} />
+              ))
+            : null}
+          {tab !== "builtin"
+            ? packs.map((p) => (
+                <div key={p.id} className={`nd-skin-card nd-skin-card-pack ${draft.workbenchSkin === p.id ? "selected" : ""}`}>
+                  <button
+                    type="button"
+                    className="nd-skin-card-pick"
+                    onClick={() => pickSkin(p.id, p.accents)}
+                    title={p.description ?? p.name}
+                  >
+                    <span className="nd-skin-thumb">
+                      <PackThumb id={p.id} rev={p.rev} />
+                      {draft.workbenchSkin === p.id ? (
+                        <span className="nd-skin-check" aria-hidden>
+                          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round">
+                            <path d="M4 12.5l5 5L20 6.5" />
+                          </svg>
+                        </span>
+                      ) : null}
+                    </span>
+                    <span className="nd-skin-name">{p.name}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="nd-skin-card-del"
+                    title={t("settings.skin.packDelete")}
+                    aria-label={t("settings.skin.packDelete")}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      void handleDelete(p);
+                    }}
+                  >
+                    <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round">
+                      <path d="M5 5l14 14M19 5L5 19" />
+                    </svg>
+                  </button>
+                </div>
+              ))
+            : null}
+        </div>
+        {tab === "custom" && packs.length === 0 ? <p className="nd-skin-empty">{t("settings.skin.packEmpty")}</p> : null}
+      </section>
+
+      {/* 亮色/暗色只属于 default 皮肤（terminal / 皮肤包有自己的固定配色，不跟主题走）。
+          从「外观」设置移过来：选 default 皮肤时才出现这块配置。 */}
+      {draft.workbenchSkin === "default" ? (
+        <section className="nd-settings-group">
+          <div className="nd-settings-group-head">
+            <h3>{t("settings.theme")}</h3>
+          </div>
+          <div className="nd-settings-card">
+            <div className="nd-settings-row">
+              <div>
+                <h4>{t("settings.theme")}</h4>
+              </div>
+              <div className="nd-settings-seg" role="group" aria-label={t("settings.theme")}>
+                {THEMES.map((th) => (
+                  <button
+                    key={th}
+                    type="button"
+                    className={draft.theme === th ? "active" : ""}
+                    onClick={() => onCommit({ theme: th as ThemePreference })}
+                  >
+                    {t(`settings.theme.${th}` as MessageKey)}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        </section>
+      ) : null}
+
+      {skinAccents.length > 0 ? (
+        <section className="nd-settings-group">
+          <div className="nd-settings-group-head">
+            <h3>{t("settings.skin.accent")}</h3>
+          </div>
+          <div className="nd-skin-accents" role="group" aria-label={t("settings.skin.accent")}>
+            {skinAccents.map((a) => (
+              <button
+                key={a}
+                type="button"
+                className={`nd-skin-accent ${draft.workbenchSkinAccent === a ? "selected" : ""}`}
+                data-accent={a}
+                style={
+                  selectedPack?.accentColors?.[a]
+                    ? ({
+                        "--sw-bg": selectedPack.accentColors[a]!.bg,
+                        "--sw-fg": selectedPack.accentColors[a]!.fg,
+                        "--sw-accent": selectedPack.accentColors[a]!.accent,
+                      } as React.CSSProperties)
+                    : undefined
+                }
+                onClick={() => onCommit({ workbenchSkinAccent: a })}
+              >
+                <span className="nd-skin-swatch" aria-hidden>
+                  <i className="sw-title" />
+                  <i className="sw-line" />
+                  <i className="sw-line short" />
+                  <i className="sw-bar" />
+                  <span className="nd-skin-accent-check">
+                    <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M4 12.5l5 5L20 6.5" />
+                    </svg>
+                  </span>
+                </span>
+                {/* 内置变体与包变体走同一张译名表；包内自由命名（如 abyss）没条目时回落原文。 */}
+                {t(`settings.skin.accent.${a}` as MessageKey)}
+              </button>
+            ))}
+          </div>
+        </section>
+      ) : null}
+
+      {/* 背景图：包背景 + 自己上传的壁纸同一行；内置皮肤没有包背景时只剩上传格。 */}
+      <section className="nd-settings-group">
+        <div className="nd-settings-group-head">
+          <h3>{t("settings.skin.bg")}</h3>
+        </div>
+        <div className="nd-settings-card">
+          <SkinBgPicker
+            pack={selectedPack}
+            chosen={selectedPack ? draft.workbenchSkinBg[selectedPack.id] : undefined}
+            chosenWallpaper={draft.workbenchWallpaper}
+            onPick={(f, source) =>
+              source === "pack"
+                ? onCommit({
+                    ...(selectedPack
+                      ? { workbenchSkinBg: { ...draft.workbenchSkinBg, [selectedPack.id]: f } }
+                      : {}),
+                    workbenchWallpaper: "",
+                  })
+                : onCommit({ workbenchWallpaper: f })
+            }
+          />
+        </div>
+      </section>
+
+      {/* 定时换背景：设置页不再展示（改由顶栏皮肤快切弹层的下拉控制），
+          区块代码与文案保留，把 ROTATE_SECTION_IN_SETTINGS 改 true 即可回到设置页。 */}
+      {ROTATE_SECTION_IN_SETTINGS ? (
+        <section className="nd-settings-group">
+          <div className="nd-settings-group-head">
+            <h3>{t("settings.skin.wallpaperRotate")}</h3>
+          </div>
+          <div className="nd-settings-card">
+            <div className="nd-settings-row nd-wall-rotate-row">
+              <p>{t("settings.skin.wallpaperRotateHint")}</p>
+              <div className="nd-wall-rotate-seg" role="group" aria-label={t("settings.skin.wallpaperRotate")}>
+                {WALLPAPER_ROTATE_MIN.map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    className={draft.workbenchWallpaperRotateMin === m ? "active" : ""}
+                    onClick={() => onCommit({ workbenchWallpaperRotateMin: m })}
+                  >
+                    {t(m === 0 ? "settings.skin.wallpaperRotateOff" : (`settings.skin.wallpaperRotate.${m}` as MessageKey))}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        </section>
+      ) : null}
+
+      {tab === "custom" ? (
+        <section className="nd-settings-group">
+          <div className="nd-settings-group-head">
+            <h3>{t("settings.skin.custom")}</h3>
+          </div>
+          <button
+            type="button"
+            className="nd-skin-upload"
+            disabled={busy}
+            onClick={() => void handleInstall()}
+          >
+            <span className="nd-skin-upload-ico" aria-hidden>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M12 16V4m0 0l-4 4m4-4l4 4" />
+                <path d="M4 16v3a1 1 0 001 1h14a1 1 0 001-1v-3" />
+              </svg>
+            </span>
+            <span>
+              <span className="nd-skin-upload-title">{t("settings.skin.customUpload")}</span>
+            </span>
+          </button>
+          <button
+            type="button"
+            className="nd-skin-folder"
+            onClick={() => void invoke("skins:openFolder", {}).catch(() => {})}
+          >
+            {t("settings.skin.openFolder")}
+          </button>
+        </section>
+      ) : null}
+    </>
+  );
+}
+
+/** 包预览图缩略图：包声明了 preview 就显示真图，否则回落默认示意图。 */
+export function PackThumb({ id, rev }: { id: string; rev: number }) {
+  const url = useSkinPreview(id, rev, true);
+  if (url) return <img className="nd-skin-thumb-img" src={url} alt="" draggable={false} />;
+  return <DefaultThumb />;
+}
+
+/** 内置皮肤卡（default / terminal / aurora / whale-pond / mystic / food）。 */
+function SkinCardBuiltin({ id, selected, pending, accent, onPick }: {
+  id: WorkbenchSkin;
+  selected: boolean;
+  pending?: true;
+  accent: string;
+  onPick(): void;
+}) {
+  const t = useT();
+  return (
+    <button
+      type="button"
+      className={`nd-skin-card ${selected ? "selected" : ""}`}
+      disabled={pending}
+      onClick={onPick}
+    >
+      <span className="nd-skin-thumb">
+        {id === "terminal" ? (
+          <TerminalThumb accent={accent} />
+        ) : id === "aurora" ? (
+          <AuroraThumb accent={accent} />
+        ) : id === "default" ? (
+          <DefaultPreviewImg className="nd-skin-thumb-img" />
+        ) : id === "whale-pond" ? (
+          <img className="nd-skin-thumb-img" src={previewWhalePond} alt="" draggable={false} />
+        ) : (
+          <DefaultThumb />
+        )}
+        {pending ? <span className="nd-skin-badge-soon">{t("settings.skin.comingSoon")}</span> : null}
+        <span className="nd-skin-check" aria-hidden>
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M4 12.5l5 5L20 6.5" />
+          </svg>
+        </span>
+      </span>
+      <span className="nd-skin-name">{t(`settings.workbenchSkin.${id}` as MessageKey)}</span>
+    </button>
+  );
+}
+
+/* ---------------------------------------------------------------- */
+/* 预览：整壳快照（default 用语义变量跟随主题，terminal 固定磷光配色） */
+/* ---------------------------------------------------------------- */
+
+function SkinPreview({ skin, accent, packPreview }: { skin: WorkbenchSkin; accent: string; packPreview?: string | null }) {
+  // 皮肤包声明了预览图：大预览直接展示包图（作者对观感最诚实的表达）。
+  if (packPreview) {
+    return (
+      <div className="nd-skin-preview pack">
+        <img className="nd-skin-stage-img" src={packPreview} alt="" draggable={false} />
+      </div>
+    );
+  }
+  if (skin === "whale-pond") {
+    // 鲸池：整壳真机快照（鲸鱼壁纸 + 侧栏 + 消息流 + composer 全在图里）。
+    return (
+      <div className="nd-skin-preview pack">
+        <img className="nd-skin-stage-img" src={previewWhalePond} alt="" draggable={false} />
+      </div>
+    );
+  }
+  if (skin === "aurora") {
+    return (
+      <div className="nd-skin-preview aurora" style={auroraVars(accent)}>
+        <AuroraShell />
+      </div>
+    );
+  }
+  if (skin !== "terminal") {
+    // default 皮肤：真机截图快照，浅色/深色两套随主题切换。
+    return (
+      <div className="nd-skin-preview pack">
+        <DefaultPreviewImg className="nd-skin-stage-img" />
+      </div>
+    );
+  }
+  return (
+    <div className="nd-skin-preview tty" data-accent={accent}>
+      <TerminalShell />
+    </div>
+  );
+}
+
+/** 当前生效主题（App 写在 <html data-theme>；跟随系统时设置项是 "system"，这里读解析值）。 */
+function useResolvedTheme(): "light" | "dark" {
+  const [theme, setTheme] = useState<"light" | "dark">(() => (document.documentElement.dataset.theme === "dark" ? "dark" : "light"));
+  useEffect(() => {
+    const el = document.documentElement;
+    const obs = new MutationObserver(() => setTheme(el.dataset.theme === "dark" ? "dark" : "light"));
+    obs.observe(el, { attributes: true, attributeFilter: ["data-theme"] });
+    return () => obs.disconnect();
+  }, []);
+  return theme;
+}
+
+/** 默认皮肤预览图：浅色 / 深色两套真机截图，按当前主题取。 */
+export function DefaultPreviewImg({ className }: { className: string }) {
+  const theme = useResolvedTheme();
+  return <img className={className} src={theme === "dark" ? previewDefaultDark : previewDefaultLight} alt="" draggable={false} />;
+}
+
+function TerminalShell() {
+  return (
+    <>
+      <div className="nsp-titlebar">
+        <span className="nsp-logo tty" />
+        <span className="nsp-title">LAJI — TTY</span>
+        <span className="nsp-ctrls">
+          <i />
+          <i />
+          <i />
+        </span>
+      </div>
+      <div className="nsp-main">
+        <div className="nsp-tree tty">
+          <span className="nsp-tty-line hl">▸ fix-hmr ●</span>
+          <span className="nsp-tty-line">▸ vitest-run</span>
+          <span className="nsp-tty-line">▸ git-panel</span>
+          <span className="nsp-tty-line dim">3 sessions ⎇ main</span>
+        </div>
+        <div className="nsp-chat tty">
+          <span className="nsp-tty-line hl">❯ laji run --session fix-hmr</span>
+          <span className="nsp-tty-line">┌─ PLAN ─────────</span>
+          <span className="nsp-tty-line hl">│ polling=2s</span>
+          <span className="nsp-tty-line">└────────────────</span>
+          <span className="nsp-tty-line hl">❯ <span className="nsp-caret" /></span>
+        </div>
+        <div className="nsp-rail tty">
+          <i className="on" />
+          <i />
+          <i />
+          <span className="nsp-rail-spacer" />
+          <i />
+        </div>
+      </div>
+      <div className="nsp-statusline">
+        <span className="mode">NORMAL</span>
+        <span>⎇ main</span>
+        <span className="nsp-status-right">11:59</span>
+      </div>
+    </>
+  );
+}
+
+/* ------------------------------- */
+/* 卡片缩略图（迷你窗口示意）      */
+/* ------------------------------- */
+
+/** 皮肤卡缩略图；顶栏 SkinQuickPopover 复用。 */
+export function DefaultThumb() {
+  return (
+    <span className="nd-skin-thumb-win">
+      <span className="ntw-bar">
+        <i />
+        <i />
+      </span>
+      <span className="ntw-body">
+        <span className="ntw-side" />
+        <span className="ntw-main">
+          <span className="ntw-bubble left" />
+          <span className="ntw-bubble right" />
+          <span className="nsp-line w70" />
+          <span className="nsp-line w48" />
+        </span>
+      </span>
+    </span>
+  );
+}
+
+/** 终端皮肤卡缩略图；顶栏 SkinQuickPopover 复用。 */
+export function TerminalThumb({ accent }: { accent: string }) {
+  return (
+    <span className={`nd-skin-thumb-tty ${accent !== "green" ? accent : ""}`}>
+      <span className="hl">❯ laji run</span>
+      <span className="dim">[boot] vite ready</span>
+      <span>┌─ PLAN ──────</span>
+      <span className="hl">│ polling=2s</span>
+      <span>└─────────────</span>
+      <span className="hl">❯ <span className="nsp-caret" /></span>
+    </span>
+  );
+}
+
+/* ------------------------------- */
+/* aurora（清透玻璃）卡片与预览      */
+/* ------------------------------- */
+
+/** 主色 hue 与渐变尾 hue：CSS 侧只读 `--au-h` / `--au-h2` 两个数。 */
+const AURORA_HUES: Record<string, [number, number]> = {
+  sakura: [336, 268],
+  sky: [210, 186],
+  mint: [158, 188],
+  lilac: [268, 320],
+};
+
+function auroraVars(accent: string): CSSProperties {
+  const [h, h2] = AURORA_HUES[accent] ?? AURORA_HUES.sakura ?? [336, 268];
+  return { "--au-h": String(h), "--au-h2": String(h2) } as CSSProperties;
+}
+
+/** 皮肤卡缩略图：复用 `ntw-*` 骨架，只换配色。 */
+export function AuroraThumb({ accent }: { accent: string }) {
+  return (
+    <span className="nd-skin-thumb-win nd-au-thumb" style={auroraVars(accent)}>
+      <span className="ntw-bar">
+        <i />
+        <i />
+      </span>
+      <span className="ntw-body">
+        <span className="ntw-side" />
+        <span className="ntw-main">
+          <span className="ntw-bubble left" />
+          <span className="ntw-bubble right" />
+          <span className="nsp-line w70" />
+          <span className="nsp-line w48" />
+        </span>
+      </span>
+    </span>
+  );
+}
+
+/** 大预览：复用 `nsp-*` 骨架（与 TerminalShell 同构，不写终端字符）。 */
+function AuroraShell() {
+  return (
+    <>
+      <div className="nsp-titlebar">
+        <span className="nsp-logo" />
+        <span className="nsp-title">LAJI — AURORA</span>
+        <span className="nsp-ctrls">
+          <i />
+          <i />
+          <i />
+        </span>
+      </div>
+      <div className="nsp-main">
+        <div className="nsp-tree">
+          <span className="nsp-line w70" />
+          <span className="nsp-line w55" />
+          <span className="nsp-line w62" />
+          <span className="nsp-line w48" />
+        </div>
+        <div className="nsp-chat">
+          <span className="nsp-bubble left" />
+          <span className="nsp-bubble right" />
+          <span className="nsp-line w70" />
+          <span className="nsp-line w66" />
+        </div>
+        <div className="nsp-rail">
+          <i className="on" />
+          <i />
+          <i />
+          <span className="nsp-rail-spacer" />
+          <i />
+        </div>
+      </div>
+      <div className="nsp-statusline">
+        <span className="mode">AUTO</span>
+        <span>⎇ main</span>
+        <span className="nsp-status-right">11:59</span>
+      </div>
+    </>
+  );
+}

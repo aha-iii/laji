@@ -1,0 +1,501 @@
+// "Files" tab of the right panel: document tabs plus the Monaco viewer. A file
+// document loads its content from the main process (path containment enforced
+// there); a diff document carries both sides already.
+
+import { useEffect, useCallback, useRef, useState } from "react";
+
+import { Icon } from "@nerve-ext/webview/components/Icon";
+
+import type { EditorContext } from "@laji/client-core/shared/model";
+import type { FileContent } from "../../shared/desktop-messages";
+import { isImagePath } from "@laji/client-core/shared/prompt";
+import { FILE_READ_LIMIT_LABEL } from "../constants";
+import { invoke } from "../bridge";
+import { loadAttachmentPreview } from "../attachment-preview";
+import { useT } from "../i18n";
+import type { PlanChoice } from "@laji/client-core/shared/messages";
+
+import type { OpenDoc } from "../state/desktop";
+import { FileEditor } from "./FileViewer";
+import { PlanDocView } from "./PlanDocView";
+import { FileTypeIcon } from "./FileTypeIcon";
+
+interface Props {
+  docs: OpenDoc[];
+  activeDocId: string | null;
+  /** 工作区根：图片路径是工作区相对的，预览要按同一个根读取与缓存。 */
+  workspacePath: string;
+  theme: "light" | "dark";
+  tabCompletion: boolean;
+  onEditorContext(editor: EditorContext): void;
+  onActivate(id: string): void;
+  onClose(id: string): void;
+  onError(message: string): void;
+  onDecidePlan?(runId: string, callId: string, choice: PlanChoice, editedPlan: string): void;
+  onUpdatePlanDocDraft?(id: string, draftMarkdown: string): void;
+  onSetPlanDocEditing?(id: string, editing: boolean): void;
+  onOpenFile?(path: string): void;
+}
+
+export function FilesTab({
+  docs,
+  activeDocId,
+  workspacePath,
+  theme,
+  tabCompletion,
+  onEditorContext,
+  onActivate,
+  onClose,
+  onError,
+  onDecidePlan,
+  onUpdatePlanDocDraft,
+  onSetPlanDocEditing,
+  onOpenFile,
+}: Props) {
+  const t = useT();
+  const active = docs.find((d) => d.id === activeDocId) ?? null;
+  const [dirtyPaths, setDirtyPaths] = useState<Set<string>>(() => new Set());
+
+  const setPathDirty = useCallback((path: string, dirty: boolean) => {
+    setDirtyPaths((prev) => {
+      const has = prev.has(path);
+      if (dirty === has) return prev;
+      const next = new Set(prev);
+      if (dirty) next.add(path);
+      else next.delete(path);
+      return next;
+    });
+  }, []);
+
+  return (
+    <div className="nd-panel-body">
+      {docs.length > 0 && (
+        <div className="nd-doc-tabs">
+          {docs.map((doc) => (
+            <button
+              key={doc.id}
+              className={`nd-doc-tab${doc.kind === "plan" ? " nd-doc-tab-plan" : ""}${doc.id === active?.id ? " active" : ""}`}
+              onClick={() => onActivate(doc.id)}
+              title={docTitle(doc)}
+            >
+              {doc.kind === "file" ? (
+                <FileTypeIcon path={doc.path} size={12} />
+              ) : (
+                <Icon name={doc.kind === "diff" ? "diff" : "layers"} size={11} />
+              )}
+              {doc.kind === "file" && dirtyPaths.has(doc.path) ? <span className="nd-doc-dirty" aria-hidden /> : null}
+              <span>{docLabel(doc)}</span>
+              <span
+                className="icon-btn"
+                role="button"
+                tabIndex={0}
+                title={t("editor.closeTab")}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onClose(doc.id);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.stopPropagation();
+                    onClose(doc.id);
+                  }
+                }}
+              >
+                <Icon name="x" size={10} />
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
+      {active === null ? (
+        <div className="nd-panel-empty">{t("editor.empty")}</div>
+      ) : active.kind === "plan" ? (
+        <PlanDocView
+          doc={active}
+          onDraftChange={(draft) => onUpdatePlanDocDraft?.(active.id, draft)}
+          onSetEditing={(editing) => onSetPlanDocEditing?.(active.id, editing)}
+          onDecide={onDecidePlan ?? (() => undefined)}
+          onOpenFile={onOpenFile}
+        />
+      ) : isImagePath(active.path) ? (
+        <ImageFileDocument path={active.path} workspacePath={workspacePath} onError={onError} />
+      ) : (
+        <TextFileDocument
+          path={active.path}
+          line={active.line}
+          endLine={active.endLine}
+          revealSeq={active.revealSeq}
+          theme={theme}
+          tabCompletion={tabCompletion}
+          onEditorContext={onEditorContext}
+          onDirtyChange={setPathDirty}
+          onError={onError}
+        />
+      )}
+    </div>
+  );
+}
+
+function TextFileDocument({
+  path,
+  line,
+  endLine,
+  revealSeq,
+  theme,
+  tabCompletion,
+  onEditorContext,
+  onDirtyChange,
+  onError,
+}: {
+  path: string;
+  line?: number;
+  endLine?: number;
+  revealSeq?: number;
+  theme: "light" | "dark";
+  tabCompletion: boolean;
+  onEditorContext(editor: EditorContext): void;
+  onDirtyChange(path: string, dirty: boolean): void;
+  onError(message: string): void;
+}) {
+  const t = useT();
+  const [content, setContent] = useState<FileContent | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
+  const [currentValue, setCurrentValue] = useState("");
+  const [dirty, setDirty] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const savedContentRef = useRef("");
+
+  useEffect(() => {
+    let cancelled = false;
+    setContent(null);
+    setFailed(null);
+    setDirty(false);
+    onDirtyChange(path, false);
+    invoke("files:read", { path }).then(
+      (c) => {
+        if (cancelled) return;
+        const file = c as FileContent;
+        setContent(file);
+        savedContentRef.current = file.content;
+        setCurrentValue(file.content);
+      },
+      (e: unknown) => {
+        if (cancelled) return;
+        const detail = e instanceof Error ? e.message : String(e);
+        setFailed(detail);
+        if (!/ENOENT|no such file/i.test(detail)) {
+          onError(t("editor.loadError", { path, detail }));
+        }
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [path, onError, onDirtyChange, t]);
+
+  const markDirty = useCallback(
+    (next: string) => {
+      setCurrentValue(next);
+      const isDirty = next !== savedContentRef.current;
+      setDirty(isDirty);
+      onDirtyChange(path, isDirty);
+    },
+    [path, onDirtyChange],
+  );
+
+  const save = useCallback(async () => {
+    if (!dirty || saving || content?.truncated) return;
+    setSaving(true);
+    try {
+      await invoke("files:write", { path, content: currentValue });
+      savedContentRef.current = currentValue;
+      setDirty(false);
+      onDirtyChange(path, false);
+    } catch (e: unknown) {
+      const detail = e instanceof Error ? e.message : String(e);
+      onError(t("editor.saveFailed", { path, detail }));
+    } finally {
+      setSaving(false);
+    }
+  }, [content?.truncated, currentValue, dirty, onDirtyChange, onError, path, saving, t]);
+
+  if (failed !== null) return <div className="nd-panel-empty">{t("editor.loadError", { path, detail: failed })}</div>;
+  if (content === null) return <div className="nd-panel-empty">{t("sidebar.tasks.loading")}</div>;
+  if (content.binary) return <BinaryFileFallback />;
+
+  const editable = !content.truncated;
+
+  return (
+    <>
+      {content.truncated ? <FileTruncatedBanner /> : null}
+      <FileEditor
+        key={path}
+        path={path}
+        content={content.content}
+        theme={theme}
+        line={line}
+        endLine={endLine}
+        revealSeq={revealSeq}
+        tabCompletion={tabCompletion}
+        editable={editable}
+        onChange={markDirty}
+        onSave={() => void save()}
+        onEditorContext={onEditorContext}
+      />
+    </>
+  );
+}
+
+/** `"fit"` = 适应窗口（宽度由容器决定），数字 = 相对原始像素的缩放倍数。 */
+type ImageZoom = "fit" | number;
+
+const IMAGE_ZOOM_MIN = 0.1;
+const IMAGE_ZOOM_MAX = 8;
+const IMAGE_ZOOM_STEP = 1.25;
+
+function clampImageZoom(zoom: number): number {
+  return Math.min(IMAGE_ZOOM_MAX, Math.max(IMAGE_ZOOM_MIN, zoom));
+}
+
+function ImageFileDocument({ path, workspacePath, onError }: { path: string; workspacePath: string; onError(message: string): void }) {
+  const t = useT();
+  const [url, setUrl] = useState<string | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
+  const [zoom, setZoom] = useState<ImageZoom>("fit");
+  /** naturalWidth，放大时需要按原始像素算宽度。 */
+  const [natural, setNatural] = useState(0);
+  /** 当前实际显示比例：fit 时图片宽度由容器决定，只能量出来。 */
+  const [shown, setShown] = useState(1);
+  const [panning, setPanning] = useState(false);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const imgRef = useRef<HTMLImageElement | null>(null);
+  const panRef = useRef<{ x: number; y: number; left: number; top: number } | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    setUrl(null);
+    setFailed(null);
+    setZoom("fit");
+    setNatural(0);
+    setShown(1);
+    void loadAttachmentPreview(workspacePath, path).then(
+      (previewUrl) => {
+        if (cancelled) return;
+        if (!previewUrl) {
+          setFailed(t("editor.imageUnavailable"));
+          return;
+        }
+        setUrl(previewUrl);
+      },
+      (e: unknown) => {
+        if (cancelled) return;
+        const detail = e instanceof Error ? e.message : String(e);
+        setFailed(detail);
+        if (!/ENOENT|no such file/i.test(detail)) {
+          onError(t("editor.loadError", { path, detail }));
+        }
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [path, workspacePath, onError, t]);
+
+  const measure = useCallback(() => {
+    const img = imgRef.current;
+    if (!img || img.naturalWidth === 0) return;
+    setShown(img.getBoundingClientRect().width / img.naturalWidth);
+  }, []);
+
+  // fit 时容器大小一变（面板拖宽、文档区换尺寸），百分比要跟着量。
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [measure, url, zoom]);
+
+  /** 缩放到指定比例（以容器内 `anchor` 点为不动点），或回到适应窗口。 */
+  const zoomTo = useCallback((next: ImageZoom, anchor?: { x: number; y: number }) => {
+    const el = scrollRef.current;
+    const img = imgRef.current;
+    if (next === "fit") {
+      setZoom("fit");
+      if (el) {
+        el.scrollLeft = 0;
+        el.scrollTop = 0;
+      }
+      return;
+    }
+    if (!el || !img || img.naturalWidth === 0) {
+      setZoom(next);
+      return;
+    }
+    const box = el.getBoundingClientRect();
+    const ax = anchor?.x ?? box.width / 2;
+    const ay = anchor?.y ?? box.height / 2;
+    const ratio = (img.naturalWidth * next) / img.getBoundingClientRect().width;
+    setZoom(next);
+    // 等 React 提交新宽度后再挪滚动位置，锚点才不会漂。
+    requestAnimationFrame(() => {
+      el.scrollLeft = (el.scrollLeft + ax) * ratio - ax;
+      el.scrollTop = (el.scrollTop + ay) * ratio - ay;
+    });
+  }, []);
+
+  // 滚轮缩放（VS Code 图片预览的手感）。React 把 wheel 绑成 passive，
+  // 这里必须自己挂一个非 passive 的监听才能 preventDefault。
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el || url === null) return;
+    const onWheel = (e: WheelEvent) => {
+      // Ctrl/Cmd + 滚轮是应用级页面缩放，不抢。
+      if (e.ctrlKey || e.metaKey) return;
+      const img = imgRef.current;
+      if (!img || img.naturalWidth === 0) return;
+      e.preventDefault();
+      const box = el.getBoundingClientRect();
+      const factor = Math.exp(-e.deltaY * 0.0015);
+      const next = clampImageZoom((img.getBoundingClientRect().width * factor) / img.naturalWidth);
+      zoomTo(next, { x: e.clientX - box.left, y: e.clientY - box.top });
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, [url, zoomTo]);
+
+  if (failed !== null) {
+    return <div className="nd-panel-empty">{t("editor.imageUnavailable")}</div>;
+  }
+  if (url === null) return <div className="nd-panel-empty">{t("sidebar.tasks.loading")}</div>;
+
+  const canZoom = natural > 0;
+  const fitted = zoom === "fit";
+  const pct = Math.round(shown * 100);
+
+  return (
+    <div className="nd-image-view">
+      <div className="nd-image-toolbar">
+        <button
+          type="button"
+          className="nd-image-zoom-btn"
+          title={t("editor.imageZoomOut")}
+          aria-label={t("editor.imageZoomOut")}
+          disabled={!canZoom || shown <= IMAGE_ZOOM_MIN + 1e-6}
+          onClick={() => zoomTo(clampImageZoom(shown / IMAGE_ZOOM_STEP))}
+        >
+          <Icon name="minus" size={14} />
+        </button>
+        <button
+          type="button"
+          className="nd-image-zoom-btn nd-image-zoom-pct"
+          title={t("editor.imageActualSize")}
+          onClick={() => zoomTo(1)}
+        >
+          {pct}%
+        </button>
+        <button
+          type="button"
+          className="nd-image-zoom-btn"
+          title={t("editor.imageZoomIn")}
+          aria-label={t("editor.imageZoomIn")}
+          disabled={!canZoom || shown >= IMAGE_ZOOM_MAX - 1e-6}
+          onClick={() => zoomTo(clampImageZoom(shown * IMAGE_ZOOM_STEP))}
+        >
+          <Icon name="plus" size={14} />
+        </button>
+        <button
+          type="button"
+          className="nd-image-zoom-btn nd-image-zoom-fit"
+          title={t("editor.imageFit")}
+          disabled={fitted}
+          onClick={() => zoomTo("fit")}
+        >
+          {t("editor.imageFit")}
+        </button>
+      </div>
+      <div
+        ref={scrollRef}
+        className={`nd-image-preview${panning ? " is-panning" : ""}`}
+        onPointerDown={(e) => {
+          const el = scrollRef.current;
+          if (fitted || e.button !== 0 || !el) return;
+          panRef.current = { x: e.clientX, y: e.clientY, left: el.scrollLeft, top: el.scrollTop };
+          el.setPointerCapture(e.pointerId);
+          setPanning(true);
+        }}
+        onPointerMove={(e) => {
+          const el = scrollRef.current;
+          const pan = panRef.current;
+          if (!el || pan === null) return;
+          el.scrollLeft = pan.left - (e.clientX - pan.x);
+          el.scrollTop = pan.top - (e.clientY - pan.y);
+        }}
+        onPointerUp={(e) => {
+          const el = scrollRef.current;
+          panRef.current = null;
+          setPanning(false);
+          if (el?.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId);
+        }}
+        onPointerCancel={() => {
+          panRef.current = null;
+          setPanning(false);
+        }}
+      >
+        <div className="nd-image-stage">
+          <img
+            ref={imgRef}
+            src={url}
+            alt={basename(path)}
+            className={fitted ? "is-fit" : undefined}
+            style={fitted || natural === 0 ? undefined : { width: Math.round(natural * zoom) }}
+            onLoad={(e) => {
+              setNatural(e.currentTarget.naturalWidth);
+              measure();
+            }}
+            // 双击在「适应窗口」和 1:1 之间切换，和 VS Code 一致。
+            onDoubleClick={() => zoomTo(zoom === "fit" ? 1 : "fit")}
+          />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function BinaryFileFallback() {
+  const t = useT();
+  return <div className="nd-panel-empty">{t("editor.binary")}</div>;
+}
+
+/** Shown only when read_file hit the size cap; filename lives on the doc tab.
+ *  Editing stays available via Ctrl+S — no toolbar buttons by user request. */
+function FileTruncatedBanner() {
+  const t = useT();
+  return (
+    <div className="nd-doc-toolbar">
+      <span className="error-text">{t("editor.truncated", { limit: FILE_READ_LIMIT_LABEL })}</span>
+    </div>
+  );
+}
+
+function basename(p: string): string {
+  const i = p.lastIndexOf("/");
+  return i < 0 ? p : p.slice(i + 1);
+}
+
+function docLabel(doc: OpenDoc): string {
+  if (doc.kind === "diff") return doc.title;
+  if (doc.kind === "plan") {
+    const i = doc.virtualPath.lastIndexOf("/");
+    return i < 0 ? doc.virtualPath : doc.virtualPath.slice(i + 1);
+  }
+  const i = doc.path.lastIndexOf("/");
+  return i < 0 ? doc.path : doc.path.slice(i + 1);
+}
+
+function docTitle(doc: OpenDoc): string {
+  if (doc.kind === "diff") return doc.title;
+  if (doc.kind === "plan") return doc.virtualPath;
+  return doc.path;
+}

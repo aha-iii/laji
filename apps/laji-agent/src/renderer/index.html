@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark" data-ui-style="laji">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <title>Laji</title>
+    <script>
+      (function () {
+        if (/\bElectron\b/i.test(navigator.userAgent)) return;
+        document.documentElement.dataset.host = "browser";
+        var z = 1.4;
+        try {
+          var q = new URLSearchParams(location.search).get("uiScale");
+          if (q) {
+            var qn = Number(q);
+            if (qn >= 1 && qn <= 2) z = qn;
+          } else {
+            var s = localStorage.getItem("laji.browserDevZoom");
+            if (s) {
+              var n = Number(s);
+              if (n >= 1 && n <= 2) z = n;
+            }
+          }
+        } catch (e) {}
+        document.documentElement.style.setProperty("--laji-browser-scale", String(z));
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="./main.tsx"></script>
+  </body>
+</html>

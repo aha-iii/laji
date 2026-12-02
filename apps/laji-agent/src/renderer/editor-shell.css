@@ -1,0 +1,898 @@
+/* Full-screen Editor view (@laji/workbench WorkbenchShell `.ed-*`). */
+
+.nd-body-editor {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+}
+
+.nd-editor-shell {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  background: var(--nd-bg);
+  color: var(--laji-foreground);
+  overflow: hidden;
+}
+
+.nd-editor-shell > * {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+}
+
+.ed-root {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--nd-bg);
+  color: var(--laji-foreground);
+}
+
+.ed-activity-bar {
+  width: 48px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 8px 0;
+  border-right: 1px solid var(--nd-border);
+  background: var(--laji-sideBar-background);
+}
+
+.ed-activity-btn {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--laji-descriptionForeground);
+  cursor: pointer;
+}
+
+.ed-activity-btn:hover {
+  color: var(--laji-foreground);
+}
+
+.ed-activity-btn.active {
+  color: var(--laji-foreground);
+  box-shadow: inset 3px 0 0 var(--nd-accent);
+}
+
+.ed-activity-brand {
+  margin-bottom: 6px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--nd-border);
+}
+
+.ed-activity-brand.active {
+  box-shadow: none;
+  background: color-mix(in srgb, var(--nd-accent) 12%, transparent);
+}
+
+.ed-activity-badge {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3px;
+  border-radius: 8px;
+  background: var(--nd-accent);
+  color: var(--nv-accent-fg, #fff);
+  font-size: 9px;
+  line-height: 14px;
+  text-align: center;
+}
+
+.ed-sidebar-placeholder {
+  flex: 1;
+  padding: 16px;
+  font-size: 13px;
+}
+
+.ed-scm,
+.ed-scm-loading,
+.ed-scm-empty {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.ed-scm-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--nd-border);
+  font-size: 12px;
+}
+
+.ed-scm-branch {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ed-scm-clean {
+  padding: 12px;
+  font-size: 12px;
+}
+
+.ed-scm-list {
+  list-style: none;
+  margin: 0;
+  padding: 4px 0;
+}
+
+.ed-scm-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 4px 12px;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ed-scm-row:hover {
+  background: var(--laji-list-hoverBackground);
+}
+
+.ed-scm-badge {
+  flex: none;
+  width: 16px;
+  font-weight: 600;
+  font-size: 11px;
+}
+
+.ed-scm-badge.scm-m {
+  color: var(--laji-gitDecoration-modifiedResourceForeground, #e2c08d);
+}
+
+.ed-scm-badge.scm-a,
+.ed-scm-badge.scm-u {
+  color: var(--laji-gitDecoration-addedResourceForeground, #81b88b);
+}
+
+.ed-scm-badge.scm-d {
+  color: var(--laji-gitDecoration-deletedResourceForeground, #c74e39);
+}
+
+.ed-scm-path {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ed-sidebar {
+  width: var(--nd-sidebar-width, 260px);
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid var(--nd-border);
+  background: var(--laji-sideBar-background);
+  min-height: 0;
+  overflow: hidden;
+  position: relative;
+}
+
+.ed-sidebar > .nd-tree {
+  flex: 1;
+  min-height: 0;
+}
+
+.ed-sidebar-resizer {
+  position: absolute;
+  right: -3px;
+  top: 0;
+  bottom: 0;
+  width: 6px;
+  cursor: col-resize;
+  z-index: 2;
+}
+
+.ed-sidebar-resizer:hover {
+  background: var(--nd-accent-soft);
+}
+
+.ed-sidebar-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  min-height: 40px;
+  font-weight: 600;
+  border-bottom: 1px solid var(--nd-border);
+  -webkit-app-region: drag;
+}
+
+.ed-sidebar-head .icon-btn {
+  -webkit-app-region: no-drag;
+}
+
+.ed-explorer-label {
+  padding: 6px 12px 4px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--laji-descriptionForeground);
+}
+
+.ed-brand {
+  flex: 1;
+}
+
+.ed-empty {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ed-main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.ed-topbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 12px;
+  min-height: 40px;
+  border-bottom: 1px solid var(--nd-border);
+  background: var(--laji-sideBar-background);
+  -webkit-app-region: drag;
+}
+
+.ed-topbar .icon-btn {
+  -webkit-app-region: no-drag;
+}
+
+:root[data-platform="win32"] .ed-topbar,
+:root[data-platform="linux"] .ed-topbar {
+  padding-right: 140px;
+}
+
+.ed-topbar-title {
+  font-weight: 600;
+}
+
+.ed-topbar-path {
+  font-size: 12px;
+  max-width: 40vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ed-topbar .spacer {
+  flex: 1;
+}
+
+.ed-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.ed-editor {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.ed-editor.with-bottom-panel {
+  flex: 1;
+}
+
+.ed-main-row {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+  min-width: 0;
+}
+
+.ed-center-column {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.ed-agent-panel,
+.ed-left-panel,
+.ed-right-panel {
+  width: min(460px, 42vw);
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--laji-sideBar-background, var(--nd-bg));
+}
+
+.ed-left-panel {
+  border-right: 1px solid var(--nd-border);
+}
+
+.ed-right-panel {
+  border-left: 1px solid var(--nd-border);
+}
+
+.ed-chat-panel {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.ed-chat-header {
+  flex: none;
+  display: flex;
+  align-items: center;
+  min-height: 35px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--nd-border);
+  background: var(--laji-sideBar-background, var(--nd-bg));
+}
+
+.ed-chat-header-title {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--laji-sideBarTitle-foreground, var(--laji-foreground));
+}
+
+.ed-sessions-block {
+  flex: none;
+  border-bottom: 1px solid var(--nd-border);
+  background: var(--laji-sideBar-background, var(--nd-bg));
+}
+
+.ed-sessions-head {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 28px;
+  padding: 0 8px 0 16px;
+}
+
+.ed-sessions-label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--laji-descriptionForeground);
+}
+
+.ed-sessions-head .icon-btn.active {
+  background: var(--nd-accent-soft);
+  color: var(--laji-foreground);
+}
+
+.ed-chat-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  /* Paint the same canvas token as the Agent window (.nd-root → --nd-bg). Do NOT use
+     `transparent` here: the chat body sits inside .ed-agent-panel, whose
+     --laji-sideBar-background is #f5f5f5 in the IDE's light theme — transparency
+     would show that gray instead of the Agent window's white canvas. */
+  background: var(--nd-bg);
+}
+
+.ed-chat-body > .nd-column {
+  flex: 1;
+  min-height: 0;
+}
+
+.ed-chat-body .nd-column > .chat-column {
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+.ed-chat-body .nd-column > .chat-column > .workspace-symmetric {
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+.ed-chat-body .nd-home,
+.ed-chat-body .nd-conversation-scroll {
+  flex: 1;
+  min-height: 0;
+}
+
+/* Composer / run-status / conversation styling is intentionally NOT overridden here:
+   the editor panel must match the Agent window exactly, so it inherits the shared
+   Laji theme rules (padding, radii, background, rail width). Only flex/box layout
+   that the smaller editor panel needs is declared above. */
+
+.nd-home-panel {
+  justify-content: flex-end;
+  align-items: stretch;
+  padding: 12px;
+  overflow: hidden;
+}
+
+.nd-home-panel .nd-home-inner {
+  max-width: none;
+  flex: 1;
+  min-height: 0;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.nd-home-panel .nd-scene-row,
+.nd-home-panel .nd-quick-row {
+  flex: none;
+  flex-wrap: wrap;
+}
+
+.nd-home-panel .nd-home-composer-wrap {
+  margin-top: auto;
+  flex: none;
+  width: 100%;
+}
+
+.ed-session-strip {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 6px 6px 12px;
+  min-height: 32px;
+}
+
+.ed-session-scroll {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.ed-session-loading,
+.ed-session-empty {
+  padding: 0 8px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.ed-session-tab-wrap {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+  max-width: 160px;
+}
+
+.ed-session-tab-wrap.active .ed-session-tab {
+  background: var(--nd-accent-soft);
+  color: var(--laji-foreground);
+}
+
+.ed-session-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 160px;
+  padding: 4px 8px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--laji-descriptionForeground);
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.ed-session-tab:hover {
+  background: var(--laji-list-hoverBackground);
+  color: var(--laji-foreground);
+}
+
+.ed-session-tab-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ed-session-tab-wrap .ed-session-tab-close {
+  position: absolute;
+  right: 2px;
+  top: 50%;
+  transform: translateY(-50%);
+  opacity: 0;
+  width: 18px;
+  height: 18px;
+}
+
+.ed-session-tab-wrap:hover .ed-session-tab-close,
+.ed-session-tab-wrap.active .ed-session-tab-close {
+  opacity: 1;
+}
+
+.ed-session-tab-wrap:hover .ed-session-tab,
+.ed-session-tab-wrap.active .ed-session-tab {
+  padding-right: 22px;
+}
+
+.ed-session-new,
+.ed-session-refresh {
+  flex: none;
+}
+
+.ed-chat-loading,
+.ed-chat-error {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 16px;
+}
+
+.ed-panel-placeholder {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  font-size: 13px;
+}
+
+.ed-topbar .icon-btn.active {
+  color: var(--nd-accent);
+  background: var(--nd-accent-soft);
+}
+
+.ed-editor .nd-panel-body {
+  flex: 1;
+  min-height: 0;
+}
+
+.ed-bottom-panel {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--nd-border);
+  background: var(--laji-sideBar-background);
+}
+
+.ed-bottom-panel .ed-panel-tabs {
+  flex: none;
+  min-height: 32px;
+}
+
+.ed-bottom-panel .ed-panel-tabs .nd-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ed-panel-toggle .chev-up {
+  transform: rotate(-90deg);
+}
+
+.ed-bottom-resizer {
+  height: 4px;
+  flex: none;
+  cursor: row-resize;
+}
+
+.ed-bottom-resizer:hover {
+  background: var(--nd-accent-soft);
+}
+
+.ed-bottom-body {
+  flex: none;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.ed-bottom-body .ed-terminal-panel {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.ed-terminal-toolbar {
+  display: flex;
+  align-items: stretch;
+  gap: 0;
+  min-height: 35px;
+  padding: 0 6px 0 0;
+  border-bottom: 1px solid var(--nd-border);
+  background: var(--laji-editorGroupHeader-tabsBackground, var(--laji-panel-background, #f3f3f3));
+  flex: none;
+}
+
+.ed-terminal-toolbar .spacer {
+  flex: 1;
+  min-width: 8px;
+}
+
+.ed-terminal-tabs {
+  display: flex;
+  align-items: flex-end;
+  gap: 0;
+  overflow-x: auto;
+  min-width: 0;
+  flex: 1;
+  padding-left: 4px;
+  scrollbar-width: none;
+}
+
+.ed-terminal-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.ed-terminal-tab-wrap {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  height: 35px;
+  max-width: 200px;
+  border-top: 1px solid transparent;
+}
+
+.ed-terminal-tab-wrap:not(.active):hover {
+  background: var(--laji-list-hoverBackground, color-mix(in srgb, var(--laji-foreground) 4%, transparent));
+}
+
+.ed-terminal-tab-wrap.active {
+  background: var(--laji-terminal-background, #1e1e1e);
+  border-top-color: var(--laji-focusBorder, var(--nd-accent, #007fd4));
+}
+
+.ed-terminal-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 100%;
+  padding: 0 2px 0 10px;
+  border: none;
+  background: transparent;
+  color: var(--laji-descriptionForeground);
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+  min-width: 0;
+}
+
+.ed-terminal-tab-wrap.active .ed-terminal-tab {
+  color: var(--laji-terminal-foreground, #cccccc);
+}
+
+.ed-terminal-tab span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ed-terminal-tab-close {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin-right: 4px;
+  border-radius: 3px;
+  opacity: 0;
+  color: inherit;
+}
+
+.ed-terminal-tab-wrap:hover .ed-terminal-tab-close,
+.ed-terminal-tab-wrap.active .ed-terminal-tab-close {
+  opacity: 0.65;
+}
+
+.ed-terminal-tab-wrap .ed-terminal-tab-close:hover {
+  opacity: 1;
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+
+.ed-terminal-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  flex: none;
+  position: relative;
+  align-self: center;
+  padding-left: 8px;
+  margin: 5px 0;
+  border-left: 1px solid var(--nd-border);
+}
+
+.ed-terminal-actions .icon-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 4px;
+  color: var(--laji-icon-foreground, var(--laji-foreground));
+  box-shadow: none;
+}
+
+.ed-terminal-actions .icon-btn:hover:not(:disabled) {
+  background: var(--laji-toolbar-hoverBackground, var(--laji-list-hoverBackground));
+  box-shadow: none;
+}
+
+.ed-terminal-profile-wrap {
+  position: relative;
+}
+
+.ed-terminal-profile-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 8px;
+  margin-right: 2px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--laji-foreground);
+  font-size: 12px;
+  cursor: pointer;
+  max-width: 168px;
+}
+
+.ed-terminal-profile-btn:hover {
+  background: var(--laji-toolbar-hoverBackground, var(--laji-list-hoverBackground));
+}
+
+.ed-terminal-profile-btn span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ed-terminal-profile-chev {
+  flex: none;
+  opacity: 0.75;
+  transform: rotate(90deg);
+}
+
+.ed-terminal-profile-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 20;
+  min-width: 220px;
+  max-height: 280px;
+  overflow-y: auto;
+  border: 1px solid var(--nd-border);
+  border-radius: 6px;
+  background: var(--laji-menu-background, var(--laji-sideBar-background));
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
+  padding: 4px;
+}
+
+.ed-terminal-profile-item {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 6px 10px 6px 28px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  position: relative;
+}
+
+.ed-terminal-profile-item:hover {
+  background: var(--laji-list-hoverBackground);
+}
+
+.ed-terminal-profile-item.active {
+  background: var(--laji-list-activeSelectionBackground, var(--nd-accent-soft));
+}
+
+.ed-terminal-profile-item.active::before {
+  content: "";
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  width: 5px;
+  height: 9px;
+  border: solid var(--laji-focusBorder, var(--nd-accent));
+  border-width: 0 1.5px 1.5px 0;
+  transform: translateY(-60%) rotate(45deg);
+}
+
+.ed-terminal-instances {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+}
+
+.ed-terminal-instances .nd-terminal,
+.ed-terminal-instances .nd-terminal-error {
+  position: absolute;
+  inset: 0;
+}
+
+.ed-terminal-instances .nd-terminal.hidden,
+.ed-terminal-instances .nd-terminal-error.hidden {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.ed-bottom-body .nd-terminal {
+  flex: 1;
+  min-height: 0;
+}
+
+.ed-empty-editor {
+  flex-direction: column;
+  gap: 8px;
+  max-width: 420px;
+  margin: 0 auto;
+  line-height: 1.55;
+}
+
+.ed-empty-editor::before {
+  content: "";
+  display: block;
+  width: 48px;
+  height: 48px;
+  margin-bottom: 4px;
+  opacity: 0.35;
+  background: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8'%3E%3Cpath d='M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+}
+
+.ed-editor .nd-doc-tabs {
+  background: var(--laji-editor-background);
+}
+
+.ed-editor .nd-panel-body {
+  background: var(--laji-editor-background);
+}
+
+.nd-tree-row .chev.open {
+  transform: rotate(90deg);
+}
+
+/* 轮次导航：单行 ellipsis（覆盖 legacy line-clamp；完整文案在 title）。 */
+.nd-root.nd-ui-laji .chat-turn-nav-item-label {
+  display: block;
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}

@@ -1,0 +1,263 @@
+# electron-builder configuration.
+#
+# Layout of a packaged app:
+#   resources/app.asar            main + preload + renderer bundles, dist/proto
+#   resources/bin/laji[d]  daemon sidecar (see extraResources below)
+#   resources/laji-path.ps1      PATH helper used by the Windows installer
+#   resources/app-update.yml      written only when `publish` resolves to a real feed
+#
+# Build order: `npm run predist` (esbuild + vite + icons) then `electron-builder`.
+# Windows packaging goes through `scripts/build-windows.ps1`, which cross-compiles
+# the daemon in WSL, sets the environment variables read below and runs this file.
+
+appId: com.nerve.laji.agent
+productName: Laji Agent
+copyright: Laji contributors
+
+directories:
+  output: release
+  buildResources: build
+
+# Only the built output and the runtime dependencies go into the asar. node-pty and
+# koffi are native addons and must stay unpacked so `.node` files load from disk.
+files:
+  - dist/**/*
+  - package.json
+  - "!**/*.map"
+
+asarUnpack:
+  - "**/node_modules/node-pty/**"
+  - "**/node_modules/koffi/**"
+  # Startup intro video: media read through file:// from inside the asar is not
+  # reliable (Chromium wants random access for playback), so the clip stays on
+  # disk. Electron redirects the relative path in intro.html to app.asar.unpacked.
+  - "**/dist/splash/media/**"
+  # dsh 桥：脚本路径会交给引擎去 spawn（Electron 以 ELECTRON_RUN_AS_NODE 跑），
+  # asar 内的路径外部 Node 读不到，所以必须解到 app.asar.unpacked。
+  - "**/dist/bridge/**"
+
+# Native deps: node-pty is rebuilt for the Electron ABI by
+# `npm run rebuild:native`, which reports a missing toolchain with the fix for
+# the platform. electron-builder's own rebuild pass would run node-gyp again and
+# fail the whole packaging where that toolchain is absent, even though the app
+# only loses the integrated terminal.
+npmRebuild: false
+
+compression: normal
+
+# `laji://open?workspace=<path>` deep links (src/shared/deep-link.ts). The
+# NSIS installer writes the per-user URL handler registry keys; macOS gets the
+# CFBundleURLTypes entry. The app also calls `setAsDefaultProtocolClient` on start.
+protocols:
+  - name: Laji Agent
+    schemes:
+      - laji-agent
+
+# Engine sidecar: `laji` CLI (`daemon start` → `serve`) plus optional `laji_host`
+# cdylib for in-process Desktop. Build before packaging:
+#   cargo build --release -p laji -p laji-host
+# The lists are per platform because the file names differ on Windows.
+
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+    - target: msi
+      arch:
+        - x64
+  executableName: LajiAgent
+  # Multi-size .ico (16…256 px) produced by scripts/gen-icon.mjs; NSIS, the MSI
+  # and the Windows shell all read it. A PNG-only icon would be upscaled.
+  icon: build/icon.ico
+  artifactName: ${productName}-${version}-${arch}.${ext}
+  # NERVE_WIN_BIN_DIR: directory holding both Windows binaries. It must be
+  # relative to this file — electron-builder resolves `from` against the project
+  # directory, so an absolute path would be appended to it and the sidecar would
+  # be missing with a warning only. `scripts/build-windows.ps1` sets the WSL
+  # cross-build directory (`../../target/x86_64-pc-windows-gnullvm/release`); a
+  # native MSVC build (CI, windows-latest) sets `../../target/release`.
+  extraResources:
+    # 托盘 / 窗口图标。必须是 resources/ 下的真实文件：nativeImage 的文件加载器不认
+    # asar 内部路径，读到空图时 Windows 只画一个空白托盘槽（index.ts 的 iconPath）。
+    - from: build/icon.png
+      to: icon.png
+    - from: ${env.NERVE_WIN_BIN_DIR}/laji.exe
+      to: bin/laji.exe
+    - from: ${env.NERVE_WIN_BIN_DIR}/laji_host.dll
+      to: bin/laji_host.dll
+    - from: ${env.NERVE_WIN_BIN_DIR}/libc++.dll
+      to: bin/libc++.dll
+    - from: ${env.NERVE_WIN_BIN_DIR}/libunwind.dll
+      to: bin/libunwind.dll
+    - from: build/laji-path.ps1
+      to: laji-path.ps1
+    - from: ../../packs/skills
+      to: packs/skills
+    - from: ../../packs/experts
+      to: packs/experts
+    - from: ../../packs/skillhub
+      to: packs/skillhub
+    # 插件市场：packaged 态只读 `<resourcesPath>/packs/plugins` 与
+    # `packs/pluginhub/index.json`（plugin-market.ts / plugin-hub.ts），两个都不在包里时
+    # 目录 URL 会回退到不存在的远端地址，插件页空白。
+    - from: ../../packs/plugins
+      to: packs/plugins
+      # 两个宠物插件包合计 4.8GB（素材占满），由插件市场按需下载；进包会让 NSIS 压缩
+      # 阶段多占 6GB 磁盘并产出数 GB 的安装包，所以 Windows 包显式排除。
+      filter:
+        - "**/*"
+        - "!dsh-pet/**"
+        - "!laji-pet/**"
+        - "!aboutme-pets/**"
+    - from: ../../packs/pluginhub
+      to: packs/pluginhub
+    # 「下载模板」的模板源（技能包 + 专家包）。顶层 `templates/` 与 resources 下同路径，
+    # 装机版与开发态读的是同一份，不再依赖只有仓库才有的 docs/。
+    - from: ../../templates
+      to: templates
+    # 自带皮肤包：落到 userData/skins/<id>，新机器一打开设置页就看得到。
+    # 素材整理留下的中间目录（cutout*/raw*）不进包，只带运行时读的文件。
+    - from: ../../samples/skin-packs/yoyo
+      to: skins/yoyo
+      filter:
+        - "**/*"
+    - from: pack/internal-test
+      to: internal-test
+  # Laji Code (vendor/vscode) is shipped separately — see scripts/pack-laji-vscode-zip.ps1
+  # and extract to %LOCALAPPDATA%\Laji\laji-vscode on test machines.
+  # No certificate is referenced: builds are unsigned, so SmartScreen shows
+  # "Windows protected your PC" until a binary earns reputation. The signing
+  # steps are documented in apps/desktop/README.md ("Signing").
+
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  allowElevation: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Laji
+  # Start menu folder; without it the shortcut lands directly in the root list.
+  menuCategory: Nerve
+  artifactName: ${productName} Setup ${version}.${ext}
+  include: build/installer.nsh
+  # A run left mid-flight keeps files open; ask instead of failing the upgrade.
+  deleteAppDataOnUninstall: false
+
+msi:
+  # Per-user install, same as the NSIS default, so no elevation is required and
+  # the daemon runs as the user whose %LOCALAPPDATA% holds its state.
+  perMachine: false
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  artifactName: ${productName}-${version}-${arch}.${ext}
+
+mac:
+  target:
+    - dmg
+    # Squirrel.Mac updates itself from the .zip only — a dmg can be downloaded and
+    # opened by hand, but `latest-mac.yml` must point at a zip or the in-app update
+    # has nothing to install.
+    - zip
+  category: public.app-category.developer-tools
+  # Sandbox off: the app spawns the daemon sidecar and shell processes.
+  hardenedRuntime: false
+  extraResources:
+    - from: build/icon.png
+      to: icon.png
+    - from: ../../target/release/laji
+      to: bin/laji
+    - from: ../../target/release/liblaji_host.dylib
+      to: bin/liblaji_host.dylib
+    - from: ../../packs/skills
+      to: packs/skills
+    - from: ../../packs/experts
+      to: packs/experts
+    - from: ../../packs/skillhub
+      to: packs/skillhub
+    # 插件市场：packaged 态只读 `<resourcesPath>/packs/plugins` 与
+    # `packs/pluginhub/index.json`（plugin-market.ts / plugin-hub.ts），两个都不在包里时
+    # 目录 URL 会回退到不存在的远端地址，插件页空白。
+    - from: ../../packs/plugins
+      to: packs/plugins
+      # `laji-pet` 是 Python 插件工作区：`.build*`、`bin*`、`dist-onedir` 和
+      # `src/assets/characters/*/frameseq`（运行期自动生成的 WebP 帧缓存）全是本机构建
+      # 产物，合计 3.7 GB，插件清单里没有一处引用它们；同 Windows 段一样整包排除，
+      # 只留下市场真正要展示的那几个插件包（合计约 7 MB）。桌宠由插件市场按需下载。
+      filter:
+        - "**/*"
+        - "!laji-pet/**"
+        - "!**/laji-pet.prev-*/**"
+        - "!**/__pycache__/**"
+        - "!**/*.egg-info/**"
+    - from: ../../packs/pluginhub
+      to: packs/pluginhub
+    # 「下载模板」的模板源（技能包 + 专家包）。顶层 `templates/` 与 resources 下同路径，
+    # 装机版与开发态读的是同一份，不再依赖只有仓库才有的 docs/。
+    - from: ../../templates
+      to: templates
+    # 内置数据：config.toml + API keys + 默认设置 + 技能/专家资产，与 Windows 用同一套
+    # 暂存目录（apps/laji-agent/pack/internal-test），由脚本预先放好。首次启动时
+    # ensure-bundled-internal-config / ensure-bundled-laji-data 会把它落到用户目录。
+    - from: ../../samples/skin-packs/yoyo
+      to: skins/yoyo
+      filter:
+        - "**/*"
+    - from: pack/internal-test
+      to: internal-test
+
+linux:
+  target:
+    - AppImage
+    - deb
+  category: Development
+  maintainer: Laji contributors
+  synopsis: Desktop client for the Laji local daemon
+  # Desktop environments use the .desktop file name as app_id / WM_CLASS to
+  # associate windows with the launcher entry; without a match a running window
+  # shows as a generic app. electron-builder 26 takes the name from
+  # `desktopName` in package.json, so it lives there, not here.
+  syncDesktopName: true
+  extraResources:
+    - from: build/icon.png
+      to: icon.png
+    - from: ../../target/release/laji
+      to: bin/laji
+    - from: ../../target/release/liblaji_host.so
+      to: bin/liblaji_host.so
+    - from: ../../packs/skills
+      to: packs/skills
+    - from: ../../packs/experts
+      to: packs/experts
+    - from: ../../packs/skillhub
+      to: packs/skillhub
+    # 插件市场：packaged 态只读 `<resourcesPath>/packs/plugins` 与
+    # `packs/pluginhub/index.json`（plugin-market.ts / plugin-hub.ts），两个都不在包里时
+    # 目录 URL 会回退到不存在的远端地址，插件页空白。
+    - from: ../../packs/plugins
+      to: packs/plugins
+    - from: ../../packs/pluginhub
+      to: packs/pluginhub
+    # 「下载模板」的模板源（技能包 + 专家包）。顶层 `templates/` 与 resources 下同路径，
+    # 装机版与开发态读的是同一份，不再依赖只有仓库才有的 docs/。
+    - from: ../../templates
+      to: templates
+    - from: ../../samples/skin-packs/yoyo
+      to: skins/yoyo
+      filter:
+        - "**/*"
+  desktop:
+    entry:
+      Name: Laji
+      Comment: Local AI coding agent
+      Categories: Development;IDE;
+
+# Update feed (electron-updater `generic` provider: it reads `<url>/latest*.yml`).
+# NERVE_UPDATE_URL is injected at build time; the build scripts default it to the
+# placeholder host below, which main/updater.ts detects to disable updates and log
+# the reason instead of failing at runtime. Set it to the real download location
+# to ship updatable builds (see apps/desktop/README.md "Auto-update").
+publish:
+  provider: generic
+  url: ${env.NERVE_UPDATE_URL}/${os}
