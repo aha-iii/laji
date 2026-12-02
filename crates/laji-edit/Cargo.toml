@@ -1,0 +1,18 @@
+[package]
+name = "laji-edit"
+description = "Multi-file PatchSet transactions, fuzzy hunk matching, diff preview and checkpoint restore for Laji"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+laji-core = { workspace = true }
+serde = { workspace = true }
+similar = "2"
+tracing = { workspace = true }
+
+[dev-dependencies]
+serde_json = { workspace = true }
+tempfile = "3"
+tokio = { workspace = true }

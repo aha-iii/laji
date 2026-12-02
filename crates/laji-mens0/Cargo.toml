@@ -1,0 +1,20 @@
+[package]
+name = "laji-mens0"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+laji-core = { workspace = true }
+laji-memory = { workspace = true }
+mens0-client = { path = "../../../mens0/crates/mens0-client" }
+mens0-config = { path = "../../../mens0/crates/mens0-config" }
+mens0-contract = { path = "../../../mens0/crates/mens0-contract" }
+mens0-service = { path = "../../../mens0/crates/mens0-service" }
+chrono = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tracing = { workspace = true }
+
+[dev-dependencies]
+tempfile = "3"

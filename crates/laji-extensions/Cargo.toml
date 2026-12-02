@@ -1,0 +1,21 @@
+[package]
+name = "laji-extensions"
+description = "ExtensionRegistry: plugin hooks aggregation for Laji runtime"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+laji-core = { workspace = true }
+laji-orchestration = { workspace = true }
+laji-plugin = { workspace = true }
+laji-system-prompt = { workspace = true }
+async-trait = { workspace = true }
+tokio = { workspace = true, features = ["process"] }
+uuid = { workspace = true }
+
+[dev-dependencies]
+laji-plugin = { workspace = true }
+tempfile = "3"
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }

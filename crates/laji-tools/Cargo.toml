@@ -1,0 +1,43 @@
+[package]
+name = "laji-tools"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+async-trait = { workspace = true }
+base64 = "0.22"
+globset = "0.4"
+ignore = "0.4"
+laji-core = { workspace = true }
+laji-media = { workspace = true }
+laji-subagent = { workspace = true }
+laji-edit = { workspace = true }
+laji-plugin = { workspace = true }
+regex = "1"
+sha2 = "0.10"
+reqwest = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+encoding_rs = "0.8"
+tokio = { workspace = true }
+tracing = { workspace = true }
+uuid = { workspace = true }
+zip = { version = "2", default-features = false, features = ["deflate"] }
+tar = "0.4"
+flate2 = "1"
+
+# Job Object API for `run_terminal`: killing the shell must cascade to the
+# processes it started (Windows has no process groups). Same major version as the
+# dependency in laji-core so one crate is linked.
+[target.'cfg(windows)'.dependencies]
+# Win32_Security is required by CreateJobObjectW's SECURITY_ATTRIBUTES parameter.
+windows-sys = { version = "0.52", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_System_JobObjects",
+] }
+
+[dev-dependencies]
+tempfile = "3"

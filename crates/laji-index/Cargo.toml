@@ -1,0 +1,35 @@
+[package]
+name = "laji-index"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+async-trait = { workspace = true }
+blake3 = "1.8.7"
+globset = "0.4"
+ignore = "0.4"
+laji-core = { workspace = true }
+laji-store = { workspace = true }
+reqwest = { workspace = true, features = ["blocking"] }
+rusqlite = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+# tree-sitter 0.24 支持语言 ABI ≤ 14（0.25+ 要求 rustc 1.76，超出 workspace rust-version 1.75）。
+# grammar crate 因此钉在 0.23 系列（ABI 14）；0.24/0.25 系列 grammar 为 ABI 15，
+# set_language 会失败并退化为窗口分块。升级 tree-sitter 时一并升级所有 grammar。
+usearch = { version = "2.17", default-features = false }
+tree-sitter = "0.24.7"
+tree-sitter-go = "0.23"
+tree-sitter-javascript = "0.23"
+tree-sitter-python = "0.23"
+tree-sitter-rust = "0.23"
+tree-sitter-typescript = "0.23.2"
+notify = "6.1.1"
+notify-debouncer-mini = "0.4.1"
+
+[dev-dependencies]
+tempfile = "3"

@@ -1,0 +1,13 @@
+[package]
+name = "laji-expert"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "Expert capability packs: manifest fields and resolution (persona + tools + MCP + skills)"
+
+[dependencies]
+laji-core = { workspace = true }
+
+[dev-dependencies]
+laji-core = { workspace = true }

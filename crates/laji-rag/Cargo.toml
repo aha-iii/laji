@@ -1,0 +1,23 @@
+[package]
+name = "laji-rag"
+description = "Retrieval Plane: multi-backend RAG orchestration for Laji Context Plane"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+async-trait = { workspace = true }
+laji-context = { workspace = true }
+laji-core = { workspace = true }
+laji-memory = { workspace = true }
+regex = "1"
+reqwest = { workspace = true, features = ["json", "rustls-tls"] }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+url = "2"
+
+[dev-dependencies]
+tempfile = "3"
