@@ -1,0 +1,56 @@
+{
+  "version": 1,
+  "core_required": [
+    "builtin:read_file",
+    "builtin:list_dir",
+    "builtin:glob",
+    "builtin:grep",
+    "builtin:write_file",
+    "builtin:apply_patch",
+    "builtin:run_terminal"
+  ],
+  "groups": [
+    {
+      "id": "read",
+      "label_en": "Read & explore",
+      "label_zh": "读取与浏览",
+      "tools": [
+        "builtin:read_file",
+        "builtin:list_dir",
+        "builtin:glob",
+        "builtin:grep",
+        "builtin:lsp_symbol"
+      ]
+    },
+    {
+      "id": "write",
+      "label_en": "Edit files",
+      "label_zh": "编辑文件",
+      "tools": [
+        "builtin:write_file",
+        "builtin:apply_patch",
+        "builtin:edit_files",
+        "builtin:delete_file",
+        "builtin:rename_file"
+      ]
+    },
+    {
+      "id": "execute",
+      "label_en": "Terminal & agents",
+      "label_zh": "终端与子 Agent",
+      "tools": ["builtin:run_terminal", "builtin:spawn_subagent", "builtin:update_todos"]
+    },
+    {
+      "id": "memory",
+      "label_en": "Memory",
+      "label_zh": "记忆",
+      "tools": ["builtin:remember"]
+    }
+  ],
+  "planned": [
+    { "name": "builtin:generate_image", "label_en": "Generate image", "label_zh": "生成图片" },
+    { "name": "builtin:web_search", "label_en": "Web search", "label_zh": "网页搜索" },
+    { "name": "builtin:web_fetch", "label_en": "Fetch URL", "label_zh": "抓取网页" },
+    { "name": "builtin:read_lints", "label_en": "Read lints", "label_zh": "读取 Lint" }
+  ]
+}
