@@ -117,7 +117,10 @@ CLI (laji)   桌面客户端   Laji Agent   编辑器外壳
 
 以上均可由源码重建，或从对应市场 / 构建脚本重新生成。
 
-> 安装包以 Release 资产形式分发，不进入 git 历史。当前提供 macOS（Apple Silicon）的 `.dmg` 与 `.zip`。
+> 安装包以 Release 资产形式分发，不进入 git 历史。当前提供 macOS（Apple Silicon）的 `.dmg` / `.zip`
+> 与 Windows x64 的 NSIS 安装包。
+> Windows 包由 CI（`.github/workflows/release-windows.yml`）在 `windows-latest` 上构建，为精简版：
+> 不含插件市场包（`packs/plugins`）、自带皮肤包与内置测试包（这三者未入库）。
 > 版本号统一为 `2.1.2`：Rust workspace、桌面应用与安装包使用同一版本。
 
 ## 验证方式
