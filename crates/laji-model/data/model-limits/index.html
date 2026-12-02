@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>各模型单次最大输出内置表 · 总览</title>
+<style>
+:root{--bg:#f7f8fa;--card:#fff;--bd:#e3e5e8;--fg:#1f2328;--mut:#6b7280;--acc:#185FA5;--warn:#A32D2D}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.65 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif}
+.wrap{max-width:1000px;margin:0 auto;padding:32px 20px 56px}
+h1{font-size:22px;font-weight:600;margin:0 0 6px}
+.sub{color:var(--mut);font-size:13px;margin-bottom:24px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:28px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:14px 16px}
+.card .k{font-size:12px;color:var(--mut)}
+.card .v{font-size:22px;font-weight:600;margin-top:2px}
+section{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:20px 22px;margin-bottom:20px}
+h2{font-size:15px;font-weight:600;margin:0 0 4px}
+.hint{font-size:12px;color:var(--mut);margin-bottom:16px}
+.row{display:grid;grid-template-columns:210px 1fr 96px;align-items:center;gap:12px;margin-bottom:9px}
+.lab{font-size:12px;color:var(--fg);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mid{color:var(--mut);margin-left:6px}
+.track{background:#f1f3f5;border-radius:4px;height:16px;overflow:hidden}
+.fill{height:16px;border-radius:4px 0 0 4px}
+.val{font-size:12px;text-align:right;font-variant-numeric:tabular-nums}
+.flag{display:inline-block;background:#FCEBEB;color:#A32D2D;border-radius:3px;padding:0 4px;font-size:11px}
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+th,td{text-align:left;padding:7px 10px;border-bottom:1px solid #eef0f2}
+th{color:var(--mut);font-weight:500;background:#fafbfc}
+td.n{text-align:right;font-variant-numeric:tabular-nums}
+code{font-family:ui-monospace,Consolas,monospace;font-size:12px;background:#f1f3f5;padding:1px 5px;border-radius:3px}
+ol{margin:0;padding-left:20px}ol li{margin-bottom:5px}
+.foot{color:var(--mut);font-size:12px;text-align:center;margin-top:28px}
+</style></head><body><div class="wrap">
+<h1>各模型单次最大输出（max_output_tokens）内置表</h1>
+<div class="sub">数据源 BerriAI/litellm :: model_prices_and_context_window.json · 抓取于 2026-10-06 06:49 · 经 CDN 镜像获取</div>
+
+<div class="cards">
+<div class="card"><div class="k">Provider 数</div><div class="v">89</div></div>
+<div class="card"><div class="k">模型条目</div><div class="v">3,038</div></div>
+<div class="card"><div class="k">精选表体积</div><div class="v">22.8 KB</div></div>
+<div class="card"><div class="k">可疑值（需人工核）</div><div class="v" style="color:var(--warn)">551</div></div>
+</div>
+
+<section>
+<h2>各家最强输出上限</h2>
+<div class="hint">取每家 out 最大的模型。红色 = 上游数据可疑（out 与 in 相同且 &gt;65536），不可直接采信。</div>
+<div class="row">
+    <div class="lab" title="vertex_ai/xai/grok-4.20-non-reasoning">vertex_ai<span class="mid">grok-4.20-non-reasoning</span></div>
+    <div class="track"><div class="fill" style="width:100.0%;background:#FCEBEB;border-right:2px solid #A32D2D"></div></div>
+    <div class="val" style="color:#A32D2D">2,000,000 <span class="flag">可疑</span></div>
+  </div>
+<div class="row">
+    <div class="lab" title="moonshot/kimi-k3">moonshot<span class="mid">kimi-k3</span></div>
+    <div class="track"><div class="fill" style="width:52.4%;background:#FCEBEB;border-right:2px solid #A32D2D"></div></div>
+    <div class="val" style="color:#A32D2D">1,048,576 <span class="flag">可疑</span></div>
+  </div>
+<div class="row">
+    <div class="lab" title="xai/grok-4.20">xai<span class="mid">grok-4.20</span></div>
+    <div class="track"><div class="fill" style="width:50.0%;background:#FCEBEB;border-right:2px solid #A32D2D"></div></div>
+    <div class="val" style="color:#A32D2D">1,000,000 <span class="flag">可疑</span></div>
+  </div>
+<div class="row">
+    <div class="lab" title="deepseek-flash">deepseek<span class="mid">deepseek-flash</span></div>
+    <div class="track"><div class="fill" style="width:19.7%;background:#E6F1FB;border-right:2px solid #185FA5"></div></div>
+    <div class="val" style="color:#185FA5">393,216</div>
+  </div>
+<div class="row">
+    <div class="lab" title="dashscope/deepseek-v4-flash">dashscope<span class="mid">deepseek-v4-flash</span></div>
+    <div class="track"><div class="fill" style="width:19.7%;background:#E6F1FB;border-right:2px solid #185FA5"></div></div>
+    <div class="val" style="color:#185FA5">393,216</div>
+  </div>
+<div class="row">
+    <div class="lab" title="mistral/magistral-medium-latest">mistral<span class="mid">magistral-medium-latest</span></div>
+    <div class="track"><div class="fill" style="width:13.1%;background:#FCEBEB;border-right:2px solid #A32D2D"></div></div>
+    <div class="val" style="color:#A32D2D">262,144 <span class="flag">可疑</span></div>
+  </div>
+<div class="row">
+    <div class="lab" title="ollama/qwen3-coder:480b-cloud">ollama<span class="mid">qwen3-coder:480b-cloud</span></div>
+    <div class="track"><div class="fill" style="width:13.1%;background:#FCEBEB;border-right:2px solid #A32D2D"></div></div>
+    <div class="val" style="color:#A32D2D">262,144 <span class="flag">可疑</span></div>
+  </div>
+<div class="row">
+    <div class="lab" title="jamba-1.5">ai21<span class="mid">jamba-1.5</span></div>
+    <div class="track"><div class="fill" style="width:12.8%;background:#FCEBEB;border-right:2px solid #A32D2D"></div></div>
+    <div class="val" style="color:#A32D2D">256,000 <span class="flag">可疑</span></div>
+  </div>
+<div class="row">
+    <div class="lab" title="chat-latest">openai<span class="mid">chat-latest</span></div>
+    <div class="track"><div class="fill" style="width:6.4%;background:#E6F1FB;border-right:2px solid #185FA5"></div></div>
+    <div class="val" style="color:#185FA5">128,000</div>
+  </div>
+<div class="row">
+    <div class="lab" title="claude-fable-5">anthropic<span class="mid">claude-fable-5</span></div>
+    <div class="track"><div class="fill" style="width:6.4%;background:#E6F1FB;border-right:2px solid #185FA5"></div></div>
+    <div class="val" style="color:#185FA5">128,000</div>
+  </div>
+<div class="row">
+    <div class="lab" title="minimax/MiniMax-M3">minimax<span class="mid">MiniMax-M3</span></div>
+    <div class="track"><div class="fill" style="width:6.4%;background:#E6F1FB;border-right:2px solid #185FA5"></div></div>
+    <div class="val" style="color:#185FA5">128,000</div>
+  </div>
+<div class="row">
+    <div class="lab" title="zai/glm-4.6">zai<span class="mid">glm-4.6</span></div>
+    <div class="track"><div class="fill" style="width:6.4%;background:#E6F1FB;border-right:2px solid #185FA5"></div></div>
+    <div class="val" style="color:#185FA5">128,000</div>
+  </div>
+<div class="row">
+    <div class="lab" title="gemini-flash-latest">gemini<span class="mid">gemini-flash-latest</span></div>
+    <div class="track"><div class="fill" style="width:3.3%;background:#E6F1FB;border-right:2px solid #185FA5"></div></div>
+    <div class="val" style="color:#185FA5">65,536</div>
+  </div>
+<div class="row">
+    <div class="lab" title="groq/openai/gpt-oss-120b">groq<span class="mid">gpt-oss-120b</span></div>
+    <div class="track"><div class="fill" style="width:3.3%;background:#E6F1FB;border-right:2px solid #185FA5"></div></div>
+    <div class="val" style="color:#185FA5">65,536</div>
+  </div>
+<div class="row">
+    <div class="lab" title="amazon-nova/nova-lite-v1">amazon_nova<span class="mid">nova-lite-v1</span></div>
+    <div class="track"><div class="fill" style="width:1.5%;background:#E6F1FB;border-right:2px solid #185FA5"></div></div>
+    <div class="val" style="color:#185FA5">10,000</div>
+  </div>
+</section>
+
+<section>
+<h2>Provider 覆盖排行</h2>
+<div class="hint">表内收录的模型条目数，前 14 名。</div>
+<div class="row"><div class="lab">openrouter</div><div class="track"><div class="fill" style="width:100.0%;background:#E6F1FB;border-right:2px solid #185FA5"></div></div><div class="val">482</div></div>
+<div class="row"><div class="lab">fireworks_ai</div><div class="track"><div class="fill" style="width:61.4%;background:#E6F1FB;border-right:2px solid #185FA5"></div></div><div class="val">296</div></div>
+<div class="row"><div class="lab">bedrock</div><div class="track"><div class="fill" style="width:48.1%;background:#E6F1FB;border-right:2px solid #185FA5"></div></div><div class="val">232</div></div>
+<div class="row"><div class="lab">bedrock_converse</div><div class="track"><div class="fill" style="width:45.6%;background:#E6F1FB;border-right:2px solid #185FA5"></div></div><div class="val">220</div></div>
+<div class="row"><div class="lab">azure</div><div class="track"><div class="fill" style="width:32.2%;background:#E6F1FB;border-right:2px solid #185FA5"></div></div><div class="val">155</div></div>
+<div class="row"><div class="lab">novita</div><div class="track"><div class="fill" style="width:27.0%;background:#E6F1FB;border-right:2px solid #185FA5"></div></div><div class="val">130</div></div>
+<div class="row"><div class="lab">azure_ai</div><div class="track"><div class="fill" style="width:21.8%;background:#E6F1FB;border-right:2px solid #185FA5"></div></div><div class="val">105</div></div>
+<div class="row"><div class="lab">vercel_ai_gateway</div><div class="track"><div class="fill" style="width:19.3%;background:#E6F1FB;border-right:2px solid #185FA5"></div></div><div class="val">93</div></div>
+<div class="row"><div class="lab">openai</div><div class="track"><div class="fill" style="width:18.5%;background:#E6F1FB;border-right:2px solid #185FA5"></div></div><div class="val">89</div></div>
+<div class="row"><div class="lab">deepinfra</div><div class="track"><div class="fill" style="width:13.7%;background:#E6F1FB;border-right:2px solid #185FA5"></div></div><div class="val">66</div></div>
+<div class="row"><div class="lab">aihubmix</div><div class="track"><div class="fill" style="width:13.5%;background:#E6F1FB;border-right:2px solid #185FA5"></div></div><div class="val">65</div></div>
+<div class="row"><div class="lab">nebius</div><div class="track"><div class="fill" style="width:11.2%;background:#E6F1FB;border-right:2px solid #185FA5"></div></div><div class="val">54</div></div>
+<div class="row"><div class="lab">databricks</div><div class="track"><div class="fill" style="width:11.0%;background:#E6F1FB;border-right:2px solid #185FA5"></div></div><div class="val">53</div></div>
+<div class="row"><div class="lab">mistral</div><div class="track"><div class="fill" style="width:9.8%;background:#E6F1FB;border-right:2px solid #185FA5"></div></div><div class="val">47</div></div>
+</section>
+
+<section>
+<h2>查询回退链（命中率的关键）</h2>
+<div class="hint">精确匹配必然漏，靠逐级回退兜住长尾模型名。</div>
+<ol>
+<li><b>本地覆盖层</b> OVERRIDES —— 修正上游滞后、中转站差异（优先级最高）</li>
+<li><b>精确匹配</b> <code>provider/model</code> 前缀形式</li>
+<li><b>跨 provider 精确扫描</b> —— 同名多命中时按「原厂 &gt; 中转/聚合商 &gt; 路径更短 &gt; out 更大」排序</li>
+<li><b>小写归一化</b></li>
+<li><b>逐级去后缀</b> —— 剥掉 <code>-20250929</code>、<code>-latest</code>、<code>-preview</code> 后重试</li>
+<li><b>家族前缀</b> —— 最短扩展名优先</li>
+<li><b>provider 默认值</b></li>
+<li><b>全局兜底</b> 4096 —— 宁可少写，也不触发截断</li>
+</ol>
+</section>
+
+<section>
+<h2>可疑值清单（Top 12）</h2>
+<div class="hint">上游把 <code>max_tokens</code> 同时塞给 in/out 导致的失真，共 551 条。解析器会降级为低置信并退到 provider 保守默认。</div>
+<table><thead><tr><th>Provider</th><th>模型</th><th class="n">in</th><th class="n">out</th></tr></thead><tbody>
+<tr><td>vertex_ai-llama_models</td><td>vertex_ai/meta/llama-4-scout-17b-128e-instruct-maas</td><td class="n">10,000,000</td><td class="n" style="color:var(--warn)">10,000,000</td></tr>
+<tr><td>vertex_ai-llama_models</td><td>vertex_ai/meta/llama-4-scout-17b-16e-instruct-maas</td><td class="n">10,000,000</td><td class="n" style="color:var(--warn)">10,000,000</td></tr>
+<tr><td>vertex_ai</td><td>vertex_ai/xai/grok-4.20-non-reasoning</td><td class="n">2,000,000</td><td class="n" style="color:var(--warn)">2,000,000</td></tr>
+<tr><td>vertex_ai</td><td>vertex_ai/xai/grok-4.20-reasoning</td><td class="n">2,000,000</td><td class="n" style="color:var(--warn)">2,000,000</td></tr>
+<tr><td>aihubmix</td><td>aihubmix/coding-kimi-k3</td><td class="n">1,048,576</td><td class="n" style="color:var(--warn)">1,048,576</td></tr>
+<tr><td>aihubmix</td><td>aihubmix/kimi-k3</td><td class="n">1,048,576</td><td class="n" style="color:var(--warn)">1,048,576</td></tr>
+<tr><td>azure_ai</td><td>azure_ai/FW-Inkling</td><td class="n">1,048,576</td><td class="n" style="color:var(--warn)">1,048,576</td></tr>
+<tr><td>deepinfra</td><td>deepinfra/meta-llama/Llama-4-Maverick-17B-128E-Instruct-FP8</td><td class="n">1,048,576</td><td class="n" style="color:var(--warn)">1,048,576</td></tr>
+<tr><td>friendliai</td><td>friendliai/zai-org/GLM-5.2</td><td class="n">1,048,576</td><td class="n" style="color:var(--warn)">1,048,576</td></tr>
+<tr><td>friendliai</td><td>friendliai/zai-org/GLM-5.3</td><td class="n">1,048,576</td><td class="n" style="color:var(--warn)">1,048,576</td></tr>
+<tr><td>friendliai</td><td>friendliai/zai-org/GLM-5.3-Flash</td><td class="n">1,048,576</td><td class="n" style="color:var(--warn)">1,048,576</td></tr>
+<tr><td>moonshot</td><td>moonshot/kimi-k3</td><td class="n">1,048,576</td><td class="n" style="color:var(--warn)">1,048,576</td></tr>
+</tbody></table>
+</section>
+
+<div class="foot">由 build-table.mjs → gen-artifacts.mjs 生成 · 建议每月刷新一次</div>
+</div></body></html>

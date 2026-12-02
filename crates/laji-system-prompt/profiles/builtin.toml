@@ -1,0 +1,158 @@
+# Laji 内置 static prompt Profile（SSOT：场景 → slots + contributor 白名单）。
+# 运维可在 config `prompt_profiles_path` 指向 overlay TOML 覆盖或增补 `[profiles.*]`。
+#
+# contributor 仍可在 Rust 内用 applies() 做工具/条件过滤；此处只决定「该场景允许哪些段参与竞争」。
+#
+# ── 模式与 profile 的关系（唯一真相源）───────────────────────────────────────
+# 模式（Plan / ReadOnly / Ask / Debug / Auto）**不是** profile 的独立维度。
+# 模式由 `run_shape::resolve_run_shape` 从唯一的 `StaticPromptOptions::approval_mode`
+# 单点判定，再由 `builtin:mode_*` contributor 的 `applies()` 决定渲染哪一段 `# Mode:` 手册。
+# 因此：
+#   1. 所有 profile 共用同一份 `code` 定义（模式无关）；
+#   2. 凡允许 `mode` 槽的 profile，必须白名单**全部** mode contributor ——
+#      否则某个模式的 Run 走到该 profile 会静默丢掉 Mode 手册段（加载期 V9 拦截）。
+#
+# 历史缺陷：这里曾按模式拆出 `code_ask/code_debug/code_auto/code_readonly/plan` 五份**各带
+# 一个模式白名单**的独立定义。阶段 profile（`code_tool_loop` / `code_user_final`）继承的是
+# 固定某一个模式的白名单，于是 Plan/ReadOnly 的 Run 一旦进入工具环阶段就再也看不到自己的
+# Mode 手册 —— "实际模式"与"profile 白名单"打架。现在模式只剩一份表示，打架不可能发生。
+[routes]
+chat_surface = "chat_zero_tool"
+plan = "plan"
+readonly = "code_readonly"
+ask = "code_ask"
+debug = "code_debug"
+auto = "code_auto"
+
+# Chat 面（无**仓库**工具，不是无工具）。键名沿用历史 `chat_zero_tool`：它是
+# `[routes] chat_surface` 的指向目标，运维 overlay 可能按这个名字覆盖，改名会让
+# 那些 overlay 静默失效。实际提供的工具集见 `# Web access in this session`
+# （`builtin:chat_tools`）—— 联网/浏览器/出图工具都在，只有仓库读写被抑制。
+[profiles.chat_zero_tool]
+slots = ["role", "communication", "verbosity", "reasoning", "extension"]
+contributors = [
+  "builtin:role_chat",
+  # 正面点名本轮真实存在的联网工具，紧跟在 role 段之后。删掉它，`# Role` 里那句
+  # 否定式先验就会重新独自生效，模型又会回答"我没有联网工具"（加载期 V11 拦这种删除）。
+  "builtin:chat_tools",
+  "builtin:communication_chat",
+  "builtin:conclusion",
+  "builtin:corrections",
+  "builtin:verbosity_chat",
+  "builtin:visualizations_chat",
+  "builtin:reasoning",
+  "builtin:product_standards",
+]
+
+# ── 唯一的 Code 面定义（模式无关）───────────────────────────────────────────
+# 五个模式 + Plan 澄清 + 无人值守定时任务全部在册，靠 `applies()` 互斥渲染，
+# 因此"实际模式是什么"就渲染哪一段，白名单不再需要跟着模式走。
+[profiles.code]
+slots = [
+  "role",
+  "communication",
+  "verbosity",
+  "reasoning",
+  "mode",
+  "output_guide",
+  "scene_policy",
+  "tools_method",
+  "extension",
+]
+contributors = [
+  "builtin:role_code",
+  "builtin:communication",
+  # 终稿格式（首行即结论）的**唯一**来源，渲染为独立 `# Final answers` 段。
+  # 与 `builtin:reasoning` 一样全场景在册，工具环阶段也不移除 —— 见 code_tool_loop 注释。
+  "builtin:conclusion",
+  # 纠错行为（不道歉、不复审、不辩解）同样是全场景段，四个 profile 全部在册。
+  "builtin:corrections",
+  "builtin:media_context",
+  "builtin:verbosity",
+  # 载体选择（何时用图/表、用哪种）的**唯一**来源，渲染为独立 `# Visualizations` 段。
+  "builtin:visualizations",
+  "builtin:product_standards",
+  "builtin:reasoning",
+  # —— mode 槽：全部模式 contributor ——
+  "builtin:mode_plan",
+  "builtin:mode_plan_clarify",
+  "builtin:mode_scheduled_job",
+  "builtin:mode_readonly",
+  "builtin:mode_ask",
+  "builtin:mode_debug",
+  "builtin:mode_auto",
+  # —— 其余段 ——
+  "builtin:output_guide",
+  "builtin:meta_tools",
+  "builtin:subagent",
+  "builtin:inline_mode",
+  "builtin:off_repo_guard",
+  # 安全与版本控制段挂在 tools_method 槽；它们的 `applies()` 会按实际工具集判定，
+  # 因此终稿阶段（无工具）自动不渲染，不依赖白名单兜底过滤。
+  "builtin:destructive",
+  "builtin:file_io",
+  "builtin:version_control",
+  "builtin:todos",
+  "builtin:spawn",
+  "builtin:memory_tool",
+  "builtin:lazy_context",
+  "builtin:mcp_config",
+  "builtin:composer_inference",
+  "builtin:tool_inventory",
+  "builtin:tool_intent",
+]
+
+# ── 模式名 → 同一份 code 定义（**仅为兼容保留 profile 名**）──────────────────
+# 插件 manifest 的 `[[contributions.prompt_sections]] profiles = ["code_auto"]`
+# 是按 profile 名匹配的，所以这些名字必须继续存在；但它们不再各自持有模式白名单，
+# 只是 `code` 的别名。新增模式差异请改 `code`，不要在这里分叉。
+[profiles.plan]
+extends = "code"
+
+[profiles.code_readonly]
+extends = "code"
+
+[profiles.code_ask]
+extends = "code"
+
+[profiles.code_debug]
+extends = "code"
+
+[profiles.code_auto]
+extends = "code"
+
+# 工具环阶段：调查/调工具；只砍**语气/长度**这类用户可见终稿要素
+# （Communication 基础 / Verbosity / Output guide）。
+# Mode 手册、工具纪律、**回复格式**（`# Final answers` / `# Reasoning`）与
+# **纠错行为**（`# Corrections`）原样保留 —— 格式与行为是"任何阶段都不该丢"的东西，
+# 所以它们是独立 contributor，不在这份移除清单里。
+# `# Destructive actions` / `# Version control` 更不会移除：工具环正是它们生效的时刻。
+#
+# `# Visualizations` 同样**不在**移除清单里。终稿 profile 的判据是"本轮 tools 为空"
+# （engine.rs 的 prompt_phase_split 分支），而模型不调终结工具、直接出文本时这个条件
+# 永远不成立 —— 工具环**就是**实际的终稿阶段。曾经把它砍掉，导致"何时该画图"这条
+# 规则的实际命中率跌到 0.2%（5301 次请求实测 9 次）。由加载期 V10 兜底。
+# 详见 docs/design/prompt-profile-cut-and-visualizations-gap.md。
+[profiles.code_tool_loop]
+extends = "code"
+contributors_remove = [
+  "builtin:communication",
+  "builtin:verbosity",
+  "builtin:output_guide",
+]
+
+# 纯文本终局：给用户看的格式与简洁人设；此阶段模型无工具可用，
+# 故不含工具段与 Mode 手册（设计上显式关闭 mode 槽）。
+[profiles.code_user_final]
+slots = ["role", "communication", "verbosity", "reasoning", "extension"]
+contributors = [
+  "builtin:role_code",
+  "builtin:communication",
+  "builtin:conclusion",
+  "builtin:corrections",
+  "builtin:media_context",
+  "builtin:verbosity",
+  "builtin:visualizations",
+  "builtin:reasoning",
+  "builtin:product_standards",
+]

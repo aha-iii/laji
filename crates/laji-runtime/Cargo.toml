@@ -1,0 +1,44 @@
+[package]
+name = "laji-runtime"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+async-trait = { workspace = true }
+base64 = "0.22"
+chrono = { workspace = true }
+futures = { workspace = true }
+laji-context = { workspace = true }
+laji-core = { workspace = true }
+laji-media = { workspace = true }
+laji-intent = { workspace = true }
+laji-edit = { workspace = true }
+laji-rag = { workspace = true }
+laji-memory = { workspace = true }
+laji-extensions = { workspace = true }
+laji-plugin = { workspace = true }
+laji-orchestration = { workspace = true }
+laji-subagent = { workspace = true }
+laji-expert = { workspace = true }
+laji-planner = { workspace = true }
+laji-policy = { workspace = true }
+laji-security = { workspace = true }
+laji-protocol = { workspace = true }
+laji-tools = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+prost = { workspace = true }
+sha2 = "0.10"
+tokio = { workspace = true }
+tracing = { workspace = true }
+uuid = { workspace = true }
+toml = "0.8"
+
+[dev-dependencies]
+laji-store = { workspace = true }
+tempfile = "3"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+futures = { workspace = true }
+tokio = { workspace = true, features = ["test-util"] }

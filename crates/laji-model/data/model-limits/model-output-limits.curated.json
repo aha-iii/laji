@@ -1,0 +1,1088 @@
+{
+  "meta": {
+    "source": "BerriAI/litellm :: model_prices_and_context_window.json",
+    "source_url": "https://cdn.jsdelivr.net/gh/BerriAI/litellm@main/model_prices_and_context_window.json",
+    "schema": "providers[provider][model_id] = { in, out, reasoning?, suspect? }",
+    "as_of": "2026-10-06T06:49:35.310Z",
+    "counts": {
+      "providers": 89,
+      "models": 3038,
+      "canonical": 3038,
+      "aliases": 0,
+      "suspect": 551
+    },
+    "note": "精选表：仅主流原厂、去日期快照。适合内嵌进代码；需要全量请用 model-output-limits.json。"
+  },
+  "providers": {
+    "openai": {
+      "chat-latest": {
+        "in": 400000,
+        "out": 128000,
+        "reasoning": true
+      },
+      "daybreak-blue-latest": {
+        "in": 922000,
+        "out": 128000,
+        "reasoning": true
+      },
+      "daybreak-red-latest": {
+        "in": 400000,
+        "out": 128000,
+        "reasoning": true
+      },
+      "gpt-5": {
+        "in": 272000,
+        "out": 128000,
+        "reasoning": true
+      },
+      "gpt-5-mini": {
+        "in": 272000,
+        "out": 128000,
+        "reasoning": true
+      },
+      "gpt-5-nano": {
+        "in": 272000,
+        "out": 128000,
+        "reasoning": true
+      },
+      "gpt-5-search-api": {
+        "in": 272000,
+        "out": 128000
+      },
+      "gpt-5.1": {
+        "in": 272000,
+        "out": 128000,
+        "reasoning": true
+      },
+      "gpt-5.2": {
+        "in": 272000,
+        "out": 128000,
+        "reasoning": true
+      },
+      "gpt-5.4": {
+        "in": 1050000,
+        "out": 128000,
+        "reasoning": true
+      },
+      "gpt-5.4-mini": {
+        "in": 272000,
+        "out": 128000,
+        "reasoning": true
+      },
+      "gpt-5.4-nano": {
+        "in": 272000,
+        "out": 128000,
+        "reasoning": true
+      },
+      "gpt-5.5": {
+        "in": 1050000,
+        "out": 128000,
+        "reasoning": true
+      },
+      "gpt-5.6": {
+        "in": 922000,
+        "out": 128000,
+        "reasoning": true
+      },
+      "gpt-5.6-cyber": {
+        "in": 400000,
+        "out": 128000,
+        "reasoning": true
+      },
+      "gpt-5.6-luna": {
+        "in": 922000,
+        "out": 128000,
+        "reasoning": true
+      },
+      "gpt-5.6-sol": {
+        "in": 922000,
+        "out": 128000,
+        "reasoning": true
+      },
+      "gpt-5.6-terra": {
+        "in": 922000,
+        "out": 128000,
+        "reasoning": true
+      },
+      "gpt-6-astra": {
+        "in": 922000,
+        "out": 128000,
+        "reasoning": true
+      },
+      "gpt-6-luna": {
+        "in": 922000,
+        "out": 128000,
+        "reasoning": true
+      }
+    },
+    "anthropic": {
+      "claude-fable-5": {
+        "in": 1000000,
+        "out": 128000,
+        "reasoning": true
+      },
+      "claude-fable-5-1": {
+        "in": 1000000,
+        "out": 128000,
+        "reasoning": true
+      },
+      "claude-mythos-5": {
+        "in": 1000000,
+        "out": 128000,
+        "reasoning": true
+      },
+      "claude-mythos-5-1": {
+        "in": 1000000,
+        "out": 128000,
+        "reasoning": true
+      },
+      "claude-mythos-preview": {
+        "in": 1000000,
+        "out": 128000,
+        "reasoning": true
+      },
+      "claude-opus-4-6": {
+        "in": 1000000,
+        "out": 128000,
+        "reasoning": true
+      },
+      "claude-opus-4-7": {
+        "in": 1000000,
+        "out": 128000,
+        "reasoning": true
+      },
+      "claude-opus-4-8": {
+        "in": 1000000,
+        "out": 128000,
+        "reasoning": true
+      },
+      "claude-opus-5": {
+        "in": 1000000,
+        "out": 128000,
+        "reasoning": true
+      },
+      "claude-opus-5-5": {
+        "in": 1000000,
+        "out": 128000,
+        "reasoning": true
+      },
+      "claude-sonnet-4-6": {
+        "in": 1000000,
+        "out": 128000,
+        "reasoning": true
+      },
+      "claude-sonnet-5": {
+        "in": 1000000,
+        "out": 128000,
+        "reasoning": true
+      },
+      "claude-sonnet-5-5": {
+        "in": 1000000,
+        "out": 128000,
+        "reasoning": true
+      },
+      "claude-haiku-4-5": {
+        "in": 200000,
+        "out": 64000,
+        "reasoning": true
+      },
+      "claude-opus-4-5": {
+        "in": 200000,
+        "out": 64000,
+        "reasoning": true
+      },
+      "claude-sonnet-4-5": {
+        "in": 1000000,
+        "out": 64000,
+        "reasoning": true
+      }
+    },
+    "gemini": {
+      "gemini-flash-latest": {
+        "in": 1048576,
+        "out": 65536,
+        "reasoning": true
+      },
+      "gemini-flash-lite-latest": {
+        "in": 1048576,
+        "out": 65536,
+        "reasoning": true
+      },
+      "gemini-pro-latest": {
+        "in": 1048576,
+        "out": 65536,
+        "reasoning": true
+      },
+      "deep-research-max-preview-04-2026": {
+        "in": 131072,
+        "out": 65536
+      },
+      "deep-research-preview-04-2026": {
+        "in": 131072,
+        "out": 65536
+      },
+      "deep-research-pro-preview-12-2025": {
+        "in": 1048576,
+        "out": 65536
+      },
+      "gemini-2.5-flash": {
+        "in": 1048576,
+        "out": 65536,
+        "reasoning": true
+      },
+      "gemini-2.5-flash-lite": {
+        "in": 1048576,
+        "out": 65536,
+        "reasoning": true
+      },
+      "gemini-2.5-pro": {
+        "in": 1048576,
+        "out": 65536,
+        "reasoning": true
+      },
+      "gemini-3-flash-preview": {
+        "in": 1048576,
+        "out": 65536,
+        "reasoning": true
+      },
+      "gemini-3.1-flash-lite": {
+        "in": 1048576,
+        "out": 65536,
+        "reasoning": true
+      },
+      "gemini-3.1-flash-lite-preview": {
+        "in": 1048576,
+        "out": 65536,
+        "reasoning": true
+      },
+      "gemini-3.1-pro-preview": {
+        "in": 1048576,
+        "out": 65536,
+        "reasoning": true
+      },
+      "gemini-3.1-pro-preview-customtools": {
+        "in": 1048576,
+        "out": 65536,
+        "reasoning": true
+      },
+      "gemini-3.5-flash": {
+        "in": 1048576,
+        "out": 65536,
+        "reasoning": true
+      },
+      "gemini-3.5-flash-lite": {
+        "in": 1048576,
+        "out": 65536,
+        "reasoning": true
+      },
+      "gemini-3.6-flash": {
+        "in": 1048576,
+        "out": 65536,
+        "reasoning": true
+      },
+      "gemini-3.7-flash": {
+        "in": 1048576,
+        "out": 65536,
+        "reasoning": true
+      },
+      "gemini-3.8-flash": {
+        "in": 1048576,
+        "out": 65536,
+        "reasoning": true
+      }
+    },
+    "xai": {
+      "grok-4.20": {
+        "in": 1000000,
+        "out": 1000000,
+        "reasoning": true,
+        "suspect": 1
+      },
+      "grok-4.20-0309": {
+        "in": 1000000,
+        "out": 1000000,
+        "reasoning": true,
+        "suspect": 1
+      },
+      "grok-4.20-0309-non-reasoning": {
+        "in": 1000000,
+        "out": 1000000,
+        "suspect": 1
+      },
+      "grok-4.20-0309-reasoning": {
+        "in": 1000000,
+        "out": 1000000,
+        "reasoning": true,
+        "suspect": 1
+      },
+      "grok-4.20-beta": {
+        "in": 1000000,
+        "out": 1000000,
+        "reasoning": true,
+        "suspect": 1
+      },
+      "grok-4.20-beta-0309": {
+        "in": 1000000,
+        "out": 1000000,
+        "reasoning": true,
+        "suspect": 1
+      },
+      "grok-4.20-beta-0309-non-reasoning": {
+        "in": 1000000,
+        "out": 1000000,
+        "suspect": 1
+      },
+      "grok-4.20-beta-0309-reasoning": {
+        "in": 1000000,
+        "out": 1000000,
+        "reasoning": true,
+        "suspect": 1
+      },
+      "grok-4.20-beta-latest": {
+        "in": 1000000,
+        "out": 1000000,
+        "reasoning": true,
+        "suspect": 1
+      },
+      "grok-4.20-beta-latest-non-reasoning": {
+        "in": 1000000,
+        "out": 1000000,
+        "suspect": 1
+      },
+      "grok-4.20-beta-latest-reasoning": {
+        "in": 1000000,
+        "out": 1000000,
+        "reasoning": true,
+        "suspect": 1
+      },
+      "grok-4.20-beta-non-reasoning": {
+        "in": 1000000,
+        "out": 1000000,
+        "suspect": 1
+      },
+      "grok-4.20-beta-reasoning": {
+        "in": 1000000,
+        "out": 1000000,
+        "reasoning": true,
+        "suspect": 1
+      },
+      "grok-4.20-experimental-beta-0304": {
+        "in": 1000000,
+        "out": 1000000,
+        "reasoning": true,
+        "suspect": 1
+      },
+      "grok-4.20-experimental-beta-0304-non-reasoning": {
+        "in": 1000000,
+        "out": 1000000,
+        "suspect": 1
+      },
+      "grok-4.20-experimental-beta-0304-reasoning": {
+        "in": 1000000,
+        "out": 1000000,
+        "reasoning": true,
+        "suspect": 1
+      },
+      "grok-4.20-experimental-beta-latest": {
+        "in": 1000000,
+        "out": 1000000,
+        "reasoning": true,
+        "suspect": 1
+      },
+      "grok-4.20-experimental-beta-non-reasoning-latest": {
+        "in": 1000000,
+        "out": 1000000,
+        "suspect": 1
+      },
+      "grok-4.20-experimental-beta-reasoning-latest": {
+        "in": 1000000,
+        "out": 1000000,
+        "reasoning": true,
+        "suspect": 1
+      },
+      "grok-4.20-non-reasoning": {
+        "in": 1000000,
+        "out": 1000000,
+        "suspect": 1
+      }
+    },
+    "mistral": {
+      "magistral-medium-latest": {
+        "in": 262144,
+        "out": 262144,
+        "reasoning": true,
+        "suspect": 1
+      },
+      "magistral-small-latest": {
+        "in": 262144,
+        "out": 262144,
+        "reasoning": true,
+        "suspect": 1
+      },
+      "ministral-14b-2512": {
+        "in": 262144,
+        "out": 262144,
+        "suspect": 1
+      },
+      "ministral-14b-latest": {
+        "in": 262144,
+        "out": 262144,
+        "suspect": 1
+      },
+      "ministral-3-14b-2512": {
+        "in": 262144,
+        "out": 262144,
+        "suspect": 1
+      },
+      "ministral-3-8b-2512": {
+        "in": 262144,
+        "out": 262144,
+        "suspect": 1
+      },
+      "ministral-8b-2512": {
+        "in": 262144,
+        "out": 262144,
+        "suspect": 1
+      },
+      "ministral-8b-latest": {
+        "in": 262144,
+        "out": 262144,
+        "suspect": 1
+      },
+      "mistral-large-2512": {
+        "in": 262144,
+        "out": 262144,
+        "suspect": 1
+      },
+      "mistral-large-3": {
+        "in": 262144,
+        "out": 262144,
+        "suspect": 1
+      },
+      "mistral-large-latest": {
+        "in": 262144,
+        "out": 262144,
+        "suspect": 1
+      },
+      "mistral-medium": {
+        "in": 262144,
+        "out": 262144,
+        "reasoning": true,
+        "suspect": 1
+      },
+      "mistral-medium-2604": {
+        "in": 262144,
+        "out": 262144,
+        "reasoning": true,
+        "suspect": 1
+      },
+      "mistral-medium-3": {
+        "in": 262144,
+        "out": 262144,
+        "reasoning": true,
+        "suspect": 1
+      },
+      "mistral-medium-3-5": {
+        "in": 262144,
+        "out": 262144,
+        "reasoning": true,
+        "suspect": 1
+      },
+      "mistral-medium-3.5": {
+        "in": 262144,
+        "out": 262144,
+        "reasoning": true,
+        "suspect": 1
+      },
+      "mistral-medium-latest": {
+        "in": 262144,
+        "out": 262144,
+        "reasoning": true,
+        "suspect": 1
+      },
+      "mistral-small-2603": {
+        "in": 262144,
+        "out": 262144,
+        "reasoning": true,
+        "suspect": 1
+      },
+      "mistral-small-latest": {
+        "in": 262144,
+        "out": 262144,
+        "reasoning": true,
+        "suspect": 1
+      },
+      "mistral-vibe-cli-fast": {
+        "in": 262144,
+        "out": 262144,
+        "reasoning": true,
+        "suspect": 1
+      }
+    },
+    "deepseek": {
+      "deepseek-flash": {
+        "in": 1000000,
+        "out": 393216,
+        "reasoning": true
+      },
+      "deepseek-v4-flash": {
+        "in": 1000000,
+        "out": 393216,
+        "reasoning": true
+      },
+      "deepseek-v4-flash-vision-exp": {
+        "in": 1000000,
+        "out": 393216,
+        "reasoning": true
+      },
+      "deepseek-v4-pro": {
+        "in": 1000000,
+        "out": 393216,
+        "reasoning": true
+      },
+      "deepseek-v3.2": {
+        "in": 163840,
+        "out": 163840,
+        "reasoning": true,
+        "suspect": 1
+      },
+      "deepseek-reasoner": {
+        "in": 131072,
+        "out": 65536,
+        "reasoning": true
+      },
+      "deepseek-chat": {
+        "in": 131072,
+        "out": 8192
+      },
+      "deepseek-r1": {
+        "in": 65536,
+        "out": 8192,
+        "reasoning": true
+      },
+      "deepseek-v3": {
+        "in": 65536,
+        "out": 8192
+      },
+      "deepseek-coder": {
+        "in": 128000,
+        "out": 4096
+      }
+    },
+    "dashscope": {
+      "deepseek-v4-flash": {
+        "in": 1000000,
+        "out": 393216,
+        "reasoning": true
+      },
+      "deepseek-v4-flash-0731": {
+        "in": 1000000,
+        "out": 393216,
+        "reasoning": true
+      },
+      "deepseek-v4-pro": {
+        "in": 1000000,
+        "out": 393216,
+        "reasoning": true
+      },
+      "glm-5.1": {
+        "in": 202745,
+        "out": 131072,
+        "reasoning": true
+      },
+      "glm-5.2": {
+        "in": 1048576,
+        "out": 131072,
+        "reasoning": true
+      },
+      "qwen3.8-flash": {
+        "in": 991808,
+        "out": 131072,
+        "reasoning": true
+      },
+      "qwen3.8-max": {
+        "in": 991808,
+        "out": 131072,
+        "reasoning": true
+      },
+      "qwen3.8-omni-flash": {
+        "in": 991808,
+        "out": 131072,
+        "reasoning": true
+      },
+      "qwen3-coder-flash": {
+        "in": 997952,
+        "out": 65536,
+        "reasoning": true
+      },
+      "qwen3-coder-plus": {
+        "in": 997952,
+        "out": 65536,
+        "reasoning": true
+      },
+      "qwen3-max": {
+        "in": 258048,
+        "out": 65536,
+        "reasoning": true
+      },
+      "qwen3-max-preview": {
+        "in": 258048,
+        "out": 65536,
+        "reasoning": true
+      },
+      "qwen3-next-80b-a3b-instruct": {
+        "in": 262144,
+        "out": 65536
+      },
+      "qwen3-next-80b-a3b-thinking": {
+        "in": 262144,
+        "out": 65536,
+        "reasoning": true
+      },
+      "qwen3.5-plus": {
+        "in": 991808,
+        "out": 65536,
+        "reasoning": true
+      },
+      "qwen3.7-max": {
+        "in": 991808,
+        "out": 65536,
+        "reasoning": true
+      },
+      "qwen3.7-plus": {
+        "in": 991808,
+        "out": 65536,
+        "reasoning": true
+      },
+      "qwen-flash": {
+        "in": 997952,
+        "out": 32768,
+        "reasoning": true
+      },
+      "qwen-plus-latest": {
+        "in": 997952,
+        "out": 32768,
+        "reasoning": true
+      },
+      "qwen3-vl-235b-a22b-instruct": {
+        "in": 131072,
+        "out": 32768
+      }
+    },
+    "qwen_ai_platform": {
+      "deepseek-v4-flash": {
+        "in": 1000000,
+        "out": 393216,
+        "reasoning": true
+      },
+      "deepseek-v4-flash-0731": {
+        "in": 1000000,
+        "out": 393216,
+        "reasoning": true
+      },
+      "deepseek-v4-pro": {
+        "in": 1000000,
+        "out": 393216,
+        "reasoning": true
+      },
+      "glm-5.1": {
+        "in": 202745,
+        "out": 131072,
+        "reasoning": true
+      },
+      "glm-5.2": {
+        "in": 1048576,
+        "out": 131072,
+        "reasoning": true
+      },
+      "qwen3.8-flash": {
+        "in": 991808,
+        "out": 131072,
+        "reasoning": true
+      },
+      "qwen3.8-max": {
+        "in": 991808,
+        "out": 131072,
+        "reasoning": true
+      },
+      "qwen3.8-omni-flash": {
+        "in": 991808,
+        "out": 131072,
+        "reasoning": true
+      },
+      "qwen3-coder-flash": {
+        "in": 997952,
+        "out": 65536,
+        "reasoning": true
+      },
+      "qwen3-coder-plus": {
+        "in": 997952,
+        "out": 65536,
+        "reasoning": true
+      },
+      "qwen3-max": {
+        "in": 258048,
+        "out": 65536,
+        "reasoning": true
+      },
+      "qwen3-max-preview": {
+        "in": 258048,
+        "out": 65536,
+        "reasoning": true
+      },
+      "qwen3-next-80b-a3b-instruct": {
+        "in": 262144,
+        "out": 65536
+      },
+      "qwen3-next-80b-a3b-thinking": {
+        "in": 262144,
+        "out": 65536,
+        "reasoning": true
+      },
+      "qwen3.5-plus": {
+        "in": 991808,
+        "out": 65536,
+        "reasoning": true
+      },
+      "qwen3.7-max": {
+        "in": 991808,
+        "out": 65536,
+        "reasoning": true
+      },
+      "qwen3.7-plus": {
+        "in": 991808,
+        "out": 65536,
+        "reasoning": true
+      },
+      "qwen-flash": {
+        "in": 997952,
+        "out": 32768,
+        "reasoning": true
+      },
+      "qwen-plus-latest": {
+        "in": 997952,
+        "out": 32768,
+        "reasoning": true
+      },
+      "qwen3-vl-235b-a22b-instruct": {
+        "in": 131072,
+        "out": 32768
+      }
+    },
+    "moonshot": {
+      "kimi-k3": {
+        "in": 1048576,
+        "out": 1048576,
+        "reasoning": true,
+        "suspect": 1
+      },
+      "kimi-k2.5": {
+        "in": 262144,
+        "out": 262144,
+        "reasoning": true,
+        "suspect": 1
+      },
+      "kimi-k2.6": {
+        "in": 262144,
+        "out": 262144,
+        "reasoning": true,
+        "suspect": 1
+      },
+      "kimi-k2.7-code": {
+        "in": 262144,
+        "out": 262144,
+        "reasoning": true,
+        "suspect": 1
+      },
+      "moonshot-v1-128k": {
+        "in": 131072,
+        "out": 131072,
+        "suspect": 1
+      },
+      "moonshot-v1-128k-vision-preview": {
+        "in": 131072,
+        "out": 131072,
+        "suspect": 1
+      },
+      "moonshot-v1-auto": {
+        "in": 131072,
+        "out": 131072,
+        "suspect": 1
+      },
+      "moonshot-v1-32k": {
+        "in": 32768,
+        "out": 32768
+      },
+      "moonshot-v1-32k-vision-preview": {
+        "in": 32768,
+        "out": 32768
+      },
+      "moonshot-v1-8k": {
+        "in": 8192,
+        "out": 8192
+      },
+      "moonshot-v1-8k-vision-preview": {
+        "in": 8192,
+        "out": 8192
+      }
+    },
+    "minimax": {
+      "MiniMax-M3": {
+        "in": 1000000,
+        "out": 128000,
+        "reasoning": true
+      },
+      "MiniMax-M2": {
+        "in": 200000,
+        "out": 8192,
+        "reasoning": true
+      },
+      "MiniMax-M2.1": {
+        "in": 1000000,
+        "out": 8192,
+        "reasoning": true
+      },
+      "MiniMax-M2.1-lightning": {
+        "in": 1000000,
+        "out": 8192,
+        "reasoning": true
+      },
+      "MiniMax-M2.5": {
+        "in": 1000000,
+        "out": 8192,
+        "reasoning": true
+      },
+      "MiniMax-M2.5-lightning": {
+        "in": 1000000,
+        "out": 8192,
+        "reasoning": true
+      }
+    },
+    "zai": {
+      "glm-4.6": {
+        "in": 200000,
+        "out": 128000,
+        "reasoning": true
+      },
+      "glm-4.7": {
+        "in": 200000,
+        "out": 128000,
+        "reasoning": true
+      },
+      "glm-4.7-flash": {
+        "in": 200000,
+        "out": 128000,
+        "reasoning": true
+      },
+      "glm-5": {
+        "in": 200000,
+        "out": 128000,
+        "reasoning": true
+      },
+      "glm-5-code": {
+        "in": 200000,
+        "out": 128000,
+        "reasoning": true
+      },
+      "glm-5.1": {
+        "in": 200000,
+        "out": 128000,
+        "reasoning": true
+      },
+      "glm-5.2": {
+        "in": 1000000,
+        "out": 128000,
+        "reasoning": true
+      },
+      "glm-5.3": {
+        "in": 1000000,
+        "out": 128000,
+        "reasoning": true
+      },
+      "glm-5.3-flash": {
+        "in": 1048576,
+        "out": 128000,
+        "reasoning": true
+      },
+      "glm-4-32b-0414-128k": {
+        "in": 128000,
+        "out": 32000
+      },
+      "glm-4.5": {
+        "in": 128000,
+        "out": 32000
+      },
+      "glm-4.5-air": {
+        "in": 128000,
+        "out": 32000
+      },
+      "glm-4.5-airx": {
+        "in": 128000,
+        "out": 32000
+      },
+      "glm-4.5-flash": {
+        "in": 128000,
+        "out": 32000
+      },
+      "glm-4.5-x": {
+        "in": 128000,
+        "out": 32000
+      },
+      "glm-4.5v": {
+        "in": 128000,
+        "out": 32000
+      }
+    },
+    "ai21": {
+      "jamba-1.5": {
+        "in": 256000,
+        "out": 256000,
+        "suspect": 1
+      },
+      "jamba-1.5-large": {
+        "in": 256000,
+        "out": 256000,
+        "suspect": 1
+      },
+      "jamba-1.5-large@001": {
+        "in": 256000,
+        "out": 256000,
+        "suspect": 1
+      },
+      "jamba-1.5-mini": {
+        "in": 256000,
+        "out": 256000,
+        "suspect": 1
+      },
+      "jamba-1.5-mini@001": {
+        "in": 256000,
+        "out": 256000,
+        "suspect": 1
+      },
+      "jamba-large-1.6": {
+        "in": 256000,
+        "out": 256000,
+        "suspect": 1
+      },
+      "jamba-large-1.7": {
+        "in": 256000,
+        "out": 256000,
+        "suspect": 1
+      },
+      "jamba-mini-1.6": {
+        "in": 256000,
+        "out": 256000,
+        "suspect": 1
+      },
+      "jamba-mini-1.7": {
+        "in": 256000,
+        "out": 256000,
+        "suspect": 1
+      }
+    },
+    "meta_llama": {
+      "Llama-3.3-70B-Instruct": {
+        "in": 128000,
+        "out": 4028
+      },
+      "Llama-3.3-8B-Instruct": {
+        "in": 128000,
+        "out": 4028
+      },
+      "Llama-4-Maverick-17B-128E-Instruct-FP8": {
+        "in": 1000000,
+        "out": 4028
+      },
+      "Llama-4-Scout-17B-16E-Instruct-FP8": {
+        "in": 10000000,
+        "out": 4028
+      }
+    },
+    "ollama": {
+      "qwen3-coder:480b-cloud": {
+        "in": 262144,
+        "out": 262144,
+        "suspect": 1
+      },
+      "deepseek-v3.1:671b-cloud": {
+        "in": 163840,
+        "out": 163840,
+        "suspect": 1
+      },
+      "gpt-oss:120b-cloud": {
+        "in": 131072,
+        "out": 131072,
+        "suspect": 1
+      },
+      "gpt-oss:20b-cloud": {
+        "in": 131072,
+        "out": 131072,
+        "suspect": 1
+      },
+      "mixtral-8x22B-Instruct-v0.1": {
+        "in": 65536,
+        "out": 65536
+      },
+      "mistral-7B-Instruct-v0.2": {
+        "in": 32768,
+        "out": 32768
+      },
+      "mixtral-8x7B-Instruct-v0.1": {
+        "in": 32768,
+        "out": 32768
+      },
+      "codegeex4": {
+        "in": 32768,
+        "out": 8192
+      },
+      "deepseek-coder-v2-instruct": {
+        "in": 32768,
+        "out": 8192
+      },
+      "deepseek-coder-v2-lite-instruct": {
+        "in": 32768,
+        "out": 8192
+      },
+      "internlm2_5-20b-chat": {
+        "in": 32768,
+        "out": 8192
+      },
+      "llama3": {
+        "in": 8192,
+        "out": 8192
+      },
+      "llama3:70b": {
+        "in": 8192,
+        "out": 8192
+      },
+      "llama3:8b": {
+        "in": 8192,
+        "out": 8192
+      },
+      "llama3.1": {
+        "in": 8192,
+        "out": 8192
+      },
+      "mistral-7B-Instruct-v0.1": {
+        "in": 8192,
+        "out": 8192
+      },
+      "mistral-large-instruct-2407": {
+        "in": 65536,
+        "out": 8192
+      },
+      "llama2": {
+        "in": 4096,
+        "out": 4096
+      },
+      "llama2:13b": {
+        "in": 4096,
+        "out": 4096
+      },
+      "llama2:70b": {
+        "in": 4096,
+        "out": 4096
+      }
+    }
+  }
+}

@@ -1,0 +1,2134 @@
+//! Agent Loop 主编排：`execute_run` / `execute_run_impl`（Turn 循环）。
+
+use std::collections::HashSet;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use futures::StreamExt;
+use laji_context::injection;
+use laji_context::{
+    build_initial_messages, dynamic_context_revision, hints_request_workspace_context,
+    is_media_only_turn, media_plane::MediaPlaneOptions, normalize_explicit_paths,
+    omit_dynamic_context_messages, patch_system_message_profile, relocate_dynamic_context_to_tail,
+    slim_tool_definitions, ChatSurfacePolicy, PromptOptions, PROMPT_PROFILE_TOOL_LOOP,
+    PROMPT_PROFILE_USER_FINAL,
+};
+use laji_core::MediaKind;
+use laji_core::{
+    is_model_tool_schema_error, memory::project_memory_path, AgentError, AgentResult, ApprovalMode,
+    ChatMessage, FileChange, HookEvent, IntentRouteInput, IntentRouteTier, ModelChunk, ModelConfig,
+    ModelLogContext, ModelToolCall, RunContext, RunKind, RunModelStage, RunPhase, RunSideEvent,
+    RunStatus, ToolCallRecord, ToolDefinition, ToolInvocationResult, ToolKind, MODEL_LOG_CTX,
+};
+use laji_intent::clarification_messages;
+use laji_media::classify_path;
+use laji_protocol::v1::run_event::Payload;
+use laji_protocol::v1::{
+    AssistantDelta, BudgetLimitKind, BudgetLimitReached, DeltaKind, IntentRouted, MemoryWritten,
+    ModelFallback, QueryClarificationRequested, QueryRefined, ReasoningFinished, RunMetrics,
+    RunStatus as ProtoRunStatus, ToolArgsStreaming,
+};
+use laji_tools::ASK_QUESTIONS_TOOL;
+use tokio::sync::mpsc;
+use tracing::{info, warn};
+
+use crate::checkpoint::{aggregate_changes, checkpoint_label, files_changed_event};
+use crate::compaction::{
+    dedupe_repeated_readonly_calls, is_context_overflow_error_message, snip_zombie_readonly_chains,
+    CompactionPipeline,
+    MilestoneCompactState,
+};
+use crate::events::RunEventWriter;
+use crate::hooks::{run_lifecycle_hook, runner_for_workspace};
+use crate::media_turn;
+use crate::mode_flow::handle_ask_questions;
+use crate::plan::{
+    assistant_text_invites_user_clarification, extract_plan, normalize_plan_for_proposal,
+    plan_has_heading, plan_proposal_nudge, todos_have_open_work, EXECUTION_CLARIFY_FAIL,
+    EXECUTION_CLARIFY_NUDGE, MAX_EXECUTION_CLARIFY_NUDGES, MAX_PLAN_CLARIFY_NUDGES,
+    PLAN_CLARIFY_FAIL, PLAN_CLARIFY_NUDGE,
+};
+
+use super::approval_flow::finish_cancelled;
+use super::context::{
+    apply_pre_compact_report, emit_context_breakdown, emit_pruned_tool_events,
+    resolve_surface_messages, try_compact_run_context,
+};
+use super::deps::{RunDeps, RunRequest};
+use super::model::{
+    decide_fallback, model_error_message, router_read, try_exclude_tool_on_schema_error,
+    FallbackDecision, FallbackState, RunUsage,
+};
+use super::plan_flow::{resolve_plan, run_external_plan, PlanContext, PlanFlowOutcome};
+use super::tool_exec::{classify_calls, CallPlan, ToolExec};
+
+/// 执行一次 Run 直到完成、失败、取消或 budget 耗尽。
+///
+/// 返回值语义：
+/// - `Ok(())`：状态已置为 `Completed`；
+/// - `Err(Cancelled)`：状态已置为 `Cancelled`，调用方**不得**再改为 Failed；
+/// - 其它 `Err`：状态尚未终结，调用方负责标记 `Failed` 并发 `RunError`。
+pub async fn execute_run(
+    run_id: &str,
+    req: RunRequest,
+    deps: RunDeps,
+    writer: &mut RunEventWriter,
+) -> AgentResult<()> {
+    let log_ctx = ModelLogContext {
+        session_root: req.session_root.clone(),
+        run_id: run_id.to_string(),
+    };
+    let backend_id = deps.harness.resolve_loop_backend_id(req.preset.as_ref());
+    let backend = deps.harness.loop_backend(&backend_id).unwrap_or_else(|| {
+        deps.harness
+            .loop_backend(laji_core::DEFAULT_LOOP_BACKEND)
+            .expect("standard loop backend registered")
+    });
+    // 登记进度心跳：独立看门狗据此判断「这个 Run 多久没动静了」。
+    // 阶段标签让预算按阶段收窄（turn_start 用 turn_start_timeout_secs，其余用
+    // run_stall_timeout_secs），见 `crate::watchdog`。
+    crate::watchdog::begin(run_id);
+    crate::watchdog::stage(run_id, "turn_start");
+    let out = MODEL_LOG_CTX
+        .scope(log_ctx, backend.execute(run_id, req, deps, writer))
+        .await;
+    crate::watchdog::end(run_id);
+    out
+}
+pub(crate) async fn execute_run_impl(
+    run_id: &str,
+    req: RunRequest,
+    deps: RunDeps,
+    writer: &mut RunEventWriter,
+) -> AgentResult<()> {
+    let RunRequest {
+        workspace,
+        user_prompt,
+        mut hints,
+        mut budget,
+        mut model,
+        mut approval_mode,
+        mut sandbox_policy,
+        mut memory_policy,
+        history,
+        kind,
+        depth,
+        subagent_kind,
+        session_root,
+        preset,
+        mut mcp_servers,
+        run_mode,
+        tool_surface,
+        tool_surface_explicit,
+        sandbox_docker,
+        mut expert,
+        mut expert_caps,
+        harness_patch,
+        schedule_job_id,
+    } = req;
+    let unattended_scheduled = schedule_job_id
+        .as_ref()
+        .is_some_and(|id| !id.trim().is_empty());
+    let mut deps = deps;
+    if let Some(ref patch) = harness_patch {
+        if let Some(v) = patch.auto_route_general {
+            deps.context.intent_routing.auto_route_general = v;
+        }
+    }
+    deps.hooks = Arc::new(runner_for_workspace(deps.hooks.as_ref(), &workspace));
+    let requested_tool_surface = tool_surface;
+    const RUN_MODE_INLINE: i32 = 2;
+    let run_mode = if run_mode == 0 { 1 } else { run_mode };
+    let inline_mode = run_mode == RUN_MODE_INLINE;
+    if inline_mode {
+        budget.max_tool_calls = if budget.max_tool_calls == 0 {
+            5
+        } else {
+            budget.max_tool_calls.min(5)
+        };
+        budget.max_turns = if budget.max_turns == 0 {
+            2
+        } else {
+            budget.max_turns.min(2)
+        };
+    }
+    let workspace_key = workspace.to_string_lossy().into_owned();
+    let started = Instant::now();
+    let deadline = started + Duration::from_secs(budget.max_wall_seconds as u64);
+    if model.max_output_tokens == 0 {
+        model.max_output_tokens = budget.max_output_tokens;
+    }
+    // 「模式降级」的**唯一**发生地（实现见文件末尾 `reduce_approval_mode`）。
+    // 下游（prompt 装配、policy 判定、工具面裁剪）拿到的一律是**本 Run 实际生效的模式** ——
+    // 只喂 prompt 而不喂工具面，会出现"提示词自称 Auto/write=allow、工具却是只读"的自相矛盾。
+    let mut effective_approval_mode = reduce_approval_mode(approval_mode, unattended_scheduled);
+    let mut plan_mode = effective_approval_mode == ApprovalMode::Plan;
+    let mut debug_mode = effective_approval_mode == ApprovalMode::Debug;
+    let mut ask_mode = effective_approval_mode == ApprovalMode::Ask;
+    let mut readonly_mode = effective_approval_mode == ApprovalMode::ReadOnly;
+    normalize_explicit_paths(&workspace, &mut hints);
+    crate::cite_coverage::seed_from_hints(
+        &deps.session_tool_cache,
+        &workspace,
+        &workspace_key,
+        &session_root,
+        &hints,
+        deps.context_budget.attachment_file_chars,
+        deps.context_budget.selections_chars,
+    );
+
+    // --- 意图路由：query_refine → route_intent → effective tool surface（在工具快照之前）---
+    // refine 是一次真实的模型调用（可能几十秒且中途无事件）：按 model 阶段计预算，
+    // 否则会被 turn_start 阶段预算误判为假死。
+    crate::watchdog::stage(run_id, "model");
+    let allow_clarify =
+        deps.context.query_refine_clarify && !plan_mode && depth == 0 && !unattended_scheduled;
+    let refine_cfg = router_read(&deps).await.query_refine_model(&model);
+    let refine_model = if depth > 0 || kind == RunKind::Subagent {
+        None
+    } else if injection::skip_query_refine_llm(deps.context.injection_mode) {
+        None
+    } else {
+        refine_cfg
+            .as_ref()
+            .map(|cfg| (deps.model_client.as_ref(), cfg))
+    };
+    let refined = deps
+        .query_refiner
+        .refine(&user_prompt, &hints, &history, refine_model, allow_clarify)
+        .await?;
+
+    let media_only_turn = is_media_only_turn(&user_prompt, &hints);
+    let route = deps.intent_router.route(&IntentRouteInput {
+        requested_surface: requested_tool_surface,
+        user_prompt: &user_prompt,
+        has_workspace_context: hints_request_workspace_context(&hints),
+        media_only_turn,
+        refine_intent: &refined.intent,
+        refined_by_model: refined.refined_by_model,
+        plan_mode,
+        subagent_depth: depth,
+        client_surface_explicit: tool_surface_explicit,
+        config: &deps.context.intent_routing,
+    });
+    let tool_surface = route.effective_surface;
+    let zero_tool_surface = route.suppress_repo_tools;
+    // 伙伴面：词面由 `laji-system-prompt::companion` 整份产出，工具面按 `COMPANION_TOOL_NAMES` 求交。
+    // 这里只判定一次，之后 prompt 与工具表都读这个布尔（单一真相源）。
+    let companion_surface = tool_surface.is_companion();
+
+    // 工具能力：Session（澄清/模式）+ Repo（按 Surface/Mode）+ MCP；见 run_capabilities.rs。
+    let can_spawn = depth < deps.runtime.max_subagent_depth;
+    let mut auto_mode = effective_approval_mode == ApprovalMode::Auto;
+    let (mut tool_allowlist, mut mcp_disabled) =
+        crate::expert_apply::expert_run_tools_fields(&expert_caps);
+    // 行为提示（todo 等）先裁决一次，产物既用于本函数后文构造工具表，也原样传给
+    // `prompt_opts.hints` —— 单一决策点，见 `laji_core::domain::hint` 模块注释。
+    let mut hint_decisions =
+        crate::run_capabilities::resolve_hints(&deps.hints_config, tool_allowlist.as_deref());
+    // 工具表随「审批模式 / 沙箱」变化重建：首次装配、Plan 批准续跑与用户热切换（SetPolicy）
+    // 共用这一份参数。之前是三处拷贝，任何新字段漏改一处就会
+    // 出现「模式变了、工具面没变」的两套真相源，因此收成一个局部宏。
+    macro_rules! resolve_tools_now {
+        () => {
+            crate::run_capabilities::resolve_run_tools(
+                crate::run_capabilities::ResolveRunToolsInput {
+                    snapshot: deps.tools.snapshot(),
+                    approval_mode: effective_approval_mode,
+                    tool_surface,
+                    plan_mode,
+                    auto_mode,
+                    inline_mode,
+                    injection_mode: deps.context.injection_mode,
+                    preset: preset.clone(),
+                    mcp_servers: mcp_servers.clone(),
+                    chat_surface: deps.context.chat_surface.clone(),
+                    tools: deps.tools_config.clone(),
+                    hints: hint_decisions.clone(),
+                    can_spawn,
+                    tool_allowlist: tool_allowlist.clone(),
+                    mcp_disabled,
+                    unattended_scheduled,
+                },
+            )
+        };
+    }
+    // 记忆「off」时从工具表移除的写入类工具名（与轮次边界共用一份）。
+    fn memory_tool_names() -> Vec<String> {
+        [
+            laji_tools::REMEMBER_TOOL,
+            laji_tools::FORGET_MEMORY_TOOL,
+            laji_tools::CORRECT_MEMORY_TOOL,
+        ]
+        .iter()
+        .map(|s| (*s).to_string())
+        .collect()
+    }
+    let mut tools = resolve_tools_now!();
+    // 记忆「off」：写入类记忆工具不暴露（与轮次边界同一道门）。
+    if !memory_policy.allows_writes() {
+        tools = tools.without_tool_names(&memory_tool_names());
+    }
+    if let Some(ref caps) = expert_caps {
+        if let laji_core::ExpertSelection::Id(id) = &expert {
+            crate::expert_apply::ensure_expert_tools_non_empty(
+                id,
+                caps,
+                tools.definitions().len(),
+            )?;
+        }
+    }
+    let mut tool_defs = tools.definitions();
+    let mut excluded_tools: HashSet<String> = HashSet::new();
+
+    deps.store.update_run_status(run_id, RunStatus::Executing)?;
+    writer.status(ProtoRunStatus::Executing).await?;
+    let workspace_root_str = workspace.to_string_lossy().into_owned();
+    run_lifecycle_hook(
+        &deps,
+        HookEvent::RunStart,
+        RunPhase::Initializing,
+        run_id,
+        &workspace_root_str,
+        0,
+    )
+    .await?;
+
+    // Run 开始即建 checkpoint：写类工具通过 task-local RunContext 把修改前内容快照进去。
+    // 建不出 checkpoint 就不允许写文件（Run 失败），否则回滚承诺落空。
+    let checkpoint_id =
+        deps.checkpoints
+            .begin(run_id, &workspace, &checkpoint_label(&user_prompt))?;
+    let (side_tx, mut side_rx) = mpsc::unbounded_channel::<RunSideEvent>();
+    let mut run_ctx = RunContext::new(
+        run_id.to_string(),
+        checkpoint_id.clone(),
+        deps.checkpoints.clone(),
+    )
+    .with_side_events(side_tx.clone())
+    // 工具级中断通道随 Run 建立：CancelTool 到达时由工具侧按 call_id 过滤。
+    .with_tool_interrupt(deps.tool_cancel.register(run_id).await)
+    .with_memory_store(deps.memory.clone());
+    let root_run_id = crate::orchestrator::resolve_root_run_id(deps.store.as_ref(), run_id)?;
+    if !hints.ide_bridge_url.trim().is_empty() {
+        run_ctx = run_ctx.with_ide_bridge(hints.ide_bridge_url.clone());
+    }
+    run_ctx = run_ctx.with_stream_limits(deps.runtime.stream_limits());
+    run_ctx = run_ctx.with_media(model.supports_vision, deps.context.media.to_limits());
+    // 执行层隔离对**主 Run 与子 Run 同时生效**。此前这段被 `kind == Subagent` 包住，
+    // 主 Run 因此没有任何内核边界，配了沙箱也不生效。
+    // 子 Run 可用 `[runtime.subagent].sandbox` 覆盖；留空即继承主档。
+    let subagent_override =
+        kind == laji_core::RunKind::Subagent && !deps.runtime.subagent.sandbox.trim().is_empty();
+    let sandbox_configured = if subagent_override {
+        deps.runtime.subagent.sandbox.as_str()
+    } else {
+        deps.runtime.sandbox.as_str()
+    };
+    let sandbox =
+        deps.sandbox_port
+            .decide(sandbox_configured, &workspace, sandbox_docker.as_deref());
+    // 能力声明必须带下去：策略层靠它区分「内核在挡」与「只能靠审批」。
+    run_ctx = run_ctx
+        .with_sandbox_bwrap(sandbox.bwrap)
+        .with_sandbox_windows_job(sandbox.windows_job)
+        .with_sandbox_docker(sandbox.docker_container.or_else(|| sandbox_docker.clone()))
+        .with_sandbox_seatbelt(sandbox.seatbelt_profile.clone())
+        .with_sandbox_capability(sandbox.capability);
+    let mut fallback = FallbackState {
+        consecutive_failures: 0,
+        current: Arc::new(std::sync::RwLock::new(model.clone())),
+    };
+    if can_spawn {
+        run_ctx = run_ctx.with_subagent_spawner(Arc::new(crate::subagent::LoopSubagentService {
+            deps: deps.clone(),
+            parent: crate::subagent::ParentInfo {
+                run_id: run_id.to_string(),
+                root_run_id: root_run_id.clone(),
+                workspace: workspace.clone(),
+                model: fallback.current.clone(),
+                approval_mode: effective_approval_mode,
+                sandbox_policy,
+                memory_policy,
+                budget: budget.clone(),
+                deadline,
+                depth,
+                mcp_servers: mcp_servers.clone(),
+                ui_locale: hints.ui_locale.clone(),
+                parent_tool_surface: tool_surface,
+                parent_suppress_repo: zero_tool_surface,
+            },
+            side: side_tx,
+            graph: deps.agent_graph.clone(),
+            pending: deps.subagent_pending.clone(),
+        }));
+    }
+    let mut run_changes: Vec<FileChange> = Vec::new();
+    let mut total_usage = RunUsage::default();
+
+    if let (Some(usage), Some(cfg)) = (refined.usage.as_ref(), refine_cfg.as_ref()) {
+        let cost = router_read(&deps).await.cost_micros(cfg, usage);
+        total_usage.record(run_id, &deps, cfg, usage, cost);
+    }
+
+    writer
+        .emit(Payload::QueryRefined(QueryRefined {
+            search_queries: refined.search_queries.clone(),
+            intent: if route.intent.as_str().is_empty() {
+                refined.intent.clone()
+            } else {
+                route.intent.as_str().to_string()
+            },
+            by_model: refined.refined_by_model,
+        }))
+        .await?;
+
+    writer
+        .emit(Payload::IntentRouted(IntentRouted {
+            requested_surface: route.requested_surface.as_str().to_string(),
+            effective_surface: route.effective_surface.as_str().to_string(),
+            intent: route.intent.as_str().to_string(),
+            tier: intent_route_tier_to_proto(route.tier) as i32,
+            reasons: route.reasons.iter().map(|r| (*r).to_string()).collect(),
+            suppress_repo_tools: route.suppress_repo_tools,
+        }))
+        .await?;
+
+    // 轮次开始准备段（记忆同步 → 检索 → 提示词）：健康值约 0.2s，却出现过「子 Run 创建后
+    // 永远停在 EXECUTING」的现场（无事件、无模型请求、无审批）。这里补上两件事：
+    // 1) 阶段诊断写入 audit.jsonl：卡住时最后一个 phase 就是卡住的位置；
+    // 2) **共享墙钟**（`[runtime].turn_start_timeout_secs`，0 = 不超时）：所有阶段共用
+    //    同一个 deadline，且每个阻塞步骤都经 `laji_core::blocking` 离开 async worker ——
+    //    这样超时才是**真的可执行**的（同步阻塞留在 worker 上时 timeout 永远不触发，
+    //    2026-10-04 事故根因）。超时让 Run 带 stage 失败，而不是静默卡住。
+    let turn_start_secs = deps.runtime.turn_start_timeout_secs;
+    let turn_start_deadline = (turn_start_secs > 0).then(|| {
+        std::time::Instant::now() + std::time::Duration::from_secs(turn_start_secs as u64)
+    });
+    let remaining = |deadline: Option<std::time::Instant>| -> std::time::Duration {
+        match deadline {
+            Some(d) => d
+                .saturating_duration_since(std::time::Instant::now())
+                .max(std::time::Duration::from_millis(1)),
+            None => std::time::Duration::ZERO,
+        }
+    };
+    let turn_start_diag = |phase: &str| {
+        if let Some(audit) = deps.audit.as_ref() {
+            audit.record_diagnostic(run_id, phase, serde_json::json!({}));
+        }
+    };
+    turn_start_diag("turn_start_begin");
+    let search_queries = if route.suppress_repo_tools {
+        Vec::new()
+    } else {
+        refined.search_queries.clone()
+    };
+    let repo_map_keywords = if route.suppress_repo_tools {
+        Vec::new()
+    } else {
+        refined.repo_map_keywords(&user_prompt)
+    };
+
+    let bind_intent = if route.intent.as_str().is_empty() {
+        refined.intent.clone()
+    } else {
+        route.intent.as_str().to_string()
+    };
+    turn_start_diag("turn_start_memory_sync");
+    // sync_workspace 是同步 SQLite 导入：必须走阻塞边界，否则占死 worker 线程
+    // （历史上表现为 Run 停在 EXECUTING 11 分钟零事件）。超时/失败都只 warn ——
+    // 记忆同步是尽力而为，不该失败整个 Run。
+    {
+        let memory = deps.memory.clone();
+        let workspace_key = workspace_key.clone();
+        let memory_path = project_memory_path(&workspace);
+        let sync_secs = deps.runtime.memory_sync_timeout_secs;
+        let sync_limit = match (sync_secs > 0, turn_start_deadline) {
+            (true, Some(_)) => {
+                remaining(turn_start_deadline).min(std::time::Duration::from_secs(sync_secs as u64))
+            }
+            (true, None) => std::time::Duration::from_secs(sync_secs as u64),
+            // 0 = 不单独限时，但仍受整体 deadline 约束。
+            (false, _) => remaining(turn_start_deadline),
+        };
+        match laji_core::blocking::run_within("turn_start.memory_sync", sync_limit, move || {
+            memory.sync_workspace(&workspace_key, &memory_path)
+        })
+        .await
+        {
+            Some(Ok(())) => {}
+            Some(Err(e)) => warn!(run_id, error = %e, "memory sync failed"),
+            None => warn!(run_id, "memory sync timed out; continuing without it"),
+        }
+    }
+    turn_start_diag("turn_start_context_sources");
+    // 进入上下文装配：看门狗据此套用 turn_start 阶段的预算。
+    crate::watchdog::stage(run_id, "turn_start");
+    let retrieve = deps.context.sources(
+        &workspace,
+        &workspace_key,
+        &user_prompt,
+        &search_queries,
+        &repo_map_keywords,
+        &bind_intent,
+        &hints,
+        &deps.context_budget,
+        deps.context.injection_mode,
+        true,
+    );
+    let mut sources = match turn_start_deadline {
+        Some(_) => tokio::time::timeout(remaining(turn_start_deadline), retrieve)
+            .await
+            .map_err(|_| {
+                let stuck = laji_core::blocking::stuck_ops(1_000)
+                    .unwrap_or_else(|| "none".to_string());
+                laji_core::AgentError::Other(format!(
+                    "turn start stalled: stage=context_sources exceeded {turn_start_secs}s; blocking ops: {stuck}"
+                ))
+            })?,
+        None => retrieve.await,
+    };
+    turn_start_diag("turn_start_context_ready");
+    sources.plugin_context = deps
+        .extensions
+        .render_context_layers(deps.context_budget.memory_chars / 2);
+    if injection::should_bind_session_memory(deps.context.injection_mode)
+        && deps.context.session_memory_tokens > 0
+        && deps.context.session_memory_max_sessions > 0
+        // 工程面只在 session 首轮注入，避免续聊每轮重复铺历史摘要。但伙伴面永远在同一条
+        // 会话里续聊（`laji_run_service._resolve_context` 每次发送都带 parent_run_id），
+        // 按首轮门控等于永远不注入——她的跨会话记忆只剩这一条路。
+        && (history.is_empty() || companion_surface)
+    {
+        match deps.store.list_workspace_session_summaries(
+            &workspace_key,
+            deps.context.session_memory_max_sessions,
+            // 续聊时排除**当前会话**：不排除的话她会把自己这一刻的摘要当成「更早的会话」
+            // 念回来（实测 8fc9e590 的 system 里第一条就是本会话）。工程面首轮也同理：
+            // 本会话摘要永远是刚写的那条，没有任何信息量。
+            Some(session_root.as_str()),
+        ) {
+            Ok(summaries) => {
+                sources.session_summaries = summaries;
+                sources.exclude_session_root = Some(session_root.clone());
+            }
+            Err(e) => warn!(run_id, error = %e, "failed to load workspace session summaries"),
+        }
+    }
+    let chat_policy = if zero_tool_surface {
+        ChatSurfacePolicy::for_zero_tool_surface(&deps.context.chat_surface)
+    } else {
+        ChatSurfacePolicy::inactive()
+    };
+    let mut prompt_opts = PromptOptions {
+        approval_mode: effective_approval_mode,
+        inline_mode,
+        subagent_kind: subagent_kind.map(|k| k.as_str().to_string()),
+        global_memory: Some(laji_core::memory::global_memory_path()),
+        skill_preset: preset.clone(),
+        // 语言段必须与 build_initial_messages 内的解析一致：否则 prompt_phase_split 每轮用
+        // 默认 En 重建 system 时会把首轮的中文引导覆盖回英文（同 Run 语言抖动）。
+        reply_language: laji_context::resolve_reply_language(&user_prompt, {
+            let ui = hints.ui_locale.trim();
+            if ui.is_empty() {
+                None
+            } else {
+                Some(ui)
+            }
+        }),
+        envelope_dynamic_as_first_user: deps.context.envelope_dynamic_as_first_user,
+        composer_inference: model.uses_composer_wire_names(),
+        injection_mode: deps.context.injection_mode,
+        chat_policy,
+        companion_surface,
+        off_repo_prompt_guard: route.off_repo_prompt_guard,
+        expert: expert.clone(),
+        expert_skill_filter: expert_caps
+            .as_ref()
+            .map(|c| c.skill_filter.clone())
+            .unwrap_or_default(),
+        media_plane: Some(MediaPlaneOptions {
+            model: model.clone(),
+            limits: deps.context.media.to_limits(),
+            vision_fallback: deps.context.vision_fallback.mode,
+            detect_paths_in_prompt: deps.context.media.detect_paths_in_prompt,
+            frames: laji_media::FrameExtractConfig {
+                ffmpeg: deps.context.media.ffmpeg.clone(),
+                frames: deps.context.media.video_frames,
+                max_edge: deps.context.media.video_frame_max_edge,
+            },
+        }),
+        system_prompt_composer: Some(deps.system_prompt_composer.clone()),
+        schedule_job_id: schedule_job_id.clone(),
+        confirm_before_edit: deps.context.confirm_before_edit,
+        // 与工具表**同一份**裁决（见上方 `resolve_run_tools` 处的 `hint_decisions`）。
+        // 整份拷贝而非重新求值：重算等于给了两处各自判断的机会，正是错配的来源。
+        hints: hint_decisions.clone(),
+        memory_mode: memory_policy,
+        ..PromptOptions::default()
+    };
+    if refined.needs_clarification {
+        if let Some(question) = refined.clarification_question.clone() {
+            let messages = clarification_messages(
+                &workspace,
+                &user_prompt,
+                &hints,
+                &tool_defs,
+                &deps.context_budget,
+                &sources,
+                &prompt_opts,
+                &question,
+            );
+            deps.store.replace_messages(run_id, &messages)?;
+            writer
+                .emit(Payload::QueryClarificationRequested(
+                    QueryClarificationRequested {
+                        question: question.clone(),
+                    },
+                ))
+                .await?;
+            writer
+                .emit(Payload::AssistantDelta(AssistantDelta {
+                    text_delta: question,
+                    kind: DeltaKind::Text as i32,
+                }))
+                .await?;
+            writer
+                .emit(Payload::Metrics(RunMetrics {
+                    input_tokens: total_usage.input_tokens,
+                    output_tokens: total_usage.output_tokens,
+                    tool_calls: 0,
+                    wall_ms: started.elapsed().as_millis() as u32,
+                    cost_usd_micros: total_usage.cost_usd_micros,
+                    cache_read_tokens: total_usage.cache_read_tokens,
+                    cached: total_usage.cached,
+                    profile: model.profile.clone(),
+                    model_calls: total_usage.model_calls,
+                }))
+                .await?;
+            deps.store.update_run_status(run_id, RunStatus::Completed)?;
+            writer.status(ProtoRunStatus::Completed).await?;
+            let digest_note = match laji_core::persist_session_summary(
+                deps.store.as_ref(),
+                Some(deps.memory.as_ref()),
+                &workspace,
+                run_id,
+                RunStatus::Completed,
+                &aggregate_changes(&run_changes),
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|d| d.as_millis() as i64)
+                    .unwrap_or(0),
+                deps.context.session_memory_auto_remember,
+                None,
+            ) {
+                Ok(note) => note,
+                Err(e) => {
+                    warn!(run_id, error = %e, "failed to persist workspace session summary");
+                    None
+                }
+            };
+            if let Some(note) = digest_note {
+                writer
+                    .emit(Payload::MemoryWritten(MemoryWritten {
+                        action: "digest".into(),
+                        outcome: "appended".into(),
+                        note,
+                        entry_id: String::new(),
+                        reason: String::new(),
+                    }))
+                    .await?;
+            }
+            info!(run_id, "run completed after query clarification");
+            deps.control.cancel.remove(run_id).await;
+            deps.tool_cancel.close(run_id).await;
+            deps.control.approvals.forget_run(run_id).await;
+            deps.bus.close_run(run_id).await;
+            return Ok(());
+        }
+    }
+
+    let mut user_prompt_for_build = user_prompt.clone();
+    if !model.supports_vision
+        && deps.context.vision_fallback.mode == laji_core::VisionFallbackMode::Caption
+    {
+        // 图片 caption 也是一次模型调用（无事件窗口）：按 model 阶段计预算。
+        crate::watchdog::stage(run_id, "model");
+        let images = crate::media_caption::collect_image_paths_for_caption(
+            &workspace,
+            &hints,
+            &user_prompt_for_build,
+            deps.context.media.detect_paths_in_prompt,
+        );
+        if !images.is_empty() {
+            let router = router_read(&deps).await;
+            match crate::media_caption::caption_images_for_fallback(
+                deps.model_client.as_ref(),
+                &router,
+                &deps.context.vision_fallback,
+                deps.context.media.to_limits(),
+                &workspace,
+                &images,
+            )
+            .await
+            {
+                Ok(lines) => {
+                    sources.media_metadata_lines.extend(lines);
+                    hints = crate::media_caption::strip_image_paths_from_hints(&workspace, hints);
+                    user_prompt_for_build = crate::media_caption::strip_captioned_paths_from_prompt(
+                        &user_prompt_for_build,
+                        deps.context.media.detect_paths_in_prompt,
+                    );
+                    if let Some(mp) = prompt_opts.media_plane.as_mut() {
+                        mp.vision_fallback =
+                            crate::media_caption::vision_fallback_after_caption(mp.vision_fallback);
+                    }
+                }
+                Err(e) => {
+                    warn!(run_id, error = %e, "vision caption fallback failed");
+                    return Err(e);
+                }
+            }
+        }
+    }
+
+    turn_start_diag("turn_start_prompt_build");
+    let mut messages = build_initial_messages(
+        &workspace,
+        &user_prompt_for_build,
+        &hints,
+        &tool_defs,
+        &history,
+        &deps.context_budget,
+        &sources,
+        &prompt_opts,
+    );
+    if let Some(mp) = &prompt_opts.media_plane {
+        let (bundle, _) = laji_context::media_plane::resolve_media_for_run(
+            &workspace,
+            &hints,
+            &user_prompt_for_build,
+            mp,
+        );
+        media_turn::emit_media_rejections(writer, &bundle).await?;
+        let limits = deps.context.media.to_limits();
+        let rejected: HashSet<String> = bundle
+            .rejections
+            .iter()
+            .map(|r| r.path.replace('\\', "/"))
+            .collect();
+        let mut attach: Vec<(String, String, String)> = Vec::new();
+        for h in &hints.media {
+            let norm = h.path.replace('\\', "/");
+            if rejected.contains(&norm) {
+                continue;
+            }
+            let mime = if h.mime_type.is_empty() {
+                laji_media::mime_from_path(&h.path).unwrap_or_else(|| "image/png".into())
+            } else {
+                h.mime_type.clone()
+            };
+            attach.push((norm, mime, h.source.as_str().to_string()));
+        }
+        for p in &hints.explicit_paths {
+            let norm = p.replace('\\', "/");
+            if rejected.contains(&norm) {
+                continue;
+            }
+            if let Ok(MediaKind::Image { mime_type }) = classify_path(&workspace, p, None) {
+                attach.push((norm, mime_type, "user".into()));
+            }
+        }
+        media_turn::emit_resolved_media_paths(writer, &workspace, &attach, &limits).await?;
+    }
+    deps.store.replace_messages(run_id, &messages)?;
+
+    emit_context_breakdown(
+        &deps,
+        writer,
+        run_id,
+        &messages,
+        0,
+        messages.len(),
+        deps.context.surface_revision(&messages, &tool_defs),
+        &model,
+        Vec::new(),
+        &tool_defs,
+        None,
+    )
+    .await?;
+
+    turn_start_diag("turn_start_ready");
+    let mut tool_calls_used = 0u32;
+    // 上一轮模型报告的 prompt token；压缩触发的首选依据（0 = 未知，按字符估算）。
+    let mut last_input_tokens = 0u32;
+    let mut last_meter_message_count = 0usize;
+    let mut last_surface_revision = 0u64;
+    let mut last_sent_dynamic_revision: Option<u64> = None;
+    // 策略/审批终止工具后，下一跳纯文本（无 tool schema）。
+    let mut text_only_next_turn = false;
+    let mut turns = 0u32;
+    let mut tool_nudge_sent = false;
+    let mut off_repo_nudge_sent = false;
+    // 模型流式结束但正文为空（只吐了 reasoning 甚至什么都没有）的连续重试计数。
+    // 实测现场：子任务流式输出中途被截断 → 最终 assistant 消息落库为空 → run 照常
+    // Completed → 父任务拿到空摘要，误判「子任务跑空了」并重派，用户看到重复卡片。
+    let mut empty_final_retries: u32 = 0;
+    // 模型在正文里自称"没有联网工具"时的一次性纠正（见 `tool_nudge::claims_no_web_access`）。
+    // 只在"本轮确有联网工具 + 还没调过工具 + 模型说了这句假话"时触发一次。
+    let mut web_claim_corrected = false;
+    let mut plan_clarify_nudge_sent = 0u8;
+    let mut exec_clarify_nudge_sent = 0u8;
+    let mut host_bootstrap_done = false;
+    let mut grind_followups = 0u32;
+    // 同一 (工具名, 参数) 在本 Run 内的调用次数，用于重复调用熔断。独立于消息历史：
+    // 历史侧的重复调用会被 `dedupe_repeated_readonly_calls` 折叠掉，从那儿数永远到不了阈值。
+    let mut repeat_counts: std::collections::HashMap<String, usize> =
+        std::collections::HashMap::new();
+    // 模型达到 max_tokens 被厂商截断（finish_reason=length / stop_reason=max_tokens）后的连续续写计数。
+    // 截断内容不完整：直接当成最终回答会让父任务（子 agent）拿到半截结论。
+    // 每轮续写上限，超过则带显式标记交付已产出的部分。
+    const MAX_TRUNCATION_CONTINUES: u32 = 4;
+    const TRUNCATED_CONTINUE_NUDGE: &str =
+        "Your previous message was cut off because it hit the output token limit. \
+        Continue exactly where you left off; do not repeat what you already wrote. \
+        Keep the continuation shorter, and split any remaining large output into smaller steps.";
+    // 截断发生在工具参数里时，「续写 JSON」无意义（参数是原子 JSON，断在中间无法续）。
+    // 必须明确要求拆分输出、分步重建，而不是 re-issue 同一段超长调用。
+    const TRUNCATED_TOOL_CALL_NUDGE: &str = "Your previous turn was cut off because the tool-call arguments exceeded \
+        the output token limit. That call was discarded and nothing was executed — do not re-send the \
+        same oversized call. Split the work into smaller steps: start the file with a small first chunk \
+        via builtin:write_file, then append the rest with builtin:apply_patch hunks (or builtin:edit_files). \
+        Keep each single call's content well under the output limit.";
+    const TRUNCATED_MARKER: &str = "\n\n… (output truncated: max output tokens reached)";
+    let mut truncation_continues: u32 = 0;
+    let mut milestone_compact = MilestoneCompactState::default();
+    let mut stage = RunModelStage::Explore;
+    if router_read(&deps).await.has_stage_routing() {
+        let explore = router_read(&deps)
+            .await
+            .stage_model(RunModelStage::Explore, &model);
+        if explore.label() != model.label() {
+            model = explore;
+            deps.store.update_run_model(run_id, &model)?;
+        }
+    }
+
+    'run_turn: loop {
+        if deps.control.cancel.is_cancelled(run_id).await {
+            return finish_cancelled(run_id, &deps, writer).await;
+        }
+        // 运行中策略热切换（客户端 `SetRunPolicy`）：在本轮次边界应用一次。
+        // 已开始的工具批不中断，后续工具调用 / 提示词 / 工具表立即按新策略走。
+        // 收紧方向的挂起票据已在控制面（`RunControlPlane::dispatch`）按拒绝收尾。
+        if let Some(over) = deps.control.policy.take(run_id).await {
+            if let Some(next) = over.approval_mode {
+                approval_mode = next;
+                effective_approval_mode = reduce_approval_mode(approval_mode, unattended_scheduled);
+                // 提示词里的权限自称必须与 policy 同步，否则模型会按旧档位行事。
+                prompt_opts.approval_mode = effective_approval_mode;
+                plan_mode = effective_approval_mode == ApprovalMode::Plan;
+                debug_mode = effective_approval_mode == ApprovalMode::Debug;
+                ask_mode = effective_approval_mode == ApprovalMode::Ask;
+                readonly_mode = effective_approval_mode == ApprovalMode::ReadOnly;
+                auto_mode = effective_approval_mode == ApprovalMode::Auto;
+            }
+            if let Some(next) = over.sandbox_policy {
+                sandbox_policy = next;
+            }
+            if let Some(next) = over.memory_mode {
+                // 读侧：提示词 `# Memory` 段在下一轮重建时消失（或回来）。
+                // 写侧：工具表在下面统一把门（`memory_mode.allows_writes()`）。
+                memory_policy = next;
+                prompt_opts.memory_mode = next;
+            }
+            if let Some(picks) = over.tool_picks {
+                // 技能：把新的 `skill:<name>` 选择换成 context_refs，下一轮系统提示的
+                // skills 目录就按新选择过滤（提示词每轮重建，故无需重跑整个 Run）。
+                hints
+                    .context_refs
+                    .retain(|r| !matches!(r, laji_context::ContextRef::Skill { .. }));
+                hints.context_refs.extend(
+                    picks
+                        .skills
+                        .iter()
+                        .map(|name| laji_context::ContextRef::Skill { name: name.clone() }),
+                );
+                // MCP：`mcp_servers` 决定工具表的 MCP 白名单，下面 `resolve_tools_now!` 重算。
+                mcp_servers = picks.mcp_servers;
+                // 专家：persona / 工具白名单 / 技能门控 / MCP 禁用一起换成新专家。
+                // 与启动路径同一套合成函数，避免热切后与 `CreateRun` 行为分岔。
+                let next_expert = laji_core::ExpertSelection::from_field(&picks.expert);
+                if next_expert != expert {
+                    expert_caps =
+                        crate::expert_apply::load_expert_capabilities(&next_expert, &mcp_servers)?;
+                    expert = next_expert;
+                    let (allow, disabled) = crate::expert_apply::expert_run_tools_fields(&expert_caps);
+                    tool_allowlist = allow;
+                    mcp_disabled = disabled;
+                    hint_decisions = crate::run_capabilities::resolve_hints(
+                        &deps.hints_config,
+                        tool_allowlist.as_deref(),
+                    );
+                    prompt_opts.expert = expert.clone();
+                    prompt_opts.expert_skill_filter = expert_caps
+                        .as_ref()
+                        .map(|c| c.skill_filter.clone())
+                        .unwrap_or_default();
+                    prompt_opts.hints = hint_decisions.clone();
+                }
+            }
+            // run 记录同步：重启 / replay 后的历史策略与实时一致。
+            deps.store
+                .update_run_policy(run_id, effective_approval_mode, sandbox_policy)?;
+            tools = resolve_tools_now!();
+            // 记忆「off」：remember / forget / correct 一律不暴露（写入侧闭环）。
+            if !memory_policy.allows_writes() {
+                tools = tools.without_tool_names(&memory_tool_names());
+            }
+            tool_defs = tools.definitions();
+        }
+        while deps.control.suspend.is_suspended(run_id).await {
+            if deps.control.cancel.is_cancelled(run_id).await {
+                return finish_cancelled(run_id, &deps, writer).await;
+            }
+            let mut suspend_rx = deps.control.suspend.watch(run_id).await;
+            let mut cancel_rx = deps.control.cancel.watch(run_id).await;
+            tokio::select! {
+                _ = async {
+                    if let Some(rx) = suspend_rx.as_mut() {
+                        while *rx.borrow() {
+                            if rx.changed().await.is_err() {
+                                break;
+                            }
+                        }
+                    } else {
+                        std::future::pending::<()>().await
+                    }
+                } => {}
+                _ = async {
+                    if let Some(rx) = cancel_rx.as_mut() {
+                        while !*rx.borrow() {
+                            if rx.changed().await.is_err() {
+                                break;
+                            }
+                        }
+                    } else {
+                        std::future::pending::<()>().await
+                    }
+                } => {
+                    return finish_cancelled(run_id, &deps, writer).await;
+                }
+            }
+        }
+        for steer in deps.subagent_steer.drain(run_id) {
+            messages.push(ChatMessage::user(format!("[Steer from parent]\n{steer}")));
+        }
+        for pending in deps.subagent_pending.drain(run_id) {
+            messages.push(ChatMessage::user(format!(
+                "[Async sub-agent {} completed ({:?})]\n{}",
+                pending.child_run_id, pending.status, pending.summary
+            )));
+        }
+        // 判据用的有效窗口：profile 声明 `0`（未知）时取保守下界。比例闸曾经因窗口为 0
+        // 静默失效（`pressure_limit` 返回 `None`），只剩网关溢出后的强制压缩兜底。
+        let ctx_window =
+            laji_context::effective_context_window(model.max_context_tokens, &model.model_id);
+        if turns > 0 && deps.context.pre_query_maintenance {
+            let pipeline = CompactionPipeline::with_gates(&deps.context.compaction, &deps.gates)
+                .with_workspace(&workspace);
+            let tool_compress = deps.context.pre_query_tool_compress_enabled(
+                &messages,
+                last_input_tokens,
+                last_meter_message_count,
+                last_surface_revision,
+                ctx_window,
+                turns,
+                &tool_defs,
+            );
+            let pre = pipeline.pre_compact(&mut messages, tool_compress);
+            if pre.pruned_chars > 0
+                || pre.extractive_chars > 0
+                || pre.collapsed_reads > 0
+                || pre.caveman_chars > 0
+            {
+                apply_pre_compact_report(
+                    &deps,
+                    writer,
+                    run_id,
+                    &workspace_key,
+                    &session_root,
+                    &mut messages,
+                    pre,
+                    &model,
+                    &tool_defs,
+                )
+                .await?;
+                last_meter_message_count = messages.len();
+                last_surface_revision = deps.context.surface_revision(&messages, &tool_defs);
+            }
+        }
+        // 清闸的**每轮**通道：超长 `tool_result` 不等压缩触发就做可恢复淘汰。
+        //
+        // 为什么不能只挂在压缩前：压缩是「窗口快满」才发生的低频事件，而 tool result 的
+        // 膨胀是高频的——一条 40KB 的 grep 输出来三次就能吃掉半个窗口，等压缩阈值触发时，
+        // 前几轮已经在拿被挤扁的注意力读历史了。
+        //
+        // 安全性由三件事共同保证（缺一不可）：
+        // ① 幂等——已淘汰的正文已落回阈值内，下一轮 `before <= max_chars` 直接跳过；
+        // ② 热区保护——`keep_recent_turns` 之内的工具链不碰（`tool_guard::hot_zone_cut`）；
+        // ③ 可恢复——原文经 `emit_pruned_tool_events` 落 store，模型可用
+        //    `builtin:read_cleared_result` 按 call_id 取回。不可逆的清理是风险，不是优化。
+        if deps.context.gate_config.clear_every_turn && deps.gates.has_clear_gates() {
+            let clear_ctx = laji_core::ClearContext {
+                run_id,
+                keep_recent_turns: deps.context.compaction.keep_recent_turns,
+                max_result_chars: deps.context.compaction.prune_tool_result_chars,
+                budget_chars: 0,
+            };
+            let cleared = deps.gates.apply_clear(&mut messages, &clear_ctx);
+            if !cleared.is_empty() {
+                let records = crate::context_gates::history_clear::to_pruned_records(&cleared);
+                emit_pruned_tool_events(
+                    &deps,
+                    writer,
+                    run_id,
+                    &workspace_key,
+                    &session_root,
+                    &messages,
+                    &records,
+                )
+                .await?;
+                deps.store.replace_messages(run_id, &messages)?;
+                last_meter_message_count = messages.len();
+                last_surface_revision = deps.context.surface_revision(&messages, &tool_defs);
+            }
+        }
+        if tool_calls_used >= budget.max_tool_calls {
+            info!(run_id, tool_calls_used, "tool call budget reached");
+            emit_budget_limit_reached(
+                writer,
+                tool_calls_used,
+                budget.max_tool_calls,
+                BudgetLimitKind::ToolCalls,
+            )
+            .await?;
+            messages.push(ChatMessage::assistant(format!(
+                "(stopped: tool call budget of {} reached)",
+                budget.max_tool_calls
+            )));
+            deps.store.replace_messages(run_id, &messages)?;
+            break;
+        }
+        if budget.max_turns > 0 && turns >= budget.max_turns {
+            info!(run_id, turns, "turn budget reached");
+            emit_budget_limit_reached(
+                writer,
+                tool_calls_used,
+                budget.max_turns,
+                BudgetLimitKind::Turns,
+            )
+            .await?;
+            messages.push(ChatMessage::assistant(format!(
+                "(stopped: turn budget of {} reached)",
+                budget.max_turns
+            )));
+            deps.store.replace_messages(run_id, &messages)?;
+            break;
+        }
+        // 墙钟预算触顶与工具/轮次预算同语义：优雅暂停（Resume 条 + 续跑），不再硬报错终止。
+        if Instant::now() >= deadline {
+            info!(
+                run_id,
+                max_wall_seconds = budget.max_wall_seconds,
+                "wall clock budget reached"
+            );
+            emit_budget_limit_reached(
+                writer,
+                budget.max_wall_seconds,
+                budget.max_wall_seconds,
+                BudgetLimitKind::WallClock,
+            )
+            .await?;
+            messages.push(ChatMessage::assistant(format!(
+                "(stopped: wall clock budget of {}s reached)",
+                budget.max_wall_seconds
+            )));
+            deps.store.replace_messages(run_id, &messages)?;
+            break;
+        }
+
+        let mut call_model = router_read(&deps).await.stage_model(stage, &model);
+        if tool_nudge_sent && tool_calls_used == 0 && auto_mode {
+            call_model.require_tool_call = true;
+        }
+        if deps.context.pre_turn_snip && messages.len() > 3 {
+            let snipped = snip_zombie_readonly_chains(
+                &mut messages,
+                deps.context.compaction.keep_recent_turns.max(1),
+            );
+            if snipped > 0 {
+                deps.store.replace_messages(run_id, &messages)?;
+            }
+        }
+        // 重复只读调用的折叠不受 pre_turn_snip 开关控制：它不是省 token 的优化，而是
+        // 「网关看到重复调用会直接以 invalid_parameter_error 掐断整条流」的兜底。
+        if messages.len() > 3 {
+            let deduped = dedupe_repeated_readonly_calls(&mut messages);
+            if deduped > 0 {
+                deps.store.replace_messages(run_id, &messages)?;
+            }
+        }
+
+        let milestone_compact_trigger = milestone_compact.take_pending()
+            && deps
+                .context
+                .compaction
+                .should_milestone_compact(&messages, &tool_defs);
+        if turns > 0
+            && (deps.context.compaction.should_pre_query_compact(
+                &messages,
+                last_input_tokens,
+                last_meter_message_count,
+                last_surface_revision,
+                ctx_window,
+                false,
+                deps.context.pre_query_compact_history_tokens,
+                turns,
+                &tool_defs,
+            ) || milestone_compact_trigger)
+        {
+            if try_compact_run_context(
+                &deps,
+                writer,
+                run_id,
+                &workspace,
+                &workspace_key,
+                &session_root,
+                &mut messages,
+                last_input_tokens,
+                last_meter_message_count,
+                last_surface_revision,
+                false,
+                true,
+                &model,
+                &tool_defs,
+                &mut total_usage,
+            )
+            .await?
+            {
+                last_input_tokens = 0;
+                last_meter_message_count = messages.len();
+                last_surface_revision = deps.context.surface_revision(&messages, &tool_defs);
+            }
+        } else if turns > 0 {
+            emit_context_breakdown(
+                &deps,
+                writer,
+                run_id,
+                &messages,
+                last_input_tokens,
+                last_meter_message_count,
+                last_surface_revision,
+                &model,
+                Vec::new(),
+                &tool_defs,
+                None,
+            )
+            .await?;
+        }
+
+        let request_message_count = messages.len();
+        let request_surface_revision = deps.context.surface_revision(&messages, &tool_defs);
+        let mut model_messages = resolve_surface_messages(&deps, run_id, &messages);
+        if deps.context.skip_unchanged_dynamic {
+            let dyn_rev = dynamic_context_revision(&messages);
+            if turns > 0 && last_sent_dynamic_revision == Some(dyn_rev) {
+                model_messages = omit_dynamic_context_messages(&model_messages);
+            } else {
+                last_sent_dynamic_revision = Some(dyn_rev);
+            }
+        }
+        // dynamic `[Context]` 内容逐轮会变（mens0 记忆/快照），必须放在序列尾部：
+        // 钉在 msg1 会把 provider 前缀缓存的断裂点钉死在 system 之后（实测命中率 99%→45%）。
+        relocate_dynamic_context_to_tail(&mut model_messages);
+
+        let mut model_tools = tool_definitions_for_stage(
+            &tool_defs,
+            stage,
+            effective_approval_mode,
+            deps.context.slim_tool_schema,
+        );
+
+        if deps.context.text_only_after_terminal_tool && text_only_next_turn {
+            model_tools.clear();
+            call_model.require_tool_call = false;
+            text_only_next_turn = false;
+        }
+
+        // 桌宠不做阶段切分：它要的是「一个声音贯穿整轮」——工具环与终稿用同一份词面，
+        // 否则宠物会在"干活"和"回答"之间换一次人格。
+        if deps.context.prompt_phase_split && !zero_tool_surface && !companion_surface {
+            let profile = if model_tools.is_empty() {
+                PROMPT_PROFILE_USER_FINAL
+            } else {
+                PROMPT_PROFILE_TOOL_LOOP
+            };
+            patch_system_message_profile(
+                &mut model_messages,
+                &workspace,
+                &hints,
+                &tool_defs,
+                &deps.context_budget,
+                &sources,
+                &prompt_opts,
+                &user_prompt,
+                profile,
+            );
+        }
+
+        // 请求前配对清洗：`assistant tool_calls` 与它的结果必须严格相邻。历史可能已被
+        // 媒体注入、审批类串行调用、压缩切点或续跑改写弄出「结果被 user 消息隔开」
+        // 「结果失去所属调用」，严格网关一律 400，而同一份历史又会被每轮重放。
+        // 只作用于请求副本，不动持久 history。
+        laji_core::enforce_tool_pairing(&mut model_messages);
+
+        // 连接建立段 race：模型超时 / 用户取消都不再等 HTTP 层自己退出。
+        // - 超时 → ModelRetryable：走下方既有 fallback/重试链（本轮无输出，可安全重试）；
+        // - 取消 → finish_cancelled：Run 立即到 Cancelled 终态，丢弃连接 future。
+        let connect_secs = deps.runtime.model_connect_timeout_secs;
+        // 进入模型阶段（等首 token + 流式输出）。看门狗据此套用 model 阶段预算；
+        // 流式 delta 会持续刷新心跳，所以只有「真的没动静」才会被判假死。
+        crate::watchdog::stage(run_id, "model");
+        let connect_cancel = async {
+            match deps.control.cancel.watch(run_id).await {
+                Some(mut rx) => loop {
+                    if *rx.borrow_and_update() {
+                        return;
+                    }
+                    if rx.changed().await.is_err() {
+                        std::future::pending::<()>().await;
+                    }
+                },
+                None => std::future::pending::<()>().await,
+            }
+        };
+        let connect = async {
+            tokio::select! {
+                biased;
+                r = deps
+                    .model_client
+                    .chat_stream(&model_messages, &model_tools, &call_model) => Some(r),
+                _ = connect_cancel => None,
+            }
+        };
+        let connect_outcome = if connect_secs > 0 {
+            match tokio::time::timeout(std::time::Duration::from_secs(connect_secs as u64), connect)
+                .await
+            {
+                Ok(v) => v,
+                Err(_) => Some(Err(AgentError::ModelRetryable(format!(
+                    "model connect timed out after {connect_secs}s"
+                )))),
+            }
+        } else {
+            connect.await
+        };
+        let stream_result = match connect_outcome {
+            None => {
+                return finish_cancelled(run_id, &deps, writer).await;
+            }
+            Some(res) => res,
+        };
+        let mut stream = match stream_result {
+            Ok(s) => {
+                fallback.consecutive_failures = 0;
+                s
+            }
+            // 可重试失败（HTTP 层重试已耗尽）：按路由决定重试 / 切换回退 profile / 放弃。
+            // 本轮尚未产生任何输出，重来一次不会重放已发出的 assistant 文本。
+            Err(AgentError::ModelRetryable(reason)) => {
+                fallback.consecutive_failures += 1;
+                match decide_fallback(
+                    &*router_read(&deps).await,
+                    &call_model,
+                    fallback.consecutive_failures,
+                ) {
+                    FallbackDecision::RetrySame => {
+                        warn!(run_id, failures = fallback.consecutive_failures, model = %call_model.label(), %reason, "model call failed; retrying same model");
+                        continue;
+                    }
+                    FallbackDecision::SwitchTo(next) => {
+                        let next = ModelConfig {
+                            max_output_tokens: call_model.max_output_tokens,
+                            ..next
+                        };
+                        warn!(run_id, from = %call_model.label(), to = %next.label(), %reason, "model fallback");
+                        writer
+                            .emit(Payload::ModelFallback(ModelFallback {
+                                from_profile: call_model.profile.clone(),
+                                to_profile: next.profile.clone(),
+                                reason: reason.chars().take(300).collect(),
+                                from_model: call_model.label(),
+                                to_model: next.label(),
+                            }))
+                            .await?;
+                        // 回退在本 Run 内粘住：记录实际使用的模型，子 agent spawner 也切到新模型。
+                        deps.store.update_run_model(run_id, &next)?;
+                        fallback.set_current(&next);
+                        fallback.consecutive_failures = 0;
+                        run_ctx.set_supports_vision(next.supports_vision);
+                        model = next;
+                        continue;
+                    }
+                    FallbackDecision::GiveUp => return Err(AgentError::ModelRetryable(reason)),
+                }
+            }
+            Err(AgentError::Model(ref msg)) if is_model_tool_schema_error(msg) => {
+                if try_exclude_tool_on_schema_error(
+                    run_id,
+                    msg,
+                    &mut tools,
+                    &mut tool_defs,
+                    &mut excluded_tools,
+                    &mut messages,
+                    &workspace,
+                    &hints,
+                    &deps.context_budget,
+                    &sources,
+                    &prompt_opts,
+                    writer,
+                )
+                .await?
+                {
+                    deps.store.replace_messages(run_id, &messages)?;
+                    continue;
+                }
+                return Err(AgentError::Model(msg.clone()));
+            }
+            Err(e) if model_error_message(&e).is_some_and(is_context_overflow_error_message) => {
+                warn!(run_id, error = %e, "context overflow; forcing compaction");
+                if try_compact_run_context(
+                    &deps,
+                    writer,
+                    run_id,
+                    &workspace,
+                    &workspace_key,
+                    &session_root,
+                    &mut messages,
+                    last_input_tokens,
+                    last_meter_message_count,
+                    last_surface_revision,
+                    true,
+                    true,
+                    &model,
+                    &tool_defs,
+                    &mut total_usage,
+                )
+                .await?
+                {
+                    last_input_tokens = 0;
+                    last_meter_message_count = messages.len();
+                    last_surface_revision = deps.context.surface_revision(&messages, &tool_defs);
+                    continue;
+                }
+                return Err(e);
+            }
+            Err(e) => return Err(e),
+        };
+        turns += 1;
+        let mut assistant_text = String::new();
+        // 推理正文：既推给客户端展示，也要随 assistant 消息回传（thinking 模型协议要求）。
+        let mut assistant_reasoning = String::new();
+        let mut pending_tools: Vec<ModelToolCall> = Vec::new();
+        // 本轮收到过「参数开始流式」信号却没落地任何可执行调用 = 半截 tool_call
+        // （参数分片在传输中丢了）。这是唯一可靠的识别标志，见下方重试兜底。
+        let mut saw_tool_streaming = false;
+        // 本轮模型是否因 max_tokens 被厂商截断（见 `ModelChunk::Truncated`）。
+        let mut output_truncated = false;
+        // 本轮的推理段是否已向客户端收口（见 `ReasoningFinished` proto 注释）。一个轮次最多发一次。
+        let mut reasoning_closed = false;
+        // 本轮已报过「参数开始流式」的工具名：同一工具的并发分片只立一次行。
+        let mut args_streaming_rows: std::collections::HashSet<String> = std::collections::HashSet::new();
+
+        // 取消要在流式输出期间就生效：长回答可能持续数十秒，只在轮次边界检查会让
+        // CancelRun 看起来无响应。watch 读取是无锁的，按 chunk 检查开销可忽略。
+        let cancel_rx = deps.control.cancel.watch(run_id).await;
+        while let Some(chunk) = stream.next().await {
+            if cancel_rx.as_ref().is_some_and(|rx| *rx.borrow()) {
+                drop(stream);
+                return finish_cancelled(run_id, &deps, writer).await;
+            }
+            let chunk = chunk?;
+            // 首个工具调用块 / 首个工具参数分片 = 模型想完了，开始落工具参数。此后到
+            // ToolCallStarted 之间客户端拿不到任何事件，活动流否则会一直停在「Think · 思考中」。
+            // 部分厂商（OpenAI 兼容 / Anthropic）只在参数完整后才交出 ToolCall，所以分片信号
+            // `ToolCallStreaming` 也算起点。
+            // 懒发射：只有本轮真的产出过推理正文才发；reasoning→正文 不发——那由紧随的
+            // AssistantDelta 自己接管尾行，提前发会让「规划下一步」闪一下再被 Note 顶掉。
+            if !reasoning_closed
+                && !assistant_reasoning.is_empty()
+                && matches!(&chunk, ModelChunk::ToolCall(_) | ModelChunk::ToolCallStreaming { .. })
+            {
+                reasoning_closed = true;
+                writer
+                    .emit(Payload::ReasoningFinished(ReasoningFinished {
+                        reason: "tool_call".into(),
+                        reasoning_bytes: assistant_reasoning.len() as u32,
+                    }))
+                    .await?;
+            }
+            match chunk {
+                ModelChunk::TextDelta(t) => {
+                    assistant_text.push_str(&t);
+                    writer
+                        .emit(Payload::AssistantDelta(AssistantDelta {
+                            text_delta: t,
+                            kind: DeltaKind::Text as i32,
+                        }))
+                        .await?;
+                }
+                // 推理正文：推给客户端展示，同时累积待回传。thinking 模式下 assistant 消息
+                // 必须回带 `reasoning_content`（缺失则 tool call 轮次直接 400）。
+                ModelChunk::ReasoningDelta(t) => {
+                    assistant_reasoning.push_str(&t);
+                    writer
+                        .emit(Payload::AssistantDelta(AssistantDelta {
+                            text_delta: t,
+                            kind: DeltaKind::Reasoning as i32,
+                        }))
+                        .await?;
+                }
+                ModelChunk::ToolCall(tc) => pending_tools.push(tc),
+                // 参数流式开场：不发可执行调用，但把工具名报给客户端，让时间线当场立出
+                // 「Write · 准备中」行（write_file 的参数是整份文件正文，可能落数十秒）。
+                ModelChunk::ToolCallStreaming { tool_name, call_id } => {
+                    saw_tool_streaming = true;
+                    // 同一轮里多个并发工具分片：每份工具名只立一次行。
+                    let name = tool_name.unwrap_or_default();
+                    let cid = call_id.unwrap_or_default();
+                    if !name.is_empty() && !args_streaming_rows.contains(&name) {
+                        args_streaming_rows.insert(name.clone());
+                        writer
+                            .emit(Payload::ToolArgsStreaming(ToolArgsStreaming {
+                                call_id: cid,
+                                tool_name: name,
+                            }))
+                            .await?;
+                    }
+                }
+                ModelChunk::Truncated => output_truncated = true,
+                ModelChunk::Done { usage } => {
+                    let cost = router_read(&deps).await.cost_micros(&call_model, &usage);
+                    total_usage.record(run_id, &deps, &call_model, &usage, cost);
+                    // 缓存命中没有真实 prompt token；保留上一轮的值作为压缩判据。
+                    if !usage.cached {
+                        last_input_tokens = usage.input_tokens;
+                        last_meter_message_count = request_message_count;
+                        last_surface_revision = request_surface_revision;
+                    }
+                    // 兜底收口：部分厂商直到流末才给出完整 tool call（无增量块），上面那个
+                    // 分支就不会触发。仅在本轮确实要执行工具时才发——否则 run 即将收尾，
+                    // 尾标记只会让「规划下一步」闪一下。
+                    if !reasoning_closed
+                        && !assistant_reasoning.is_empty()
+                        && !pending_tools.is_empty()
+                    {
+                        reasoning_closed = true;
+                        writer
+                            .emit(Payload::ReasoningFinished(ReasoningFinished {
+                                reason: "stream_end".into(),
+                                reasoning_bytes: assistant_reasoning.len() as u32,
+                            }))
+                            .await?;
+                    }
+                }
+            }
+        }
+
+        if output_truncated {
+            truncation_continues += 1;
+            // 截断点上的工具参数 JSON 必然不完整：丢弃半截调用（绝不执行半截参数），已产出的
+            // 正文保留，交给模型续写或分步重做。
+            let truncated_tool_calls = pending_tools.len();
+            pending_tools.clear();
+            let has_partial_text = !assistant_text.trim().is_empty();
+            if truncation_continues <= MAX_TRUNCATION_CONTINUES {
+                warn!(
+                    run_id,
+                    attempt = truncation_continues,
+                    bytes = assistant_text.len(),
+                    truncated_tool_calls,
+                    "model output hit max_tokens; continuing generation"
+                );
+                // 正文非空才回灌 assistant 消息；纯工具调用被截断时没有正文可续，只发纠正指令。
+                if has_partial_text {
+                    messages.push(
+                        ChatMessage::assistant(assistant_text.clone())
+                            .with_reasoning(assistant_reasoning.as_str()),
+                    );
+                }
+                // 工具参数被截断 vs 正文被截断，走不同的纠正指令（见两常量注释）。
+                messages.push(ChatMessage::user(if truncated_tool_calls > 0 {
+                    TRUNCATED_TOOL_CALL_NUDGE
+                } else {
+                    TRUNCATED_CONTINUE_NUDGE
+                }));
+                deps.store.replace_messages(run_id, &messages)?;
+                continue 'run_turn;
+            }
+            if has_partial_text {
+                warn!(
+                    run_id,
+                    attempts = truncation_continues,
+                    "model kept hitting max_tokens; delivering partial answer"
+                );
+                assistant_text.push_str(TRUNCATED_MARKER);
+            }
+        } else {
+            truncation_continues = 0;
+        }
+
+        if pending_tools.is_empty() {
+            if !host_bootstrap_done
+                && auto_mode
+                && tool_calls_used == 0
+                && !tool_defs.is_empty()
+                && crate::tool_nudge::should_nudge_tool_use(&user_prompt)
+            {
+                host_bootstrap_done = true;
+                pending_tools = crate::bootstrap_explore::plan(&user_prompt, &hints, &workspace);
+            }
+        }
+
+        if pending_tools.is_empty() {
+            // 正文为空的「完成」不是完成：reasoning 被截断 / 流被静默掐断时模型可能一个字
+            // 都没留。另一种是模型已宣告要调工具（ToolCallStreaming）却没交出任何完整
+            // 调用——参数分片丢了，旧行为会执行空参调用然后静默收尾。两种都不能直接
+            // 收场：本轮没有落库任何东西，重试不会重放已发出的 assistant 文本；
+            // 连续 2 次仍失败才带说明收场，至少让父任务的摘要能解释原因。
+            let incomplete_tool_call = saw_tool_streaming;
+            if assistant_text.trim().is_empty() || incomplete_tool_call {
+                if output_truncated {
+                    // 因输出上限截断且没有任何正文：这不是「模型返回空回答」。零信息重试只会
+                    // 逐字复现同一段超长输出（确定性解码下必然复现），所以带说明收场、不重试。
+                    warn!(
+                        run_id,
+                        attempts = truncation_continues,
+                        "output truncated with no text after retries; finishing with note"
+                    );
+                    assistant_text = format!(
+                        "(stopped: output exceeded the max output token limit {truncation_continues} \
+                         times without producing content; the write/edit was too large for one turn)"
+                    );
+                } else {
+                    empty_final_retries += 1;
+                    if empty_final_retries <= 2 {
+                        warn!(
+                            run_id,
+                            attempt = empty_final_retries,
+                            reasoning_bytes = assistant_reasoning.len(),
+                            incomplete_tool_call,
+                            "model stream ended with empty answer or incomplete tool call; retrying"
+                        );
+                        continue;
+                    }
+                    warn!(
+                        run_id,
+                        attempts = empty_final_retries,
+                        "model kept returning empty answers; finishing with note"
+                    );
+                    assistant_text = format!(
+                        "(stopped: model returned an empty response {empty_final_retries} times)"
+                    );
+                }
+            } else {
+                empty_final_retries = 0;
+            }
+            messages.push(
+                ChatMessage::assistant(assistant_text.clone())
+                    .with_reasoning(assistant_reasoning.as_str()),
+            );
+            deps.store.replace_messages(run_id, &messages)?;
+            if plan_mode {
+                let flow = if deps.planner.handles_externally() {
+                    run_external_plan(
+                        run_id,
+                        &user_prompt,
+                        &workspace,
+                        &budget,
+                        &mut messages,
+                        deadline,
+                        started,
+                        &deps,
+                        writer,
+                    )
+                    .await?
+                } else if let Some(plan) = normalize_plan_for_proposal(&assistant_text) {
+                    if let Some(nudge) = plan_proposal_nudge(&plan) {
+                        if plan_clarify_nudge_sent < MAX_PLAN_CLARIFY_NUDGES {
+                            plan_clarify_nudge_sent += 1;
+                            messages.push(ChatMessage::user(nudge));
+                            deps.store.replace_messages(run_id, &messages)?;
+                            continue 'run_turn;
+                        }
+                        return Err(laji_core::AgentError::Model(PLAN_CLARIFY_FAIL.into()));
+                    }
+                    let ctx = PlanContext {
+                        workspace: &workspace,
+                    };
+                    resolve_plan(run_id, plan, &ctx, &deps, writer).await?
+                } else if !plan_has_heading(&assistant_text) {
+                    // 澄清问题必须走 ask_questions；正文提问不得触发 PlanProposed。
+                    if plan_clarify_nudge_sent < MAX_PLAN_CLARIFY_NUDGES {
+                        plan_clarify_nudge_sent += 1;
+                        messages.push(ChatMessage::user(PLAN_CLARIFY_NUDGE));
+                        deps.store.replace_messages(run_id, &messages)?;
+                        continue;
+                    }
+                    return Err(laji_core::AgentError::Model(PLAN_CLARIFY_FAIL.into()));
+                } else {
+                    let plan = extract_plan(&assistant_text);
+                    if let Some(nudge) = plan_proposal_nudge(&plan) {
+                        if plan_clarify_nudge_sent < MAX_PLAN_CLARIFY_NUDGES {
+                            plan_clarify_nudge_sent += 1;
+                            messages.push(ChatMessage::user(nudge));
+                            deps.store.replace_messages(run_id, &messages)?;
+                            continue 'run_turn;
+                        }
+                        return Err(laji_core::AgentError::Model(PLAN_CLARIFY_FAIL.into()));
+                    }
+                    let ctx = PlanContext {
+                        workspace: &workspace,
+                    };
+                    resolve_plan(run_id, plan, &ctx, &deps, writer).await?
+                };
+                match flow {
+                    PlanFlowOutcome::Rejected => {
+                        return Err(laji_core::AgentError::Cancelled);
+                    }
+                    PlanFlowOutcome::Delivered => {
+                        // 计划即 Run 的终点：不再等审批、不再同 Run 续跑。
+                        // 用户点 Build 时由客户端拿计划正文另起一个执行 Run。
+                        break;
+                    }
+                }
+            } else if !web_claim_corrected
+                && !plan_mode
+                && tool_calls_used == 0
+                && crate::tool_nudge::has_web_tools(&tool_defs)
+                && crate::tool_nudge::claims_no_web_access(&assistant_text)
+            {
+                // 可判定的事实错误：工具表里有 `builtin:web_search`，模型却说没有联网。
+                // 不需要猜意图，直接纠正一次；它再犯也不循环（标志一次性）。
+                web_claim_corrected = true;
+                messages.push(ChatMessage::user(
+                    crate::tool_nudge::WEB_AVAILABLE_CORRECTION_MESSAGE,
+                ));
+                deps.store.replace_messages(run_id, &messages)?;
+                continue;
+            } else if !off_repo_nudge_sent
+                && zero_tool_surface
+                && !plan_mode
+                && tool_calls_used == 0
+                && !tool_defs.is_empty()
+                && crate::tool_nudge::should_nudge_off_repo_tools(&user_prompt)
+            {
+                off_repo_nudge_sent = true;
+                messages.push(ChatMessage::user(
+                    crate::tool_nudge::OFF_REPO_TOOL_NUDGE_MESSAGE,
+                ));
+                deps.store.replace_messages(run_id, &messages)?;
+                continue;
+            } else if !tool_nudge_sent
+                && auto_mode
+                && tool_calls_used == 0
+                && !tool_defs.is_empty()
+                && crate::tool_nudge::should_nudge_tool_use(&user_prompt)
+            {
+                tool_nudge_sent = true;
+                messages.push(ChatMessage::user(crate::tool_nudge::TOOL_USE_NUDGE_MESSAGE));
+                deps.store.replace_messages(run_id, &messages)?;
+                continue;
+            } else if tool_nudge_sent
+                && tool_calls_used == 0
+                && auto_mode
+                && crate::tool_nudge::should_nudge_tool_use(&user_prompt)
+            {
+                return Err(AgentError::Model(format!(
+                    "no_tools: Auto mode requires tool calls (read/search/edit) for this task; the model returned text only. \
+                     Ensure cursor-inference-proxy is running at http://127.0.0.1:8787/v1, restart the engine, then retry."
+                )));
+            } else if !plan_mode
+                && !ask_mode
+                && assistant_text_invites_user_clarification(&assistant_text)
+            {
+                let open_todos = deps
+                    .store
+                    .get_run(run_id)
+                    .map(|r| todos_have_open_work(&r.todos))
+                    .unwrap_or(false);
+                if open_todos {
+                    if exec_clarify_nudge_sent < MAX_EXECUTION_CLARIFY_NUDGES {
+                        exec_clarify_nudge_sent += 1;
+                        messages.push(ChatMessage::user(EXECUTION_CLARIFY_NUDGE));
+                        deps.store.replace_messages(run_id, &messages)?;
+                        continue 'run_turn;
+                    }
+                    return Err(laji_core::AgentError::Model(EXECUTION_CLARIFY_FAIL.into()));
+                }
+            }
+            let max_grind = deps.runtime.max_grind_followups;
+            if max_grind > 0 && grind_followups < max_grind {
+                if let Some(followup) = crate::hooks::run_run_stop_followup(
+                    &deps,
+                    run_id,
+                    &workspace_root_str,
+                    turns.saturating_add(1),
+                    &assistant_text,
+                )
+                .await?
+                {
+                    grind_followups += 1;
+                    messages.push(ChatMessage::user(followup));
+                    deps.store.replace_messages(run_id, &messages)?;
+                    continue 'run_turn;
+                }
+            }
+            break;
+        }
+
+        normalize_tool_call_names(&mut pending_tools, &tool_defs);
+
+        // 重复调用熔断：计数在派发前递增，被拦下的那次同样计数——否则模型每轮都能再试一次。
+        let repeat_blocked: Vec<Option<String>> = pending_tools
+            .iter()
+            .map(|tc| super::repeat_guard::note_and_check(&mut repeat_counts, tc))
+            .collect();
+
+        let records: Vec<ToolCallRecord> = pending_tools
+            .iter()
+            .map(|tc| ToolCallRecord {
+                id: tc.id.clone(),
+                name: tc.name.clone(),
+                arguments_json: tc.arguments_json.clone(),
+            })
+            .collect();
+        messages.push(
+            ChatMessage::assistant_with_tools(assistant_text, records)
+                .with_reasoning(assistant_reasoning.as_str()),
+        );
+        deps.store.replace_messages(run_id, &messages)?;
+
+        // 预算在同一轮的多个 tool call 之间也要生效：模型一次返回 N 个调用时，
+        // 只在轮次开头检查会让实际调用数超出 max_tool_calls。超额的调用不执行，
+        // 以 ok=false 回灌，仍成对发 ToolStarted / ToolFinished 保持事件结构。
+        let plans = classify_calls(
+            run_id,
+            &workspace.to_string_lossy(),
+            &pending_tools,
+            tool_calls_used,
+            &budget,
+            &tools,
+            &deps,
+            effective_approval_mode,
+            sandbox_policy,
+            run_ctx.sandbox_capability.fs_write_scoped,
+            preset.as_ref(),
+        );
+        tool_calls_used += pending_tools.len() as u32;
+
+        // 进入工具阶段（工具执行可能很久，但只要不产生事件就会被 stage 预算兜住）。
+        crate::watchdog::stage(run_id, "tool");
+        let mut i = 0;
+        while i < pending_tools.len() {
+            // 取消检查放在循环头：串行链里取消后不再启动下一个工具，立即收敛到终态。
+            if deps.control.cancel.is_cancelled(run_id).await {
+                return finish_cancelled(run_id, &deps, writer).await;
+            }
+            let parallel_ok =
+                |p: &CallPlan| matches!(p, CallPlan::Parallel | CallPlan::Immediate(_));
+            let (results, refresh_tools) = {
+                let mut exec = ToolExec {
+                    run_id,
+                    workspace: &workspace,
+                    workspace_key: &workspace_key,
+                    workspace_root_str: &workspace_root_str,
+                    session_root: &session_root,
+                    checkpoint_id: &checkpoint_id,
+                    turn: turns.saturating_add(1),
+                    deadline,
+                    tools: &tools,
+                    deps: &deps,
+                    run_ctx: &run_ctx,
+                    side_rx: &mut side_rx,
+                    run_changes: &mut run_changes,
+                    cancel_rx: deps.control.cancel.watch(run_id).await,
+                };
+                let mut refresh_tools = false;
+                let results: Vec<(usize, ToolInvocationResult)> = if let Some(reason) =
+                    repeat_blocked.get(i).and_then(|r| r.clone())
+                {
+                    // 熔断：不执行，但仍成对发 ToolStarted / ToolFinished，界面上的行跟正常
+                    // 调用一样有始有终，只是结果是「别再发了，结果在上文」。
+                    let tc = &pending_tools[i];
+                    exec.emit_started(tc, writer).await?;
+                    let t0 = Instant::now();
+                    let r = super::tool_exec::denied(reason);
+                    exec.emit_finished(tc, &r, t0.elapsed().as_millis() as u32, writer)
+                        .await?;
+                    i += 1;
+                    vec![(i - 1, r)]
+                } else if parallel_ok(&plans[i]) {
+                    let mut j = i;
+                    while j < plans.len()
+                        && parallel_ok(&plans[j])
+                        // 被熔断的调用不并进批次：它要单独发一对 started/finished，且参数
+                        // 不会真的执行，混在并发组里会和「同批次同时开始」的语义冲突。
+                        && repeat_blocked.get(j).is_none_or(|b| b.is_none())
+                    {
+                        j += 1;
+                    }
+                    let batch: Vec<(usize, &ModelToolCall, &CallPlan)> =
+                        (i..j).map(|k| (k, &pending_tools[k], &plans[k])).collect();
+                    let out = exec.run_parallel_batch(batch, writer).await?;
+                    i = j;
+                    out
+                } else {
+                    let CallPlan::Serial { approval } = &plans[i] else {
+                        unreachable!("non-parallel plans are Serial");
+                    };
+                    let tc = &pending_tools[i];
+                    let r = if tc.name == ASK_QUESTIONS_TOOL {
+                        exec.emit_started(tc, writer).await?;
+                        tokio::task::yield_now().await;
+                        let t0 = Instant::now();
+                        let r = handle_ask_questions(run_id, tc, deadline, &deps, writer).await?;
+                        exec.emit_finished(tc, &r, t0.elapsed().as_millis() as u32, writer)
+                            .await?;
+                        r
+                    } else {
+                        exec.run_serial(tc, approval.as_ref(), writer).await?
+                    };
+                    i += 1;
+                    vec![(i - 1, r)]
+                };
+                (results, refresh_tools)
+            };
+            if refresh_tools {
+                tools = resolve_tools_now!();
+                if !memory_policy.allows_writes() {
+                    tools = tools.without_tool_names(&memory_tool_names());
+                }
+                tool_defs = tools.definitions();
+            }
+            // 结果按模型给出的原顺序回灌（并发批次内部完成顺序无关）。
+            for (idx, result) in results {
+                if deps.context.text_only_after_terminal_tool
+                    && tool_result_is_terminal(&result.output)
+                {
+                    text_only_next_turn = true;
+                }
+                messages.push(ChatMessage::tool_result(
+                    pending_tools[idx].id.clone(),
+                    result.output,
+                ));
+                milestone_compact
+                    .note_tool_finished(tools.kind_of(&pending_tools[idx].name), result.ok);
+                if stage == RunModelStage::Explore
+                    && router_read(&deps).await.has_stage_routing()
+                    && result.ok
+                    && tools
+                        .kind_of(&pending_tools[idx].name)
+                        .is_some_and(|k| k != ToolKind::ReadOnly)
+                {
+                    stage = RunModelStage::Execute;
+                    let next = router_read(&deps).await.stage_model(stage, &model);
+                    if next.label() != model.label() {
+                        writer
+                            .emit(Payload::ModelFallback(ModelFallback {
+                                from_profile: model.profile.clone(),
+                                to_profile: next.profile.clone(),
+                                reason: "by_stage: explore→execute".into(),
+                                from_model: model.label(),
+                                to_model: next.label(),
+                            }))
+                            .await?;
+                        deps.store.update_run_model(run_id, &next)?;
+                        fallback.set_current(&next);
+                        run_ctx.set_supports_vision(next.supports_vision);
+                        model = next;
+                    }
+                }
+            }
+        }
+
+        // 媒体回灌与落库都放在**整轮工具结束之后**：媒体注入的 `user` 消息若落在批次
+        // 之间，会把「assistant tool_calls → 结果」的紧邻区切开（后面批次的结果排到注入
+        // 消息之后），严格网关直接 400，而这份历史又会被 persist 成下一轮的重放源。
+        let pending_media = run_ctx.take_pending_tool_media();
+        if !pending_media.is_empty() {
+            media_turn::merge_tool_media_into_messages(
+                &mut messages,
+                &workspace,
+                &pending_media,
+                &model,
+                &deps.context.media.to_limits(),
+                deps.context.vision_fallback.mode,
+                &laji_media::FrameExtractConfig {
+                    ffmpeg: deps.context.media.ffmpeg.clone(),
+                    frames: deps.context.media.video_frames,
+                    max_edge: deps.context.media.video_frame_max_edge,
+                },
+                writer,
+            )
+            .await?;
+        }
+        // 落库前再兜一次配对，任何注入路径把结果挤出紧邻区都在这里收敛。
+        laji_core::enforce_tool_pairing(&mut messages);
+        deps.store.replace_messages(run_id, &messages)?;
+        if deps.control.cancel.is_cancelled(run_id).await {
+            return finish_cancelled(run_id, &deps, writer).await;
+        }
+    }
+
+    // 计划 Run 到交付计划就结束：不再发 `PlanResolved`。那份事件原本用来告诉客户端
+    // 「已批准、续接 Run 是哪一个」；现在执行由客户端自己发起 Build，计划卡保持待决定。
+
+    // 先推终态，避免 persist / memory 阻塞客户端「1 Working」与 composer。
+    deps.store.update_run_status(run_id, RunStatus::Completed)?;
+    writer.status(ProtoRunStatus::Completed).await?;
+
+    // 汇总在 Metrics 之前：客户端按「先文件清单、后指标」渲染（终态已在上行发出）。
+    // 失败 / 取消路径不发汇总——逐次的 FilesChanged 事件已足够定位改动与 checkpoint。
+    if !run_changes.is_empty() {
+        writer
+            .emit(Payload::FilesChanged(files_changed_event(
+                &checkpoint_id,
+                &aggregate_changes(&run_changes),
+                true,
+            )))
+            .await?;
+    }
+
+    writer
+        .emit(Payload::Metrics(RunMetrics {
+            input_tokens: total_usage.input_tokens,
+            output_tokens: total_usage.output_tokens,
+            tool_calls: tool_calls_used,
+            wall_ms: started.elapsed().as_millis() as u32,
+            cost_usd_micros: total_usage.cost_usd_micros,
+            cache_read_tokens: total_usage.cache_read_tokens,
+            cached: total_usage.cached,
+            profile: model.profile.clone(),
+            model_calls: total_usage.model_calls,
+        }))
+        .await?;
+
+    let aggregated = aggregate_changes(&run_changes);
+    let digest_note = match laji_core::persist_session_summary(
+        deps.store.as_ref(),
+        Some(deps.memory.as_ref()),
+        &workspace,
+        run_id,
+        RunStatus::Completed,
+        &aggregated,
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis() as i64)
+            .unwrap_or(0),
+        deps.context.session_memory_auto_remember,
+        None,
+    ) {
+        Ok(note) => note,
+        Err(e) => {
+            warn!(run_id, error = %e, "failed to persist workspace session summary");
+            None
+        }
+    };
+    if let Some(note) = digest_note {
+        writer
+            .emit(Payload::MemoryWritten(MemoryWritten {
+                action: "digest".into(),
+                outcome: "appended".into(),
+                note,
+                entry_id: String::new(),
+                reason: String::new(),
+            }))
+            .await?;
+    }
+
+    // 抽取用的模型：默认走路由器的摘要档（轻量、便宜），可用 `[memory] extract_llm_model`
+    // 指定 profile 名覆盖。policy 关掉就不建 caller → 退回规则式抽取。
+    let extract_config = deps.memory_policy.fact_extract.clone();
+    let call_model: Option<Arc<crate::memory_induction::ModelCaller>> = if extract_config.enabled {
+        let router = deps.router.read().await;
+        let mut extract_model = router.summarize_model(&model);
+        let wanted = extract_config.model.trim();
+        if !wanted.is_empty() {
+            match router.profile(wanted) {
+                Some(profile) => extract_model = profile.clone(),
+                None => extract_model.model_id = wanted.to_string(),
+            }
+        }
+        drop(router);
+        Some(Arc::from(crate::memory_extract::extract_model_caller(
+            deps.model_client.clone(),
+            extract_model,
+        )))
+    } else {
+        None
+    };
+    crate::memory_service::post_run_memory_maintenance(
+        deps.memory.clone(),
+        deps.store.clone(),
+        deps.bus.clone(),
+        deps.runtime.stream_limits(),
+        workspace_key.clone(),
+        workspace.clone(),
+        run_id.to_string(),
+        deps.memory_policy.clone(),
+        extract_config,
+        call_model,
+    );
+
+    info!(run_id, turns, tool_calls_used, "run completed");
+    deps.control.cancel.remove(run_id).await;
+    deps.tool_cancel.close(run_id).await;
+    deps.control.approvals.forget_run(run_id).await;
+    deps.bus.close_run(run_id).await;
+    Ok(())
+}
+/// 领域 [`IntentRouteTier`] → protobuf 枚举值。
+fn intent_route_tier_to_proto(tier: IntentRouteTier) -> i32 {
+    use laji_protocol::v1::IntentRouteTier as ProtoTier;
+    match tier {
+        IntentRouteTier::Unspecified => ProtoTier::Unspecified as i32,
+        IntentRouteTier::Explicit => ProtoTier::Explicit as i32,
+        IntentRouteTier::Rule => ProtoTier::Rule as i32,
+        IntentRouteTier::Llm => ProtoTier::Llm as i32,
+        IntentRouteTier::Merged => ProtoTier::Merged as i32,
+    }
+}
+
+/// 发给模型的工具列表。Auto/Debug 全程暴露 read + write + execute；
+/// Plan/ReadOnly 的只读边界由 [`resolve_run_tools`] 在 registry 层处理，不在此按 stage 二次过滤。
+/// `[model.routing.by_stage]` 仅切换模型 profile（explore→execute），不锁工具。
+/// 工具结果被策略拒绝或用户拒批后，不应再重试同一调用；下一跳走纯文本终局。
+fn tool_result_is_terminal(output: &str) -> bool {
+    output.contains("denied by policy")
+        || output.contains("declined to approve")
+        || output.contains("Do not retry the same call")
+}
+
+fn tool_definitions_for_stage(
+    tool_defs: &[ToolDefinition],
+    _stage: RunModelStage,
+    _approval_mode: ApprovalMode,
+    slim: bool,
+) -> Vec<ToolDefinition> {
+    if slim {
+        slim_tool_definitions(tool_defs)
+    } else {
+        tool_defs.to_vec()
+    }
+}
+
+/// 模型偶发返回 wire 名（如 `builtin__apply_patch`）或短别名；执行前统一为内部名。
+fn normalize_tool_call_names(calls: &mut [ModelToolCall], tool_defs: &[ToolDefinition]) {
+    for tc in calls.iter_mut() {
+        if tool_defs.iter().any(|d| d.name == tc.name) {
+            continue;
+        }
+        if let Some(internal) = laji_core::internal_tool_name_from_wire(&tc.name, tool_defs) {
+            tc.name = internal;
+        }
+    }
+}
+
+/// 预算触顶暂停：客户端展示 Resume 条，用户手动续跑。
+/// `WallClock` 时 `tool_calls_used`/`max_tool_calls` 复用为「秒数上限」（两值相等），
+/// 客户端按 `limit_kind` 选择文案。
+async fn emit_budget_limit_reached(
+    writer: &mut RunEventWriter,
+    tool_calls_used: u32,
+    max_tool_calls: u32,
+    limit_kind: BudgetLimitKind,
+) -> AgentResult<()> {
+    writer
+        .emit(Payload::BudgetLimitReached(BudgetLimitReached {
+            tool_calls_used,
+            max_tool_calls,
+            limit_kind: limit_kind as i32,
+        }))
+        .await?;
+    Ok(())
+}
+
+/// 「模式降级」的**唯一**实现：无人值守定时任务没有人在键盘前，`Plan` 的计划门
+/// 无法被批准，故降级为 `Auto`；其余模式原样返回。
+///
+/// 全文件（以及两个 crate 的边界）只允许通过本函数决定"这个 Run 实际是什么模式"。
+/// 任何把 `ApprovalMode` 摊平成一组独立布尔、再让下游自行组合的写法，
+/// 都会重新制造出"prompt 端与 policy 端对同一 Run 得出相反权限"的缺陷（A#14）。
+fn reduce_approval_mode(mode: ApprovalMode, unattended_scheduled: bool) -> ApprovalMode {
+    if unattended_scheduled && mode == ApprovalMode::Plan {
+        ApprovalMode::Auto
+    } else {
+        mode
+    }
+}
+
+#[cfg(test)]
+mod mode_reduction_tests {
+    use super::*;
+
+    /// 只有「Plan + 无人值守」这一种组合会降级；其余一律原样透传。
+    #[test]
+    fn plan_is_downgraded_only_when_unattended() {
+        assert_eq!(
+            reduce_approval_mode(ApprovalMode::Plan, true),
+            ApprovalMode::Auto
+        );
+        assert_eq!(
+            reduce_approval_mode(ApprovalMode::Plan, false),
+            ApprovalMode::Plan
+        );
+    }
+
+    #[test]
+    fn other_modes_pass_through_untouched() {
+        for mode in [
+            ApprovalMode::Ask,
+            ApprovalMode::Auto,
+            ApprovalMode::ReadOnly,
+            ApprovalMode::Debug,
+        ] {
+            assert_eq!(
+                reduce_approval_mode(mode, true),
+                mode,
+                "{mode:?} must not be rewritten by the unattended flag"
+            );
+            assert_eq!(reduce_approval_mode(mode, false), mode);
+        }
+    }
+
+    /// 降级后的值必须仍是合法模式 —— 下游不再有"无模式"这个状态可落。
+    #[test]
+    fn downgrade_output_is_always_a_concrete_mode() {
+        let all = [
+            ApprovalMode::Ask,
+            ApprovalMode::Auto,
+            ApprovalMode::ReadOnly,
+            ApprovalMode::Plan,
+            ApprovalMode::Debug,
+        ];
+        for mode in all {
+            for unattended in [false, true] {
+                let out = reduce_approval_mode(mode, unattended);
+                assert!(all.contains(&out));
+            }
+        }
+    }
+}

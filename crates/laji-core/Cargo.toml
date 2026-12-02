@@ -1,0 +1,33 @@
+[package]
+name = "laji-core"
+description = "Core traits and types for Laji"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+async-trait = { workspace = true }
+futures = { workspace = true }
+# 端点 token 的随机源（OS CSPRNG）。
+getrandom = "0.2"
+# 共享搜索引擎（websearch.rs）：多 provider 链式兜底。
+regex = "1"
+reqwest = { workspace = true, features = ["json"] }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true }
+toml = "0.8"
+tracing = { workspace = true }
+url = { workspace = true }
+
+# `pid_alive`：kill(pid, 0) / OpenProcess，仅诊断用。
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.52", features = ["Win32_Foundation", "Win32_System_Threading"] }
+
+[dev-dependencies]
+tempfile = "3"

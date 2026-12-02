@@ -1,0 +1,19 @@
+[package]
+name = "laji-security"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "Layered, gate-based security domain for Laji (protected paths, hard denies, supply chain, egress)"
+
+[dependencies]
+laji-core = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tracing = { workspace = true }
+
+[dev-dependencies]
+tempfile = "3"
+# 仅为桌面端 `config.toml` 的端到端契约测试：客户端产出的文本必须被 daemon 侧解析成
+# 与预期一致的 `SecurityPolicy`。版本与 `laji-core` 保持一致。
+toml = "0.8"

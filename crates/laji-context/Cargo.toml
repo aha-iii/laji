@@ -1,0 +1,20 @@
+[package]
+name = "laji-context"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+chrono = { workspace = true }
+ignore = "0.4"
+laji-core = { workspace = true }
+laji-system-prompt = { workspace = true }
+laji-expert = { workspace = true }
+laji-media = { workspace = true }
+serde_json = { workspace = true }
+
+[dev-dependencies]
+laji-tools = { workspace = true }
+serde_json = { workspace = true }
+tempfile = "3"

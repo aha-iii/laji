@@ -1,0 +1,773 @@
+//! 单轮 tool call 分类、并发批次与串行执行（含 Hook / 审批）。
+
+use std::future::Future;
+use std::path::Path;
+use std::pin::Pin;
+use std::time::{Duration, Instant};
+
+use futures::stream::FuturesUnordered;
+use futures::StreamExt;
+use laji_core::{
+    read_tool_artifact_path_from_args, side_harness_origin_label,
+    spill_artifact_rel_path_from_reference, spill_call_id_from_artifact_rel_path,
+    spill_total_bytes_from_reference, AgentResult, ApprovalMode, FileChange, HookEvent,
+    ModelToolCall, PolicyDecision, PolicyRequest, ResolvedPreset, RunBudget, RunContext, RunPhase,
+    RunSideEvent, SandboxPolicy, ToolInvocationResult, ToolKind, CURRENT_RUN, READ_TOOL_ARTIFACT,
+};
+use laji_protocol::v1::run_event::Payload;
+use laji_protocol::v1::{SideEvidenceMeta, ToolCallFinished, ToolCallStarted};
+use laji_tools::{
+    ToolRegistry, ASYNC_SUBAGENT_TOOL, CANCEL_SUBAGENT_TOOL, LIST_SUBAGENTS_TOOL,
+    RESUME_SUBAGENT_TOOL, SEND_SUBAGENT_TOOL, SPAWN_SUBAGENT_TOOL, SUBAGENT_TOOL,
+    SUSPEND_SUBAGENT_TOOL, WAIT_SUBAGENT_TOOL,
+};
+use tokio::sync::mpsc;
+use tokio::time::timeout;
+use tracing::info;
+
+use crate::checkpoint::files_changed_event;
+use crate::events::RunEventWriter;
+use crate::hooks::{run_tool_hook, HookToolAction};
+use crate::mode_flow::is_mode_flow_tool;
+use crate::read_content_cache::ReadContentCache;
+use crate::read_overlap::{merge_read_outputs, ReadOverlapPlan};
+use crate::session_tool_cache::{
+    is_session_cacheable, should_invalidate_session, SessionToolCache,
+};
+use crate::side_spill::post_process_tool_result;
+
+use super::approval_flow::{await_approval, ApprovalPrompt};
+use super::deps::RunDeps;
+use super::side_events::handle_side_event;
+
+/// 单个 tool call 的执行方式，由 [`classify_calls`] 在执行前一次算出。
+pub(crate) enum CallPlan {
+    /// 不执行，直接以该结果回灌（超预算 / 未知工具 / 策略拒绝）；事件仍成对发出。
+    Immediate(ToolInvocationResult),
+    /// 只读且策略放行：与相邻的 `Parallel` / `Immediate` 组成一批并发执行。
+    Parallel,
+    /// 有副作用或需审批：等前一批结束后串行执行；`approval` = 策略要求审批的原因与来源。
+    Serial { approval: Option<ApprovalPrompt> },
+}
+
+fn is_subagent_control_tool(name: &str) -> bool {
+    matches!(
+        name,
+        SUBAGENT_TOOL
+            | ASYNC_SUBAGENT_TOOL
+            | SPAWN_SUBAGENT_TOOL
+            | WAIT_SUBAGENT_TOOL
+            | LIST_SUBAGENTS_TOOL
+            | CANCEL_SUBAGENT_TOOL
+            | SUSPEND_SUBAGENT_TOOL
+            | RESUME_SUBAGENT_TOOL
+            | SEND_SUBAGENT_TOOL
+    )
+}
+
+/// `builtin:run_terminal`：自带 `[tools.shell]` 超时预算，不套通用工具超时。
+const RUN_TERMINAL_TOOL_NAME: &str = "builtin:run_terminal";
+
+/// `builtin:run_terminal` 是否需受通用工具超时约束。
+fn is_shell_tool(name: &str) -> bool {
+    name == RUN_TERMINAL_TOOL_NAME
+}
+
+/// 工具调用失败时回灌 / 显示的那行文本（`tool_finished` 的 output）。
+///
+/// `AgentError::Tool` 的 Display 已经自带 `tool error: `（`laji-core` 的 `#[error("tool error: {0}")]`），
+/// 外面再包一层就渲染成 `tool error: tool error: invalid arguments: …` —— 时间线那行 wire 上实测过
+/// 一次双前缀。只给本来没有前缀的变体补上，保证「哪一层的错」只出现一次。
+fn tool_error_message(e: impl std::fmt::Display) -> String {
+    let msg = e.to_string();
+    if msg.starts_with("tool error: ") {
+        msg
+    } else {
+        format!("tool error: {msg}")
+    }
+}
+
+/// 通用工具超时（`[runtime].tool_timeout_secs`）的**适用边界**。
+///
+/// 只约束「时长不可预测、自身又没有预算」的快速工具（read / grep / 索引 / MCP 等）。
+/// 两类工具**不套**通用超时 —— 它们各自有专属预算，外层重复设限只会把正常长任务掐死：
+///
+/// - **子 agent 控制工具**（`builtin:subagent` / `wait_subagent` / …）：墙钟由
+///   `[runtime].subagent_max_wall_seconds` 约束、假死由 stall 看门狗兜底。
+///   历史事故：sync 子 agent 正常跑 3 分钟，被 120s 通用超时掐断成
+///   `tool timed out after 120s: builtin:subagent`，用户侧表现为「子 agent 卡住」。
+/// - **shell**（`builtin:run_terminal`）：自带 `[tools.shell].default_timeout_ms`，
+///   且模型可用 `timeout_ms` 显式放宽到 600s；外层再设限会让该参数静默失效。
+///
+/// `cfg_secs == 0` 表示整体关闭通用超时。
+fn generic_tool_timeout(name: &str, cfg_secs: u32) -> Option<Duration> {
+    if cfg_secs == 0 || is_subagent_control_tool(name) || is_shell_tool(name) {
+        return None;
+    }
+    Some(Duration::from_secs(cfg_secs as u64))
+}
+
+fn is_timeline_explore_tool(name: &str) -> bool {
+    matches!(
+        name,
+        "builtin:read_file"
+            | "builtin:read_tool_artifact"
+            | "builtin:grep"
+            | "builtin:glob"
+            | "builtin:list_dir"
+    )
+}
+
+/// `builtin:update_todos` 在 invoke 里发 `TodosUpdated` 旁路事件；客户端按事件到达序把
+/// `todo-started` 行 append 到时间线。它若进并发批次，`fill!()` 会先把同批所有工具的
+/// `ToolStarted` 发完，`TodosUpdated` 等它真正执行时才发 —— todo-started 行就落到整批
+/// 搜索之后，步骤 bundle 全空，时间线读成「先搜索、后开始待办」（2026-10-20 用户截图）。
+/// 该工具近乎零成本，强制串行即可让 `TodosUpdated` 严格落在本批其它工具之前。
+fn is_todo_side_event_tool(name: &str) -> bool {
+    name == "builtin:update_todos"
+}
+
+pub(crate) fn classify_calls(
+    run_id: &str,
+    workspace_root: &str,
+    calls: &[ModelToolCall],
+    used_before: u32,
+    budget: &RunBudget,
+    tools: &ToolRegistry,
+    deps: &RunDeps,
+    approval_mode: ApprovalMode,
+    sandbox_policy: SandboxPolicy,
+    // 执行层是否已由内核 / 容器保证工作区写边界
+    // （`RunContext::sandbox_capability.fs_write_scoped`）。
+    sandbox_fs_isolated: bool,
+    preset: Option<&ResolvedPreset>,
+) -> Vec<CallPlan> {
+    calls
+        .iter()
+        .enumerate()
+        .map(|(i, tc)| {
+            if used_before + i as u32 >= budget.max_tool_calls {
+                info!(run_id, tool = %tc.name, "tool call skipped: budget reached mid-turn");
+                return CallPlan::Immediate(denied(format!(
+                    "not executed: tool call budget of {} reached",
+                    budget.max_tool_calls
+                )));
+            }
+            let Some(kind) = tools.kind_of(&tc.name) else {
+                return CallPlan::Immediate(denied(format!(
+                    "unknown tool: {}. Available: {}",
+                    tc.name,
+                    tools
+                        .definitions()
+                        .iter()
+                        .map(|d| d.name.as_str())
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                )));
+            };
+            // Session 工具虽标记 ReadOnly，但必须串行走 mode_flow（发 Questions 卡片并等待作答）。
+            if is_mode_flow_tool(&tc.name) {
+                return CallPlan::Serial { approval: None };
+            }
+            // update_todos 同理（ReadOnly 但带时序敏感的旁路事件），见 `is_todo_side_event_tool`。
+            if is_todo_side_event_tool(&tc.name) {
+                return CallPlan::Serial { approval: None };
+            }
+            let outcome = deps.governance.evaluate_tool(
+                &PolicyRequest {
+                    tool_name: &tc.name,
+                    kind,
+                    arguments_json: &tc.arguments_json,
+                    mode: approval_mode,
+                    sandbox_policy,
+                    sandbox_fs_isolated,
+                    // 安全域的 Run 级预算与相对路径解析需要这两项。
+                    run_id,
+                    workspace_root,
+                },
+                preset,
+            );
+            match outcome.decision {
+                PolicyDecision::Deny(reason) => {
+                    info!(run_id, tool = %tc.name, source = %outcome.source, %reason, "tool denied by governance");
+                    CallPlan::Immediate(denied(format!(
+                        "denied by {}: {reason}",
+                        outcome.source
+                    )))
+                }
+                PolicyDecision::RequireApproval(reason) => CallPlan::Serial {
+                    approval: Some(ApprovalPrompt {
+                        reason,
+                        source: outcome.source.clone(),
+                        risk: outcome.risk.clone(),
+                    }),
+                },
+                PolicyDecision::Allow if kind == ToolKind::ReadOnly && !is_subagent_control_tool(&tc.name) => {
+                    CallPlan::Parallel
+                }
+                PolicyDecision::Allow => CallPlan::Serial { approval: None },
+            }
+        })
+        .collect()
+}
+
+type ToolFuture = Pin<Box<dyn Future<Output = (usize, ToolInvocationResult, u32)> + Send>>;
+
+/// 一轮内工具执行所需的可变状态；把 `writer` 以参数传入，避免与 `side_rx` 同时被借用。
+pub(crate) struct ToolExec<'a> {
+    pub(crate) run_id: &'a str,
+    pub(crate) workspace: &'a Path,
+    pub(crate) workspace_key: &'a str,
+    pub(crate) workspace_root_str: &'a str,
+    pub(crate) session_root: &'a str,
+    pub(crate) checkpoint_id: &'a str,
+    pub(crate) turn: u32,
+    pub(crate) deadline: Instant,
+    pub(crate) tools: &'a ToolRegistry,
+    pub(crate) deps: &'a RunDeps,
+    pub(crate) run_ctx: &'a RunContext,
+    pub(crate) side_rx: &'a mut mpsc::UnboundedReceiver<RunSideEvent>,
+    pub(crate) run_changes: &'a mut Vec<FileChange>,
+    /// 本 Run 的取消信号；工具执行期间 race：取消立即返回 denied，不等 timeout 兜底。
+    pub(crate) cancel_rx: Option<tokio::sync::watch::Receiver<bool>>,
+}
+
+impl ToolExec<'_> {
+    /// 审批等待的截止时间：本 Run 墙钟与 `[runtime].approval_timeout_secs` 取较小值。
+    ///
+    /// 配置 0 = 只用墙钟（旧行为）；配置超过硬上限时按上限（5 分钟）走。
+    /// daemon 把这里的剩余秒数随 `ApprovalRequested` 发给界面，也就是待审批卡上的倒计时口径。
+    fn approval_deadline(&self) -> Instant {
+        let cap = self.deps.runtime.approval_timeout_capped();
+        if cap == 0 {
+            return self.deadline;
+        }
+        let secs = cap as u64;
+        let capped = Instant::now() + std::time::Duration::from_secs(secs);
+        capped.min(self.deadline)
+    }
+
+    fn invoke_future(&self, idx: usize, tc: &ModelToolCall) -> ToolFuture {
+        let tools = self.tools.clone();
+        let name = tc.name.clone();
+        let args = tc.arguments_json.clone();
+        let workspace = self.workspace.to_path_buf();
+        let workspace_key = self.workspace_key.to_string();
+        let session_root = self.session_root.to_string();
+        let call_id = tc.id.clone();
+        let cache = self.deps.session_tool_cache.clone();
+        let read_cache = self.deps.read_content_cache.clone();
+        let side_spill_limits = self.deps.context.side_spill_limits;
+        let confirm_before_edit = self.deps.context.confirm_before_edit;
+        let ctx = self.run_ctx.clone();
+        // 按工具类别裁剪：控制面子 agent / shell 自带走各自预算（见 `generic_tool_timeout`）。
+        let tool_timeout = generic_tool_timeout(&name, self.deps.runtime.tool_timeout_secs);
+        let cancel_rx = self.cancel_rx.clone();
+        Box::pin(CURRENT_RUN.scope(ctx, async move {
+            let kind = tools.kind_of(&name);
+            if confirm_before_edit {
+                if let Some(k) = kind {
+                    if let Err(msg) = crate::write_guard::check_write_allowed(
+                        &workspace,
+                        &cache,
+                        &workspace_key,
+                        &session_root,
+                        &name,
+                        k,
+                        &args,
+                    ) {
+                        return (idx, denied(msg), 0);
+                    }
+                }
+            }
+            if let Some(kind) = kind {
+                if is_session_cacheable(&name, kind) {
+                    if let Some(hit) = cache.get(&workspace_key, &session_root, &name, &args) {
+                        info!(tool = %name, session = %session_root, "session tool cache hit");
+                        return (idx, hit, 0);
+                    }
+                }
+            }
+            let mut invoke_args = args.clone();
+            let mut merge_prefix: Option<String> = None;
+            if name == "builtin:read_file" {
+                match cache.plan_read_file_overlap(&workspace_key, &session_root, &args) {
+                    ReadOverlapPlan::Return(hit) => {
+                        info!(tool = %name, session = %session_root, "read overlap cache hit");
+                        return (idx, hit, 0);
+                    }
+                    ReadOverlapPlan::Extend { prefix, args_json } => {
+                        info!(tool = %name, session = %session_root, "read overlap extend");
+                        merge_prefix = Some(prefix);
+                        invoke_args = args_json;
+                    }
+                    ReadOverlapPlan::Proceed => {}
+                }
+                if merge_prefix.is_none() {
+                    if let Some(hit) =
+                        read_cache.get(&workspace_key, &workspace, &name, &invoke_args)
+                    {
+                        info!(tool = %name, workspace = %workspace_key, "read content cache hit");
+                        return (idx, hit, 0);
+                    }
+                }
+            }
+            let t0 = Instant::now();
+            // 超时与取消在同一个 select 里竞争：
+            // - 超时（[runtime].tool_timeout_secs，0 = 关；已按类别裁剪见 `generic_tool_timeout`）
+            //   → denied，模型可自我修正；
+            // - 取消 → 立即 denied，后续 turn-start 检查把 Run 收敛到 Cancelled 终态，
+            //   不再等 timeout 或阻塞工具体自己退出。
+            let timed = {
+                let name = name.clone();
+                let invoke_args = invoke_args.clone();
+                let workspace = workspace.clone();
+                async move {
+                    match tool_timeout {
+                        Some(d) => match timeout(d, tools.invoke(&name, &invoke_args, &workspace))
+                            .await
+                        {
+                            Ok(Ok(r)) => Ok(r),
+                            Ok(Err(e)) => Err(tool_error_message(e)),
+                            Err(_) => Err(format!("tool timed out after {}s: {name}", d.as_secs())),
+                        },
+                        None => tools
+                            .invoke(&name, &invoke_args, &workspace)
+                            .await
+                            .map_err(tool_error_message),
+                    }
+                }
+            };
+            let mut result = match cancel_rx {
+                Some(mut crx) => {
+                    tokio::select! {
+                        biased;
+                        r = timed => match r {
+                            Ok(r) => r,
+                            Err(msg) => denied(msg),
+                        },
+                        _ = async {
+                            loop {
+                                if *crx.borrow_and_update() {
+                                    return;
+                                }
+                                if crx.changed().await.is_err() {
+                                    std::future::pending::<()>().await;
+                                }
+                            }
+                        } => denied("tool cancelled: run cancelled by user".to_string()),
+                    }
+                }
+                None => match timed.await {
+                    Ok(r) => r,
+                    Err(msg) => denied(msg),
+                },
+            };
+            let merged_read = merge_prefix.is_some();
+            if name == "builtin:read_file" && result.ok {
+                if let Some(prefix) = merge_prefix {
+                    result.output = merge_read_outputs(&prefix, &result.output);
+                    result.output_bytes = result.output.len() as u32;
+                }
+            }
+            result = post_process_tool_result(
+                &workspace,
+                &session_root,
+                &call_id,
+                &name,
+                side_spill_limits,
+                result,
+            );
+            if let Some(kind) = kind {
+                if should_invalidate_session(&name, kind, result.ok) {
+                    cache.invalidate_session(&workspace_key, &session_root);
+                    read_cache.invalidate_workspace(&workspace_key);
+                } else if is_session_cacheable(&name, kind) {
+                    let cache_args = if name == "builtin:read_file" && merged_read {
+                        args.as_str()
+                    } else {
+                        invoke_args.as_str()
+                    };
+                    cache.put(&workspace_key, &session_root, &name, cache_args, &result);
+                }
+            }
+            if name == "builtin:read_file" && result.ok {
+                cache.record_read_file_overlap(
+                    &workspace_key,
+                    &session_root,
+                    &args,
+                    &result.output,
+                );
+                read_cache.put(&workspace_key, &workspace, &name, &args, &result);
+            }
+            (idx, result, t0.elapsed().as_millis() as u32)
+        }))
+    }
+
+    pub(crate) async fn emit_started(
+        &self,
+        tc: &ModelToolCall,
+        writer: &mut RunEventWriter,
+    ) -> AgentResult<()> {
+        self.run_ctx.reset_terminal_stream_budget();
+        self.run_ctx.set_active_tool_call(Some(&tc.id));
+        let preview = if self.tools.kind_of(&tc.name) == Some(ToolKind::Write) {
+            match self.tools.get(&tc.name) {
+                Some(t) => t
+                    .preview(&tc.arguments_json, self.workspace)
+                    .await
+                    .unwrap_or_default(),
+                None => String::new(),
+            }
+        } else {
+            String::new()
+        };
+        writer
+            .emit(Payload::ToolStarted(ToolCallStarted {
+                call_id: tc.id.clone(),
+                tool_name: tc.name.clone(),
+                arguments_json: tc.arguments_json.clone(),
+                preview,
+                intent: crate::events::tool_intent(&tc.arguments_json).unwrap_or_default(),
+            }))
+            .await?;
+        Ok(())
+    }
+
+    /// `ToolFinished` + 该调用产生的 `FilesChanged`。
+    ///
+    /// 先清空旁路事件：工具在返回前发出的 `TodosUpdated` / `SubagentFinished` 与它的完成
+    /// 在同一次 poll 中就绪，`select!` 只能取其一；这里保证它们排在 `ToolFinished` 之前。
+    pub(crate) async fn emit_finished(
+        &mut self,
+        tc: &ModelToolCall,
+        result: &ToolInvocationResult,
+        duration_ms: u32,
+        writer: &mut RunEventWriter,
+    ) -> AgentResult<()> {
+        self.drain_side_events(writer).await?;
+        let side_evidence = side_evidence_for_tool(self.run_ctx, tc, result);
+        writer
+            .emit(Payload::ToolFinished(ToolCallFinished {
+                call_id: tc.id.clone(),
+                ok: result.ok,
+                output: result.output.clone(),
+                output_bytes: result.output_bytes,
+                duration_ms,
+                side_evidence,
+            }))
+            .await?;
+        self.run_ctx.set_active_tool_call(None);
+        let changes = self.run_ctx.take_changes();
+        if !changes.is_empty() {
+            writer
+                .emit(Payload::FilesChanged(files_changed_event(
+                    self.checkpoint_id,
+                    &changes,
+                    false,
+                )))
+                .await?;
+            self.run_changes.extend(changes);
+        }
+        Ok(())
+    }
+
+    /// 连续的只读调用并发执行（上限 `[runtime].max_parallel_tools`），期间同时消费旁路事件。
+    /// 探索类 read/grep/glob 在 UI 时间线上串行（并发上限 1），与 Cursor 逐步展示一致。
+    pub(crate) async fn run_parallel_batch(
+        &mut self,
+        batch: Vec<(usize, &ModelToolCall, &CallPlan)>,
+        writer: &mut RunEventWriter,
+    ) -> AgentResult<Vec<(usize, ToolInvocationResult)>> {
+        let explore_timeline = batch.iter().all(|(_, tc, plan)| {
+            matches!(plan, CallPlan::Parallel | CallPlan::Immediate(_))
+                && is_timeline_explore_tool(&tc.name)
+        });
+        let limit = if explore_timeline {
+            1
+        } else {
+            (self.deps.runtime.max_parallel_tools.max(1)) as usize
+        };
+        let mut results: Vec<(usize, ToolInvocationResult)> = Vec::with_capacity(batch.len());
+        let mut futs: FuturesUnordered<ToolFuture> = FuturesUnordered::new();
+        let mut next = 0usize;
+
+        // 按原顺序启动调用直到并发集合满：Immediate 项直接成对发事件，不占并发名额。
+        macro_rules! fill {
+            () => {
+                while futs.len() < limit && next < batch.len() {
+                    let (idx, tc, plan) = batch[next];
+                    next += 1;
+                    self.emit_started(tc, writer).await?;
+                    // 让出调度，使 ToolStarted 先到达 UI 再开始耗时/缓存命中执行。
+                    tokio::task::yield_now().await;
+                    match plan {
+                        CallPlan::Immediate(r) => {
+                            self.emit_finished(tc, r, 0, writer).await?;
+                            results.push((idx, r.clone()));
+                        }
+                        _ => futs.push(self.invoke_future(idx, tc)),
+                    }
+                }
+            };
+        }
+
+        fill!();
+        while !futs.is_empty() {
+            tokio::select! {
+                biased;
+                Some(ev) = self.side_rx.recv() => {
+                    handle_side_event(self.run_id, ev, self.deps, writer).await?;
+                }
+                Some((idx, result, dur)) = futs.next() => {
+                    let tc = batch
+                        .iter()
+                        .find(|(k, _, _)| *k == idx)
+                        .map(|(_, tc, _)| *tc)
+                        .expect("index from batch");
+                    self.emit_finished(tc, &result, dur, writer).await?;
+                    results.push((idx, result));
+                    fill!();
+                }
+            }
+        }
+        self.drain_side_events(writer).await?;
+        results.sort_by_key(|(idx, _)| *idx);
+        Ok(results)
+    }
+
+    /// 写 / 执行类或需审批的调用：先审批（若需要），再单独执行并消费旁路事件。
+    pub(crate) async fn run_serial(
+        &mut self,
+        tc: &ModelToolCall,
+        approval: Option<&ApprovalPrompt>,
+        writer: &mut RunEventWriter,
+    ) -> AgentResult<ToolInvocationResult> {
+        self.emit_started(tc, writer).await?;
+        tokio::task::yield_now().await;
+        let t0 = Instant::now();
+        let mut invoke_tc = tc.clone();
+        if let Some(prompt) = approval {
+            // 预览在进入等待前算好：审批者一看到请求就应看到 diff，而不是再等一轮。
+            let preview = match self.tools.get(&tc.name) {
+                Some(t) => t
+                    .preview(&tc.arguments_json, self.workspace)
+                    .await
+                    .unwrap_or_default(),
+                None => String::new(),
+            };
+            let (approved, edited_args) = await_approval(
+                self.run_id,
+                tc,
+                prompt,
+                preview,
+                self.approval_deadline(),
+                self.deps,
+                writer,
+            )
+            .await?;
+            if !approved {
+                let r = denied(format!(
+                    "the user declined to approve this call ({}). Do not retry the same call; explain what you intended or choose another approach.",
+                    prompt.reason
+                ));
+                self.emit_finished(tc, &r, t0.elapsed().as_millis() as u32, writer)
+                    .await?;
+                return Ok(r);
+            }
+            if let Some(json) = edited_args {
+                invoke_tc.arguments_json = json;
+            }
+        }
+        match run_tool_hook(
+            self.deps,
+            HookEvent::PreToolUse,
+            RunPhase::ToolBatch,
+            self.run_id,
+            self.workspace_root_str,
+            self.turn,
+            &invoke_tc,
+            None,
+            None,
+        )
+        .await?
+        {
+            HookToolAction::Deny(r) => {
+                self.emit_finished(tc, &r, t0.elapsed().as_millis() as u32, writer)
+                    .await?;
+                return Ok(r);
+            }
+            HookToolAction::ModifyArgs(json) => invoke_tc.arguments_json = json,
+            HookToolAction::Continue => {}
+        }
+        let fut = self.invoke_future(0, &invoke_tc);
+        let (_, result, _) = if is_subagent_control_tool(&invoke_tc.name) {
+            // sync 子 agent 在工具 future 内 long-poll；单独 task 跑工具，本 task 持续消费 side，
+            // 否则 SubagentStarted/Finished 会堆在 channel 里直到 tool_finished。
+            let mut join = tokio::spawn(fut);
+            loop {
+                tokio::select! {
+                    biased;
+                    Some(ev) = self.side_rx.recv() => {
+                        handle_side_event(self.run_id, ev, self.deps, writer).await?;
+                    }
+                    joined = &mut join => {
+                        break joined.map_err(|e| {
+                            laji_core::AgentError::Other(format!("subagent tool task join: {e}"))
+                        })?;
+                    }
+                }
+            }
+        } else {
+            let mut fut = std::pin::pin!(fut);
+            loop {
+                tokio::select! {
+                    biased;
+                    Some(ev) = self.side_rx.recv() => {
+                        handle_side_event(self.run_id, ev, self.deps, writer).await?;
+                    }
+                    (_, r, dur) = fut.as_mut() => break (0, r, dur),
+                }
+            }
+        };
+        self.drain_side_events(writer).await?;
+        let _ = run_tool_hook(
+            self.deps,
+            HookEvent::PostToolUse,
+            RunPhase::ToolBatch,
+            self.run_id,
+            self.workspace_root_str,
+            self.turn,
+            tc,
+            Some(result.ok),
+            Some(&result.output),
+        )
+        .await?;
+        // 时长含审批等待：用户看到的是「这次调用从发起到结束花了多久」。
+        self.emit_finished(tc, &result, t0.elapsed().as_millis() as u32, writer)
+            .await?;
+        Ok(result)
+    }
+
+    async fn drain_side_events(&mut self, writer: &mut RunEventWriter) -> AgentResult<()> {
+        while let Ok(ev) = self.side_rx.try_recv() {
+            handle_side_event(self.run_id, ev, self.deps, writer).await?;
+        }
+        Ok(())
+    }
+}
+
+fn side_evidence_for_tool(
+    run_ctx: &RunContext,
+    tc: &ModelToolCall,
+    result: &ToolInvocationResult,
+) -> Option<SideEvidenceMeta> {
+    if !result.ok {
+        return None;
+    }
+    if result.output.contains("[side output persisted") {
+        let origin_label =
+            side_harness_origin_label(&tc.name, &tc.arguments_json).unwrap_or_default();
+        if !origin_label.is_empty() {
+            run_ctx.record_side_spill_origin(&tc.id, &origin_label);
+        }
+        let artifact_rel_path =
+            spill_artifact_rel_path_from_reference(&result.output).unwrap_or_default();
+        let total_bytes =
+            spill_total_bytes_from_reference(&result.output).unwrap_or(result.output_bytes);
+        return Some(SideEvidenceMeta {
+            bundle_id: tc.id.clone(),
+            artifact_rel_path,
+            total_bytes,
+            origin_label,
+        });
+    }
+    if tc.name == READ_TOOL_ARTIFACT {
+        let rel = read_tool_artifact_path_from_args(&tc.arguments_json)?;
+        let spill_call = spill_call_id_from_artifact_rel_path(&rel)?;
+        let origin_label = run_ctx.lookup_side_spill_origin(&spill_call)?;
+        return Some(SideEvidenceMeta {
+            bundle_id: spill_call,
+            artifact_rel_path: rel,
+            total_bytes: 0,
+            origin_label,
+        });
+    }
+    None
+}
+
+pub(crate) fn denied(msg: String) -> ToolInvocationResult {
+    ToolInvocationResult {
+        output_bytes: msg.len() as u32,
+        output: msg,
+        ok: false,
+    }
+}
+
+#[cfg(test)]
+mod timeout_tests {
+    use super::*;
+
+    /// 回归：子 agent 控制工具必须豁免通用超时。
+    /// 事故现场：父 Run 同步等子 agent，`tool_finished` 报
+    /// `tool timed out after 120s: builtin:subagent`，子 Run 随后被取消。
+    #[test]
+    fn control_plane_tools_are_exempt() {
+        for name in [
+            "builtin:subagent",
+            "builtin:async_subagent",
+            "builtin:spawn_subagent",
+            "builtin:wait_subagent",
+            "builtin:list_subagents",
+            "builtin:cancel_subagent",
+            "builtin:suspend_subagent",
+            "builtin:resume_subagent",
+            "builtin:send_subagent",
+        ] {
+            assert_eq!(
+                generic_tool_timeout(name, 120),
+                None,
+                "{name} 自带走 subagent_max_wall_seconds + stall 看门狗，不能被通用超时掐断"
+            );
+        }
+    }
+
+    /// 回归：shell 自带 `[tools.shell].default_timeout_ms` 且模型可传 `timeout_ms`(≤600s)，
+    /// 外层通用超时会让显式长超时静默失效。
+    #[test]
+    fn shell_tool_is_exempt() {
+        assert_eq!(generic_tool_timeout("builtin:run_terminal", 120), None);
+    }
+
+    #[test]
+    fn plain_tools_keep_the_generic_budget() {
+        assert_eq!(
+            generic_tool_timeout("builtin:grep", 120),
+            Some(Duration::from_secs(120))
+        );
+        assert_eq!(
+            generic_tool_timeout("mcp:github:search", 30),
+            Some(Duration::from_secs(30))
+        );
+    }
+
+    #[test]
+    fn zero_disables_the_generic_budget() {
+        assert_eq!(generic_tool_timeout("builtin:grep", 0), None);
+    }
+
+    /// 回归：wire 上出现过 `tool error: tool error: invalid arguments: …`（截图实测）。
+    /// `AgentError::Tool` 的 Display 已经带过一层，外层不许再包。
+    #[test]
+    fn tool_error_prefix_is_not_duplicated() {
+        let tool = laji_core::AgentError::Tool("invalid arguments: expected `,` or `}`".into());
+        assert_eq!(
+            tool_error_message(tool),
+            "tool error: invalid arguments: expected `,` or `}`"
+        );
+        assert_eq!(
+            tool_error_message(laji_core::AgentError::PathEscape("../x".into())),
+            "tool error: path escapes workspace: ../x"
+        );
+    }
+}

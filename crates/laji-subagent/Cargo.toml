@@ -1,0 +1,17 @@
+[package]
+name = "laji-subagent"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "Sub-agent domain: spawn request parsing, spec assembly, outcome formatting"
+
+[dependencies]
+laji-core = { workspace = true }
+laji-orchestration = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+[dev-dependencies]
+laji-core = { workspace = true }
+tempfile = "3"
