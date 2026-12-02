@@ -48,7 +48,7 @@ export LAJI_API_KEY=sk-...        # 或 OPENAI_API_KEY / ANTHROPIC_API_KEY；不
 ./target/release/laji runs list --limit 10  # 含创建时的审批模式（MODE）、来源（KIND）与模型（MODEL = provider/model_id）；默认隐藏子 agent Run
 ./target/release/laji runs list --all       # 连同子 agent Run
 ./target/release/laji runs show <run_id>
-./target/release/laji memory show|edit|clear [--workspace /path] [--global]   # 项目记忆 .nerve/memory.md / 全局记忆
+./target/release/laji memory show|edit|clear [--workspace /path] [--global]   # 项目记忆 .laji/memory.md / 全局记忆
 ./target/release/laji checkpoints list <run_id>            # Run 开始快照 + 每次 restore 前的 undo 快照
 ./target/release/laji checkpoints restore <checkpoint_id>  # 回滚该 Run 改动的文件；先建 undo checkpoint
 ./target/release/laji index status --workspace /path/to/repo   # 代码索引：已下线，恒返回 disabled（仓库检索改用 builtin:grep）
@@ -64,7 +64,7 @@ export LAJI_API_KEY=sk-...        # 或 OPENAI_API_KEY / ANTHROPIC_API_KEY；不
 - `--continue` 的父 Run 必须已终结且属于同一 workspace，否则 daemon 拒绝创建。
 - `--selection path:start-end`（可重复；`path:line` 为单行）只传位置，daemon 在工作区内按行读取并作为 L2 上下文注入；越界路径 / 非法行号在 prompt 中标注为未注入，不导致 Run 失败。
 - 模型返回的推理 / 思考正文（Anthropic `thinking`、OpenAI 兼容 `reasoning_content`）以暗色缩进块打到 stderr，不进入 stdout 的回答正文，也不写入对话历史与审计。
-- `checkpoints restore` 完成后会向该 Run 的事件流追加一条 `CheckpointRestored`（终态之后唯一允许的事件），`runs`/扩展回放历史时能看到「已恢复」。
+- `checkpoints restore` 完成后会向该 Run 的事件流追加一条 `CheckpointRestored`（终态之后唯一允许的事件），`runs` 回放历史时能看到「已恢复」。
 
 ### 审批（Ask 模式）
 
@@ -87,7 +87,7 @@ provider = "openai_compatible"   # openai_compatible | anthropic
 model_id = "gpt-4o-mini"
 base_url = ""                    # 空 = provider 官方地址；自建网关填完整 URL
 
-# 备用模型档（多 profile 路由）示例：见 docs/design/model-routing.md
+# 备用模型档（多 profile 路由）示例见下方 [[model.profiles]] 与 [model.routing]
 
 # 多 profile + 任务路由（G-03；Composer 选「Auto（按任务）」→ profile = auto）
 # [[model.profiles]]
@@ -138,7 +138,7 @@ windows = "powershell"           # Windows 上 run_terminal 的 shell：powershe
 [context]                        # 分层 token 预算（L0 规则/记忆 → L1 repo map → L2 附件/选区/打开文件 → L3 片段）与对话压缩；全部键见 core::ContextSection。
                                  # ⚠️ L1 / L3 依赖代码索引，索引已于 2026-10-04 下线 ⇒ 这两层恒为空，检索由模型自行调用 builtin:grep
 total_tokens = 32000             # 首轮 system 段总上限；0 = 不设总上限
-memory_tokens = 2000             # L0 记忆（<workspace>/.nerve/memory.md → <data>/memory.md）合计；0 = 不注入
+memory_tokens = 2000             # L0 记忆（<workspace>/.laji/memory.md → <data>/memory.md）合计；0 = 不注入
 selection_tokens = 4000          # L2 编辑器选区合计；超出的选区只列位置
 compact_at_tokens = 70000        # 上一轮 prompt token 超过即压缩；0 = 关闭
 
@@ -175,7 +175,7 @@ timeout_ms = 60000               # 单次 tools/call 上限
 | `builtin:delete_file` / `builtin:rename_file` | 写 | 单文件删除 / 重命名 |
 | `builtin:run_terminal` | 执行 | Unix `sh -lc`；Windows `powershell -NoProfile -NonInteractive -Command` 或 `cmd /D /S /C`（`[tools.shell].windows`）。超时即杀进程；`stdin` 关闭防交互挂起，注入 `NERVE_AGENT=1` / `CI=1` |
 | `builtin:update_todos` | 只读 | 整份替换任务清单（`{id, content, status}`，status ∈ pending / in_progress / completed / cancelled）；无文件副作用，daemon 发 `TodosUpdated` 事件并写入 `runs.todos_json` |
-| `builtin:remember` | 写 | 向 `<workspace>/.nerve/memory.md` 追加一行 `- [YYYY-MM-DD] note`；按正文去重；文件 > 64 KiB 时返回错误要求先精简。不经 checkpoint，`restore` 不会抹掉记忆 |
+| `builtin:remember` | 写 | 向 `<workspace>/.laji/memory.md` 追加一行 `- [YYYY-MM-DD] note`；按正文去重；文件 > 64 KiB 时返回错误要求先精简。不经 checkpoint，`restore` 不会抹掉记忆 |
 | `builtin:spawn_subagent` | 只读 | `task` / `kind`（`explore` 默认：只读工具集；`general`：继承父 Run 审批模式与全部工具，只读 / Plan 父 Run 不可用）/ `max_turns?`。子 Run 在同一 daemon 内运行，独立上下文与预算，最终 assistant 文本作为工具输出回灌；父取消级联到子 |
 
 所有路径经 `resolve_in_workspace` 归一化并校验在 workspace 内（含 symlink 与不存在的目标路径）；Windows 上去掉 `\\?\` verbatim 前缀并按大小写不敏感比较。写类工具落盘前把修改前内容快照进本 Run 的 checkpoint，成功后发 `FilesChanged` 事件；`checkpoints restore` 可整体回滚。
@@ -184,7 +184,7 @@ timeout_ms = 60000               # 单次 tools/call 上限
 
 ### 项目记忆
 
-- `<workspace>/.nerve/memory.md`：人可读的 Markdown 列表，模型经 `builtin:remember` 追加，用户可直接编辑或 `laji memory edit`；上下文引擎在 L0 规则之后、repo map 之前注入（`[context].memory_tokens`）。Run 结束**不会**自动写记忆。`.nerve/` 不进入索引与 `list_dir` / `glob`。
+- `<workspace>/.laji/memory.md`：人可读的 Markdown 列表，模型经 `builtin:remember` 追加，用户可直接编辑或 `laji memory edit`；上下文引擎在 L0 规则之后、repo map 之前注入（`[context].memory_tokens`）。Run 结束**不会**自动写记忆。`.laji/` 不进入 `list_dir` / `glob`。旧仓库的 `.nerve/memory.md` 由 `laji-memory` 的导入路径迁移。
 - `<data>/memory.md`：跨项目全局记忆，只读入 L0，仅 `laji memory edit --global` 维护。
 
 ### MCP 连接器
@@ -200,7 +200,7 @@ timeout_ms = 60000               # 单次 tools/call 上限
 ### 上下文来源（按顺序注入 system prompt，`[context]` 分层预算）
 
 1. 工具使用指引（Plan 模式 / 子 agent / 任务清单 / 记忆按需追加）与环境快照（OS、git 分支、顶层目录）
-2. L0 规则：全局 `~/.config/laji/AGENTS.md` → 工作区 `AGENTS.md` / `CLAUDE.md` → `.cursor/rules/*.mdc`（`alwaysApply: true`）；随后 L0 记忆：项目 `.nerve/memory.md` → 全局 `memory.md`
+2. L0 规则：只认 `{workspace}/.laji/rules/*.{md,mdc}`（**不**读 `AGENTS.md` / `CLAUDE.md` / `.cursor/rules`）；随后 L0 记忆：项目 `.laji/memory.md` → 全局 `<data>/memory.md`
 3. ~~L1 repo map~~（**已下线**：repo map 依赖代码索引，索引删除后恒为空）
 4. L2 `--file` / `@path` 显式文件 → `--selection` / 编辑器选区全文 → 打开文件骨架；随后 git 工作树状态
 5. ~~L3 按 prompt 预检索的代码片段~~（**已下线**：改为模型自行用 `builtin:grep` 检索，无预注入）
@@ -237,24 +237,24 @@ daemon 启动时会把上次进程退出时仍在执行 / 等待审批的 Run �
   "pid": 4242, "daemon_version": "0.1.0", "started_at_ms": 1725000000000 }
 ```
 
-`kind` 为 `unix` 时字段是 `path`，`pipe` 时是 `name`；只有 `tcp` 有 `token`。CLI / VS Code 扩展只读这个文件，不猜端口；文件存在但连不上视为陈旧（`pid` 存活状态仅作提示），`daemon start` / `daemon stop` 会清理。Unix 上文件缺失时回退到旧版 `daemon.sock` 路径。
+`kind` 为 `unix` 时字段是 `path`，`pipe` 时是 `name`；只有 `tcp` 有 `token`。客户端只读这个文件，不猜端口；文件存在但连不上视为陈旧（`pid` 存活状态仅作提示），`daemon start` / `daemon stop` 会清理。Unix 上文件缺失时回退到旧版 `daemon.sock` 路径。
 
 **token 安全模型（为何不用 TLS）**：TCP 只绑定回环地址（非回环的 `tcp_bind` 拒绝启动）；token 每次启动重新生成，仅存在于 0600 / 用户目录 ACL 保护的端点文件里；每个 RPC 必须携带 `authorization: Bearer <token>`，缺失或错误一律 `UNAUTHENTICATED`（Unix socket / 命名管道由文件系统 ACL 控制，不校验 token）。本机其他用户既读不到 token，也无法在回环上冒充服务端（端口由文件告知，不固定），TLS 不增加保护面却会引入证书管理。调试时可用 `LAJI_TOKEN` 覆盖客户端 token（空串或 `none` = 不携带；Windows 无法设置空值环境变量，故提供哨兵）。
 
 `laji daemon status` 显示传输类型、地址、鉴权方式、pid 存活与启动时间。Windows 冒烟：`powershell -ExecutionPolicy Bypass -File scripts\smoke-windows.ps1`；Linux 上验证 TCP + token 路径：`bash scripts/smoke-tcp.sh`。
 
-已知限制：命名管道模式（`listen = "pipe"`）只有 CLI 支持，VS Code 扩展与桌面端（grpc-js）没有命名管道传输，需用 `tcp` / `auto`。Windows 上 `run_terminal` 的超时终止已通过 Job Object（`JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`）级联到 shell 拉起的子进程；宿主本身处于不允许嵌套 job 的 job 内时退化为只终止 shell。
+已知限制：命名管道模式（`listen = "pipe"`）只有 CLI 支持，Electron 客户端（grpc-js）没有命名管道传输，需用 `tcp` / `auto`。Windows 上 `run_terminal` 的超时终止已通过 Job Object（`JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`）级联到 shell 拉起的子进程；宿主本身处于不允许嵌套 job 的 job 内时退化为只终止 shell。
 
 ## Clients
 
 | 客户端 | 位置 | 说明 |
 |--------|------|------|
 | CLI `laji` | `apps/laji` | `run` / `chat` / `approve` / `runs` / `checkpoints` / `index` / `tools` / `memory` / `daemon`，见上文 |
-| 桌面应用 | [`apps/desktop`](apps/desktop/README.md) | 独立 Electron 客户端：workspace（space）切换、跨 workspace 任务列表、Monaco 文件 / diff 面板、集成终端、工作区浏览器；聊天卡片复用扩展的 webview 组件。Windows 安装包（NSIS + MSI）见该 README「Windows 构建与安装」 |
-| 客户端公共包 `@laji/client-core` | [`packages/laji-client-core`](packages/laji-client-core/README.md) | 扩展与桌面端共享的传输层与视图模型：gRPC 客户端、端点发现、daemon 生命周期、事件归一化、会话 reducer、host ↔ UI 消息协议（纯 TS，无 `vscode` / Electron 依赖） |
+| 桌面应用 | [`apps/desktop`](apps/desktop/README.md) | 独立 Electron 客户端：workspace（space）切换、跨 workspace 任务列表、Monaco 文件 / diff 面板、集成终端、工作区浏览器；聊天卡片复用 `@laji/ui`。Windows 安装包（NSIS + MSI）见该 README「Windows 构建与安装」 |
+| 客户端公共包 `@laji/client-core` | [`packages/laji-client-core`](packages/laji-client-core/README.md) | 客户端共享的传输层与视图模型：gRPC 客户端、端点发现、daemon 生命周期、事件归一化、会话 reducer、host ↔ UI 消息协议（纯 TS，无 Electron 依赖） |
 | 编辑器预览 | [`apps/laji-editor`](apps/laji-editor/README.md) | Workbench 全屏布局的开发预览；发版桌面产品仍是 `apps/laji-agent` |
 
-客户端只调用 gRPC（`AgentDaemon` + `AgentSession`），不含 Agent 逻辑；daemon 需与客户端同机（Linux / macOS / WSL Remote / **Windows 原生**均可，扩展的 `extensionKind` 允许 `ui` 与 `workspace`）。三个 TypeScript workspace 由根 `package.json` 的 npm workspaces 管理，依赖只装一份：
+客户端只调用 gRPC（`AgentDaemon` + `AgentSession`），不含 Agent 逻辑；daemon 需与客户端同机（Linux / macOS / WSL Remote / **Windows 原生**均可）。三个 TypeScript workspace 由根 `package.json` 的 npm workspaces 管理，依赖只装一份：
 
 ```bash
 cd laji && npm ci                                  # 桌面端 + 工作台 + @laji/client-core
@@ -267,7 +267,7 @@ cd laji && npm ci                                  # 桌面端 + 工作台 + @la
 powershell -ExecutionPolicy Bypass -File apps\desktop\scripts\build-windows.ps1
 ```
 
-传输层与视图模型在 `@laji/client-core`（两端共享，由 esbuild / vite 从源码内联打包）；聊天 UI 的 React 组件仍在扩展的 `webview/src`，桌面端以 `@nerve-ext/webview/*` 别名复用。开发调试见各目录 README。
+传输层与视图模型在 `@laji/client-core`（两端共享，由 esbuild / vite 从源码内联打包）；聊天 UI 与工作台组件在 `@laji/ui` / `@laji/workbench`。开发调试见各目录 README。
 
 ## Verify
 
@@ -302,5 +302,8 @@ cargo run --bin laji-eval -- diff baseline.json /tmp/laji-eval/report.json
 输出 `report.json` / `report.md` + 终端表格；`--baseline` 下通过率下降或 token p50 上升 > 10%（`--token-regression-percent`）退出码 1。fixture 结构、录制格式与如何加任务见 `crates/laji-eval` 与 `apps/laji-eval` 的源码注释。
 
 ## 目录
+
+- [架构](docs/ARCHITECTURE.md)：进程边界、crate 分层、一次 Run 的生命周期、上下文与治理链路
+- [安装与调试指南](docs/安装与调试指南.md)：构建、首次运行、数据与端点目录、排障对照表
 
 各子系统的细节说明在各目录自带的 README：`crates/*/README.md`、`apps/*/README.md`、`packages/*/README.md`。
