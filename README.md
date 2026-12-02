@@ -252,14 +252,14 @@ daemon 启动时会把上次进程退出时仍在执行 / 等待审批的 Run �
 | CLI `laji` | `apps/laji` | `run` / `chat` / `approve` / `runs` / `checkpoints` / `index` / `tools` / `memory` / `daemon`，见上文 |
 | 桌面应用 | [`apps/desktop`](apps/desktop/README.md) | 独立 Electron 客户端：workspace（space）切换、跨 workspace 任务列表、Monaco 文件 / diff 面板、集成终端、工作区浏览器；聊天卡片复用扩展的 webview 组件。Windows 安装包（NSIS + MSI）见该 README「Windows 构建与安装」 |
 | 客户端公共包 `@laji/client-core` | [`packages/laji-client-core`](packages/laji-client-core/README.md) | 扩展与桌面端共享的传输层与视图模型：gRPC 客户端、端点发现、daemon 生命周期、事件归一化、会话 reducer、host ↔ UI 消息协议（纯 TS，无 `vscode` / Electron 依赖） |
-| VS Code 扩展 | [`apps/vscode-extension`](apps/vscode-extension/README.md) | 侧边栏 Chat 面板：流式 Markdown、可折叠「thinking」块、工具卡片、审批卡片（reason + unified diff、Allow / Deny / Allow all）、Ask / Auto / Plan / Read-only 模式、Plan 卡片（Markdown 计划 + Approve / Edit（内联文本域）/ Reject，批准后自动跟随续接 Run）、子 agent 卡片（点开回放子 Run）、可折叠 Todo 面板、模型选择、活动文件与结构化选区上下文、`@` 文件附加、ListRuns 历史（含原 Run 的模式 / 模型、每个 Run 的 checkpoint 列表 + Restore）与回放续聊、FilesChanged 汇总卡片 + Restore / Undo、daemon 拉起 / stale socket 清理 / 断连重连续流、状态栏（daemon 状态、run 状态、token 用量、代码索引状态 → 点击重建） |
+| 编辑器预览 | [`apps/laji-editor`](apps/laji-editor/README.md) | Workbench 全屏布局的开发预览；发版桌面产品仍是 `apps/laji-agent` |
 
 客户端只调用 gRPC（`AgentDaemon` + `AgentSession`），不含 Agent 逻辑；daemon 需与客户端同机（Linux / macOS / WSL Remote / **Windows 原生**均可，扩展的 `extensionKind` 允许 `ui` 与 `workspace`）。三个 TypeScript workspace 由根 `package.json` 的 npm workspaces 管理，依赖只装一份：
 
 ```bash
-cd laji && npm ci                                  # 扩展 + 桌面端 + @laji/client-core
-(cd apps/vscode-extension && npm run package)             # → laji-vscode-<version>.vsix
+cd laji && npm ci                                  # 桌面端 + 工作台 + @laji/client-core
 (cd apps/desktop && npm run build && npm run dist:linux)  # → apps/desktop/release/*.AppImage、*.deb
+(npm run build:win -w laji-editor)                        # → apps/laji-editor 的 Windows 工作台构建
 ```
 
 ```powershell
@@ -280,8 +280,8 @@ bash scripts/smoke-tcp.sh       # [daemon] listen = "tcp"：端点文件、token
 bash scripts/cross-check-windows.sh          # cargo check --workspace --target x86_64-pc-windows-gnullvm（需 llvm-mingw，见脚本头；--build 产出 exe）
 npm ci                                                                                                  # 客户端依赖（workspaces 根，Node ≥ 20）
 (cd packages/laji-client-core && npm run lint && npm run typecheck && npm test)                        # 客户端公共包
-(cd apps/vscode-extension && npm run lint && npm run typecheck && npm test && npm run build)            # VS Code 扩展
 (cd apps/desktop && npm run lint && npm run typecheck && npm test && npm run build)                     # 桌面应用
+(cd apps/laji-editor && npm test)                                                                      # 工作台
 ```
 
 ```powershell
@@ -295,19 +295,12 @@ powershell -ExecutionPolicy Bypass -File scripts\smoke-windows.ps1 [-NoBuild] [-
 
 ```bash
 cargo run --bin laji-eval -- list
-cargo run --bin laji-eval -- run --model replay --jobs 4 --out /tmp/nerve-eval --baseline eval/baseline/replay.json
-cargo run --bin laji-eval -- diff eval/baseline/replay.json /tmp/nerve-eval/report.json
+cargo run --bin laji-eval -- run --model replay --jobs 4 --out /tmp/laji-eval
+cargo run --bin laji-eval -- diff baseline.json /tmp/laji-eval/report.json
 ```
 
-输出 `report.json` / `report.md` + 终端表格；`--baseline` 下通过率下降或 token p50 上升 > 10%（`--token-regression-percent`）退出码 1。fixture 结构、录制格式、如何加任务见 [eval/README.md](eval/README.md)。
+输出 `report.json` / `report.md` + 终端表格；`--baseline` 下通过率下降或 token p50 上升 > 10%（`--token-regression-percent`）退出码 1。fixture 结构、录制格式与如何加任务见 `crates/laji-eval` 与 `apps/laji-eval` 的源码注释。
 
-## Docs
+## 目录
 
-- [安装、启动与调试指南（中文）](docs/安装与调试指南.md)
-- [UI 设计参考（Cursor / WorkBuddy）](docs/UI设计参考.md)
-- [Architecture](docs/ARCHITECTURE.md)
-- [Engineering standards (AGENTS.md)](AGENTS.md)
-- [Eval harness](eval/README.md)
-- [PRD](../docs/superpowers/specs/2026-09-03-laji-platform-prd.md)
-- [M1–M2 Design](../docs/superpowers/specs/2026-09-03-laji-p0-m1-m2-design.md)
-- [Issues Backlog](../docs/superpowers/plans/2026-09-03-laji-issues-backlog.md)
+各子系统的细节说明在各目录自带的 README：`crates/*/README.md`、`apps/*/README.md`、`packages/*/README.md`。
