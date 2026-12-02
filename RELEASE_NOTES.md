@@ -1,4 +1,4 @@
-# Release Notes — v1.9.4（首个公开源码版本）
+# Release Notes — v2.1.2（首个公开源码版本）
 
 Laji 是一个本地运行的 AI 编码 agent：Rust daemon 负责 Agent 逻辑与工具执行，所有客户端通过 gRPC 与它通信。
 本次发布首次公开源码，按模块整理如下。
@@ -118,7 +118,7 @@ CLI (laji)   桌面客户端   Laji Agent   编辑器外壳
 以上均可由源码重建，或从对应市场 / 构建脚本重新生成。
 
 > 安装包以 Release 资产形式分发，不进入 git 历史。当前提供 macOS（Apple Silicon）的 `.dmg` 与 `.zip`。
-> 应用包版本为 `2.1.2`（Rust workspace 版本为 `1.9.4`），两者独立演进。
+> 版本号统一为 `2.1.2`：Rust workspace、桌面应用与安装包使用同一版本。
 
 ## 验证方式
 
