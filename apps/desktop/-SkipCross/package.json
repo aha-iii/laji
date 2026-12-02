@@ -1,0 +1,10 @@
+{
+  "name": "laji-clients",
+  "private": true,
+  "description": "npm workspaces root for the Laji TypeScript clients (shared client core, VS Code extension, Electron desktop). No scripts here: run them inside each workspace.",
+  "workspaces": [
+    "packages/laji-client-core",
+    "apps/vscode-extension",
+    "apps/desktop"
+  ]
+}

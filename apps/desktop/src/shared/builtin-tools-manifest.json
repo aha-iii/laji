@@ -1,0 +1,70 @@
+{
+  "version": 1,
+  "core_required": [
+    "builtin:read_file",
+    "builtin:list_dir",
+    "builtin:glob",
+    "builtin:grep",
+    "builtin:write_file",
+    "builtin:apply_patch",
+    "builtin:run_terminal",
+    "builtin:web_search",
+    "builtin:web_fetch"
+  ],
+  "groups": [
+    {
+      "id": "read",
+      "label_en": "Read & explore",
+      "label_zh": "读取与浏览",
+      "tools": [
+        "builtin:read_file",
+        "builtin:list_dir",
+        "builtin:glob",
+        "builtin:grep",
+        "builtin:lsp_symbol",
+        "builtin:read_lints",
+        "builtin:edit_notebook"
+      ]
+    },
+    {
+      "id": "web",
+      "label_en": "Web & browser",
+      "label_zh": "联网与浏览器",
+      "tools": [
+        "builtin:web_search",
+        "builtin:web_fetch",
+        "builtin:browser_navigate",
+        "builtin:browser_snapshot",
+        "builtin:browser_click",
+        "builtin:browser_type"
+      ]
+    },
+    {
+      "id": "write",
+      "label_en": "Edit files",
+      "label_zh": "编辑文件",
+      "tools": [
+        "builtin:write_file",
+        "builtin:apply_patch",
+        "builtin:edit_files",
+        "builtin:delete_file",
+        "builtin:rename_file",
+        "builtin:fix_lints",
+        "builtin:generate_image"
+      ]
+    },
+    {
+      "id": "execute",
+      "label_en": "Terminal & agents",
+      "label_zh": "终端与子 Agent",
+      "tools": ["builtin:run_terminal", "builtin:subagent", "builtin:update_todos"]
+    },
+    {
+      "id": "memory",
+      "label_en": "Memory",
+      "label_zh": "记忆",
+      "tools": ["builtin:remember"]
+    }
+  ],
+  "planned": []
+}
