@@ -1,0 +1,33 @@
+[package]
+name = "laji-eval"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "Evaluation harness: runs fixture tasks through RunExecutor in-process with live / replay / record model sources and aggregates pass rate, tokens and latency"
+
+[dependencies]
+async-trait = { workspace = true }
+futures = { workspace = true }
+laji-context = { workspace = true }
+laji-core = { workspace = true }
+laji-rag = { workspace = true }
+laji-memory = { workspace = true }
+laji-model = { workspace = true }
+laji-planner = { workspace = true }
+laji-policy = { workspace = true }
+laji-runtime = { workspace = true }
+laji-extensions = { workspace = true }
+laji-store = { workspace = true }
+laji-tools = { workspace = true }
+regex = "1"
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = "0.10"
+thiserror = { workspace = true }
+tokio = { workspace = true }
+toml = "0.8"
+tracing = { workspace = true }
+
+[dev-dependencies]
+tempfile = "3"
