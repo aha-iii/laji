@@ -6,8 +6,8 @@ Laji 是一个本地运行的 AI 编码 agent：Rust daemon 负责 Agent 逻辑�
 ## 概览
 
 ```
-CLI (laji)   VS Code 扩展   Electron 桌面端   Code OSS 工作台
-     \            |              |                /
+CLI (laji)   桌面客户端   Laji Agent   编辑器外壳
+     \            |             |            /
       \           |              |               /
        +------- gRPC (AgentDaemon / AgentSession) -------+
                               |
@@ -24,7 +24,7 @@ CLI (laji)   VS Code 扩展   Electron 桌面端   Code OSS 工作台
 ## 1. 仓库骨架与构建配置
 
 - Cargo workspace（`crates/*` + `apps/laji`、`apps/laji-eval`）与 npm workspaces（`packages/*` + `apps/*`）双栈并存
-- 许可证：MIT；Rust 1.75 / edition 2021 / resolver 2
+- 许可证：MIT；edition 2021 / resolver 2；MSRV 1.75（`rust-toolchain.toml` 钉 1.92.0）
 - 根 `.gitignore` 明确区分源码与本地产物（见文末「未纳入源码」）
 
 ## 2. 协议层
@@ -81,7 +81,7 @@ CLI (laji)   VS Code 扩展   Electron 桌面端   Code OSS 工作台
 ## 10. 桌面客户端与工作台
 
 - `apps/desktop`：独立 Electron 客户端 —— workspace 切换、跨 workspace 任务列表、Monaco 文件与 diff 面板、集成终端
-- `apps/laji-editor`：基于 Code OSS 的工作台外壳
+- `apps/laji-editor`：Monaco + 集成终端 + 内置 Agent 面板的工作台外壳（Code OSS 定制分支不入库）
 
 ## 11. laji-agent 应用
 
@@ -116,6 +116,9 @@ CLI (laji)   VS Code 扩展   Electron 桌面端   Code OSS 工作台
 | `*.dmg`、`.env` | 安装包与本地凭证 |
 
 以上均可由源码重建，或从对应市场 / 构建脚本重新生成。
+
+> 安装包以 Release 资产形式分发，不进入 git 历史。当前提供 macOS（Apple Silicon）的 `.dmg` 与 `.zip`。
+> 应用包版本为 `2.1.2`（Rust workspace 版本为 `1.9.4`），两者独立演进。
 
 ## 验证方式
 
