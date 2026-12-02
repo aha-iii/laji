@@ -1,0 +1,52 @@
+{
+  "name": "laji-clients",
+  "private": true,
+  "description": "npm workspaces root for the Laji TypeScript clients (shared client core, VS Code extension, desktop).",
+  "scripts": {
+    "dev:win": "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe -ExecutionPolicy Bypass -File scripts/dev-windows.ps1",
+    "dev:workbench": "npm run dev:workbench -w laji-editor",
+    "build:Win": "npm run build:win",
+    "build:win": "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe -ExecutionPolicy Bypass -File apps/laji-agent/scripts/build-win.ps1",
+    "build:win:pet": "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe -ExecutionPolicy Bypass -File apps/laji-agent/scripts/build-win.ps1 -WithPet",
+    "build:win:no-restart": "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe -ExecutionPolicy Bypass -File apps/laji-agent/scripts/build-win.ps1 -NoAutoRestart",
+    "build:pet": "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe -ExecutionPolicy Bypass -File scripts/build-pet.ps1",
+    "build:pet:bundle": "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe -ExecutionPolicy Bypass -File scripts/build-pet-bundle.ps1",
+    "build:pet:bundle:all": "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe -ExecutionPolicy Bypass -File scripts/build-pet-bundle.ps1 -BuildPet -BuildAgent",
+    "vscode:deps": "node scripts/vscode/npm-run.js deps",
+    "vscode:setup": "node scripts/vscode/npm-run.js setup",
+    "vscode:build": "node scripts/vscode/npm-run.js build",
+    "vscode:dist": "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe -ExecutionPolicy Bypass -File scripts/vscode/dist-windows.ps1",
+    "pack:agent": "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe -ExecutionPolicy Bypass -File scripts/pack/pack-agent-windows.ps1",
+    "pack:code": "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe -ExecutionPolicy Bypass -File scripts/pack/pack-code-windows.ps1",
+    "pack:combined": "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe -ExecutionPolicy Bypass -File scripts/pack/pack-combined-windows.ps1",
+    "pack:dual": "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe -ExecutionPolicy Bypass -File scripts/pack/pack-dual-windows.ps1",
+    "test:win:user": "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe -ExecutionPolicy Bypass -File scripts/setup-laji-test-user.ps1",
+    "test:win:reset": "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe -ExecutionPolicy Bypass -File scripts/reset-laji-test-data.ps1",
+    "test:win:install": "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe -ExecutionPolicy Bypass -File scripts/install-laji-test-packaged.ps1",
+    "vscode:dev": "node scripts/vscode/npm-run.js dev",
+    "start:laji": "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe -ExecutionPolicy Bypass -File scripts/start-laji.ps1",
+    "start:laji:full": "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe -ExecutionPolicy Bypass -File scripts/start-laji.ps1 -Setup -Build",
+    "vscode:native": "node scripts/vscode/npm-run.js native",
+    "vscode:vc": "node scripts/vscode/npm-run.js vc",
+    "sync:logo": "node scripts/sync-laji-logo.mjs --icons --vscode"
+  },
+  "workspaces": [
+    "packages/laji-client-core",
+    "packages/laji-bridge-client",
+    "packages/laji-markdown-contract",
+    "packages/laji-markdown-render",
+    "packages/laji-ui",
+    "packages/laji-workbench",
+    "packages/vs-tree",
+    "apps/vscode-extension",
+    "apps/desktop",
+    "apps/laji-agent",
+    "apps/laji-editor"
+  ],
+  "devDependencies": {
+    "concurrently": "^10.0.5"
+  },
+  "optionalDependencies": {
+    "@rolldown/binding-win32-x64-msvc": "^1.2.7"
+  }
+}

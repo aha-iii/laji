@@ -1,0 +1,96 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/laji-protocol",
+    "crates/laji-core",
+    "crates/laji-media",
+    "crates/laji-store",
+    "crates/laji-tools",
+    "crates/laji-edit",
+    "crates/laji-context",
+    "crates/laji-system-prompt",
+    "crates/laji-intent",
+    "crates/laji-index",
+    "crates/laji-rag",
+    "crates/laji-model",
+    "crates/laji-planner",
+    "crates/laji-runtime",
+    "crates/laji-policy",
+    "crates/laji-security",
+    "crates/laji-mcp",
+    "crates/laji-eval",
+    "crates/laji-plugin",
+    "crates/laji-memory",
+    "crates/laji-mens0",
+    "crates/laji-orchestration",
+    "crates/laji-subagent",
+    "crates/laji-expert",
+    "crates/laji-extensions",
+    "crates/laji-host",
+    "apps/laji",
+    "apps/laji-eval",
+]
+
+[workspace.package]
+version = "1.9.4"
+edition = "2021"
+license = "MIT"
+rust-version = "1.75"
+
+[workspace.dependencies]
+laji-protocol = { path = "crates/laji-protocol" }
+laji-core = { path = "crates/laji-core" }
+laji-media = { path = "crates/laji-media" }
+laji-store = { path = "crates/laji-store" }
+laji-tools = { path = "crates/laji-tools" }
+laji-edit = { path = "crates/laji-edit" }
+laji-context = { path = "crates/laji-context" }
+laji-system-prompt = { path = "crates/laji-system-prompt" }
+laji-intent = { path = "crates/laji-intent" }
+laji-index = { path = "crates/laji-index" }
+laji-rag = { path = "crates/laji-rag" }
+laji-model = { path = "crates/laji-model" }
+laji-planner = { path = "crates/laji-planner" }
+laji-runtime = { path = "crates/laji-runtime" }
+laji-policy = { path = "crates/laji-policy" }
+laji-security = { path = "crates/laji-security" }
+laji-mcp = { path = "crates/laji-mcp" }
+laji-eval = { path = "crates/laji-eval" }
+laji-plugin = { path = "crates/laji-plugin" }
+laji-memory = { path = "crates/laji-memory" }
+laji-mens0 = { path = "crates/laji-mens0" }
+laji-orchestration = { path = "crates/laji-orchestration" }
+laji-subagent = { path = "crates/laji-subagent" }
+laji-expert = { path = "crates/laji-expert" }
+laji-extensions = { path = "crates/laji-extensions" }
+laji-host = { path = "crates/laji-host" }
+
+anyhow = "1"
+async-trait = "0.1"
+chrono = "0.4"
+clap = { version = "4", features = ["derive"] }
+futures = "0.3"
+prost = "0.13"
+prost-types = "0.13"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "stream"] }
+rusqlite = { version = "0.32", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "1"
+tokio = { version = "1", features = ["full"] }
+tokio-stream = "0.1"
+tokio-util = { version = "0.7", features = ["codec"] }
+tonic = "0.12"
+tower = "0.5"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+uuid = { version = "1", features = ["v4"] }
+base64 = "0.22"
+rand = "0.8"
+sha2 = "0.10"
+url = "2"
+webbrowser = "0.8"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1

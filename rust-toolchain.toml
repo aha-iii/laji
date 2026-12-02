@@ -1,0 +1,4 @@
+# rustc 1.93.0 ICEs on laji-runtime early lints when cross-compiling to Windows
+# (gnullvm); 1.92.0 is the last known-good stable for scripts/cross-check-windows.sh.
+[toolchain]
+channel = "1.92.0"

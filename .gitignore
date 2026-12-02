@@ -1,0 +1,36 @@
+# 本仓库只放源码。以下为本机依赖、构建产物与运行数据，均不入库。
+
+# ---- 依赖与编译产物 ----
+node_modules/
+target/
+apps/laji-agent/dist/
+apps/laji-agent/release/
+packages/*/dist/
+apps/*/resources/bin/
+
+# ---- 插件本体 ----
+# 插件经市场安装；packs/pluginhub、packs/experts、packs/skills 等市场索引仍入库。
+packs/plugins/
+
+# ---- 本地运行数据（对话记录、剪贴板、截图、工具输出） ----
+.laji/
+
+# ---- 设计过程稿 ----
+**/docs/prototypes/
+
+# ---- 安装包 ----
+*.dmg
+
+# ---- 本地示例皮肤包 ----
+samples/skin-packs/
+
+# ---- macOS ----
+.DS_Store
+
+# ---- Code OSS fork (cloned by scripts/vscode/setup-fork.sh) ----
+vendor/vscode/
+
+# ---- 本地 runtime 配置（含凭证） ----
+.env
+.env.local
+services/wecom-adapter/config.local.json
