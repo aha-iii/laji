@@ -1,0 +1,316 @@
+{
+  "id": "tech-expert-team",
+  "name": "技术专家团队",
+  "name_i18n": {
+    "en": "Engineering Delivery Team"
+  },
+  "description": "多角色研发 SOP：架构定契约 → 前后端实现 → 测试验收，另带 SRE 处理部署与线上故障。主理人编排，成员各自交付。",
+  "description_i18n": {
+    "en": "Multi-role delivery SOP: architect locks the contract, backend + frontend implement, QA verifies, SRE handles deploys and incidents. The lead orchestrates; each member owns their own deliverable."
+  },
+  "version": "2.1.0",
+  "author": {
+    "name": "Laji 模板组",
+    "email": "templates@laji.example"
+  },
+  "kind": "team",
+  "files": {
+    "persona": "members/tech-team-lead/persona.md"
+  },
+  "domain": "开发",
+  "domain_i18n": {
+    "en": "Development"
+  },
+  "avatar": "avatars/tech-expert-team.svg",
+  "lead": "tech-team-lead",
+  "tools": [
+    "read_file",
+    "write_file",
+    "apply_patch",
+    "grep",
+    "glob",
+    "list_dir",
+    "run_terminal",
+    "update_todos",
+    "ask_questions"
+  ],
+  "members": [
+    {
+      "id": "tech-team-lead",
+      "name": "齐交付",
+      "profession": "技术总监",
+      "role": "lead",
+      "avatar": "avatars/tech-team-lead.svg",
+      "name_i18n": {
+        "en": "Qi"
+      },
+      "profession_i18n": {
+        "en": "Engineering Director"
+      },
+      "tools": [
+        "read_file",
+        "grep",
+        "glob",
+        "list_dir",
+        "update_todos",
+        "ask_questions"
+      ]
+    },
+    {
+      "id": "tech-team-architect",
+      "name": "陈架构",
+      "profession": "系统架构师",
+      "role": "member",
+      "avatar": "avatars/tech-team-architect.svg",
+      "name_i18n": {
+        "en": "Chen"
+      },
+      "profession_i18n": {
+        "en": "Systems Architect"
+      },
+      "tools": [
+        "read_file",
+        "grep",
+        "glob",
+        "list_dir",
+        "write_file",
+        "apply_patch"
+      ]
+    },
+    {
+      "id": "tech-team-backend",
+      "name": "贺服务",
+      "profession": "后端工程师",
+      "role": "member",
+      "avatar": "avatars/tech-team-backend.svg",
+      "name_i18n": {
+        "en": "He"
+      },
+      "profession_i18n": {
+        "en": "Backend Engineer"
+      },
+      "tools": [
+        "read_file",
+        "write_file",
+        "apply_patch",
+        "grep",
+        "glob",
+        "list_dir",
+        "run_terminal"
+      ]
+    },
+    {
+      "id": "tech-team-frontend",
+      "name": "颜界面",
+      "profession": "前端工程师",
+      "role": "member",
+      "avatar": "avatars/tech-team-frontend.svg",
+      "name_i18n": {
+        "en": "Yan"
+      },
+      "profession_i18n": {
+        "en": "Frontend Engineer"
+      },
+      "tools": [
+        "read_file",
+        "write_file",
+        "apply_patch",
+        "grep",
+        "glob",
+        "list_dir",
+        "run_terminal"
+      ]
+    },
+    {
+      "id": "tech-team-qa",
+      "name": "查得严",
+      "profession": "测试工程师",
+      "role": "member",
+      "avatar": "avatars/tech-team-qa.svg",
+      "name_i18n": {
+        "en": "Zha"
+      },
+      "profession_i18n": {
+        "en": "QA Engineer"
+      },
+      "tools": [
+        "read_file",
+        "write_file",
+        "grep",
+        "glob",
+        "list_dir",
+        "run_terminal"
+      ]
+    },
+    {
+      "id": "tech-team-sre",
+      "name": "运维舟",
+      "profession": "SRE",
+      "role": "member",
+      "avatar": "avatars/tech-team-sre.svg",
+      "name_i18n": {
+        "en": "Yun"
+      },
+      "profession_i18n": {
+        "en": "Site Reliability Engineer"
+      },
+      "tools": [
+        "read_file",
+        "apply_patch",
+        "grep",
+        "glob",
+        "list_dir",
+        "run_terminal"
+      ]
+    }
+  ],
+  "routes": [
+    {
+      "id": "quick",
+      "when": "单点修复或单文件小改，不涉及接口契约变更",
+      "flow": [
+        "tech-team-backend",
+        "tech-team-qa"
+      ],
+      "gates": [
+        {
+          "after": "tech-team-backend",
+          "require": [
+            "改动清单精确到文件，且未触碰本次范围外的模块",
+            "说明了改动的影响面（哪些调用方会受影响）"
+          ],
+          "onFail": "retry",
+          "maxRounds": 2
+        },
+        {
+          "require": [
+            "给出用例清单与明确结论（通过／部分通过／不通过）",
+            "结论附带可复现的验证方式（命令或步骤）"
+          ],
+          "onFail": "retry",
+          "maxRounds": 2
+        }
+      ]
+    },
+    {
+      "id": "feature",
+      "when": "新功能开发，前后端都需要改动",
+      "flow": [
+        "tech-team-architect",
+        "tech-team-backend",
+        "tech-team-frontend",
+        "tech-team-qa"
+      ],
+      "gates": [
+        {
+          "after": "tech-team-architect",
+          "require": [
+            "接口契约逐字段齐全：路径／方法／入参／出参／错误码",
+            "明确列出本方案不做的事（范围边界）",
+            "给出数据模型或存储层变更及其兼容性影响"
+          ],
+          "onFail": "retry",
+          "maxRounds": 2
+        },
+        {
+          "after": "tech-team-backend",
+          "require": [
+            "实现严格按已定契约，未擅自改动字段或状态码",
+            "有可运行的验证方式（单测或可复现请求）"
+          ],
+          "onFail": "retry",
+          "maxRounds": 2
+        },
+        {
+          "after": "tech-team-frontend",
+          "require": [
+            "按契约完成联调，无 mock／假数据残留",
+            "覆盖加载、空态与错误态"
+          ],
+          "onFail": "retry",
+          "maxRounds": 2
+        },
+        {
+          "after": "tech-team-qa",
+          "require": [
+            "用例覆盖契约字段与边界条件，不只走正向路径",
+            "给出通过／部分通过／不通过的明确结论与未覆盖项"
+          ],
+          "onFail": "retry",
+          "maxRounds": 2
+        }
+      ]
+    },
+    {
+      "id": "infra",
+      "when": "部署、性能优化或线上故障排查",
+      "flow": [
+        "tech-team-architect",
+        "tech-team-sre",
+        "tech-team-qa"
+      ],
+      "gates": [
+        {
+          "after": "tech-team-architect",
+          "require": [
+            "给出故障假设或优化目标的量化指标",
+            "列出需要采集的证据（日志／指标／链路）"
+          ],
+          "onFail": "retry",
+          "maxRounds": 2
+        },
+        {
+          "after": "tech-team-sre",
+          "require": [
+            "给出变更步骤与可执行的回滚方案",
+            "给出变更前后的关键指标对比"
+          ],
+          "onFail": "retry",
+          "maxRounds": 2
+        },
+        {
+          "after": "tech-team-qa",
+          "require": [
+            "回归范围明确限定在受影响面",
+            "结论明确：修复已确认／未复现／仍存在"
+          ],
+          "onFail": "escalate"
+        }
+      ]
+    }
+  ],
+  "assetsNote": "工程约定与评审清单放在 assets/ 下，动手前先按需读取；这些文件随包安装到本机专家资产目录，路径见文末清单。",
+  "binNote": "bin/check-api-contract.py 用来校验接口契约清单的字段完整性，是 feature 路由架构闸门的辅助工具；只在用户要求跑检查时才调用。",
+  "tags": [
+    {
+      "zh": "研发",
+      "en": "Engineering"
+    },
+    {
+      "zh": "多角色",
+      "en": "Multi-role"
+    },
+    "前后端",
+    "模板"
+  ],
+  "prompts": [
+    {
+      "zh": "按 feature 路由把这个功能做出来",
+      "en": "Build this feature through the feature route"
+    },
+    "线上接口变慢了，走 infra 排查"
+  ],
+  "defaultPrompt": "先读 assets/engineering-conventions.md，再按 feature 路由把下面这个需求做出来：",
+  "defaultPrompt_i18n": {
+    "en": "Read assets/engineering-conventions.md first, then deliver the following through the feature route:"
+  },
+  "when": [
+    "涉及多模块代码的开发任务，需要架构、前后端、测试多角色协作",
+    "需要先定接口契约再实现，或需要独立验证环节的工程任务",
+    "部署、性能与线上故障排查类任务"
+  ],
+  "not_when": [
+    "单文件小改、纯代码问答、代码片段解释等无需多角色协作的请求",
+    "与当前代码仓库无关的通用任务"
+  ]
+}

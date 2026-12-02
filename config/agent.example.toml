@@ -1,0 +1,29 @@
+# Laji 示例配置
+#
+# 复制到以下任一位置（后者覆盖前者）：
+#   - 用户级：~/.config/laji/config.toml（Linux/macOS）或 %APPDATA%\laji\config.toml（Windows）
+#   - 项目级：<workspace>/.nerve/config.toml
+#
+# 流式体积预算：与 daemon gRPC 16MiB 帧硬顶对齐；工具层另有 32KiB / max_results 硬顶。
+
+[runtime.stream]
+# 单条 RunEvent JSON 上限（字节）。0 = 内置 4MiB。
+max_event_bytes = 4194304
+# run_terminal 单次 ToolOutputDelta（字节）。0 = 64KiB。
+max_terminal_delta_bytes = 65536
+# run_terminal 单 tool call 流式累计（字节）。0 = 2MiB。
+max_terminal_stream_bytes = 2097152
+# run_terminal 单行读缓冲（字节）。0 = 64KiB。
+max_terminal_line_bytes = 65536
+
+# 行为提示：system prompt 里的行为指引段 + 与其配套的 builtin 工具。
+# 与 [tools] 的分工：[tools] 管「后端能不能用」，[hints] 管「要不要主动提示模型做某类行为」。
+# 关掉一条 hint 会**同时**撤掉工具与提示词段，两者共用一份裁决，不会错配。
+[hints.todos]
+# off | auto | always
+#   off    —— 不注入：`builtin:update_todos` 不进工具表，`# Task list` 不渲染。
+#   auto   —— 按任务复杂度决定（默认）：达到 min_steps 才建清单，且允许收尾与结论同轮。
+#   always —— 完整 UI 协议：每步必经 in_progress、关清单单独占一轮。长多步任务用。
+mode = "auto"
+# 仅 auto 档生效：少于该步数不建清单。默认 3（「改文件 + 跑构建」这类两步活儿不弹清单）。
+min_steps = 3

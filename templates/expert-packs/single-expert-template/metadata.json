@@ -1,0 +1,55 @@
+{
+  "id": "single-expert-template",
+  "name": "单专家模板",
+  "name_i18n": {
+    "en": "Single Expert Template"
+  },
+  "description": "单角色专家骨架：一份 persona 加委派条件（when／not_when）。复制本目录、改 id 与正文即可产出你自己的专家。",
+  "description_i18n": {
+    "en": "Single-role expert skeleton: one persona plus delegation conditions (when / not_when). Copy the folder, change the id and the body."
+  },
+  "profession": "示例岗位（改成你的职位）",
+  "profession_i18n": {
+    "en": "Example role (rename this)"
+  },
+  "version": "2.1.0",
+  "author": {
+    "name": "Laji 模板组",
+    "email": "templates@laji.example"
+  },
+  "files": {
+    "persona": "persona.md"
+  },
+  "domain": "开发",
+  "domain_i18n": {
+    "en": "Development"
+  },
+  "avatar": "avatars/single-expert-template.svg",
+  "mcp_servers": [],
+  "skills": [],
+  "tags": [
+    {
+      "zh": "模板",
+      "en": "Template"
+    },
+    "骨架"
+  ],
+  "prompts": [
+    {
+      "zh": "用这个专家帮我看一下这段实现",
+      "en": "Use this expert to review this implementation"
+    }
+  ],
+  "defaultPrompt": "帮我看一下这段实现，按你的输出格式给出结论：",
+  "defaultPrompt_i18n": {
+    "en": "Review this implementation and answer in your output format:"
+  },
+  "when": [
+    "任务落在本专家声明的职责范围内，且不需要多角色协作",
+    "需要一份带明确边界与固定输出格式的专业产出"
+  ],
+  "not_when": [
+    "任务超出本专家的职责边界，应先交给对应专职专家",
+    "需要多角色分工的复杂任务，应改用专家团"
+  ]
+}

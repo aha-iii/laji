@@ -1,0 +1,211 @@
+{
+  "id": "finance-research-demo",
+  "name": "财经研究团队（模板示例）",
+  "name_i18n": {
+    "en": "Equity Research Team (template)"
+  },
+  "description": "多角色投研 SOP 模板：宏观定调 → 权益选向 → 基本面验数 → 风控收口。照它改 members / routes 就能复刻成你自己的专家团。",
+  "description_i18n": {
+    "en": "Multi-role research SOP template: macro framing, idea selection, fundamental verification, risk close-out. Rewrite members / routes to clone it into your own team."
+  },
+  "version": "2.1.0",
+  "author": {
+    "name": "Laji 模板组",
+    "email": "templates@laji.example"
+  },
+  "kind": "team",
+  "files": {
+    "persona": "members/demo-fin-lead/persona.md"
+  },
+  "domain": "财经",
+  "domain_i18n": {
+    "en": "Finance"
+  },
+  "avatar": "avatars/finance-research-demo.svg",
+  "lead": "demo-fin-lead",
+  "tools": [
+    "read_file",
+    "grep",
+    "glob",
+    "list_dir",
+    "web_search",
+    "web_fetch",
+    "write_file"
+  ],
+  "members": [
+    {
+      "id": "demo-fin-lead",
+      "name": "齐研判",
+      "profession": "研究总监",
+      "role": "lead",
+      "avatar": "avatars/demo-fin-lead.svg",
+      "name_i18n": {
+        "en": "Qi"
+      },
+      "profession_i18n": {
+        "en": "Research Director"
+      }
+    },
+    {
+      "id": "demo-fin-macro",
+      "name": "陆观澜",
+      "profession": "宏观分析师",
+      "role": "member",
+      "avatar": "avatars/demo-fin-macro.svg",
+      "name_i18n": {
+        "en": "Lu"
+      },
+      "profession_i18n": {
+        "en": "Macro Analyst"
+      }
+    },
+    {
+      "id": "demo-fin-equity",
+      "name": "简选真",
+      "profession": "权益分析师",
+      "role": "member",
+      "avatar": "avatars/demo-fin-equity.svg",
+      "name_i18n": {
+        "en": "Jian"
+      },
+      "profession_i18n": {
+        "en": "Equity Analyst"
+      }
+    },
+    {
+      "id": "demo-fin-fundamental",
+      "name": "费看清",
+      "profession": "基本面分析师",
+      "role": "member",
+      "avatar": "avatars/demo-fin-fundamental.svg",
+      "name_i18n": {
+        "en": "Fei"
+      },
+      "profession_i18n": {
+        "en": "Fundamentals Analyst"
+      }
+    },
+    {
+      "id": "demo-fin-risk",
+      "name": "魏避险",
+      "profession": "风控官",
+      "role": "member",
+      "avatar": "avatars/demo-fin-risk.svg",
+      "name_i18n": {
+        "en": "Wei"
+      },
+      "profession_i18n": {
+        "en": "Risk Officer"
+      }
+    }
+  ],
+  "routes": [
+    {
+      "id": "quick",
+      "when": "单只标的的快速研判，或只需一次口头级判断",
+      "flow": [
+        "demo-fin-equity",
+        "demo-fin-risk"
+      ],
+      "gates": [
+        {
+          "after": "demo-fin-equity",
+          "require": [
+            "给出明确的逻辑主线、催化剂与至少一条证伪信号",
+            "结论标注置信度与依据来源"
+          ],
+          "onFail": "retry",
+          "maxRounds": 2
+        },
+        {
+          "after": "demo-fin-risk",
+          "require": [
+            "列出主要下行风险，且每条都能落到可观察的触发条件",
+            "明确给出「继续跟踪／需要更多证据／放弃」之一"
+          ],
+          "onFail": "escalate"
+        }
+      ]
+    },
+    {
+      "id": "deep",
+      "when": "个股／行业深度研究，需要宏观定调与财务验证",
+      "flow": [
+        "demo-fin-macro",
+        "demo-fin-equity",
+        "demo-fin-fundamental",
+        "demo-fin-risk"
+      ],
+      "gates": [
+        {
+          "after": "demo-fin-macro",
+          "require": [
+            "宏观结论三项齐全：结论本身、支撑依据、置信度",
+            "说明该判断对目标行业的方向性含义"
+          ],
+          "onFail": "retry",
+          "maxRounds": 2
+        },
+        {
+          "after": "demo-fin-equity",
+          "require": [
+            "标的选择附带逻辑主线、催化与证伪信号",
+            "明确指出本次选择的边界（例如仅覆盖 A 股主板）"
+          ],
+          "onFail": "retry",
+          "maxRounds": 2
+        },
+        {
+          "after": "demo-fin-fundamental",
+          "require": [
+            "对每个关键结论明确回答：报表支持／部分支持／不支持",
+            "所有数字标注口径与期间，不得用行业均值替代"
+          ],
+          "onFail": "retry",
+          "maxRounds": 2
+        },
+        {
+          "after": "demo-fin-risk",
+          "require": [
+            "下行风险不少于 3 条，每条带可观察的证伪条件",
+            "明确说明哪些结论证据不足、不能当作事实"
+          ],
+          "onFail": "retry",
+          "maxRounds": 2
+        }
+      ]
+    }
+  ],
+  "assetsNote": "研究交付格式与数据源核查清单放在 assets/ 下，出报告前先按需读取；这些文件随包安装到本机专家资产目录，路径见文末清单。",
+  "binNote": "bin/tally-positions.py 用来统计一组持仓的集中度与行业分布，deep 路由收口前可用来核对仓位口径；只在用户要求跑统计时才调用。",
+  "tags": [
+    {
+      "zh": "投研",
+      "en": "Equity research"
+    },
+    {
+      "zh": "多角色",
+      "en": "Multi-role"
+    },
+    "模板"
+  ],
+  "prompts": [
+    {
+      "zh": "帮我按深度路由研究一下这个行业",
+      "en": "Run the deep route on this sector"
+    },
+    "这只票快速研判一下，走 quick"
+  ],
+  "defaultPrompt": "先读 assets/research-report-outline.md，再按 deep 路由研究这个标的：",
+  "defaultPrompt_i18n": {
+    "en": "Read assets/research-report-outline.md first, then run the deep route on:"
+  },
+  "when": [
+    "用户提出股票／行业／宏观的研究、估值或风险判断，且需要多角色分工产出",
+    "任务需要先定宏观、再选标的、再验财务、最后过风控的完整研判链路"
+  ],
+  "not_when": [
+    "纯行情查询（报价、涨跌幅、K 线）或下单交易类请求，不需要多角色研判",
+    "与财经研究无关的通用任务"
+  ]
+}

@@ -1,0 +1,20 @@
+# Example: mount Playwright MCP for browser automation in Laji.
+#
+# Copy relevant `[[mcp.servers]]` blocks into your `config.toml`, then restart
+# `lajid`. Tools appear as `mcp:browser:<name>` in the agent tool list.
+#
+# Prerequisites:
+# - Node.js 18+ on the machine running the MCP server
+# - `npx @playwright/mcp@latest` reachable (or pin a version in `command`)
+
+[[mcp.servers]]
+name = "browser"
+# stdio transport (default for Playwright MCP)
+command = "npx"
+args = ["-y", "@playwright/mcp@latest"]
+# Optional: restrict to headed mode for local debugging
+# env = { PLAYWRIGHT_MCP_HEADLESS = "false" }
+
+# Usage in chat (composer MCP picker): enable connector `browser`.
+# The agent can then call tools such as browser_navigate / browser_snapshot
+# (exact names depend on the Playwright MCP version).

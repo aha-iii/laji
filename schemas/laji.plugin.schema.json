@@ -1,0 +1,228 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://laji.app/schemas/laji.plugin.schema.json",
+  "title": "laji.plugin.toml",
+  "description": "Laji 插件能力清单。Rust 引擎（crates/laji-plugin）与桌面端（shared/plugin-manifest.ts）读同一份文件，这里的每个贡献类型都在两端有对应实现；新增字段请同时改三处。",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["plugin"],
+  "properties": {
+    "schema": {
+      "type": "integer",
+      "const": 1,
+      "description": "清单格式版本。缺省按 1 处理。"
+    },
+    "plugin": {
+      "type": "object",
+      "required": ["id", "name", "version"],
+      "additionalProperties": true,
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[^\\s]+\\.[^\\s]+$",
+          "description": "反向域名形式的稳定 id（如 com.example.pack）。卸载重装、升级都以它为主键。"
+        },
+        "name": { "type": "string", "description": "展示名。" },
+        "version": { "type": "string", "description": "语义化版本；同一个 id 的不同版本装在不同目录。" },
+        "min_laji": { "type": "string", "description": "要求的最低 Laji 版本。" },
+        "description": { "type": "string", "description": "一句话说明，卡片与详情页直接用。" }
+      }
+    },
+    "permissions": {
+      "type": "object",
+      "description": "安装前要展示给用户的授权清单。声明与实际不一致是 bug：桥接包必须声明 process。",
+      "additionalProperties": false,
+      "properties": {
+        "network": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "允许访问的主机名，`*` 表示任意。"
+        },
+        "process": {
+          "type": "boolean",
+          "description": "会起本地进程（命令工具 / 长驻程序 / 工具桥）。"
+        },
+        "fs": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "插件目录之外可读写的路径。"
+        },
+        "secrets": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "需要的凭据名；值存 OS keychain，不写进清单。"
+        }
+      }
+    },
+    "contributions": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "skills": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["path"],
+            "additionalProperties": false,
+            "properties": { "path": { "type": "string", "description": "包内 SKILL.md 相对路径。" } }
+          }
+        },
+        "rules": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["path"],
+            "additionalProperties": false,
+            "properties": { "path": { "type": "string" } }
+          }
+        },
+        "experts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "path"],
+            "additionalProperties": false,
+            "properties": { "id": { "type": "string" }, "path": { "type": "string" } }
+          }
+        },
+        "context_layers": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "path"],
+            "additionalProperties": false,
+            "properties": {
+              "id": { "type": "string" },
+              "path": { "type": "string" },
+              "priority": { "type": "integer", "description": "越小越靠前，默认 100。" }
+            }
+          }
+        },
+        "prompt_sections": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "path"],
+            "additionalProperties": false,
+            "properties": {
+              "id": { "type": "string" },
+              "path": { "type": "string" },
+              "slot": { "type": "string", "enum": ["extension"], "description": "v1 只支持 extension。" },
+              "priority": { "type": "integer" }
+            }
+          }
+        },
+        "mcp": {
+          "type": "array",
+          "description": "注册的 MCP 服务。工具桥在这里声明一条 stdio server。",
+          "items": {
+            "type": "object",
+            "required": ["name"],
+            "additionalProperties": false,
+            "properties": {
+              "name": { "type": "string", "pattern": "^[A-Za-z0-9_-]+$" },
+              "transport": { "type": "string", "enum": ["stdio", "http"], "default": "http" },
+              "url": { "type": "string" },
+              "command": {
+                "type": "string",
+                "description": "stdio 可执行文件。支持 `${node}`（宿主自带 Node）、`${bridge}`（dsh 桥脚本）、`${plugin}`（插件安装目录）。"
+              },
+              "args": { "type": "array", "items": { "type": "string" } },
+              "env": {
+                "type": "object",
+                "additionalProperties": { "type": "string" },
+                "description": "追加到子进程的环境变量；`${VAR}` 从宿主环境展开。"
+              }
+            }
+          }
+        },
+        "tools": {
+          "type": "array",
+          "description": "外部命令工具：`plugin:<plugin.id>:<tool.id>`，参数以 JSON 从 stdin 传入。",
+          "items": {
+            "type": "object",
+            "required": ["id", "command"],
+            "additionalProperties": false,
+            "properties": {
+              "id": { "type": "string" },
+              "description": { "type": "string" },
+              "command": { "type": "string" },
+              "args": { "type": "array", "items": { "type": "string" } },
+              "parameters_schema": { "type": "object" },
+              "kind": { "type": "string", "enum": ["read_only", "write", "execute"], "default": "execute" },
+              "timeout_ms": { "type": "integer", "minimum": 1000, "default": 120000 }
+            }
+          }
+        },
+        "apps": {
+          "type": "array",
+          "description": "长驻外部程序（桌宠 / 托盘 / 后台服务），由主进程 supervisor 托管。",
+          "items": {
+            "type": "object",
+            "required": ["id", "command"],
+            "additionalProperties": false,
+            "properties": {
+              "id": { "type": "string" },
+              "name": { "type": "string" },
+              "command": { "type": "string", "description": "支持 `${plugin}` / `${env:NAME}` / `${node}`。" },
+              "args": { "type": "array", "items": { "type": "string" } },
+              "workdir": { "type": "string" },
+              "autostart": { "type": "boolean", "default": true }
+            }
+          }
+        },
+        "workbench": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id"],
+            "additionalProperties": false,
+            "properties": {
+              "id": { "type": "string" },
+              "title": { "type": "string" },
+              "entry": { "type": "string", "description": "客户端入口模块，经 laji-plugin:// 加载。" },
+              "skin": { "type": "string", "description": "皮肤 id；有它则表示这个包负责该外观。" }
+            }
+          }
+        },
+        "intro": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id"],
+            "additionalProperties": false,
+            "properties": { "id": { "type": "string" }, "title": { "type": "string" } }
+          }
+        },
+        "presets": { "type": "array", "items": { "type": "object" } },
+        "hooks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["event", "command"],
+            "additionalProperties": false,
+            "properties": {
+              "event": { "type": "string" },
+              "command": { "type": "string" },
+              "args": { "type": "array", "items": { "type": "string" } },
+              "timeout_ms": { "type": "integer", "default": 5000 }
+            }
+          }
+        }
+      }
+    },
+    "x-dsh": {
+      "type": "object",
+      "description": "转换痕迹：包从哪个外部源来、桥暴露了哪些工具。读取方忽略，只用于排查与缓存复用。",
+      "additionalProperties": true,
+      "properties": {
+        "source": { "type": "string" },
+        "url": { "type": "string" },
+        "ref": { "type": "string" },
+        "bridge_tools": { "type": "array", "items": { "type": "string" } },
+        "bridge_routes": { "type": "integer" }
+      }
+    }
+  }
+}

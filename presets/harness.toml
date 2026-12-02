@@ -1,0 +1,22 @@
+# Harness 场景 preset（CreateRun.preset 可填此处 name）。
+# 解析为底层 [[capabilities.presets]] + 单次 Run 的 tool_surface / intent 覆盖。
+#
+# capability：必须存在于 config.toml [[capabilities.presets]]
+# tool_surface：chat | code | creative | unspecified（空 = 不覆盖，走 intent）
+# auto_route_general：覆盖 [context.intent_routing] 仅此 Run
+
+[presets.standard]
+capability = "feature-dev"
+
+[presets.daily_chat]
+capability = "feature-dev"
+tool_surface = "chat"
+auto_route_general = true
+
+[presets.minimal]
+capability = "read-only-probe"
+tool_surface = "chat"
+auto_route_general = true
+
+[presets.shell_probe]
+capability = "shell-probe"
