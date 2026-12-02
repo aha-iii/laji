@@ -10,7 +10,7 @@ export function normalizeWireToolName(toolName: string): string {
   if (toolName.startsWith("builtin_")) {
     return `builtin:${toolName.slice("builtin_".length)}`;
   }
-  return COMPOSER_WIRE_ALIASES[toolName] ?? toolName;
+  return toolName;
 }
 
 export function toolShortName(toolName: string): string {
@@ -84,20 +84,6 @@ function filePathFromArgs(v: Record<string, unknown>): string | undefined {
   }
   return undefined;
 }
-
-/** Composer / cursor-inference-proxy wire names → internal builtin tool ids. */
-const COMPOSER_WIRE_ALIASES: Record<string, string> = {
-  read: "builtin:read_file",
-  ls: "builtin:list_dir",
-  glob: "builtin:glob",
-  grep: "builtin:grep",
-  write: "builtin:write_file",
-  edit: "builtin:apply_patch",
-  edit_files: "builtin:edit_files",
-  delete: "builtin:delete_file",
-  rename: "builtin:rename_file",
-  shell: "builtin:run_terminal",
-};
 
 /** i18n key (in `@laji/ui`'s catalogue) of the human-facing label for an internal tool id. */
 export type ToolLabelKey =

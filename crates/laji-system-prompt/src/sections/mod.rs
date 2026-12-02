@@ -32,7 +32,7 @@ pub use modes::{
 pub use product_standards::PRODUCT_STANDARDS;
 pub use reasoning::REASONING;
 pub use role::ROLE_AND_METHOD;
-pub use tools::{composer_inference_guidance, tool_inventory, TOOL_INTENT};
+pub use tools::{tool_inventory, TOOL_INTENT};
 pub use verbosity::OUTPUT_VERBOSITY;
 pub use verbosity_chat::OUTPUT_VERBOSITY_CHAT;
 pub use version_control::VERSION_CONTROL;

@@ -1351,7 +1351,8 @@ export class IpcHub {
         // Prose chips carry shorthand paths (`renderer/components/ChatView.tsx`); resolve them the
         // same way 「打开文件」 does, so the two menu items can never disagree.
         const target = (await d.controller.resolveLoosePath(p)) ?? p;
-        shell.showItemInFolder(requireOnDisk(insideOrThrow(root, target)));
+        // 引用目录是工作区外的绝对路径：定位文件管理器不暴露内容也不写入，直通。
+        shell.showItemInFolder(path.isAbsolute(target) ? target : requireOnDisk(insideOrThrow(root, target)));
         return true;
       },
       "files:saveAs": async ({ path: p }) => {

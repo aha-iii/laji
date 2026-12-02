@@ -159,15 +159,6 @@ fn cases() -> Vec<Case> {
         "解释一下 CAP 定理",
     );
     push(
-        "composer_auto",
-        &|o| {
-            o.approval_mode = ApprovalMode::Auto;
-            o.composer_inference = true;
-        },
-        None,
-        "帮我设计一个限流方案",
-    );
-    push(
         "confirm_auto",
         &|o| {
             o.approval_mode = ApprovalMode::Auto;

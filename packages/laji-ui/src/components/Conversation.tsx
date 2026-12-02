@@ -1541,6 +1541,7 @@ function RunFooter({
   onRetry,
   modelLabel,
   artifactCount = 0,
+  fileCount = 0,
   onOpenArtifacts,
   artifactsOpen = false,
 }: {
@@ -1553,8 +1554,11 @@ function RunFooter({
   onContinuePaused?: () => void;
   /** 重跑本轮的 prompt（= `onReusePrompt(action: "retry")`）。 */
   onRetry?: () => void;
-  /** 本轮产物个数；> 0 且给了 `onOpenArtifacts` 时，页脚右侧多一个「产物 N」入口。 */
+  /** 本轮**产物**个数（能被打开、能拿走的东西）。不含改过的文件。 */
   artifactCount?: number;
+  /** 本轮改动过的文件数。只在没有产物时拿来当代入口：那 3 个 `.tsx` 不是产物，
+   *  以前它们被加进 `artifactCount`，页脚就写成「产物 3」而右栏一个都不列。 */
+  fileCount?: number;
   /** 打开右栏产物页并定位到本轮（再点一下收起）。 */
   onOpenArtifacts?: () => void;
   /** 右栏产物页正停在本轮：入口画成按下态，告诉用户「再点一下就是收起」。 */
@@ -1572,7 +1576,9 @@ function RunFooter({
   /** 「⋯」菜单里的复制（复制消息 ID 等）用自己的反馈落点：不能点亮「复制回答」那个图标。 */
   const [copiedMenu, setCopiedMenu] = useState(false);
   /** 产物本身就是一轮的收尾信息：哪怕没有 token/耗时，只要交了东西，这行就不能消失。 */
-  const showArtifacts = artifactCount > 0 && Boolean(onOpenArtifacts);
+  /** 入口只在真的交了东西时出现；只有代码改动时入口标签是「变更 N」，不是「产物 N」。 */
+  const showDelivered = artifactCount > 0;
+  const showArtifacts = (artifactCount > 0 || fileCount > 0) && Boolean(onOpenArtifacts);
   if (!hasTokens && !showWall && (!run.streamError || hideStreamError) && !showArtifacts) return null;
 
   const cacheTooltip =
@@ -1749,8 +1755,8 @@ function RunFooter({
             onClick={onOpenArtifacts}
           >
             <Icon name="artifacts" size={12} />
-            {t("artifacts.title")}
-            <span className="run-work-artifacts-count">{artifactCount}</span>
+            {showDelivered ? t("artifacts.title") : t("artifacts.changesTitle")}
+            <span className="run-work-artifacts-count">{showDelivered ? artifactCount : fileCount}</span>
           </button>
         ) : null}
         {hasTokens && m ? (

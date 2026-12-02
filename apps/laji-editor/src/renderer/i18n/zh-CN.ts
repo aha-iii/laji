@@ -284,7 +284,7 @@ export const zhCN = {
   "settings.model.refresh": "刷新",
   "settings.model.openConsole": "打开 Agent 控制台",
   "settings.model.consoleOpenFailed": "无法打开控制台链接",
-  "settings.model.autoHint": "新建任务默认使用 Auto；Auto 由 agentd 按任务路由选择模型（默认 Cursor via proxy，无需在此配置）。下方列表为可手动切换的备选模型。",
+  "settings.model.autoHint": "新建任务默认使用 Auto；Auto 由 agentd 按任务路由选择模型。下方列表为可手动切换的备选模型。",
   "settings.model.list": "模型",
   "settings.model.default": "默认模型",
   "settings.model.preset": "模型服务商",
@@ -340,8 +340,6 @@ export const zhCN = {
   "settings.model.apiKey.envHint": "检测到环境变量 {vars}，建议在此保存 Key 以便 Desktop 注入 daemon。",
   "settings.model.apiKey.envVars": "CLI 亦支持：{vars} 或 LAJI_API_KEY",
   "settings.model.apiKey.localHint": "本地 Ollama 通常无需 API Key。",
-  "settings.model.cursorProxyHint":
-    "通过本地 OpenAI 兼容代理（8787 端口）调用 Cursor Composer。API Key 须来自 Cursor Dashboard → Integrations（以 cursor_ 或 crsr_ 开头），Groq/OpenAI 等 Key 无效。首次请运行 bash Nerve-agent/scripts/setup-cursor-proxy.sh。推理走 Cursor，tool 由 Laji 本地执行。",
   "settings.model.probe": "测试连接",
   "settings.model.probe.running": "测试中…",
   "settings.model.probe.needKey": "请先填写或保存 API Key",

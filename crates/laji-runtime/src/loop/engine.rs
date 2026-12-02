@@ -538,7 +538,6 @@ pub(crate) async fn execute_run_impl(
             }
         }),
         envelope_dynamic_as_first_user: deps.context.envelope_dynamic_as_first_user,
-        composer_inference: model.uses_composer_wire_names(),
         injection_mode: deps.context.injection_mode,
         chat_policy,
         companion_surface,
@@ -1658,7 +1657,7 @@ pub(crate) async fn execute_run_impl(
             {
                 return Err(AgentError::Model(format!(
                     "no_tools: Auto mode requires tool calls (read/search/edit) for this task; the model returned text only. \
-                     Ensure cursor-inference-proxy is running at http://127.0.0.1:8787/v1, restart the engine, then retry."
+                     Check the configured model backend and base_url, restart the engine, then retry."
                 )));
             } else if !plan_mode
                 && !ask_mode

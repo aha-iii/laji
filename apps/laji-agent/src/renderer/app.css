@@ -21917,6 +21917,7 @@ button.nd-branch-item:hover {
 }
 
 .nd-pv {
+  position: relative;
   display: flex;
   flex-direction: column;
   width: min(880px, 100%);
@@ -21928,23 +21929,41 @@ button.nd-branch-item:hover {
   box-shadow: 0 24px 64px -20px color-mix(in srgb, var(--laji-foreground) 45%, transparent);
 }
 
+/* 全屏：遮罩的内边距一起收掉，不然四周会留一圈假边框。 */
+.nd-pv-scrim.is-max {
+  padding: 0;
+}
+
+.nd-pv.is-max {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  border-radius: 0;
+}
+
 .nd-pv-head {
   flex: none;
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 9px 10px 9px 12px;
+  /* 固定行高：徽标、文件名、路径、按钮四种字号都往同一条中心线上靠。 */
+  height: 46px;
+  padding: 0 8px 0 12px;
   border-bottom: 1px solid var(--nd-border);
 }
 
 .nd-pv-badge {
   flex: none;
-  padding: 1px 5px;
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 5px;
   border-radius: 4px;
   background: color-mix(in srgb, var(--laji-foreground) 8%, transparent);
   font-family: var(--nd-mono, ui-monospace, Consolas, monospace);
   font-size: 9.5px;
   font-weight: 700;
+  line-height: 18px;
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--nd-muted);
@@ -21955,6 +21974,7 @@ button.nd-branch-item:hover {
   min-width: 0;
   font-size: 13px;
   font-weight: 550;
+  line-height: 18px;
   color: var(--nd-text-strong, var(--laji-foreground));
   white-space: nowrap;
   overflow: hidden;
@@ -21964,7 +21984,8 @@ button.nd-branch-item:hover {
 .nd-pv-path {
   flex: 1 1 auto;
   min-width: 0;
-  font-size: 10.5px;
+  font-size: 11px;
+  line-height: 18px;
   color: var(--nd-muted);
   white-space: nowrap;
   overflow: hidden;
@@ -21990,19 +22011,50 @@ button.nd-branch-item:hover {
   cursor: pointer;
 }
 
+/* 窗口动作：图标与 × 同一个 26×26 的盒子，不靠字号凑高度。 */
+.nd-pv-acts button.nd-pv-icon,
+.nd-pv-acts .nd-pv-x {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: 7px;
+  line-height: 1;
+}
+
+.nd-pv-acts .nd-pv-x {
+  font-size: 15px;
+}
+
+.nd-pv-acts button.nd-pv-icon svg {
+  display: block;
+  width: 14px;
+  height: 14px;
+}
+
 .nd-pv-acts button:hover {
   background: var(--nd-bg-soft);
   color: var(--laji-foreground);
 }
 
-.nd-pv-acts .nd-pv-x {
-  display: grid;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  padding: 0;
-  font-size: 15px;
-  line-height: 1;
+/* 右下角缩放握把：自绘而不是 CSS resize——正文是可滚动区，原生拖拽会被它抢走。 */
+.nd-pv-grip {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 16px;
+  height: 16px;
+  cursor: nwse-resize;
+  touch-action: none;
+  opacity: 0.55;
+  background-image:
+    linear-gradient(135deg, transparent 38%, var(--nd-muted) 38%, var(--nd-muted) 46%, transparent 46%),
+    linear-gradient(135deg, transparent 62%, var(--nd-muted) 62%, var(--nd-muted) 70%, transparent 70%);
+}
+
+.nd-pv-grip:hover {
+  opacity: 1;
 }
 
 .nd-pv-body {

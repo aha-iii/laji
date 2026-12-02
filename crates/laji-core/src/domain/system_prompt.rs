@@ -60,7 +60,6 @@ pub struct StaticPromptOptions {
     pub inline_mode: bool,
     pub subagent_kind: Option<String>,
     pub off_repo_prompt_guard: bool,
-    pub composer_inference: bool,
     pub injection_mode: ContextInjectionMode,
     /// Chat / Creative 零工具面。
     pub chat_surface_active: bool,

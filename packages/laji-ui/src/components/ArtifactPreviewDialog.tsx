@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { useT } from "../i18n";
 
@@ -61,6 +61,39 @@ const BY_EXT: Record<string, PreviewKind> = {
   sh: "text",
   bash: "text",
   zsh: "text",
+  fish: "text",
+  bat: "text",
+  cmd: "text",
+  ps1: "text",
+  psm1: "text",
+  psd1: "text",
+  vbs: "text",
+  lua: "text",
+  rb: "text",
+  php: "text",
+  pl: "text",
+  c: "text",
+  h: "text",
+  cc: "text",
+  cpp: "text",
+  hpp: "text",
+  cs: "text",
+  kt: "text",
+  swift: "text",
+  dart: "text",
+  vue: "text",
+  svelte: "text",
+  xml: "text",
+  gradle: "text",
+  properties: "text",
+  tf: "text",
+  hcl: "text",
+  proto: "text",
+  diff: "text",
+  patch: "text",
+  tex: "text",
+  rst: "text",
+  lock: "text",
   py: "text",
   rs: "text",
   go: "text",
@@ -71,8 +104,24 @@ const BY_EXT: Record<string, PreviewKind> = {
   env: "text",
 };
 
-/** 名字里没有扩展名时（`Makefile`、`Dockerfile`）也当文本看。 */
-const TEXT_NAMES = new Set(["makefile", "dockerfile", "readme", "license", "procfile"]);
+/** 名字里没有扩展名时（`Makefile`、`Dockerfile`、`.gitignore`）也当文本看。 */
+const TEXT_NAMES = new Set([
+  "makefile",
+  "dockerfile",
+  "readme",
+  "license",
+  "procfile",
+  ".gitignore",
+  ".gitattributes",
+  ".editorconfig",
+  ".dockerignore",
+]);
+
+/** 弹框尺寸：默认值与 CSS 里的一致，拖动时用来算基准与下限。 */
+const DEFAULT_W = 880;
+const DEFAULT_H = 560;
+const MIN_W = 420;
+const MIN_H = 280;
 
 export function previewKindOf(name: string): PreviewKind {
   const dot = name.lastIndexOf(".");
@@ -81,7 +130,9 @@ export function previewKindOf(name: string): PreviewKind {
 }
 
 function needsText(kind: PreviewKind): boolean {
-  return kind === "markdown" || kind === "text";
+  /* 认不出的扩展名（`.ps1` 这种表里没列到的）也照样读一遍文本：二进制由 `files:read`
+     自己报，读不出来再退回「不能预览」。少了这一条，这类文件会永远停在「正在读取」。 */
+  return kind === "markdown" || kind === "text" || kind === "other";
 }
 
 interface Props {
@@ -102,7 +153,8 @@ interface Props {
  * 之前产物卡点下去只有两条路：进编辑器（`.sh` 打开就是源码）或者交给系统浏览器。
  * 但面板里绝大多数东西是「看一眼就行」的成品 —— html 渲染成什么样、pdf 第几页、
  * md 排版对不对。所以统一成就地弹框：能渲染的就渲染（图片/视频/音频/pdf/html/md），
- * 其余文本按源码显示；真的要看懂再走「在编辑器中打开」。
+ * 其余文本按源码显示。头部只留窗口动作（全屏 / 缩小 / ×），
+ * 打开、定位这些「换一个程序去看」的动作留在产物卡右键菜单里，不在弹框上抢位置。
  */
 export function ArtifactPreviewDialog({
   item,
@@ -118,6 +170,51 @@ export function ArtifactPreviewDialog({
   const src = mediaSrc?.(item.path);
   const [text, setText] = useState<ArtifactTextPreview | null>(null);
   const [failed, setFailed] = useState(false);
+
+  /** 全屏就把遮罩内边距也收掉，否则四周会留一圈 40px 的假边框。 */
+  const [maximized, setMaximized] = useState(false);
+  /** 用户拖出来的尺寸；null = 还没拖过，用 CSS 给的默认尺寸。 */
+  const [size, setSize] = useState<{ w: number; h: number } | null>(null);
+  const cardRef = useRef<HTMLDivElement>(null);
+  const resizing = useRef<{ x: number; y: number; w: number; h: number } | null>(null);
+
+  /** 缩小：每次小 15%，到底就停。全屏时点它就是「退出全屏并小一档」，
+   *  和窗口标题栏的最小化一样，不猜他要多小。 */
+  const shrink = () => {
+    const rect = cardRef.current?.getBoundingClientRect();
+    const w = size?.w ?? rect?.width ?? DEFAULT_W;
+    const h = size?.h ?? rect?.height ?? DEFAULT_H;
+    setMaximized(false);
+    setSize({
+      w: Math.max(MIN_W, Math.round(w * 0.85)),
+      h: Math.max(MIN_H, Math.round(h * 0.85)),
+    });
+  };
+
+  const onGripDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    const rect = cardRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    e.preventDefault();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    resizing.current = { x: e.clientX, y: e.clientY, w: rect.width, h: rect.height };
+    setMaximized(false);
+  };
+
+  const onGripMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const start = resizing.current;
+    if (!start) return;
+    setSize({
+      w: Math.max(MIN_W, Math.round(start.w + (e.clientX - start.x))),
+      h: Math.max(MIN_H, Math.round(start.h + (e.clientY - start.y))),
+    });
+  };
+
+  const onGripUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    resizing.current = null;
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+  };
 
   useEffect(() => {
     if (!needsText(kind)) return;
@@ -189,26 +286,31 @@ export function ArtifactPreviewDialog({
         </div>
       );
     }
-    if (kind === "text") {
-      return (
-        <>
-          <pre className="nd-pv-code">{text.content}</pre>
-          {text.truncated ? <p className="nd-pv-note">{t("artifacts.preview.truncated")}</p> : null}
-        </>
-      );
-    }
-    return <p className="nd-pv-note">{t("artifacts.preview.unavailable")}</p>;
+    /* 剩下的都按纯文本铺开（含认不出的扩展名）：能读出文本就没必要说「不能预览」。 */
+    return (
+      <>
+        <pre className="nd-pv-code">{text.content}</pre>
+        {text.truncated ? <p className="nd-pv-note">{t("artifacts.preview.truncated")}</p> : null}
+      </>
+    );
   })();
 
   return (
     <div
-      className="nd-pv-scrim"
+      className={`nd-pv-scrim${maximized ? " is-max" : ""}`}
       role="presentation"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="nd-pv" role="dialog" aria-modal="true" aria-label={item.name}>
+      <div
+        ref={cardRef}
+        className={`nd-pv${maximized ? " is-max" : ""}`}
+        style={maximized || size === null ? undefined : { width: size.w, height: size.h }}
+        role="dialog"
+        aria-modal="true"
+        aria-label={item.name}
+      >
         <header className="nd-pv-head">
           <span className="nd-pv-badge">{item.badge}</span>
           <span className="nd-pv-title" title={item.path}>
@@ -218,27 +320,70 @@ export function ArtifactPreviewDialog({
             {item.path}
           </span>
           <div className="nd-pv-acts">
-            {onOpenInBrowser && (kind === "pdf" || kind === "html") ? (
-              <button type="button" onClick={() => onOpenInBrowser(item.path)}>
-                {t("artifacts.openInBrowser")}
-              </button>
-            ) : null}
-            {onOpenFile ? (
-              <button type="button" onClick={() => onOpenFile(item.path)}>
-                {t("artifacts.preview.inEditor")}
-              </button>
-            ) : null}
-            {onRevealPath ? (
-              <button type="button" onClick={() => onRevealPath(item.path)}>
-                {t("artifacts.reveal")}
-              </button>
-            ) : null}
+            <button
+              type="button"
+              className="nd-pv-icon"
+              aria-label={t(maximized ? "artifacts.preview.restore" : "artifacts.preview.fullscreen")}
+              title={t(maximized ? "artifacts.preview.restore" : "artifacts.preview.fullscreen")}
+              onClick={() => setMaximized((was) => !was)}
+            >
+              <svg viewBox="0 0 24 24" aria-hidden>
+                {maximized ? (
+                  <path
+                    d="M4 9h5V4M20 9h-5V4M20 15h-5v5M4 15h5v5"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.7"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                ) : (
+                  <path
+                    d="M9 4H4v5M15 4h5v5M15 20h5v-5M9 20H4v-5"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.7"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                )}
+              </svg>
+            </button>
+            <button
+              type="button"
+              className="nd-pv-icon"
+              aria-label={t("artifacts.preview.shrink")}
+              title={t("artifacts.preview.shrink")}
+              onClick={shrink}
+            >
+              <svg viewBox="0 0 24 24" aria-hidden>
+                <path
+                  d="M9 3v6H3M15 21v-6h6M21 9h-6V3M3 15h6v6"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.7"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            </button>
             <button type="button" className="nd-pv-x" aria-label={t("artifacts.preview.close")} onClick={onClose}>
               ×
             </button>
           </div>
         </header>
         <div className="nd-pv-body">{body}</div>
+        {/* 缩放握把：自绘而不是 CSS `resize`——正文是可滚动区，用原生会把拖拽抢走。 */}
+        {maximized ? null : (
+          <div
+            className="nd-pv-grip"
+            aria-hidden
+            onPointerDown={onGripDown}
+            onPointerMove={onGripMove}
+            onPointerUp={onGripUp}
+            onPointerCancel={onGripUp}
+          />
+        )}
       </div>
     </div>
   );

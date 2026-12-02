@@ -12,7 +12,6 @@ pub fn static_prompt_options(opts: &PromptOptions) -> StaticPromptOptions {
         inline_mode: opts.inline_mode,
         subagent_kind: opts.subagent_kind.clone(),
         off_repo_prompt_guard: opts.off_repo_prompt_guard,
-        composer_inference: opts.composer_inference,
         injection_mode: opts.injection_mode,
         chat_surface_active: opts.chat_policy.active,
         schedule_job_id: opts.schedule_job_id.clone(),

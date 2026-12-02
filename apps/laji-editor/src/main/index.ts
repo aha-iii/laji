@@ -20,8 +20,6 @@ import { toModelSettings, resolveTheme, type Locale } from "../shared/settings";
 import { modelApiKeyEnv } from "../shared/user-models";
 import { WORKBENCH_DIR_NAME } from "../shared/state";
 import { DesktopDaemon } from "./daemon";
-import { CursorInferenceProxy } from "./cursor-proxy";
-import { CURSOR_INFERENCE_BASE_URL, isLocalCursorInferenceHost } from "../shared/cursor-inference";
 import { WorkspaceFiles } from "./files";
 import { IpcHub } from "./ipc";
 import { createLogger } from "./log";
@@ -39,7 +37,6 @@ import {
   devLocalApiKeyCandidates,
   hydrateUserApiKeyEnv,
   loadDevLocalApiKeys,
-  resolveCursorApiKey,
 } from "./secrets";
 import { DesktopSessionController } from "./session";
 import type { SessionHost, SessionSettings } from "./session";
@@ -159,8 +156,6 @@ async function main(): Promise<void> {
   const experts = new ExpertsStore();
 
   const protoRoot = DaemonClient.protoRootFor(APP_ROOT);
-  const lajiRoot = path.resolve(APP_ROOT, "..", "..");
-  const cursorProxy = new CursorInferenceProxy({ lajiRoot, log: log.child("cursor-proxy") });
 
   const resolveModelApiKey = (modelId: string): string | null => {
     const fromSecret = secrets.modelApiKey(modelId);
@@ -181,23 +176,6 @@ async function main(): Promise<void> {
   };
   const modelConfigChanged = syncModelConfig();
 
-  const ensureCursorInference = async (): Promise<void> => {
-    if (!isLocalCursorInferenceHost()) {
-      log.info(`remote Cursor inference proxy: ${CURSOR_INFERENCE_BASE_URL}`);
-      return;
-    }
-    const key = resolveCursorApiKey(secrets);
-    if (key === null || key.trim() === "") {
-      log.warn("Cursor API key missing — AUTO mode needs CURSOR_API_KEY or Cursor Dashboard key");
-      return;
-    }
-    try {
-      await cursorProxy.ensureRunning(key, store.currentWorkspace?.path ?? null);
-    } catch (e) {
-      log.warn(`Cursor inference proxy unavailable: ${describeError(e)}`);
-    }
-  };
-
   const daemon = new DesktopDaemon({
     protoRoot,
     sidecar: {
@@ -210,7 +188,6 @@ async function main(): Promise<void> {
         devKeysPath: app.isPackaged ? undefined : devLocalApiKeyCandidates(APP_ROOT, process.env),
         log: log.child("secrets"),
       }),
-    beforeConnect: ensureCursorInference,
     log: log.child("daemon"),
   });
 
@@ -360,8 +337,6 @@ async function main(): Promise<void> {
   const hub = new IpcHub({
     window,
     daemon,
-    cursorProxy,
-    ensureCursorInference,
     controller,
     store,
     secrets,
@@ -499,7 +474,6 @@ async function main(): Promise<void> {
     store.flush();
     usage.flush();
     await daemon.shutdownIfOwned();
-    await cursorProxy.stop();
     daemon.dispose();
   }
 }

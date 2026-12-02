@@ -425,7 +425,7 @@ export function migrateLegacyModels(
     out.push(entry);
   };
 
-  if (modelId.trim() !== "" && !isLegacyCursorProxy(provider, baseUrl, modelId)) {
+  if (modelId.trim() !== "" && !isLegacyLocalProxyEntry(provider, baseUrl)) {
     const presetId = inferPresetId(provider, baseUrl);
     push({
       id: slugModelId(presetId, modelId),
@@ -440,7 +440,7 @@ export function migrateLegacyModels(
     const slash = raw.indexOf("/");
     const p = slash >= 0 ? raw.slice(0, slash).trim() : provider.trim();
     const mid = slash >= 0 ? raw.slice(slash + 1).trim() : raw.trim();
-    if (mid === "" || isLegacyCursorProxy(p, baseUrl, mid)) continue;
+    if (mid === "" || isLegacyLocalProxyEntry(p, baseUrl)) continue;
     const presetId = inferPresetId(p, baseUrl);
     push({
       id: slugModelId(presetId, mid),
@@ -455,9 +455,8 @@ export function migrateLegacyModels(
   return migrateLegacyDeepseekEntry(out);
 }
 
-/** Drop legacy Cursor inference proxy entries from migrated settings. */
-function isLegacyCursorProxy(provider: string, baseUrl: string, modelId: string): boolean {
-  if (modelId.trim() === "composer-2.5" && baseUrl.includes(":8787")) return true;
+/** 迁移时跳过指向本地 :8787 代理的历史配置（provider 为 openai_compatible 的条目）。 */
+function isLegacyLocalProxyEntry(provider: string, baseUrl: string): boolean {
   return provider.trim() === "openai_compatible" && baseUrl.includes(":8787");
 }
 

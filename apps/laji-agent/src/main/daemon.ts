@@ -174,7 +174,7 @@ export interface DesktopDaemonOptions {
   settings: () => { daemonPath: string; autoStart: boolean };
   /** Environment variables for the daemon child (API keys per model). */
   spawnEnv: () => Record<string, string>;
-  /** Called before connect / restart / ensureClient (e.g. start Cursor inference proxy). */
+  /** Called before connect / restart / ensureClient (e.g. refresh sidecars or local backends). */
   beforeConnect?: () => Promise<void>;
   endpointFileOverride?: string;
   env?: NodeJS.ProcessEnv;

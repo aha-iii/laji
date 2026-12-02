@@ -7,7 +7,6 @@ use std::collections::{HashMap, HashSet};
 
 use serde_json::Value;
 
-use crate::composer_tool_aliases::{internal_from_composer_wire, normalize_composer_wire_name};
 use crate::ToolDefinition;
 
 const UNSUPPORTED_KEYWORDS: &[&str] = &[
@@ -44,10 +43,6 @@ pub fn wire_tool_name(internal: &str) -> String {
 
 /// 按 wire 名在工具列表中反查内部名。
 pub fn internal_tool_name_from_wire(wire: &str, tools: &[ToolDefinition]) -> Option<String> {
-    let wire = normalize_composer_wire_name(wire);
-    if let Some(internal) = internal_from_composer_wire(wire, tools) {
-        return Some(internal);
-    }
     if let Some(found) = tools
         .iter()
         .find(|t| wire_tool_name(&t.name) == wire)

@@ -10,16 +10,7 @@
 
 use std::collections::HashMap;
 
-use laji_core::{composer_wire_alias, normalize_composer_wire_name};
 use laji_core::{ModelConfig, ToolDefinition};
-
-/// 工具 wire 名风格：默认 sanitize；Composer 使用短别名（grep / read / shell）。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum WireNameStyle {
-    #[default]
-    Default,
-    Composer,
-}
 
 /// 厂商限制的最大长度。
 const MAX_WIRE_LEN: usize = 64;
@@ -28,30 +19,17 @@ const MAX_WIRE_LEN: usize = 64;
 pub struct WireNames {
     to_wire: HashMap<String, String>,
     to_internal: HashMap<String, String>,
-    style: WireNameStyle,
 }
 
 impl WireNames {
     pub fn from_tools(tools: &[ToolDefinition]) -> Self {
-        Self::from_tools_with_style(tools, WireNameStyle::Default)
-    }
-
-    pub fn from_tools_with_style(tools: &[ToolDefinition], style: WireNameStyle) -> Self {
-        let mut me = Self {
-            style,
-            ..Self::default()
-        };
+        let mut me = Self::default();
         for t in tools {
             if me.to_wire.contains_key(&t.name) {
                 continue;
             }
-            let mut wire = match style {
-                WireNameStyle::Composer => composer_wire_alias(&t.name)
-                    .map(str::to_string)
-                    .unwrap_or_else(|| sanitize(&t.name)),
-                WireNameStyle::Default => sanitize(&t.name),
-            };
-            // 同一批工具 sanitize/alias 后撞名时追加序号；截断时保证序号不被切掉。
+            let mut wire = sanitize(&t.name);
+            // 同一批工具 sanitize 后撞名时追加序号；截断时保证序号不被切掉。
             let mut n = 2;
             while me.to_internal.contains_key(&wire) {
                 let suffix = format!("_{n}");
@@ -65,10 +43,6 @@ impl WireNames {
         me
     }
 
-    pub fn style(&self) -> WireNameStyle {
-        self.style
-    }
-
     /// 内部名 → 线上名；表外名字用确定性 sanitize（用于历史消息中的旧 tool_call）。
     pub fn wire(&self, internal: &str) -> String {
         self.to_wire
@@ -79,7 +53,6 @@ impl WireNames {
 
     /// 线上名 → 内部名；表外尝试 `builtin:` / `builtin_` 前缀后再原样返回。
     pub fn internal(&self, wire: &str) -> String {
-        let wire = normalize_composer_wire_name(wire);
         if let Some(internal) = self.to_internal.get(wire) {
             return internal.clone();
         }
@@ -114,14 +87,9 @@ impl WireNames {
     }
 }
 
-/// 按模型配置选择 wire 名风格（Composer 短别名 vs 默认 sanitize）。
-pub fn wire_names_for_config(config: &ModelConfig, tools: &[ToolDefinition]) -> WireNames {
-    let style = if config.uses_composer_wire_names() {
-        WireNameStyle::Composer
-    } else {
-        WireNameStyle::Default
-    };
-    WireNames::from_tools_with_style(tools, style)
+/// 按模型配置一次请求建立 wire 名双向表。
+pub fn wire_names_for_config(_config: &ModelConfig, tools: &[ToolDefinition]) -> WireNames {
+    WireNames::from_tools(tools)
 }
 
 /// `:` → `__`，其它非法字符 → `_`，截断到 64。仅用作确定性回退与初始候选。
@@ -184,62 +152,6 @@ mod tests {
         let w = names.wire(&long);
         assert_eq!(w.len(), MAX_WIRE_LEN);
         assert_eq!(names.internal(&w), long);
-    }
-
-    #[test]
-    fn composer_style_uses_short_aliases() {
-        let names = WireNames::from_tools_with_style(
-            &[
-                def("builtin:grep"),
-                def("builtin:glob"),
-                def("mcp:gh:search"),
-            ],
-            WireNameStyle::Composer,
-        );
-        assert_eq!(names.wire("builtin:grep"), "grep");
-        assert_eq!(names.wire("builtin:glob"), "glob");
-        assert_eq!(names.internal("grep"), "builtin:grep");
-        assert!(names.wire("mcp:gh:search").starts_with("mcp__"));
-    }
-
-    #[test]
-    fn composer_style_maps_double_underscore_wire_fallback() {
-        let names = WireNames::from_tools_with_style(
-            &[def("builtin:apply_patch"), def("builtin:read_file")],
-            WireNameStyle::Composer,
-        );
-        assert_eq!(names.wire("builtin:apply_patch"), "edit");
-        assert_eq!(
-            names.internal("builtin__apply_patch"),
-            "builtin:apply_patch"
-        );
-    }
-
-    #[test]
-    fn maps_read_file_without_prefix_in_both_wire_styles() {
-        for style in [WireNameStyle::Default, WireNameStyle::Composer] {
-            let names = WireNames::from_tools_with_style(&[def("builtin:read_file")], style);
-            assert_eq!(
-                names.internal("read_file"),
-                "builtin:read_file",
-                "{style:?}"
-            );
-        }
-        let composer =
-            WireNames::from_tools_with_style(&[def("builtin:read_file")], WireNameStyle::Composer);
-        assert_eq!(composer.internal("read"), "builtin:read_file");
-    }
-
-    #[test]
-    fn composer_style_normalizes_update_todos_hallucinations() {
-        let names = WireNames::from_tools_with_style(
-            &[def("builtin:update_todos")],
-            WireNameStyle::Composer,
-        );
-        assert_eq!(
-            names.internal("update_todos_current"),
-            "builtin:update_todos"
-        );
     }
 
     #[test]

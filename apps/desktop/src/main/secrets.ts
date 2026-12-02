@@ -5,7 +5,6 @@
 // app refuses to store a key instead of falling back to plaintext.
 
 import * as fs from "node:fs";
-import * as os from "node:os";
 import * as path from "node:path";
 import { execSync } from "node:child_process";
 
@@ -13,10 +12,6 @@ import type { Logger } from "@laji/client-core/daemon/lifecycle";
 
 import type { SecretStatus } from "../shared/desktop-messages";
 import type { DesktopSettings } from "../shared/settings";
-import {
-  CURSOR_INFERENCE_DAEMON_API_KEY,
-  isLocalCursorInferenceHost,
-} from "../shared/cursor-inference";
 import { apiKeyEnvNamesForPreset } from "../shared/providers";
 import { modelApiKeyEnv } from "../shared/user-models";
 
@@ -194,9 +189,7 @@ export class SecretStore {
 
 const DAEMON_API_KEY_ENV_NAMES = ["LAJI_API_KEY", "GROQ_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY"] as const;
 
-export const CURSOR_API_KEY_ENV = "CURSOR_API_KEY";
-
-const HYDRATE_API_KEY_ENV_NAMES = [...DAEMON_API_KEY_ENV_NAMES, CURSOR_API_KEY_ENV, "DEEPSEEK_API_KEY"] as const;
+const HYDRATE_API_KEY_ENV_NAMES = [...DAEMON_API_KEY_ENV_NAMES, "DEEPSEEK_API_KEY"] as const;
 
 /** Gitignored dev file: `apps/desktop/dev/local-api-keys.json` — paste keys for local runs. */
 export function devLocalApiKeyCandidates(appRoot: string, env: NodeJS.ProcessEnv = process.env): string[] {
@@ -280,11 +273,6 @@ function injectModelProfileKeys(
   }
 }
 
-/** Cursor Dashboard → Integrations keys are issued as `cursor_…` or `crsr_…`. */
-export function looksLikeCursorApiKey(key: string): boolean {
-  return /^(cursor_|crsr_)/i.test(key.trim());
-}
-
 /** Windows User-level env is not always visible to an already-running Electron dev shell; read once at startup. */
 export function hydrateUserApiKeyEnv(env: NodeJS.ProcessEnv = process.env): void {
   if (process.platform !== "win32") return;
@@ -337,11 +325,6 @@ export function buildDaemonSpawnEnv(
   for (const [k, v] of Object.entries(devKeys)) {
     if (v && !out[k]) out[k] = v;
   }
-  const cursor = resolveCursorApiKey(secrets, env);
-  if (cursor) out[CURSOR_API_KEY_ENV] = cursor;
-  if (!isLocalCursorInferenceHost()) {
-    out.LAJI_API_KEY = CURSOR_INFERENCE_DAEMON_API_KEY;
-  }
   return out;
 }
 
@@ -368,36 +351,3 @@ export function resolveDaemonInjectedApiKey(
   return resolveDaemonApiKey(secrets, env);
 }
 
-/** Default Cursor SDK login file (`Cursor.auth.login()`); see @cursor/sdk credential-store. */
-export function defaultCursorSdkAuthPath(home: string = os.homedir()): string {
-  return path.join(home, ".cursor", "sdk", "auth.json");
-}
-
-function readCursorApiKeyFromSdkAuthFile(home: string = os.homedir()): string | null {
-  const file = defaultCursorSdkAuthPath(home);
-  let text: string;
-  try {
-    text = fs.readFileSync(file, "utf8");
-  } catch {
-    return null;
-  }
-  try {
-    const parsed = JSON.parse(text) as { apiKey?: unknown };
-    const key = typeof parsed.apiKey === "string" ? parsed.apiKey.trim() : "";
-    return key !== "" && looksLikeCursorApiKey(key) ? key : null;
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Cursor Dashboard key for the Composer proxy.
- * Does not fall back to Groq/OpenAI env vars — those belong to `resolveDaemonApiKey`.
- */
-export function resolveCursorApiKey(secrets: SecretStore, env: NodeJS.ProcessEnv = process.env): string | null {
-  const fromEnv = env[CURSOR_API_KEY_ENV]?.trim();
-  if (fromEnv) return fromEnv;
-  const stored = secrets.apiKey();
-  if (stored !== null && stored.trim() !== "" && looksLikeCursorApiKey(stored)) return stored;
-  return readCursorApiKeyFromSdkAuthFile();
-}

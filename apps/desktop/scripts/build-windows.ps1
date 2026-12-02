@@ -23,8 +23,6 @@
 #     -Targets nsis       build a single target (default: nsis msi)
 #     -BuildRoot <dir>    override %LOCALAPPDATA%\laji-build
 #     -UpdateUrl <url>    NERVE_UPDATE_URL (default: the disabled placeholder)
-#     -CursorProxyHost <ip>   NERVE_CURSOR_INFERENCE_HOST (default: 127.0.0.1; set to your LAN IP for remote Cursor)
-#     -CursorProxyAuthKey <secret>  NERVE_CURSOR_INFERENCE_AUTH_KEY (must match proxy AUTH_KEY when set)
 #     -Registry <url>     npm registry for the install (default: the public one,
 #                         which is where package-lock.json's `resolved` URLs point;
 #                         a mirror with stale metadata makes `npm ci` fail)
@@ -39,8 +37,6 @@ param(
     [string[]]$Targets = @("nsis", "msi"),
     [string]$BuildRoot = "",
     [string]$UpdateUrl = "",
-    [string]$CursorProxyHost = "127.0.0.1",
-    [string]$CursorProxyAuthKey = "",
     [string]$Registry = "https://registry.npmjs.org/"
 )
 
@@ -64,8 +60,6 @@ if ($BuildRoot -eq "") {
 if ($UpdateUrl -eq "") {
     $UpdateUrl = $placeholderUpdateUrl
 }
-$CursorProxyHost = $CursorProxyHost.Trim()
-if ($CursorProxyHost -eq "") { $CursorProxyHost = "127.0.0.1" }
 
 function Step($msg) {
     Write-Host ""
@@ -199,11 +193,6 @@ Push-Location $buildDesktop
 try {
     # ------------------------------------------------------------ 4. bundles
     Step "npm run build (esbuild main/preload/smoke + vite renderer)"
-    $env:NERVE_CURSOR_INFERENCE_HOST = $CursorProxyHost
-    $env:NERVE_CURSOR_INFERENCE_AUTH_KEY = $CursorProxyAuthKey.Trim()
-    if ($CursorProxyHost -ne "127.0.0.1") {
-        Write-Host "Cursor proxy target: http://${CursorProxyHost}:8787/v1 (remote; client will not start a local proxy)"
-    }
     Invoke-Checked "npm run build" { npm run build }
 
     Step "npm run icon (build/icon.png + build/icon.ico)"
@@ -276,6 +265,6 @@ foreach ($file in $copied) {
 }
 
 Write-Host ""
-Write-Host "build-windows: ok (update feed: $UpdateUrl; cursor proxy: http://${CursorProxyHost}:8787/v1)" -ForegroundColor Green
+Write-Host "build-windows: ok (update feed: $UpdateUrl)" -ForegroundColor Green
 if ($nativeRc -ne 0) { Write-Host "note: built without a working node-pty; the terminal tab will show the loader error." -ForegroundColor Yellow }
 exit 0

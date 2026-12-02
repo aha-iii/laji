@@ -14,7 +14,6 @@
 //! 仅允许被上层 crate 依赖；本 crate **禁止** 依赖 `runtime`、`tools`、`store` 等。
 
 pub mod blocking;
-pub mod composer_tool_aliases;
 pub mod config;
 pub mod domain;
 pub mod dsml;
@@ -43,10 +42,6 @@ pub mod workspace;
 pub mod workspace_agent;
 
 // --- 稳定 re-export（便于上层 use laji_core::ChatMessage） ---
-pub use composer_tool_aliases::{
-    composer_wire_alias, internal_from_composer_wire, normalize_composer_wire_name,
-    uses_composer_wire_names,
-};
 pub use config::{
     audit_log_path, config_dir, config_file_path, data_dir, default_shell_allowlist, index_db_path,
     load_config_file, mens0_db_path, model_interactions_dir, pid_path, runtime_dir, socket_path,

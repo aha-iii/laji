@@ -419,12 +419,6 @@ pub fn resolve_adapter_caps(
         || profile_name.eq_ignore_ascii_case("ollama")
     {
         ModelAdapterCaps::ollama_openai()
-    } else if is_cursor_inference_proxy(base_url) {
-        // cursor-inference-proxy 偶发把 client-tool marker 落在 content；需流末提升。
-        ModelAdapterCaps {
-            promote_content_tool_calls: true,
-            ..ModelAdapterCaps::standard()
-        }
     } else if preset.is_empty() || preset.eq_ignore_ascii_case("standard") {
         if provider == "openai_compatible" && is_ollama_gateway(base_url) {
             ModelAdapterCaps::ollama_openai()
@@ -448,11 +442,6 @@ fn is_ollama_gateway(base_url: &str) -> bool {
     b.contains("11434") || b.contains("ollama")
 }
 
-fn is_cursor_inference_proxy(base_url: &str) -> bool {
-    let b = base_url.trim_end_matches('/').to_ascii_lowercase();
-    b.ends_with(":8787/v1") || b.ends_with(":8787") || b.contains("127.0.0.1:8787")
-}
-
 impl ModelRouter {
     /// 校验并构造。`table` 为内置价格表；profile 内给出任一价格字段即整组覆盖（缺省项按 0 计）。
     pub fn from_section(section: &ModelSection, table: PriceTable) -> AgentResult<Self> {
@@ -469,7 +458,7 @@ impl ModelRouter {
                 api_key_env: String::new(),
                 api_key_required: true,
                 max_context_tokens: 0,
-                supports_tools: section.provider != "cursor",
+                supports_tools: true,
                 // 旧配置没有能力声明；thinking 只在显式 profile 上开启。
                 supports_reasoning: false,
                 supports_vision: false,

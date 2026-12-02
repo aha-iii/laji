@@ -71,7 +71,6 @@ CLI (laji)   VS Code 扩展   Electron 桌面端   Code OSS 工作台
 
 - `services/control-api`：账号与用量控制面
 - `services/sandbox-controller`：受控执行环境
-- `services/cursor-inference-proxy`：Cursor Composer 推理转发（本地执行仍由 Laji 工具完成）
 - `services/wecom-adapter`：企业微信通道适配
 
 ## 9. TypeScript 客户端公共包

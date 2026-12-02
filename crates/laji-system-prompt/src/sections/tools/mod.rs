@@ -1,4 +1,3 @@
-pub mod composer;
 pub mod file_io;
 pub mod index;
 pub mod intent;
@@ -8,7 +7,6 @@ pub mod meta;
 pub mod spawn;
 pub mod todos;
 
-pub use composer::composer_inference_guidance;
 pub use file_io::{file_io_section, FILE_IO};
 pub use index::WORKSPACE_CAPABILITIES;
 pub use intent::TOOL_INTENT;

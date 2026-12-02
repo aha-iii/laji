@@ -229,7 +229,7 @@ mod tests {
                     secret_ref: "GROQ_API_KEY".into(),
                     enabled: true,
                     routing_json: serde_json::json!({
-                        "by_approval_mode": { "auto": "composer", "ask": "groq" }
+                        "by_approval_mode": { "auto": "local-main", "ask": "groq" }
                     }),
                     supports_tools: true,
                     supports_reasoning: false,
@@ -272,11 +272,11 @@ mod tests {
             adapter: ModelAdapterSection::default(),
             extra_headers: BTreeMap::new(),
         };
-        let composer = ModelProfile {
-            name: "composer".into(),
+        let local_main = ModelProfile {
+            name: "local-main".into(),
             provider: "openai_compatible".into(),
-            model_id: "composer-2.5".into(),
-            base_url: "http://127.0.0.1:8787/v1".into(),
+            model_id: "gpt-4o-mini".into(),
+            base_url: "http://127.0.0.1:11434/v1".into(),
             api_key: String::new(),
             api_key_env: String::new(),
             api_key_required: false,
@@ -293,22 +293,22 @@ mod tests {
             extra_headers: BTreeMap::new(),
         };
         let local = ModelSection {
-            profiles: vec![deepseek, composer],
+            profiles: vec![deepseek, local_main],
             ..ModelSection::default()
         };
         let merged = apply_sync_plan(&local, &sample_plan()).expect("merge");
         assert!(merged.profiles.iter().any(|p| p.name == "deepseek"));
-        assert!(merged.profiles.iter().any(|p| p.name == "composer"));
+        assert!(merged.profiles.iter().any(|p| p.name == "local-main"));
         assert!(merged.profiles.iter().any(|p| p.name == "groq"));
     }
 
     #[test]
-    fn apply_preserves_composer_and_merges_cloud_profiles() {
-        let mut composer = ModelProfile {
-            name: "composer".into(),
+    fn apply_preserves_local_and_merges_cloud_profiles() {
+        let mut local_main = ModelProfile {
+            name: "local-main".into(),
             provider: "openai_compatible".into(),
-            model_id: "composer-2.5".into(),
-            base_url: "http://127.0.0.1:8787/v1".into(),
+            model_id: "gpt-4o-mini".into(),
+            base_url: "http://127.0.0.1:11434/v1".into(),
             api_key: String::new(),
             api_key_env: String::new(),
             api_key_required: false,
@@ -324,18 +324,18 @@ mod tests {
             adapter: ModelAdapterSection::default(),
             extra_headers: BTreeMap::new(),
         };
-        composer.api_key_required = false;
+        local_main.api_key_required = false;
         let local = ModelSection {
-            profiles: vec![composer],
+            profiles: vec![local_main],
             ..ModelSection::default()
         };
         let merged = apply_sync_plan(&local, &sample_plan()).expect("merge");
         assert_eq!(merged.profiles.len(), 2);
-        assert!(merged.profiles.iter().any(|p| p.name == "composer"));
+        assert!(merged.profiles.iter().any(|p| p.name == "local-main"));
         let groq = merged.profiles.iter().find(|p| p.name == "groq").unwrap();
         assert_eq!(groq.api_key_env, "GROQ_API_KEY");
         assert_eq!(merged.routing.default, "groq");
-        assert_eq!(merged.routing.by_approval_mode.auto, "composer");
+        assert_eq!(merged.routing.by_approval_mode.auto, "local-main");
     }
 
     #[test]

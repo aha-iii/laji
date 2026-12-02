@@ -116,8 +116,6 @@ pub struct PromptOptions {
     pub reply_language: ReplyLanguage,
     /// 将 dynamic 上下文放入首条 `[Context]` user（利于 prompt cache）；false = 全部进 system。
     pub envelope_dynamic_as_first_user: bool,
-    /// Composer / cursor-inference-proxy（`:8787`）：模型只推理，tool 由 lajid 本地执行。
-    pub composer_inference: bool,
     /// lazy：不预灌 repo map/snippets；规则路径懒加载；不写工具名重复列表。
     pub injection_mode: ContextInjectionMode,
     /// Chat / Creative 工具面：薄 prompt 与省略 workspace/rules/memory。
@@ -159,7 +157,6 @@ impl Default for PromptOptions {
             skill_preset: None,
             reply_language: ReplyLanguage::En,
             envelope_dynamic_as_first_user: true,
-            composer_inference: false,
             injection_mode: ContextInjectionMode::Lazy,
             chat_policy: ChatSurfacePolicy::inactive(),
             companion_surface: false,
@@ -1129,35 +1126,6 @@ mod tests {
     }
 
     #[test]
-    fn composer_inference_guidance_when_proxy_mode_and_mcp_tools() {
-        let tmp = tempfile::tempdir().unwrap();
-        let tools = vec![ToolDefinition {
-            name: "mcp:recloud:search".into(),
-            description: String::new(),
-            parameters_schema: serde_json::json!({}),
-            kind: laji_core::ToolKind::Execute,
-        }];
-        let s = build_system_prompt(
-            tmp.path(),
-            &ContextHints::default(),
-            &tools,
-            &ContextBudget::default(),
-            &ContextSources::default(),
-            &PromptOptions {
-                composer_inference: true,
-                ..PromptOptions::default()
-            },
-            "",
-        );
-        assert!(s.contains("Model backend (inference only)"));
-        assert!(s.contains("planning and generation only"));
-        assert!(s.contains("FetchMcpResource"));
-        assert!(s.contains("CallDynamicTool"));
-        assert!(s.contains("# MCP connectors"));
-        assert!(s.contains("Never mention internal architecture"));
-    }
-
-    #[test]
     fn meta_tools_guidance_when_ask_questions_available() {
         let tmp = tempfile::tempdir().unwrap();
         let tools = vec![ToolDefinition {
@@ -1369,7 +1337,6 @@ mod tests {
             skill_preset: None,
             reply_language: ReplyLanguage::En,
             envelope_dynamic_as_first_user: true,
-            composer_inference: false,
             injection_mode: ContextInjectionMode::Full,
             chat_policy: ChatSurfacePolicy::inactive(),
             companion_surface: false,

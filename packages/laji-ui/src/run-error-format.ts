@@ -57,7 +57,7 @@ export function formatRunError(code: string, message: string): RunErrorView {
   ) {
     return { titleKey: "run.error.network.title", bodyKey: "run.error.network.body", detail: text, action: "reconnect" };
   }
-  if (code === "no_tools" || lower.includes("no_tools:") || lower.includes("cursor-inference-proxy")) {
+  if (code === "no_tools" || lower.includes("no_tools:")) {
     return { titleKey: "run.error.noTools.title", bodyKey: "run.error.noTools.body", detail: text, action: "reconnect" };
   }
 

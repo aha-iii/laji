@@ -97,7 +97,6 @@ contributors = [
   "builtin:memory_tool",
   "builtin:lazy_context",
   "builtin:mcp_config",
-  "builtin:composer_inference",
   "builtin:tool_inventory",
   "builtin:tool_intent",
 ]

@@ -484,7 +484,8 @@ export class EditorWindowManager {
         return escaped > 0 ? null : existing;
       },
       "files:revealInFolder": ({ path: p }) => {
-        shell.showItemInFolder(insideOrThrow(this.requireWorkspace(), p));
+        // 引用目录是工作区外的绝对路径：定位文件管理器不会吐内容，也没写权限，直通。
+        shell.showItemInFolder(path.isAbsolute(p) ? p : insideOrThrow(this.requireWorkspace(), p));
         return true;
       },
       "files:openSnippet": ({ text, ext, mode }) => openSnippet(text, ext, mode),

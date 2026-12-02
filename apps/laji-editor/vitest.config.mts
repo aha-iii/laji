@@ -7,14 +7,7 @@ import { defineConfig } from "vitest/config";
 const here = dirname(fileURLToPath(import.meta.url));
 const clientCore = resolve(here, "../../packages/nerve-client-core/src");
 
-const cursorInferenceHost = process.env.NERVE_CURSOR_INFERENCE_HOST?.trim() || "127.0.0.1";
-const cursorInferenceAuthKey = process.env.NERVE_CURSOR_INFERENCE_AUTH_KEY?.trim() || "";
-
 export default defineConfig({
-  define: {
-    __NERVE_CURSOR_INFERENCE_HOST__: JSON.stringify(cursorInferenceHost),
-    __NERVE_CURSOR_INFERENCE_AUTH_KEY__: JSON.stringify(cursorInferenceAuthKey),
-  },
   resolve: {
     alias: [{ find: /^@nerve\/client-core\/(.*)$/, replacement: `${clientCore}/$1` }],
   },

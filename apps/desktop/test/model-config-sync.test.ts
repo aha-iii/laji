@@ -1,24 +1,21 @@
 import { describe, expect, it } from "vitest";
 
 import { syncModelProfilesBlock } from "../src/shared/model-config-sync";
-import { COMPOSER_PROFILE_NAME } from "../src/shared/user-models";
 
 describe("syncModelProfilesBlock", () => {
-  it("inserts composer profile and routing for enabled models", () => {
+  it("writes profiles and routing for enabled models", () => {
     const { text, changed } = syncModelProfilesBlock(null, [
       { id: "groq", presetId: "groq", modelId: "qwen/qwen3.6-27b", baseUrl: "https://api.groq.com/openai/v1", enabled: true },
     ]);
     expect(changed).toBe(true);
-    expect(text).toContain(COMPOSER_PROFILE_NAME);
-    expect(text).toContain("8787");
-    expect(text).toContain('api_key = "laji-local"');
+    expect(text).not.toContain("8787");
     expect(text).toContain("name = \"groq\"");
     expect(text).toContain('auto = "groq"');
   });
 
   it("writes no routing section when no model is enabled", () => {
     const { text } = syncModelProfilesBlock(null, []);
-    expect(text).toContain(COMPOSER_PROFILE_NAME);
+    expect(text).not.toContain("[[model.profiles]]");
     expect(text).not.toContain("[model.routing");
     expect(text).not.toContain('ask = "deepseek"');
   });

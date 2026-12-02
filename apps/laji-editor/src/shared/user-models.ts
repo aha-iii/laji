@@ -7,9 +7,6 @@ import {
   type WireProvider,
 } from "./providers";
 
-/** Bundled Cursor composer proxy profile; always synced, never listed in the model settings UI. */
-export const COMPOSER_PROFILE_NAME = "composer";
-
 export interface UserModelEntry {
   /** Stable id; also used as `[[model.profiles]].name` after sync to config.toml. */
   id: string;
@@ -133,7 +130,7 @@ export function migrateLegacyModels(
     out.push(entry);
   };
 
-  if (modelId.trim() !== "" && !isLegacyCursorProxy(provider, baseUrl, modelId)) {
+  if (modelId.trim() !== "") {
     const presetId = inferPresetId(provider, baseUrl);
     push({
       id: slugModelId(presetId, modelId),
@@ -148,7 +145,7 @@ export function migrateLegacyModels(
     const slash = raw.indexOf("/");
     const p = slash >= 0 ? raw.slice(0, slash).trim() : provider.trim();
     const mid = slash >= 0 ? raw.slice(slash + 1).trim() : raw.trim();
-    if (mid === "" || isLegacyCursorProxy(p, baseUrl, mid)) continue;
+    if (mid === "") continue;
     const presetId = inferPresetId(p, baseUrl);
     push({
       id: slugModelId(presetId, mid),
@@ -161,12 +158,6 @@ export function migrateLegacyModels(
 
   if (out.length === 0) return defaultUserModels();
   return out;
-}
-
-/** Drop legacy Cursor inference proxy entries from migrated settings. */
-function isLegacyCursorProxy(provider: string, baseUrl: string, modelId: string): boolean {
-  if (modelId.trim() === "composer-2.5" && baseUrl.includes(":8787")) return true;
-  return provider.trim() === "openai_compatible" && baseUrl.includes(":8787");
 }
 
 function inferPresetId(provider: string, baseUrl: string): ProviderPresetId {

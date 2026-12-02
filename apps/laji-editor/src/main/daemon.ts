@@ -89,8 +89,6 @@ export interface DesktopDaemonOptions {
   settings: () => { daemonPath: string; autoStart: boolean };
   /** Environment variables for the daemon child (API keys per model). */
   spawnEnv: () => Record<string, string>;
-  /** Called before connect / restart / ensureClient (e.g. start Cursor inference proxy). */
-  beforeConnect?: () => Promise<void>;
   endpointFileOverride?: string;
   env?: NodeJS.ProcessEnv;
   /** Defaults to `process.platform`; set by tests and by the smoke harness. */
@@ -149,10 +147,7 @@ export class DesktopDaemon {
 
   ensureClient(): Promise<DaemonClient> {
     this.reconfigure();
-    return this.withDaemonEnv(async () => {
-      await this.opts.beforeConnect?.();
-      return this.manager.ensureClient();
-    });
+    return this.withDaemonEnv(async () => this.manager.ensureClient());
   }
 
   probe(): Promise<boolean> {
@@ -165,10 +160,7 @@ export class DesktopDaemon {
 
   restart(): Promise<void> {
     this.reconfigure();
-    return this.withDaemonEnv(async () => {
-      await this.opts.beforeConnect?.();
-      return this.manager.restart();
-    });
+    return this.withDaemonEnv(async () => this.manager.restart());
   }
 
   /**

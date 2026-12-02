@@ -153,11 +153,19 @@ function fmtDuration(sec: number | undefined): string {
   return `${m}:${String(s).padStart(2, "0")}`;
 }
 
-/** 轮次时间只给 `14:11`——分组标题的位置要留给「用户说了什么」。 */
-function fmtClock(ms: number): string {
+/** 轮次时间：今天给 `14:11`，跨天必须带日期——只写 `22:44` 分不出是昨晚还是前天。 */
+function fmtWhen(ms: number, yesterdayLabel: string): string {
   if (!ms) return "";
   const d = new Date(ms);
-  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  const hm = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  const now = new Date();
+  // 按日历日算差，不用 `-86400000`：夏令时那天减一天不正好是一个自然日。
+  const dayStart = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const days = Math.round((dayStart(now) - dayStart(d)) / 86_400_000);
+  if (days <= 0) return hm;
+  if (days === 1) return `${yesterdayLabel} ${hm}`;
+  const md = `${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  return d.getFullYear() === now.getFullYear() ? `${md} ${hm}` : `${d.getFullYear()}-${md}`;
 }
 
 /** 一分钟内交的东西就叫「刚刚」，比一个跟现在一样的时间戳更好认。 */
@@ -993,7 +1001,7 @@ export function SessionArtifactsPanel({
                         onClick={onLocateRun ? () => onLocateRun(group.runId) : undefined}
                       >
                         <span className="nd-nc-turn-time">
-                          {justNow ? t("artifacts.justNow") : fmtClock(group.createdAtMs)}
+                          {justNow ? t("artifacts.justNow") : fmtWhen(group.createdAtMs, t("artifacts.yesterday"))}
                         </span>
                         <span className="nd-nc-turn-title" title={group.title}>
                           {group.title}

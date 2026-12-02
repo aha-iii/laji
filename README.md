@@ -87,12 +87,7 @@ provider = "openai_compatible"   # openai_compatible | anthropic
 model_id = "gpt-4o-mini"
 base_url = ""                    # 空 = provider 官方地址；自建网关填完整 URL
 
-# Cursor Composer（推理）+ Laji 本地执行：见 docs/CURSOR-INFERENCE.md
-# provider = "openai_compatible"
-# model_id = "composer-2.5"
-# base_url = "http://127.0.0.1:8787/v1"
-# 先：bash scripts/setup-cursor-proxy.sh && CURSOR_API_KEY=... bash scripts/start-cursor-proxy.sh
-# 勿用 provider = "cursor" 跑 Auto/Ask（Cloud Agents，不转发本地 tools）
+# 备用模型档（多 profile 路由）示例：见 docs/design/model-routing.md
 
 # 多 profile + 任务路由（G-03；Composer 选「Auto（按任务）」→ profile = auto）
 # [[model.profiles]]

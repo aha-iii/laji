@@ -5,12 +5,9 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { API_KEY_ENV, withInjectedApiKey } from "../src/main/daemon";
 import {
-  CURSOR_API_KEY_ENV,
   SecretStore,
   buildDaemonSpawnEnv,
   loadDevLocalApiKeys,
-  looksLikeCursorApiKey,
-  resolveCursorApiKey,
   resolveDaemonApiKey,
 } from "../src/main/secrets";
 import type { SafeStorageLike } from "../src/main/secrets";
@@ -141,57 +138,6 @@ describe("withInjectedApiKey", () => {
     } finally {
       if (prevNerve === undefined) delete process.env.LAJI_API_KEY;
       else process.env.LAJI_API_KEY = prevNerve;
-      if (prevGroq === undefined) delete process.env.GROQ_API_KEY;
-      else process.env.GROQ_API_KEY = prevGroq;
-    }
-  });
-});
-
-describe("resolveCursorApiKey", () => {
-  it("prefers CURSOR_API_KEY env over stored Groq key", () => {
-    const store = new SecretStore(file, fakeSafeStorage(true), log);
-    store.setApiKey("gsk-groq-stored");
-    const prev = process.env[CURSOR_API_KEY_ENV];
-    process.env[CURSOR_API_KEY_ENV] = "cursor_from_env";
-    try {
-      expect(resolveCursorApiKey(store)).toBe("cursor_from_env");
-    } finally {
-      if (prev === undefined) delete process.env[CURSOR_API_KEY_ENV];
-      else process.env[CURSOR_API_KEY_ENV] = prev;
-    }
-  });
-
-  it("uses stored key only when it looks like a Cursor key", () => {
-    const store = new SecretStore(file, fakeSafeStorage(true), log);
-    store.setApiKey("cursor_abc123");
-    const prevCursor = process.env[CURSOR_API_KEY_ENV];
-    const prevGroq = process.env.GROQ_API_KEY;
-    delete process.env[CURSOR_API_KEY_ENV];
-    delete process.env.GROQ_API_KEY;
-    try {
-      expect(resolveCursorApiKey(store)).toBe("cursor_abc123");
-      expect(looksLikeCursorApiKey("cursor_abc123")).toBe(true);
-      expect(looksLikeCursorApiKey("crsr_abc123")).toBe(true);
-      expect(looksLikeCursorApiKey("gsk-groq")).toBe(false);
-    } finally {
-      if (prevCursor === undefined) delete process.env[CURSOR_API_KEY_ENV];
-      else process.env[CURSOR_API_KEY_ENV] = prevCursor;
-      if (prevGroq === undefined) delete process.env.GROQ_API_KEY;
-      else process.env.GROQ_API_KEY = prevGroq;
-    }
-  });
-
-  it("does not fall back to GROQ_API_KEY env", () => {
-    const store = new SecretStore(file, fakeSafeStorage(true), log);
-    const prevCursor = process.env[CURSOR_API_KEY_ENV];
-    const prevGroq = process.env.GROQ_API_KEY;
-    delete process.env[CURSOR_API_KEY_ENV];
-    process.env.GROQ_API_KEY = "gsk-from-env";
-    try {
-      expect(resolveCursorApiKey(store)).toBeNull();
-    } finally {
-      if (prevCursor === undefined) delete process.env[CURSOR_API_KEY_ENV];
-      else process.env[CURSOR_API_KEY_ENV] = prevCursor;
       if (prevGroq === undefined) delete process.env.GROQ_API_KEY;
       else process.env.GROQ_API_KEY = prevGroq;
     }

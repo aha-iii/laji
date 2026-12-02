@@ -285,7 +285,7 @@ export const en: Record<MessageKey, string> = {
   "settings.model.refresh": "Refresh",
   "settings.model.openConsole": "Open Agent Console",
   "settings.model.consoleOpenFailed": "Could not open the console link",
-  "settings.model.autoHint": "New tasks default to Auto. Auto is routed by agentd (Cursor via proxy by default — not configured here). The list below is for manual model overrides.",
+  "settings.model.autoHint": "New tasks default to Auto. Auto is routed by agentd. The list below is for manual model overrides.",
   "settings.model.list": "Models",
   "settings.model.default": "Default model",
   "settings.model.preset": "Provider",
@@ -341,8 +341,6 @@ export const en: Record<MessageKey, string> = {
   "settings.model.apiKey.envHint": "Detected {vars}. Save the key here so Desktop can inject the daemon.",
   "settings.model.apiKey.envVars": "CLI also accepts {vars} or LAJI_API_KEY",
   "settings.model.apiKey.localHint": "Local Ollama usually needs no API key.",
-  "settings.model.cursorProxyHint":
-    "Uses a local OpenAI-compatible proxy (port 8787). The API key must come from Cursor Dashboard → Integrations (usually cursor_…); Groq/OpenAI keys do not work. Run bash Nerve-agent/scripts/setup-cursor-proxy.sh once. Laji executes tools; Cursor only infers.",
   "settings.model.probe": "Test connection",
   "settings.model.probe.running": "Testing…",
   "settings.model.probe.needKey": "Enter or save an API key first",

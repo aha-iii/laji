@@ -6,7 +6,6 @@
 //! |------------|------|------|
 //! | `openai_compatible` / `openai` | [`openai`] + [`openai_adapter`] | Chat Completions + `tools`，SSE；DeepSeek / Qwen / Groq / Gemini / Ollama / vLLM 走同一 HTTP 适配器，能力差异由 [`ModelConfig::adapter`] 驱动 |
 //! | `anthropic` | [`anthropic`] | Messages API + `tool_use`，system/tools 带 `cache_control`；`supports_reasoning` 开启 thinking |
-//! | `cursor` | [`cursor_model`] | **不推荐 Auto/Ask**：Cloud Agents API，不转发本地 tools。Composer 推理请用 `openai_compatible` + 本地 cursor-inference-proxy（见 `services/cursor-inference-proxy/`） |
 //!
 //! ## 可靠性
 //!
@@ -43,8 +42,6 @@
 mod anthropic;
 mod content_parts;
 mod content_tool_calls;
-pub mod cursor_cloud;
-pub mod cursor_model;
 pub mod model_limits;
 mod names;
 mod openai;
@@ -53,15 +50,10 @@ mod retry;
 pub mod runtime_keys;
 mod utf8_stream;
 
-pub use cursor_cloud::{
-    create_run, messages_to_prompt, resolve_api_key, stream_run_chunks, CreateRunResult,
-    CursorStreamChunk,
-};
-pub use cursor_model::{build_model_client, CursorCloudModelClient, RoutingModelClient};
-
 pub use model_limits::{output_ceiling, resolve_limit, ModelLimit};
-pub use names::{wire_names_for_config, WireNameStyle, WireNames};
+pub use names::{wire_names_for_config, WireNames};
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -79,6 +71,12 @@ pub const BUILTIN_PRICES_TOML: &str = include_str!("../prices.toml");
 /// 解析嵌入的价格表。文件随 crate 编译，解析失败属于构建错误而非运行期状态，因此 panic。
 pub fn builtin_price_table() -> PriceTable {
     PriceTable::from_toml_str(BUILTIN_PRICES_TOML).expect("embedded prices.toml is valid")
+}
+
+/// 按 `[model.routing].retry_on` 构造模型客户端；daemon 启动时调用一次。
+pub fn build_model_client(cfg: &laji_core::ModelSection) -> Arc<dyn ModelClient> {
+    let retry = cfg.routing.retry_classes().unwrap_or_default();
+    Arc::new(HttpModelClient::with_retry_classes(retry))
 }
 
 pub struct HttpModelClient {

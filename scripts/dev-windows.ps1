@@ -185,30 +185,6 @@ function Copy-DevSidecar {
     }
 }
 
-function Setup-CursorInferenceProxy {
-    param([string]$DevRootPath, [string]$RegistryUrl)
-    $proxyDir = Join-Path $DevRootPath "services\cursor-inference-proxy"
-    $startScript = Join-Path $proxyDir "start.mjs"
-    if (-not (Test-Path $startScript)) {
-        Fail "cursor-inference-proxy missing at $startScript"
-    }
-    $ready = Join-Path $proxyDir "node_modules\.nerve-cursor-proxy-ready"
-    if ((Test-Path $ready) -and (Test-Path (Join-Path $proxyDir "node_modules"))) {
-        Write-Host "  cursor-inference-proxy dependencies already installed" -ForegroundColor DarkGray
-        return
-    }
-    Push-Location $proxyDir
-    try {
-        Invoke-Checked "npm install (cursor-inference-proxy)" {
-            npm install --no-audit --no-fund --registry $RegistryUrl
-        }
-        New-Item -ItemType File -Force -Path $ready | Out-Null
-    }
-    finally {
-        Pop-Location
-    }
-}
-
 $systemDirs = @(
     (Join-Path $env:SystemRoot "System32"),
     $env:SystemRoot,
@@ -262,8 +238,7 @@ $syncItems = @(
     # extraResources 读到 `resources/templates`，开发镜像靠这一项同步进来。镜像里没有
     # 仓库的 `docs/` 树，模板一旦放回 docs 下，按钮就会在真实安装上落空。
     @{ From = "templates"; To = "templates" },
-    @{ From = "tools"; To = "tools" },
-    @{ From = "services\cursor-inference-proxy"; To = "services\cursor-inference-proxy" }
+    @{ From = "tools"; To = "tools" }
 )
 
 $script:RobocopyExe = Join-Path $env:SystemRoot "System32\robocopy.exe"
@@ -398,9 +373,6 @@ Invoke-StageDevLajiCode `
     -Fail ${function:Fail}
 $devCodeRoot = Join-Path $devAppDir "resources\laji-code"
 Sync-LajiExtensionDistToCodeTree -LajiCodeRoot $devCodeRoot -ExtDistSrc $extDistRepo
-
-Step "setup cursor-inference-proxy (Composer backend on :8787)"
-Setup-CursorInferenceProxy -DevRootPath $DevRoot -RegistryUrl $Registry
 
 Step "npm run rebuild:native (laji-agent)"
 Push-Location (Join-Path $DevRoot "apps\laji-agent")

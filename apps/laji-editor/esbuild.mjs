@@ -13,10 +13,6 @@ const watch = process.argv.includes("--watch");
 
 const protoDst = resolve(here, "dist/proto");
 
-/** Build-time Cursor proxy target; see build-windows.ps1 -CursorProxyHost. */
-const cursorInferenceHost = process.env.NERVE_CURSOR_INFERENCE_HOST?.trim() || "127.0.0.1";
-const cursorInferenceAuthKey = process.env.NERVE_CURSOR_INFERENCE_AUTH_KEY?.trim() || "";
-
 /** Shared client core, bundled from source (the package publishes TypeScript). */
 const clientCore = resolve(here, "../../packages/laji-client-core/src");
 const bridgeClient = resolve(here, "../../packages/laji-bridge-client/src");
@@ -42,8 +38,6 @@ const common = {
   alias,
   define: {
     "process.env.NODE_ENV": production ? '"production"' : '"development"',
-    __NERVE_CURSOR_INFERENCE_HOST__: JSON.stringify(cursorInferenceHost),
-    __NERVE_CURSOR_INFERENCE_AUTH_KEY__: JSON.stringify(cursorInferenceAuthKey),
   },
 };
 

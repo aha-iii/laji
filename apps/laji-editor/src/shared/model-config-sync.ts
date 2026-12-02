@@ -1,20 +1,12 @@
-// Sync Laji-managed model profiles into daemon `config.toml`. The composer
-// profile (Cursor via local proxy) is always present for AUTO routing and is
-// never shown in the Desktop model settings UI.
+// Sync Laji-managed model profiles into daemon `config.toml`.
 
 import { providerPreset } from "./providers";
 import {
-  COMPOSER_PROFILE_NAME,
   autoRoutingProfileForModels,
   modelApiKeyEnv,
   wireProviderForEntry,
   type UserModelEntry,
 } from "./user-models";
-import {
-  CURSOR_INFERENCE_BASE_URL,
-  CURSOR_INFERENCE_DAEMON_API_KEY,
-  CURSOR_INFERENCE_DEFAULT_MODEL,
-} from "./cursor-inference";
 import { tomlString } from "./mcp-config";
 
 const BEGIN = "# >>> laji-model-profiles (managed by Laji Desktop)";
@@ -79,7 +71,6 @@ function normalizeManagedBlockText(block: string): string {
 
 function renderManagedBlock(models: readonly UserModelEntry[], resolveApiKey?: (modelId: string) => string | null | undefined): string {
   const lines: string[] = [BEGIN, ""];
-  lines.push(...renderComposerProfile());
   for (const m of models.filter((e) => e.enabled)) {
     lines.push(...renderUserProfile(m, resolveApiKey?.(m.id)));
     lines.push("");
@@ -96,19 +87,6 @@ function renderManagedBlock(models: readonly UserModelEntry[], resolveApiKey?: (
   }
   lines.push("", END);
   return lines.join("\n");
-}
-
-function renderComposerProfile(): string[] {
-  return [
-    "[[model.profiles]]",
-    `name = ${tomlString(COMPOSER_PROFILE_NAME)}`,
-    `provider = "openai_compatible"`,
-    `model_id = ${tomlString(CURSOR_INFERENCE_DEFAULT_MODEL)}`,
-    `base_url = ${tomlString(CURSOR_INFERENCE_BASE_URL)}`,
-    `api_key = ${tomlString(CURSOR_INFERENCE_DAEMON_API_KEY)}`,
-    "api_key_required = false",
-    "",
-  ];
 }
 
 function renderUserProfile(m: UserModelEntry, apiKey?: string | null): string[] {

@@ -1,4 +1,4 @@
-// Read/write daemon config.toml for local-only composer profile (Auto → Cursor proxy).
+// Read/write daemon config.toml for the managed model profiles.
 // Org model profiles are pulled by lajid from control-api SyncPlan.
 
 import * as fs from "node:fs";
@@ -12,11 +12,6 @@ export { daemonConfigPath };
 
 export class ModelConfigFile {
   constructor(readonly file: string = daemonConfigPath()) {}
-
-  /** Ensures the managed block contains the local composer profile + auto routing only. */
-  syncLocalComposerProfile(): { changed: boolean; path: string } {
-    return this.syncModels([]);
-  }
 
   syncModels(models: readonly UserModelEntry[], resolveApiKey?: (modelId: string) => string | null | undefined): { changed: boolean; path: string } {
     let current: string | null;

@@ -445,7 +445,6 @@ fn coerce_embedded_json_values(v: &mut Value) {
 }
 
 fn resolve_tool_name(raw: &str, names: &WireNames) -> String {
-    let raw = laji_core::normalize_composer_wire_name(raw);
     if raw.is_empty() {
         return String::new();
     }

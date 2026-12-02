@@ -16,20 +16,35 @@ import { post } from "../bridge";
 const PER_FRAME = 8;
 
 /**
+ * 同一轮最多要几次历史。
+ *
+ * 「只请求一次」看着够用，其实会留下永久空洞：行回放回来之后，帧字节预算
+ * （`fitRunsToByteBudget`）或 `runPrepareReplay` 还能把这一轮重新清成空轮——窗口尺寸一变
+ * 就可能发生。第一次请求已经记过账，于是这一轮的产物此后再也不会回来，表现就是
+ * 「历史会话的产物时有时无」。所以计数而不是布尔，但也不无限重试：
+ * 预算与回填如果来回拉扯，面板会一直在后台发请求。
+ */
+const MAX_REQUESTS_PER_RUN = 3;
+
+/**
  * 产物页打开时把「没读过」的轮次自动要回来。
  *
  * 懒加载历史下，老轮次的行按需回放：帧字节预算挤掉的轮次在渲染端是空轮，
  * 而产物账本只能从行里推。不补的话「全部会话」的数字会随着帧裁剪忽大忽小，
- * 看起来像产物流失了。每轮只请求一次（`requested` 记住），回放回来就出列。
+ * 看起来像产物流失了。每轮的请求次数记在 `requested` 里（有上限，见 MAX_REQUESTS_PER_RUN），
+ * 回放回来就出列。
  */
 export function useArtifactBackfill(active: boolean, runs: readonly RunView[] | undefined): void {
-  const requested = useRef<Set<string>>(new Set());
+  const requested = useRef<Map<string, number>>(new Map());
 
   useEffect(() => {
     if (!active || runs === undefined || runs.length === 0) return;
-    const ids = pendingReplayRunIds(runs).filter((id) => !requested.current.has(id));
+    const ids = pendingReplayRunIds(runs).filter((id) => {
+      const sent = requested.current.get(id) ?? 0;
+      return sent < MAX_REQUESTS_PER_RUN;
+    });
     if (ids.length === 0) return;
-    for (const id of ids) requested.current.add(id);
+    for (const id of ids) requested.current.set(id, (requested.current.get(id) ?? 0) + 1);
     let cancelled = false;
     let timer = 0;
     let next = 0;

@@ -195,11 +195,6 @@ impl ModelConfig {
     pub fn label(&self) -> String {
         format!("{}/{}", self.provider, self.model_id)
     }
-
-    /// Composer / cursor-inference-proxy 请求是否使用短 wire 名（grep、read、shell）。
-    pub fn uses_composer_wire_names(&self) -> bool {
-        crate::composer_tool_aliases::uses_composer_wire_names(&self.model_id, &self.base_url)
-    }
 }
 
 /// **Port**：LLM 适配器。新增厂商 = 新 impl，不改 runtime loop。

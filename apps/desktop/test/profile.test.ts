@@ -17,13 +17,6 @@ describe("profile helpers", () => {
     expect(
       profilePlanLabel({
         provider: "openai_compatible",
-        baseUrl: "http://127.0.0.1:8787/v1",
-        modelId: "composer-2.5",
-      }),
-    ).toBe("Cursor Composer");
-    expect(
-      profilePlanLabel({
-        provider: "openai_compatible",
         baseUrl: "https://api.groq.com/openai/v1",
         modelId: "qwen/qwen3.6-27b",
       }),

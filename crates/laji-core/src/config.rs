@@ -465,113 +465,19 @@ impl RuntimeSection {
 ///
 /// ```toml
 /// [planner]
-/// backend = "local"                    # local | cursor
-///
-/// [planner.cursor]
-/// api_key_env = "CURSOR_API_KEY"
-/// api_base = "https://api.cursor.com"
-/// repo_url = "https://github.com/org/repo"   # 可选；空 = no-repo agent，仅用 prompt 内本地上下文
-/// starting_ref = "main"
-/// model_id = ""                        # 空 = Cursor 账号默认
-/// mode = "plan"                        # Cursor API mode：plan | agent
-/// auto_create_pr = false
+/// backend = "local"
 /// ```
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(default)]
 pub struct PlannerSection {
     pub backend: PlannerBackendKind,
-    pub cursor: CursorCloudSection,
 }
-
-/// 向后兼容别名。
-pub type CursorPlannerSection = CursorCloudSection;
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, Default, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum PlannerBackendKind {
     #[default]
     Local,
-    Cursor,
-}
-
-/// Cursor Cloud Agents API 连接项；`[planner.cursor]` 与 `[model.cursor]` 共用字段。
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-pub struct CursorModelParam {
-    /// 参数名，如 `optimize_for`（`auto-smart`）、`fast`（`composer-2`）。
-    pub id: String,
-    pub value: String,
-}
-
-/// Cursor Cloud Agents API 连接项；`[planner.cursor]` 与 `[model.cursor]` 共用字段。
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(default)]
-pub struct CursorCloudSection {
-    /// 非空时优先于 `api_key_env` 指向的环境变量（仅本地测试；勿提交版本库）。
-    pub api_key: String,
-    pub api_key_env: String,
-    pub api_base: String,
-    pub repo_url: String,
-    pub starting_ref: String,
-    pub model_id: String,
-    /// Cursor Cloud Agents API `mode` 字段；规划场景用 `plan`，对话模型用 `agent`。
-    pub mode: String,
-    pub auto_create_pr: bool,
-    /// `model.id = default` / `auto-smart` 时的 `model.params`（Cursor Router / Auto）。
-    #[serde(default)]
-    pub model_params: Vec<CursorModelParam>,
-    /// `model.id = composer-*` 时的 `model.params`（如 `fast=true`）。
-    #[serde(default)]
-    pub composer_params: Vec<CursorModelParam>,
-}
-
-impl Default for PlannerSection {
-    fn default() -> Self {
-        Self {
-            backend: PlannerBackendKind::Local,
-            cursor: CursorPlannerSection::default(),
-        }
-    }
-}
-
-impl Default for CursorCloudSection {
-    fn default() -> Self {
-        Self {
-            api_key: String::new(),
-            api_key_env: "CURSOR_API_KEY".into(),
-            api_base: "https://api.cursor.com".into(),
-            repo_url: String::new(),
-            starting_ref: "main".into(),
-            model_id: String::new(),
-            mode: "plan".into(),
-            auto_create_pr: false,
-            model_params: default_auto_smart_params(),
-            composer_params: default_composer_fast_params(),
-        }
-    }
-}
-
-fn default_composer_fast_params() -> Vec<CursorModelParam> {
-    vec![CursorModelParam {
-        id: "fast".into(),
-        value: "true".into(),
-    }]
-}
-
-fn default_auto_smart_params() -> Vec<CursorModelParam> {
-    vec![CursorModelParam {
-        id: "optimize_for".into(),
-        value: "balanced".into(),
-    }]
-}
-
-fn default_model_cursor_section() -> CursorCloudSection {
-    CursorCloudSection {
-        mode: "agent".into(),
-        model_id: "composer-2.5".into(),
-        model_params: default_auto_smart_params(),
-        composer_params: default_composer_fast_params(),
-        ..CursorCloudSection::default()
-    }
 }
 
 impl PlannerSection {
@@ -2278,9 +2184,6 @@ pub struct ModelSection {
     /// 旧 `[model]` 单配置映射为 `default` profile 时使用的适配层。
     #[serde(default)]
     pub adapter: ModelAdapterSection,
-    /// `provider = "cursor"` 时的 Cloud Agents API 选项（API key、no-repo、mode 等）。
-    #[serde(default = "default_model_cursor_section")]
-    pub cursor: CursorCloudSection,
     pub profiles: Vec<ModelProfile>,
     pub routing: RoutingSection,
     pub cache: ModelCacheSection,
@@ -2297,7 +2200,6 @@ impl Default for ModelSection {
             base_url: "https://api.groq.com/openai/v1".into(),
             reasoning_budget_tokens: 0,
             adapter: ModelAdapterSection::default(),
-            cursor: default_model_cursor_section(),
             profiles: Vec::new(),
             routing: RoutingSection::default(),
             cache: ModelCacheSection::default(),
@@ -2416,7 +2318,7 @@ pub enum RouteMode {
     Rules,
 }
 
-/// `[model.routing] tier`：规则路由档位（对齐 Cursor / Copilot 的三档语义）。
+/// `[model.routing] tier`：规则路由档位。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum RouteTier {
     /// 能力达标即可，优先便宜。
@@ -2606,9 +2508,9 @@ impl ModelSection {
                     p.name
                 )));
             }
-            if p.model_id.trim().is_empty() && p.provider.trim() != "cursor" {
+            if p.model_id.trim().is_empty() {
                 return Err(AgentError::Other(format!(
-                    "[[model.profiles]] {}: model_id is required (cursor may omit for account default)",
+                    "[[model.profiles]] {}: model_id is required",
                     p.name
                 )));
             }

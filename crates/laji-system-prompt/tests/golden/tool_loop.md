@@ -154,6 +154,12 @@ Scratch-pad for this run's own reasoning only — not the final answer, and not 
 # Remembering
 - `builtin:remember` appends one line to the project memory shown under the `Memory` heading in future runs. Use it only for durable facts (build / test commands that differ from the obvious, conventions the user stated, decisions with a reason). Never store task progress, secrets, or content already in the rules files.
 
+# Step titles (`intent`)
+- Every `builtin:` tool call carries an `intent` field: the one-line title the run timeline shows for this stretch of work.
+- Write it in the language the user writes in, 20 characters or fewer, no trailing punctuation — `定位渲染循环`, `换统一图标`, `跑 desktop 回归`.
+- Describe the work, not the call: `定位渲染循环` not `grep 渲染循环`, `补 3 条测试` not `apply_patch`.
+- This is the headline the reader sees instead of a step count. A call without `intent` leaves its batch's fold row stuck on the meaningless placeholder 「继续处理任务」 until the batch ends, so fill it on every call — even when the path already says what the file is.
+
 # Available tools
 - `builtin:read_file` (read-only)
 - `builtin:grep` (read-only)

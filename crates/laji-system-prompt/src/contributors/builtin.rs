@@ -13,7 +13,7 @@ use crate::registry::PromptSectionRegistry;
 use crate::run_shape::{resolve_run_shape, ModeId, SceneId};
 use crate::sections::output;
 use crate::sections::tools::{
-    composer_inference_guidance, file_io_section, mcp_config_guidance, tool_inventory, TOOL_INTENT, MEMORY,
+    file_io_section, mcp_config_guidance, tool_inventory, TOOL_INTENT, MEMORY,
     META, SPAWN, TODOS_AUTO, TODOS_FULL,
 };
 use crate::sections::{
@@ -291,34 +291,6 @@ impl PromptSectionContributor for McpConfigContributor {
     fn render(&self, _input: &SystemPromptInput<'_>) -> Option<String> {
         let path = laji_core::config_dir().join("mcp-custom.json");
         Some(mcp_config_guidance(&path))
-    }
-}
-
-struct ComposerInferenceContributor;
-
-impl PromptSectionContributor for ComposerInferenceContributor {
-    fn id(&self) -> &str {
-        "builtin:composer_inference"
-    }
-
-    fn slot(&self) -> SectionSlot {
-        SectionSlot::ToolsMethod
-    }
-
-    fn priority(&self) -> i32 {
-        60
-    }
-
-    fn trust(&self) -> ContributorTrust {
-        ContributorTrust::Trusted
-    }
-
-    fn applies(&self, input: &SystemPromptInput<'_>) -> bool {
-        is_code(input) && input.opts.composer_inference
-    }
-
-    fn render(&self, input: &SystemPromptInput<'_>) -> Option<String> {
-        Some(composer_inference_guidance(input.tools))
     }
 }
 
@@ -772,7 +744,6 @@ pub fn register_builtins(reg: &mut PromptSectionRegistry) {
     reg.register_builtin(Arc::new(OutputGuideContributor));
     reg.register_builtin(Arc::new(SubagentContributor));
     reg.register_builtin(Arc::new(McpConfigContributor));
-    reg.register_builtin(Arc::new(ComposerInferenceContributor));
     reg.register_builtin(Arc::new(ToolInventoryContributor));
     reg.register_builtin(Arc::new(ToolIntentContributor));
 }

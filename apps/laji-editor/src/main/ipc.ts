@@ -39,7 +39,6 @@ import { isWorkbenchDemoEnabled } from "./workbench-demo-seed";
 import type { UsageReport, UsageRowView } from "../shared/usage";
 import { emptyRow } from "../shared/usage";
 import type { DesktopDaemon } from "./daemon";
-import type { CursorInferenceProxy } from "./cursor-proxy";
 import type { WorkspaceFiles } from "./files";
 import type { McpConfigFile } from "./mcp-config-file";
 import type { ModelConfigFile } from "./model-config-file";
@@ -90,8 +89,6 @@ function isEnoent(e: unknown): boolean {
 export interface IpcDeps {
   window: () => BrowserWindow | null;
   daemon: DesktopDaemon;
-  cursorProxy?: CursorInferenceProxy;
-  ensureCursorInference?: () => Promise<void>;
   controller: DesktopSessionController;
   store: StateStore;
   secrets: SecretStore;
@@ -368,7 +365,6 @@ export class IpcHub {
         d.syncModelProfiles();
         d.daemon.reconfigure();
         await d.daemon.restart();
-        await d.ensureCursorInference?.();
         d.controller.updateSettings(d.sessionSettings());
         d.onSettingsChanged();
         this.pushDesktop({ type: "settings", settings: normalized });
