@@ -166,6 +166,12 @@ mac:
     # has nothing to install.
     - zip
   category: public.app-category.developer-tools
+  # 没有 Developer ID 时不要去「跳过签名」：跳过的结果是一份只在 Mach-O 上带着
+  # linker-signed adhoc 标记、却没有 Contents/_CodeSignature/CodeResources 的 bundle，
+  # macOS 校验时判「资源封印缺失」，用户双击得到的提示是「已损坏，应将其移到废纸篓」。
+  # `-` 让 electron-builder 用 ad-hoc 身份把 bundle 完整签一遍：结构合法、本机能跑，
+  # 但因为没有证书也没公证，下载件仍会被 Gatekeeper 拦，需要手动放行。
+  identity: "-"
   # Sandbox off: the app spawns the daemon sidecar and shell processes.
   hardenedRuntime: false
   extraResources:
