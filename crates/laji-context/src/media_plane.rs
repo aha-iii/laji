@@ -2,8 +2,8 @@
 
 use laji_core::{MediaBundle, MediaHint, MediaLimits, ModelConfig, VisionFallbackMode};
 use laji_media::{
-    detect_image_paths_in_prompt, resolve_run_media, strip_detected_image_paths, FrameExtractConfig,
-    RunMediaInput,
+    detect_existing_image_paths, resolve_run_media, strip_detected_image_paths,
+    FrameExtractConfig, RunMediaInput,
 };
 
 use crate::ContextHints;
@@ -40,7 +40,7 @@ pub fn resolve_media_for_run(
         &opts.frames,
     );
     let user_text = if opts.detect_paths_in_prompt {
-        let detected = detect_image_paths_in_prompt(user_prompt);
+        let detected = detect_existing_image_paths(workspace, user_prompt);
         strip_detected_image_paths(user_prompt, &detected)
     } else {
         user_prompt.to_string()

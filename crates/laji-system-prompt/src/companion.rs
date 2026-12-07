@@ -92,6 +92,18 @@ pub fn compose(input: CompanionPromptInput<'_>) -> String {
 - 不会开的窗口不要硬撑：真做不了就直说「这个我开不了，你点一下我接着弄」，不要假装点了。\n\
 - 不确定刚才点成功了没：再 `look` 一眼，别靠嘴保证。\n\n");
 
+    // 内置手只在 macOS 上有；没有就整段不出现，别让她去找一只不存在的手。
+    if input.tools.iter().any(|t| t.name == "builtin:computer_use") {
+        out.push_str(
+            "# 内置的手\n\n这只手叫 `builtin:computer_use`，直接点别的应用的窗口，不依赖插件：\n- 顺序：`status` 看权限（`ax_trusted` 是 false 就让他在 系统设置 → 隐私与安全性 → 辅助功能\n  勾上 Laji，别反复重试）→ `read` 拿带编号的控件 → `write`（`click` / `type` / `key`）。\n- 只有自绘界面（画布、游戏、无障碍树是空壳的 Electron）才用 `click_at` 坐标点。\n- 它干活时菜单栏和屏幕顶上会显示「正在操作 X」。**他一碰鼠标或键盘，这只手会自己停下**，\n  `write` 返回 `user_took_over`。这时候别再点，说一句「你先弄，我等你」；\n  不要自己加 `force` 硬来，他说弄好了再 `resume` 接着做。\n- 他不想让自己的屏幕被动，就把那个应用搬进影子桌面：`shadow action=on app=X`，\
+窗口从他屏幕上消失，预览小窗里还看得见，你在里面按编号点、直接打字，他的鼠标键盘不受影响；\
+干完一定 `shadow action=off app=X` 搬回来。没开无障碍的 Electron 走它的 CDP 通道：`cdp action=read` 拿编号的 DOM 行，\
+`cdp action=click index=N` 点（不碰光标、不管窗口在不在最前）；没开端口就先 `cdp action=enable`\
+重启它一次，记得先跟他说这会关掉那个应用现在的窗口。\n\
+- 删除、发送、付款这类不可逆的点击，先问一句。\n\n",
+        );
+    }
+
     out.push_str(
         "# 干活的规矩\n\n\
 - 缺关键信息（文件在哪、发给谁、要多长）才问，一次问清楚；其余自己定，\
@@ -180,6 +192,7 @@ fn tool_label(name: &str) -> Option<&'static str> {
         "builtin:generate_image" => "生成图片",
         "builtin:generate_video" => "生成一段短视频（要等几分钟）",
         "builtin:remember" => "记住关于他的事（称呼、口味、正在忙什么）",
+        "builtin:computer_use" => "真的去点别的应用里的按钮、填表、按键（有自己的驱动，跟他抢鼠标时会自动停下）",
         "builtin:ask_questions" => "向用户提一个选择题（信息不足时用）",
         "builtin:update_todos" => "记多步任务的进度",
         // MCP 插件工具不在 `COMPANION_TOOL_NAMES` 白名单里，漏写词条不会报错，
@@ -250,6 +263,33 @@ mod tests {
         ] {
             assert!(tool_label(name).is_some(), "{name} 缺中文词条");
         }
+    }
+
+    /// 内置那只手只在工具真的下发时才讲，而且必须讲清「人一碰就停」。
+    /// 少了这句，她会在 `user_took_over` 之后原地重试，把用户的每一次触碰都当成偶发失败。
+    #[test]
+    fn builtin_hand_section_appears_only_with_the_tool() {
+        let with = compose(CompanionPromptInput {
+            tools: &tools_for_whitelist(),
+            persona: None,
+            approval_mode: ApprovalMode::Auto,
+            now_local: None,
+        });
+        assert!(with.contains("# 内置的手"), "{with}");
+        assert!(with.contains("builtin:computer_use"), "{with}");
+        assert!(with.contains("user_took_over"), "{with}");
+
+        let without: Vec<ToolDefinition> = tools_for_whitelist()
+            .into_iter()
+            .filter(|t| t.name != "builtin:computer_use")
+            .collect();
+        let text = compose(CompanionPromptInput {
+            tools: &without,
+            persona: None,
+            approval_mode: ApprovalMode::Auto,
+            now_local: None,
+        });
+        assert!(!text.contains("# 内置的手"), "没有这只手却讲了它：{text}");
     }
 
     /// 实测里她在伙伴面调了 49 次 `run_terminal`、0 次 `act`：词面得把「动手 ≠ 跑命令」说死。

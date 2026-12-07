@@ -2363,8 +2363,22 @@ args = ["{marker_toml}"]
     // 模型网关：回退、计费、usage
     // ---------------------------------------------------------------------
 
+    fn last_content(h: &Harness, run_id: &str) -> String {
+        h.store
+            .load_messages(run_id)
+            .unwrap()
+            .last()
+            .map(|m| m.content.clone())
+            .unwrap_or_default()
+    }
+
     /// main（有价格覆盖）→ cheap → local 的路由；subagent 走 cheap。
     fn gateway_router(fallback_after: u32) -> laji_core::ModelRouter {
+        gateway_router_with_window(fallback_after, 120)
+    }
+
+    /// 同上，但把断流重连窗口设成 `cut_window` 秒（0 = 不重试）。
+    fn gateway_router_with_window(fallback_after: u32, cut_window: u64) -> laji_core::ModelRouter {
         let toml_text = format!(
             r#"
 [[model.profiles]]
@@ -2387,6 +2401,7 @@ default = "main"
 fallbacks = ["cheap", "local"]
 subagent = "cheap"
 fallback_after_failures = {fallback_after}
+stream_cut_window_secs = {cut_window}
 "#
         );
         #[derive(serde::Deserialize)]
@@ -2952,6 +2967,137 @@ execute = "main"
                 .iter()
                 .any(|m| m.content.contains("Split the work into smaller steps")),
             "second turn must get the split-output nudge"
+        );
+    }
+
+    /// 生产现场（OpenCode Go 网关）：SSE 开到一半被对端掐断。已流出的正文要保留并续写，
+    /// 不能把整轮判成 model_error——那样 Run 直接 failed，还在 streaming 的工具卡也被标 failed。
+    #[tokio::test]
+    async fn stream_cut_with_text_continues_generation() {
+        let h = harness(vec![
+            vec![
+                MockStep::Text("half an ans".into()),
+                MockStep::Fail("stream_cut: connection reset by peer".into()),
+            ],
+            vec![MockStep::Text("wer completed".into())],
+        ]);
+        let run_id = h
+            .exec
+            .start_run(params(&h, "explain", ApprovalMode::Ask, None))
+            .await
+            .unwrap();
+        assert_eq!(wait_terminal(&h.store, &run_id).await, RunStatus::Completed);
+
+        let msgs = h.store.load_messages(&run_id).unwrap();
+        assert_eq!(msgs.last().unwrap().content, "wer completed");
+
+        let seen = h.model.seen.lock().unwrap();
+        assert_eq!(seen.len(), 2, "断流后要多一次续写轮");
+        assert!(
+            seen[1]
+                .iter()
+                .any(|m| m.role == laji_core::Role::Assistant && m.content == "half an ans"),
+            "已流出的正文必须回灌成 assistant 消息"
+        );
+        assert!(
+            seen[1]
+                .iter()
+                .any(|m| m.content.contains("connection to the model was interrupted")),
+            "续写指令缺失"
+        );
+    }
+
+    /// 断流前已经拿到完整工具调用：调用必须照常执行，不得因为连接断了而丢掉副作用。
+    #[tokio::test]
+    async fn stream_cut_after_complete_tool_call_still_executes() {
+        let h = harness(vec![
+            vec![
+                read_call("c1"),
+                MockStep::Fail("stream_cut: reset by peer".into()),
+            ],
+            vec![MockStep::Text("done".into())],
+        ]);
+        let run_id = h
+            .exec
+            .start_run(params(&h, "read it", ApprovalMode::Ask, None))
+            .await
+            .unwrap();
+        assert_eq!(wait_terminal(&h.store, &run_id).await, RunStatus::Completed);
+
+        let msgs = h.store.load_messages(&run_id).unwrap();
+        assert!(
+            msgs.iter().any(|m| m.role == laji_core::Role::Tool),
+            "完整调用必须被执行：{msgs:?}"
+        );
+        assert_eq!(msgs.last().unwrap().content, "done");
+    }
+
+    /// 零输出就被拼断：窗口内先在同模型上重发，没道理为一次瞬断就换模型。
+    /// （窗口用尽才换模型，见 `stream_cut_window_zero_gives_up_after_one_fallback`。）
+    #[tokio::test]
+    async fn stream_cut_without_output_retries_within_window() {
+        let router = gateway_router(1);
+        let h = harness_full(
+            vec![
+                // 首个 step 是 Fail 会被 mock 当成「建流前失败」，所以先吐一小段推理再断流。
+                vec![
+                    MockStep::Reasoning("thinking…".into()),
+                    MockStep::Fail("stream_cut: connection closed early".into()),
+                ],
+                vec![MockStep::Text("recovered on main".into())],
+            ],
+            ToolRegistry::builtin(),
+            laji_core::RuntimeSection::default(),
+            router.clone(),
+            false,
+        );
+        let run_id = h
+            .exec
+            .start_run(gateway_params(&h, &router))
+            .await
+            .unwrap();
+        assert_eq!(wait_terminal(&h.store, &run_id).await, RunStatus::Completed);
+        assert_eq!(
+            last_content(&h, &run_id),
+            "recovered on main",
+            "窗口内重发跑完就该拿到完整回复"
+        );
+        assert_eq!(h.model.seen.lock().unwrap().len(), 2, "1 次首试 + 1 次窗口内重发");
+    }
+
+    /// 窗口设 0 = 不重试：零输出断流只靠回退链拼一次换模型，再断就按可重试失败收场。
+    #[tokio::test]
+    async fn stream_cut_window_zero_gives_up_after_one_fallback() {
+        let cut = || {
+            vec![
+                MockStep::Reasoning("thinking…".into()),
+                MockStep::Fail("stream_cut: reset".into()),
+            ]
+        };
+        // 窗口 0 → 不进断流重连，只靠回退链。
+        let router = gateway_router_with_window(1, 0);
+        let h = harness_full(
+            vec![cut(), cut(), vec![MockStep::Text("should not run".into())]],
+            ToolRegistry::builtin(),
+            laji_core::RuntimeSection::default(),
+            router.clone(),
+            false,
+        );
+        let run_id = h
+            .exec
+            .start_run(gateway_params(&h, &router))
+            .await
+            .unwrap();
+        assert_eq!(wait_terminal(&h.store, &run_id).await, RunStatus::Failed);
+        assert_eq!(
+            h.model.seen.lock().unwrap().len(),
+            2,
+            "main 1 次 + cheap 1 次，不会无限重连"
+        );
+        let events = events_of(&h, &run_id);
+        assert!(
+            events.iter().any(|v| v["type"] == "model_fallback"),
+            "放弃前应拼一次换模型"
         );
     }
 

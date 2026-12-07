@@ -269,9 +269,20 @@ pub async fn stream(
         while let Some(item) = stream.next().await {
             let chunk = match item {
                 Ok(b) => b,
+                // 连接在对端被掐断（网关 reset / 中间链路断）：先把 parser 里已经攒完的
+                // 正文与工具调用交出去，再带着 `stream_cut:` 前缀上报——Loop 据此把这一轮
+                // 当「半截」处理（续写或重发），而不是把整个 Run 判失败。
                 Err(e) => {
+                    for out in parser.finish() {
+                        if tx.send(out).await.is_err() {
+                            return;
+                        }
+                    }
                     let _ = tx
-                        .send(Err(AgentError::Model(format!("stream: {e}"))))
+                        .send(Err(AgentError::Model(format!(
+                            "{}{e}",
+                            laji_core::STREAM_CUT_PREFIX
+                        ))))
                         .await;
                     return;
                 }
@@ -368,6 +379,42 @@ pub(crate) struct SseParser {
     finish_reason: Option<String>,
 }
 
+/// 按事件前缀切分被压进同一行的多个 SSE 事件——**只在 JSON 字符串之外切**。
+///
+/// 参数正文里合法地含这个前缀（CSS / SVG 的 data URI、贴进代码的 base64 串）。按文本
+/// 硬切会把参数碎片从中间劈断，整片丢弃后剩下的括号仍然平衡（`{"hunks":,"intent":"…"}`），
+/// 工具层于是报 `invalid arguments: expected value at line 1 column 10`（2026-11 实测，
+/// 凡带 data URI 的 hunk 必现）。
+fn split_sse_parts(raw: &str) -> Vec<&str> {
+    const MARK: &str = concat!("da", "ta:");
+    let bytes = raw.as_bytes();
+    let mut parts = Vec::new();
+    let mut start = 0usize;
+    let mut in_string = false;
+    let mut escape = false;
+    for (i, &b) in bytes.iter().enumerate() {
+        if in_string {
+            if escape {
+                escape = false;
+            } else if b == b'\\' {
+                escape = true;
+            } else if b == b'"' {
+                in_string = false;
+            }
+            continue;
+        }
+        if b == b'"' {
+            in_string = true;
+        } else if i > start && bytes[i..].starts_with(MARK.as_bytes()) {
+            parts.push(&raw[start..i]);
+            start = i + MARK.len();
+        }
+    }
+    parts.push(&raw[start..]);
+    parts
+}
+
+
 impl SseParser {
     pub(crate) fn new(names: WireNames) -> Self {
         Self {
@@ -409,9 +456,15 @@ impl SseParser {
         // 代理 / 网关可能把多个 SSE 事件压进同一行（`data: {...}data: {...}`），或把若干
         // JSON 值首尾相连。逐个事件解析，别让一次 JSON 失败吞掉整行：工具调用的参数碎片
         // 常只有 1~7 个字符，丢一片就拼不出合法 JSON，旧行为会静默退化成「一调工具就结束」。
-        for part in data.split("data:").map(str::trim).filter(|p| !p.is_empty()) {
+        for part in split_sse_parts(data)
+            .into_iter()
+            .map(str::trim)
+            .filter(|p| !p.is_empty())
+        {
             if part == "[DONE]" {
-                step.chunks = self.finish();
+                // 同一行里 [DONE] 前面可能已经解析出事件（含 flush 出来的 ToolCall），
+                // 直接赋值会把它们丢掉。
+                step.chunks.extend(self.finish());
                 step.finished = true;
                 return step;
             }
@@ -950,6 +1003,57 @@ data: [DONE]
             }
             other => panic!("unexpected {other:?}"),
         }
+    }
+
+    /// 参数正文里合法地含事件前缀（CSS / SVG 的 data URI）时不能按文本切事件：碎片被劈开、
+    /// 整片丢弃后剩下的括号仍然平衡（`{"hunks":,"intent":…}`），工具层报
+    /// `invalid arguments: expected value at line 1 column 10`（2026-11 实测必现）。
+    #[test]
+    fn data_uri_inside_arguments_survives_event_splitting() {
+        let tools = vec![laji_core::ToolDefinition {
+            name: "builtin:apply_patch".into(),
+            description: String::new(),
+            parameters_schema: serde_json::json!({}),
+            kind: ToolKind::Write,
+        }];
+        let names = WireNames::from_tools(&tools);
+        let wire = names.wire("builtin:apply_patch");
+        let first = r#"{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_1","function":{"name":"{wire}","arguments":""}}]}}]}"#
+            .replace("{wire}", &wire);
+        let uri = concat!("url(", "da", "ta:", "image/svg+xml;base64,PHN2Zy8+)");
+        let args = format!(
+            r#"{{"hunks":[{{"old":"fill: url(#g)","new":"{uri}"}}],"intent":"改图标","path":"docs/a.html"}}"#
+        );
+        let frag = format!(
+            r#"{{"choices":[{{"delta":{{"tool_calls":[{{"index":0,"function":{{"arguments":{}}}}}]}}}}]}}"#,
+            serde_json::json!(args)
+        );
+        let finish = r#"{"choices":[{"delta":{},"finish_reason":"tool_calls"}]}"#;
+        // 多个事件压在同一行：参数正文里的那个前缀不能被当成事件边界。
+        let sse = [
+            concat!("da", "ta: "),
+            first.as_str(),
+            concat!("da", "ta: "),
+            frag.as_str(),
+            concat!("da", "ta: "),
+            finish,
+            concat!("da", "ta: "),
+            "[DONE]\n",
+        ]
+        .concat();
+        let chunks = run_fixture(&sse, names);
+        let tc = chunks
+            .iter()
+            .find_map(|c| match c {
+                ModelChunk::ToolCall(tc) => Some(tc),
+                _ => None,
+            })
+            .unwrap_or_else(|| panic!("data URI in args must not split the event: {chunks:?}"));
+        assert_eq!(tc.arguments_json, args, "{chunks:?}");
+        assert!(
+            serde_json::from_str::<serde_json::Value>(&tc.arguments_json).is_ok(),
+            "args must stay valid JSON: {chunks:?}"
+        );
     }
 
     /// 代理把多个 SSE 事件压进一行时，旧实现一次 `serde_json::from_str` 失败就整行吞掉，

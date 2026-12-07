@@ -39,9 +39,6 @@ skins/
 
 ## 已知限制
 
-- **纸墨强制浅色**：`paper` 声明 `theme: "light"`，用户处于暗色主题时也按纸底渲染；
-  三个变体（墨 / 赭 / 石）只换强调色，纸底与灰度共用。
-
 - **终端皮肤强制暗色**：`[data-theme="light"]` 下也是暗色。终端风做亮色版会失去辨识度。
 - **全等宽**：外壳与回答正文都走 `--laji-tty-mono`。中文靠 CJK 等宽字体兜底，缺字体时退回系统黑体，行宽会略松——这是终端风格的固有代价。
 - **字符标记**：`is-done` / `is-live` / `failed` 三态由字符 `✓` / `›` / `×` 表达，默认未开始为 `·`；行内 SVG 图标被隐藏。
@@ -51,3 +48,10 @@ skins/
 - **不做全局 CRT 扫描线与全局发光**：整页重绘成本高，只在活动行上开发光。
 - **配色变体未在设置页暴露**：`data-skin-accent` 已支持 green / amber / laji，
   CSS 通路是活的，设置项留给二期。
+
+## studio 的 Agent 时间线层
+
+`studio/studio-timeline.css` 单独承担 harness stream（`.activity-stream` / `.harness-stream-row`）
+的视觉：图标节点化、相邻行连接线、运行/失败态、`run-fold-bar` 折叠头。
+由 `main.tsx` 排在 `studio-v8.css` 之后引入；作用域 `[data-workbench-skin="studio"]`，
+其他皮肤不受影响。要复用只改作用域与 `--tl-*` 变量，不要复制规则。

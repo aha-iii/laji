@@ -30,6 +30,7 @@
 //! | `builtin:app_probe` | ReadOnly | 桌面渲染层探针：DOM 变更/热点、长任务、IPC 调用数（宿主桥 `/debug/probe`） |
 //! | `builtin:app_eval` | Execute | 在桌面渲染进程求值 JS（宿主桥 `/debug/eval`，需审批） |
 //! | `builtin:app_input` | Execute | 合成真实键鼠输入以复现用户操作（宿主桥 `/debug/input`，需审批） |
+//! | `builtin:computer_use` | Execute | 操作**别的应用**：macOS 无障碍树读控件、点击、打字、截图（macOS only，需审批） |
 //! | `builtin:generate_image` | Write | OpenAI 生图写入 workspace |
 //! | `builtin:generate_video` | Write | OpenRouter 异步视频 job（提交→轮询→落盘）写入 workspace |
 //! | `builtin:extract_archive` | ReadOnly | zip/tar/tgz 解压到 `.laji/extract/` |
@@ -68,6 +69,8 @@ pub use remember::{CorrectMemoryTool, ForgetMemoryTool, RememberTool};
 mod app_eval;
 mod app_input;
 mod app_probe;
+#[cfg(target_os = "macos")]
+pub mod computer_use;
 mod async_subagent;
 mod browser;
 mod edit_notebook;

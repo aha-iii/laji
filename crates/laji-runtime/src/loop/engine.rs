@@ -676,6 +676,7 @@ pub(crate) async fn execute_run_impl(
                     sources.media_metadata_lines.extend(lines);
                     hints = crate::media_caption::strip_image_paths_from_hints(&workspace, hints);
                     user_prompt_for_build = crate::media_caption::strip_captioned_paths_from_prompt(
+                        &workspace,
                         &user_prompt_for_build,
                         deps.context.media.detect_paths_in_prompt,
                     );
@@ -801,7 +802,21 @@ pub(crate) async fn execute_run_impl(
         via builtin:write_file, then append the rest with builtin:apply_patch hunks (or builtin:edit_files). \
         Keep each single call's content well under the output limit.";
     const TRUNCATED_MARKER: &str = "\n\n… (output truncated: max output tokens reached)";
+    const STREAM_CUT_CONTINUE_NUDGE: &str =
+        "Your previous message was cut off because the connection to the model was interrupted \
+        mid-stream. Continue exactly where you left off; do not repeat what you already wrote.";
+    const STREAM_CUT_MARKER: &str = "\n\n… (output cut off: model connection dropped)";
     let mut truncation_continues: u32 = 0;
+    // 断流重连窗口的截止时刻：本轮第一次断流时按 `[model.routing].stream_cut_window_secs`
+    // 起算（默认 120s，0 = 不重试）。按 Run 累计、不逐轮清零——同一网关反复拼流要能被兜住。
+    let mut stream_cut_deadline: Option<std::time::Instant> = None;
+    // 本 Run 的断流重试次数：只用于递增退避与日志（预算由窗口决定，不是次数）。
+    let mut stream_cut_retries: u32 = 0;
+    // 窗口用完后的「换模型最后一搏」是否已用过，避免反复回到回退链上空转。
+    let mut stream_cut_fallback_tried = false;
+    // 「已开流但零输出就被掐断」的待处理原因：置位后回模型调用处直接当作可重试失败，
+    // 不再握手一次（同一网关再连一遍通常还是被掐），改由 fallback 链决定重试/换模型。
+    let mut pending_model_retryable: Option<String> = None;
     let mut milestone_compact = MilestoneCompactState::default();
     let mut stage = RunModelStage::Explore;
     if router_read(&deps).await.has_stage_routing() {
@@ -1200,39 +1215,49 @@ pub(crate) async fn execute_run_impl(
         // 进入模型阶段（等首 token + 流式输出）。看门狗据此套用 model 阶段预算；
         // 流式 delta 会持续刷新心跳，所以只有「真的没动静」才会被判假死。
         crate::watchdog::stage(run_id, "model");
-        let connect_cancel = async {
-            match deps.control.cancel.watch(run_id).await {
-                Some(mut rx) => loop {
-                    if *rx.borrow_and_update() {
-                        return;
+        // 上一轮「已开流但零输出就被掐断」：这次不再握手（同一网关再连一遍通常还是被掐），
+        // 直接把原因当成可重试失败，交给下方 fallback/重试链决定重试同模型 / 切回退 profile。
+        let connect_outcome = match pending_model_retryable.take() {
+            Some(reason) => Some(Err(AgentError::ModelRetryable(reason))),
+            None => {
+                let connect_cancel = async {
+                    match deps.control.cancel.watch(run_id).await {
+                        Some(mut rx) => loop {
+                            if *rx.borrow_and_update() {
+                                return;
+                            }
+                            if rx.changed().await.is_err() {
+                                std::future::pending::<()>().await;
+                            }
+                        },
+                        None => std::future::pending::<()>().await,
                     }
-                    if rx.changed().await.is_err() {
-                        std::future::pending::<()>().await;
+                };
+                let connect = async {
+                    tokio::select! {
+                        biased;
+                        r = deps
+                            .model_client
+                            .chat_stream(&model_messages, &model_tools, &call_model) => Some(r),
+                        _ = connect_cancel => None,
                     }
-                },
-                None => std::future::pending::<()>().await,
+                };
+                if connect_secs > 0 {
+                    match tokio::time::timeout(
+                        std::time::Duration::from_secs(connect_secs as u64),
+                        connect,
+                    )
+                    .await
+                    {
+                        Ok(v) => v,
+                        Err(_) => Some(Err(AgentError::ModelRetryable(format!(
+                            "model connect timed out after {connect_secs}s"
+                        )))),
+                    }
+                } else {
+                    connect.await
+                }
             }
-        };
-        let connect = async {
-            tokio::select! {
-                biased;
-                r = deps
-                    .model_client
-                    .chat_stream(&model_messages, &model_tools, &call_model) => Some(r),
-                _ = connect_cancel => None,
-            }
-        };
-        let connect_outcome = if connect_secs > 0 {
-            match tokio::time::timeout(std::time::Duration::from_secs(connect_secs as u64), connect)
-                .await
-            {
-                Ok(v) => v,
-                Err(_) => Some(Err(AgentError::ModelRetryable(format!(
-                    "model connect timed out after {connect_secs}s"
-                )))),
-            }
-        } else {
-            connect.await
         };
         let stream_result = match connect_outcome {
             None => {
@@ -1350,6 +1375,9 @@ pub(crate) async fn execute_run_impl(
         let mut reasoning_closed = false;
         // 本轮已报过「参数开始流式」的工具名：同一工具的并发分片只立一次行。
         let mut args_streaming_rows: std::collections::HashSet<String> = std::collections::HashSet::new();
+        // 本轮连接被对端掐断的原因（适配器报 `stream_cut:`）。不是致命错误：
+        // 跳出循环后按「本轮半截」处理，否则已经流出的正文和工具卡全作废。
+        let mut stream_cut: Option<AgentError> = None;
 
         // 取消要在流式输出期间就生效：长回答可能持续数十秒，只在轮次边界检查会让
         // CancelRun 看起来无响应。watch 读取是无锁的，按 chunk 检查开销可忽略。
@@ -1359,7 +1387,17 @@ pub(crate) async fn execute_run_impl(
                 drop(stream);
                 return finish_cancelled(run_id, &deps, writer).await;
             }
-            let chunk = chunk?;
+            // 流中途断掉（适配器报的 `stream_cut:`：对端 reset / 网关掐连接）不在这里
+            // 直接 `?`，否则整轮直接判失败，客户端看到的是「运行失败」+ 工具卡 failed。
+            // 厂商 error 事件（`provider error mid-stream:`）不在此列，仍按原样失败。
+            let chunk = match chunk {
+                Ok(c) => c,
+                Err(e) if matches!(&e, AgentError::Model(m) if m.starts_with(laji_core::STREAM_CUT_PREFIX)) => {
+                    stream_cut = Some(e);
+                    break;
+                }
+                Err(e) => return Err(e),
+            };
             // 首个工具调用块 / 首个工具参数分片 = 模型想完了，开始落工具参数。此后到
             // ToolCallStarted 之间客户端拿不到任何事件，活动流否则会一直停在「Think · 思考中」。
             // 部分厂商（OpenAI 兼容 / Anthropic）只在参数完整后才交出 ToolCall，所以分片信号
@@ -1443,6 +1481,92 @@ pub(crate) async fn execute_run_impl(
                             .await?;
                     }
                 }
+            }
+        }
+
+        // 连接被对端掐断：与 max_tokens 截断不同，已产出的正文、推理和完整工具调用全部有效。
+        // 优先级：完整调用直接执行 > 有正文就续写 > 零输出交给 fallback/重试链 > 超限交付部分。
+        if let Some(cut) = stream_cut.take() {
+            stream_cut_retries += 1;
+            let detail = cut.to_string();
+            if !reasoning_closed && !assistant_reasoning.is_empty() {
+                // 思考段被掐断：先收口尾标记，否则客户端会一直停在「思考中」。
+                reasoning_closed = true;
+                writer
+                    .emit(Payload::ReasoningFinished(ReasoningFinished {
+                        reason: "stream_cut".into(),
+                        reasoning_bytes: assistant_reasoning.len() as u32,
+                    }))
+                    .await?;
+            }
+            let has_text = !assistant_text.trim().is_empty();
+            // 预算看时间不看次数：窗口（`stream_cut_window_secs`，默认 120s，0 = 不重试）内
+            // 能恢复就恢复；窗口从本 Run 第一次断流起算，不逐轮重置。
+            let window = router_read(&deps).await.stream_cut_window_secs();
+            let now = std::time::Instant::now();
+            let deadline = *stream_cut_deadline
+                .get_or_insert_with(|| now + std::time::Duration::from_secs(window));
+            let within_window = window > 0 && now < deadline;
+            if !pending_tools.is_empty() {
+                // 完整调用已经拿到：断流不影响这一轮，照常执行（不重试，避开重复副作用）。
+                warn!(
+                    run_id,
+                    error = %detail,
+                    tools = pending_tools.len(),
+                    "model stream cut after complete tool calls; executing them"
+                );
+            } else if within_window {
+                // 递增退避：瞬断的网关不能被我们打成热循环（500ms → 8s 封顶）。
+                let delay = std::time::Duration::from_millis(
+                    (500u64 << (stream_cut_retries - 1).min(4)).min(8_000),
+                );
+                warn!(
+                    run_id,
+                    attempt = stream_cut_retries,
+                    window_secs = window,
+                    bytes = assistant_text.len(),
+                    error = %detail,
+                    "model stream cut; retrying the turn"
+                );
+                tokio::time::sleep(delay).await;
+                if has_text {
+                    // 已经流出的正文撤不回来：当作一轮 assistant 消息回灌，要求模型接着写。
+                    messages.push(
+                        ChatMessage::assistant(assistant_text.clone())
+                            .with_reasoning(assistant_reasoning.as_str()),
+                    );
+                    messages.push(ChatMessage::user(STREAM_CUT_CONTINUE_NUDGE));
+                    deps.store.replace_messages(run_id, &messages)?;
+                }
+                // 零输出就用原样的历史重发（不额外插消息）。
+                continue 'run_turn;
+            } else if has_text {
+                warn!(
+                    run_id,
+                    attempts = stream_cut_retries,
+                    window_secs = window,
+                    "model stream kept getting cut; delivering partial answer"
+                );
+                assistant_text.push_str(STREAM_CUT_MARKER);
+            } else if stream_cut_fallback_tried {
+                // 零输出 + 窗口用完 + 换模型也试过了：按可重试的模型故障收场
+                // （客户端错误码仍是 model_error，但文案会说明是流中断）。
+                warn!(
+                    run_id,
+                    attempts = stream_cut_retries,
+                    window_secs = window,
+                    error = %detail,
+                    "model stream kept getting cut with no output; giving up"
+                );
+                return Err(AgentError::ModelRetryable(format!(
+                    "{detail} (stream cut; {} attempts in {window}s window)",
+                    stream_cut_retries
+                )));
+            } else {
+                // 零输出 + 窗口用完：最后交给回退链搏一次换模型。
+                stream_cut_fallback_tried = true;
+                pending_model_retryable = Some(detail.clone());
+                continue 'run_turn;
             }
         }
 

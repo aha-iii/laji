@@ -8,6 +8,28 @@ import { createPortal } from "react-dom";
 
 import { mediaKindOfRel, studioMediaUrl } from "../../shared/studio-media-path";
 
+/**
+ * 视频缩略图：只拉元数据，再 seek 到 0.04s 逼出首帧。
+ *
+ * Chromium 对 `preload="metadata"` 的 video 不会自己画帧，不 seek 就是一块黑；
+ * 悬停浮层能出画面是因为那层是 autoPlay，别拿它当“资源没问题”的依据。
+ */
+export function VideoThumb(props: { src: string; className?: string }) {
+  return (
+    <video
+      className={props.className}
+      src={props.src}
+      muted
+      preload="metadata"
+      playsInline
+      onLoadedMetadata={(e) => {
+        const el = e.currentTarget;
+        if (el.currentTime === 0 && el.duration > 0) el.currentTime = 0.04;
+      }}
+    />
+  );
+}
+
 /** 参考素材的小缩略图：图片给图，视频/音频给类型角标。 */
 export function RefThumb(props: { rel: string }) {
   const kind = mediaKindOfRel(props.rel);
@@ -16,7 +38,7 @@ export function RefThumb(props: { rel: string }) {
   if (kind === "video") {
     return (
       <>
-        <video src={src} muted preload="metadata" />
+        <VideoThumb src={src} />
         <i className="st-ref-kind">视频</i>
       </>
     );
@@ -38,6 +60,51 @@ export function MediaPeek(props: { rel: string }) {
       <i className="st-ref-kind">{kind === "audio" ? "音频" : kind === "text" ? "文本" : "文件"}</i>
       <span>点击看大图</span>
     </span>
+  );
+}
+
+/**
+ * 成品预览：出图就回 `<img>`，出片就回 `<video>`。
+ *
+ * 产物到底是哪种只看扩展名 —— 卡片和幕布都靠它，不用每处再判一次。
+ * 出片不自动播：刚跑完就自己响/自己动，抢的是正在写下一句的人。
+ */
+export function ResultPreview(props: { rel: string; className?: string; bare?: boolean }) {
+  const src = studioMediaUrl(props.rel);
+  if (mediaKindOfRel(props.rel) === "image") {
+    return <img className={props.className} src={src} alt="" />;
+  }
+  /* bare：对比层叠放用，不弹控件、静音自播，两版才看得成同一条时间轴。 */
+  if (props.bare === true) {
+    return (
+      <video
+        className={props.className}
+        src={src}
+        muted
+        autoPlay
+        loop
+        playsInline
+        preload="auto"
+        onLoadedMetadata={(e) => {
+          const el = e.currentTarget;
+          if (el.currentTime === 0) el.currentTime = 0.04;
+        }}
+      />
+    );
+  }
+  return (
+    <video
+      className={props.className}
+      src={src}
+      controls
+      preload="metadata"
+      playsInline
+      onLoadedMetadata={(e) => {
+        /* 首帧当封面：不播也得看得出是哪一镜，不然是一块黑。 */
+        const el = e.currentTarget;
+        if (el.currentTime === 0) el.currentTime = 0.04;
+      }}
+    />
   );
 }
 
@@ -64,7 +131,9 @@ export function MediaLightbox(props: { rel: string; onClose: () => void }) {
         <footer className="st-lightbox-foot">
           <span className="st-lightbox-name">{name}</span>
           <button type="button" className="st-lightbox-x" onClick={onClose} title="关闭">
-            ×
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+              <path d="M4 4l8 8M12 4l-8 8" />
+            </svg>
           </button>
         </footer>
       </div>

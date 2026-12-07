@@ -1,0 +1,399 @@
+/**
+ * studio 皮肤 · Agent 时间线（harness stream）视觉层。
+ *
+ * 为什么单独一份：
+ * 内置 `.activity-stream` 是「一行行日志」的排版——图标是裸的、行间没有关系、
+ * 折叠头和内容同级。在我们这套暗色玻璃里，它读起来像控制台输出，不像工作流。
+ *
+ * 这一层只改视觉，不动 DOM、不动信息层级：
+ *   1. 图标变节点（20px 方形容器 + 同色底 + 同色描边），左侧形成可扫描的纵向节奏；
+ *   2. 相邻两行之间补 1px 竖线做连接（只连相邻，跨回答正文自动断开，
+ *      不会出现一条长轨从正文中间穿过去）；
+ *   3. 运行中用左侧 2px 强调条 + 节点呼吸描边，失败整行降饱和偏红；
+ *   4. 时长 / 耗时 / ±行数一律等宽数字，避免逐行抖动；
+ *   5. 折叠头升级成 32px 玻璃 chip，完成态带绿点，耗时单独做成小 chip。
+ *
+ * 作用域固定 `[data-workbench-skin="studio"]`，其他皮肤不受影响；
+ * 想给别的皮肤用，把作用域换成对应 id 即可，规则本身只吃 `--tl-*` 与 `--st-*`。
+ */
+
+:root[data-workbench-skin="studio"] {
+  --tl-node: 20px;
+  --tl-gap: 10px;
+  --tl-rail: rgba(255, 255, 255, 0.1);
+  --tl-hover: rgba(255, 255, 255, 0.04);
+  --tl-fg: #f2f3f5;
+  --tl-fg2: #a3a6b0;
+  --tl-fg3: #6c707b;
+  --tl-line: rgba(255, 255, 255, 0.08);
+  --tl-line-2: rgba(255, 255, 255, 0.14);
+  --tl-accent: var(--st-accent, #4d8dff);
+  --tl-accent-2: #8b5cf6;
+  --tl-ok: #34d399;
+  --tl-warn: #f5a524;
+  --tl-danger: #f2555a;
+  --tl-mono: var(--laji-editor-font-family, ui-monospace, "JetBrains Mono", Menlo, monospace);
+}
+
+/* ── 1. 行与节点 ───────────────────────────────────────────────── */
+
+:root[data-workbench-skin="studio"] .activity-stream .harness-stream-row {
+  position: relative;
+  align-items: flex-start;
+  gap: var(--tl-gap);
+  padding: 4px 8px 4px 0;
+  border-radius: 8px;
+  transition: background-color 0.16s ease;
+}
+
+/* 相邻两行才连线：中间夹了回答正文时自然断开 */
+:root[data-workbench-skin="studio"] .activity-stream .harness-stream-row + .harness-stream-row::before {
+  content: "";
+  position: absolute;
+  left: calc(var(--tl-node) / 2 - 0.5px);
+  top: -7px;
+  width: 1px;
+  height: 11px;
+  background: var(--tl-rail);
+}
+
+:root[data-workbench-skin="studio"] .activity-stream .harness-stream-row:hover {
+  background: var(--tl-hover);
+}
+
+:root[data-workbench-skin="studio"] .activity-stream .harness-stream-icon {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--tl-node);
+  height: var(--tl-node);
+  margin-top: 0;
+  border-radius: 6px;
+  /* currentColor 由内置的 [data-cat] 规则给定，节点底色自动跟随类别色 */
+  background: color-mix(in srgb, currentColor 12%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 22%, transparent);
+  transition:
+    background-color 0.16s ease,
+    box-shadow 0.16s ease;
+}
+
+:root[data-workbench-skin="studio"] .activity-stream .harness-stream-icon svg,
+:root[data-workbench-skin="studio"] .activity-stream .harness-stream-icon .icon {
+  width: 12px;
+  height: 12px;
+}
+
+:root[data-workbench-skin="studio"] .activity-stream .harness-stream-body {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-height: var(--tl-node);
+  padding-top: 3px;
+}
+
+/* ── 2. 行内文字 ───────────────────────────────────────────────── */
+
+:root[data-workbench-skin="studio"] .activity-stream .harness-stream-tag {
+  height: 18px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 6px;
+  border-radius: 5px;
+  font-size: 10.5px;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  background: color-mix(in srgb, currentColor 10%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 18%, transparent);
+  white-space: nowrap;
+}
+
+:root[data-workbench-skin="studio"] .activity-stream .harness-stream-sep {
+  color: var(--tl-fg3);
+  opacity: 0.7;
+}
+
+:root[data-workbench-skin="studio"] .activity-stream .harness-stream-verb {
+  font-size: 12px;
+  color: var(--tl-fg2);
+}
+
+:root[data-workbench-skin="studio"] .activity-stream .harness-stream-name,
+:root[data-workbench-skin="studio"] .activity-stream .harness-stream-name-btn {
+  font-size: 12.5px;
+  font-weight: 550;
+  color: var(--tl-fg);
+  letter-spacing: 0.005em;
+}
+
+:root[data-workbench-skin="studio"] .activity-stream .harness-stream-path {
+  font-family: var(--tl-mono);
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--tl-accent);
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--tl-accent) 10%, transparent);
+  text-decoration: none;
+  transition:
+    background-color 0.16s ease,
+    color 0.16s ease;
+}
+
+:root[data-workbench-skin="studio"] .activity-stream .harness-stream-path:hover {
+  background: color-mix(in srgb, var(--tl-accent) 20%, transparent);
+  text-decoration: none;
+}
+
+:root[data-workbench-skin="studio"] .activity-stream .harness-stream-meta {
+  font-family: var(--tl-mono);
+  font-size: 10.5px;
+  color: var(--tl-fg3);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.045);
+}
+
+:root[data-workbench-skin="studio"] .activity-stream .harness-stream-stat-add,
+:root[data-workbench-skin="studio"] .activity-stream .harness-stream-stat-del {
+  font-family: var(--tl-mono);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+
+:root[data-workbench-skin="studio"] .activity-stream .harness-stream-stat-add {
+  color: var(--tl-ok);
+  background: color-mix(in srgb, var(--tl-ok) 12%, transparent);
+}
+
+:root[data-workbench-skin="studio"] .activity-stream .harness-stream-stat-del {
+  color: var(--tl-danger);
+  background: color-mix(in srgb, var(--tl-danger) 12%, transparent);
+}
+
+:root[data-workbench-skin="studio"] .activity-stream .harness-stream-why {
+  font-size: 11px;
+  color: var(--tl-fg3);
+  max-width: 42ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 工具结果预览：只留一行，压成弱信息 */
+:root[data-workbench-skin="studio"] .activity-stream .harness-stream-preview {
+  font-size: 12px;
+  color: var(--tl-fg2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+/* ── 3. 运行中 / 失败 ──────────────────────────────────────────── */
+
+:root[data-workbench-skin="studio"] .activity-stream .harness-stream-row.is-live {
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--tl-accent) 8%, transparent) 0%,
+    transparent 56%
+  );
+  box-shadow: inset 2px 0 0 var(--tl-accent);
+  animation: none;
+}
+
+:root[data-workbench-skin="studio"] .activity-stream .harness-stream-row.is-live .harness-stream-icon {
+  animation: tl-node-breathe 2s ease-in-out infinite;
+}
+
+:root[data-workbench-skin="studio"] .activity-stream .harness-stream-row.failed {
+  background: color-mix(in srgb, var(--tl-danger) 6%, transparent);
+  box-shadow: inset 2px 0 0 var(--tl-danger);
+}
+
+@keyframes tl-node-breathe {
+  0%,
+  100% {
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 22%, transparent);
+  }
+  50% {
+    box-shadow:
+      inset 0 0 0 1px color-mix(in srgb, currentColor 45%, transparent),
+      0 0 0 3px color-mix(in srgb, currentColor 12%, transparent);
+  }
+}
+
+/* 运行中的 spinner 也要落进节点里 */
+:root[data-workbench-skin="studio"] .activity-stream .harness-stream-icon .spinner {
+  width: 11px;
+  height: 11px;
+}
+
+/* ── 4. 分组折叠（思考批次 / explore 展开） ─────────────────────── */
+
+:root[data-workbench-skin="studio"] .activity-stream .activity-stream-batch-head,
+:root[data-workbench-skin="studio"] .activity-stream .activity-stream-reasoning-summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 26px;
+  padding: 2px 8px 2px 0;
+  border-radius: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--tl-fg2);
+  cursor: pointer;
+  list-style: none;
+  transition:
+    color 0.16s ease,
+    background-color 0.16s ease;
+}
+
+:root[data-workbench-skin="studio"] .activity-stream .activity-stream-batch-head:hover,
+:root[data-workbench-skin="studio"] .activity-stream .activity-stream-reasoning-summary:hover {
+  color: var(--tl-fg);
+  background: var(--tl-hover);
+}
+
+:root[data-workbench-skin="studio"] .activity-stream .activity-stream-batch-head::-webkit-details-marker,
+:root[data-workbench-skin="studio"] .activity-stream .activity-stream-reasoning-summary::-webkit-details-marker {
+  display: none;
+}
+
+:root[data-workbench-skin="studio"] .activity-stream .activity-stream-batch-icon {
+  color: var(--tl-fg3);
+}
+
+:root[data-workbench-skin="studio"] .activity-stream .activity-stream-batch-chev {
+  margin-left: auto;
+  color: var(--tl-fg3);
+  transition: transform 0.2s ease;
+}
+
+:root[data-workbench-skin="studio"] .activity-stream details[open] > summary .activity-stream-batch-chev {
+  transform: rotate(180deg);
+}
+
+/* 展开后的二级内容沿一条内凹竖线缩进，和一级步骤区分开 */
+:root[data-workbench-skin="studio"] .activity-stream .activity-stream-batch-body {
+  margin-left: calc(var(--tl-node) / 2 - 0.5px);
+  padding-left: calc(var(--tl-node) / 2 + 4px);
+  border-left: 1px solid var(--tl-rail);
+}
+
+/* ── 5. 「已完成 73 分 49 秒」折叠头 ───────────────────────────── */
+
+:root[data-workbench-skin="studio"] .activity-stream .run-fold-bar {
+  display: inline-flex;
+  align-items: center;
+  min-height: 30px;
+  padding: 0 8px 0 10px;
+  border: 1px solid var(--tl-line);
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.035);
+  color: var(--tl-fg2);
+  transition:
+    background-color 0.18s ease,
+    border-color 0.18s ease,
+    color 0.18s ease;
+}
+
+:root[data-workbench-skin="studio"] .activity-stream .run-fold-bar:hover {
+  background: rgba(255, 255, 255, 0.065);
+  border-color: var(--tl-line-2);
+  color: var(--tl-fg);
+}
+
+:root[data-workbench-skin="studio"] .activity-stream .run-fold-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* 完成态绿点：比图标轻，但一眼能看出这轮结束了 */
+:root[data-workbench-skin="studio"] .activity-stream .run-fold-bar::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--tl-ok);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--tl-ok) 14%, transparent);
+  margin-right: 8px;
+  flex: none;
+}
+
+:root[data-workbench-skin="studio"] .activity-stream .run-fold-bar.is-live::before {
+  background: var(--tl-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--tl-accent) 16%, transparent);
+  animation: tl-dot-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes tl-dot-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+:root[data-workbench-skin="studio"] .activity-stream .run-fold-main {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--tl-fg);
+  letter-spacing: 0.01em;
+}
+
+:root[data-workbench-skin="studio"] .activity-stream .run-fold-meta {
+  font-family: var(--tl-mono);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--tl-fg3);
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+:root[data-workbench-skin="studio"] .activity-stream .run-fold-chev {
+  color: var(--tl-fg3);
+  transition: transform 0.2s ease;
+}
+
+:root[data-workbench-skin="studio"] .activity-stream .run-fold-bar--open .run-fold-chev {
+  transform: rotate(180deg);
+}
+
+/* 收起态的最后一行预览：压低存在感，只在 hover 时提亮 */
+:root[data-workbench-skin="studio"] .activity-stream .run-fold-last {
+  font-size: 11.5px;
+  color: var(--tl-fg3);
+  max-width: 52ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:root[data-workbench-skin="studio"] .activity-stream .run-fold-bar:hover .run-fold-last {
+  color: var(--tl-fg2);
+}
+
+/* ── 6. 键盘可达 ──────────────────────────────────────────────── */
+
+:root[data-workbench-skin="studio"] .activity-stream .run-fold-bar:focus-visible,
+:root[data-workbench-skin="studio"] .activity-stream .activity-stream-batch-head:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--tl-accent) 60%, transparent);
+  outline-offset: 2px;
+}
+
+/* 浅色兜底：studio 固定暗色，这里只是防止宿主把 body 刷白时节点底看不见 */
+@media (prefers-color-scheme: light) {
+  :root[data-workbench-skin="studio"] {
+    color-scheme: dark;
+  }
+}

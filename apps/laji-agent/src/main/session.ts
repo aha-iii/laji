@@ -28,7 +28,7 @@ import { mainT } from "./i18n";
 import { buildSessionShareSnapshot, renderShareHtml, sessionShareFilename } from "@laji/client-core/shared/export";
 import { summarizeArgs, toolShortName, toolTargetPath } from "@laji/client-core/shared/args";
 
-import type { ApprovalToastRequest } from "../shared/approval-toast";
+import type { ApprovalToastPrompt, ApprovalToastRequest } from "../shared/approval-toast";
 import { computeProposedContent, parseUnifiedDiff, splitUnifiedDiff } from "@laji/client-core/shared/diff";
 import { isTerminalStatus, normalizeRunEvent, runStatusFromProto } from "@laji/client-core/shared/events";
 import { findChangedFileCheckpoint, posixRel, runChangesOf } from "./changed-file-checkpoint";
@@ -95,7 +95,9 @@ import {
   parallelMultitaskParentId,
   activeComposerSessionRuns,
   pendingApprovals,
+  pendingModeSwitches,
   pendingPlans,
+  pendingQuestions,
   reduceConversation,
   resolveSubagentChildRunId,
   prepareSubagentOverlayAfterSummary,
@@ -159,6 +161,8 @@ export interface SessionHost {
   notify(title: string, body: string): void;
   /** 右下角审批通知窗（Windows 上原生通知加不了按钮，只能自绘）。缺省时回落到 `notify`。 */
   notifyApproval?(request: ApprovalToastRequest): void;
+  /** 应用外提示卡（提问 / 计划 / 模式切换）：卡上只提示，决策回主窗。 */
+  notifyAttention?(prompt: ApprovalToastPrompt): void;
   confirm(message: string, okLabel: string): Promise<boolean>;
   /**
    * 子代理审批的模态确认框。与 {@link confirm} 分开：它多一档「允许本次运行全部」，
@@ -170,7 +174,7 @@ export interface SessionHost {
   /** Fuzzy workspace file search for the inline `@` mention picker. */
   searchWorkspaceFiles(query: string, limit: number): Promise<string[]>;
   /** Closest real workspace path for a loosely written reference (`run-activity.ts`); null when unclear. */
-  matchWorkspaceFile?(rel: string): Promise<string | null>;
+  matchWorkspaceFile?(rel: string, anchors?: readonly string[]): Promise<string | null>;
   /** `RunMetrics` arrived for a run: feed the local usage ledger (main/usage-store.ts). */
   recordUsage(entry: UsageEntry): void;
   /** Hide automation runs from workspace sidebar until fire log persists runId. */
@@ -221,7 +225,24 @@ async function pathIsFile(abs: string): Promise<boolean> {
   }
 }
 
-/** Daemon-reported and clicked paths compare as workspace-relative posix: `\` → `/`, no `./` prefix. */
+/** Cap on anchor tokens gathered per click; `probeUnderAnchors` stats each of them. */
+const ANCHOR_TOKEN_LIMIT = 400;
+/** Newest runs whose tool arguments are scanned; older turns have long been superseded. */
+const ANCHOR_RUN_LIMIT = 20;
+
+/**
+ * Path-looking tokens inside a tool call's arguments: a shell command names the output
+ * directory it writes into, a write tool names the file it wrote. Anchors only disambiguate
+ * (`probeUnderAnchors` stats them), so over-collecting is harmless and under-collecting is not.
+ */
+function argsPathTokens(raw: string): string[] {
+  const out: string[] = [];
+  for (const token of raw.replace(/\\\//g, "/").split(/[^\w./@+-]+/)) {
+    const cleaned = token.replace(/[.:]+$/, "");
+    if (cleaned.length > 2 && cleaned.includes("/")) out.push(cleaned);
+  }
+  return out;
+}
 /** Mirror stream open retry spacing after gRPC channel loss (ms). */
 const SUBAGENT_STREAM_BACKOFF_MS = 5_000;
 /**
@@ -765,9 +786,11 @@ export class DesktopSessionController {
       this.post(this.initMessage({ resetSession: true }));
       return true;
     }
-    // A remembered session is restored by daemon replay; `init` carries a loading frame so the
-    // pane shows the session being opened instead of flashing the home composer.
-    this.timeline.openDraft(undefined, { post: false });
+    // A remembered session is restored by daemon replay, so `init` must already name it
+    // (`beginRestore`), exactly like the renderer-reload path below. Posting a draft frame here
+    // instead is what made the timeline vanish: the renderer adopts a blank draft, and if the
+    // replay is slow, superseded or fails there is nothing left on screen to restore it from.
+    this.timeline.beginRestore(selectedId, root);
     this.post(this.initMessage({ resetSession: true }));
     void this.restoreSelectedSession(selectedId, root);
     return true;
@@ -2294,6 +2317,7 @@ export class DesktopSessionController {
         break;
       case "modeSwitchRequested":
         this.rememberApprovalOwner(runId, ev.callId);
+        this.notifyModeSwitch(runId);
         break;
       case "planProposed":
         // Plan 审批也是一张可决策的卡：登记真实归属，续跑链合并视图（runId 被重写成锚点）
@@ -2306,6 +2330,7 @@ export class DesktopSessionController {
         // 界面传来的 runId 是锚点。不登记真实归属，时间线里点「继续 / 跳过 / 选项」
         // 全部会被当成「已结束的旧卡片」静默丢弃 —— 表现就是「点了没反应」。
         this.rememberApprovalOwner(runId, ev.callId);
+        this.notifyQuestions(runId);
         break;
       case "planResolved":
         // 旧 daemon 的「批准后续跑」协议已废弃：Plan 交付即终点，执行由客户端另起 Run。
@@ -3826,6 +3851,7 @@ export class DesktopSessionController {
   private notifyApproval(runId: string, approval: ApprovalInfo): void {
     if (this.host.notifyApproval) {
       this.host.notifyApproval({
+        kind: "approval",
         runId,
         callId: approval.callId,
         toolName: approval.toolName,
@@ -3844,11 +3870,78 @@ export class DesktopSessionController {
     this.host.notify(title, body);
   }
 
+  /** 计划标题：第一个 `# ` 标题，没有就取第一行非空文本。 */
+  private planHeadline(markdown: string): string {
+    const lines = markdown.split("\n").map((l) => l.trim()).filter((l) => l !== "");
+    const heading = lines.find((l) => /^#{1,6}\s+/.test(l));
+    const raw = (heading ?? lines[0] ?? "").replace(/^#{1,6}\s+/, "");
+    return raw.length > 60 ? `${raw.slice(0, 60)}…` : raw;
+  }
+
+  /** 计划步骤预览：取前 3 条列表项，用 → 串成一行。 */
+  private planStepPreview(markdown: string): string | undefined {
+    const steps: string[] = [];
+    for (const line of markdown.split("\n")) {
+      const m = /^\s*(?:\d+[.、)]|[-*+])\s+(.+)$/.exec(line);
+      if (!m) continue;
+      const text = (m[1] ?? "").replace(/[*`]/g, "").trim();
+      if (text !== "") steps.push(text);
+      if (steps.length === 3) break;
+    }
+    return steps.length > 0 ? steps.join(" → ") : undefined;
+  }
+
   /** `PlanProposed` waits for the user; notify when the window is not in front. */
   private notifyPlan(runId: string): void {
     const pending = pendingPlans(this.conversation).find((p) => p.runId === runId);
     if (!pending) return;
+    if (this.host.notifyAttention) {
+      this.host.notifyAttention({
+        kind: "plan",
+        runId,
+        callId: pending.plan.callId,
+        headline: this.planHeadline(pending.plan.planMarkdown),
+        detail: this.planStepPreview(pending.plan.planMarkdown),
+        sessionTitle: null,
+      });
+      return;
+    }
     this.host.notify("plan proposed", "The agent proposed a plan and is waiting for your decision.");
+  }
+
+  /** `QuestionsProposed` 同样只提示：选项在豆包式卡上不内联，回主窗选。 */
+  private notifyQuestions(runId: string): void {
+    const pending = pendingQuestions(this.conversation).find((p) => p.runId === runId);
+    if (!pending) return;
+    if (!this.host.notifyAttention) return;
+    const { item } = pending;
+    const steps = item.steps ?? [];
+    const first = steps[0];
+    this.host.notifyAttention({
+      kind: "questions",
+      runId,
+      callId: item.callId,
+      headline: (first?.prompt || item.prompt || "").trim(),
+      optionCount: (first?.options ?? item.options).length,
+      multiSelect: first?.multiSelect ?? item.multiSelect ?? false,
+      stepIndex: 1,
+      stepCount: steps.length > 0 ? steps.length : 1,
+      sessionTitle: null,
+    });
+  }
+
+  /** `ModeSwitchRequested`：只问「切不切」，理由作灰字。 */
+  private notifyModeSwitch(runId: string): void {
+    const pending = pendingModeSwitches(this.conversation).find((p) => p.runId === runId);
+    if (!pending || !this.host.notifyAttention) return;
+    this.host.notifyAttention({
+      kind: "modeSwitch",
+      runId,
+      callId: pending.item.callId,
+      headline: pending.item.targetMode,
+      detail: pending.item.reason.trim() || undefined,
+      sessionTitle: null,
+    });
   }
 
   /** Answer a `PlanProposed`: approve as proposed, approve edited text, or reject (the run ends CANCELLED). */
@@ -5305,15 +5398,23 @@ export class DesktopSessionController {
         this.notice("info", "no diff base for this file (unchanged, and the workspace has no git history)");
       }
     }
-    this.host.pushDesktop({ type: "openFile", path: openPath, line, endLine });
+    const target = await resolveReadablePath(root, openPath);
+    if (!target || !(await pathIsFile(target.abs))) {
+      // Opening the editor on a path that cannot exist only produces a red ENOENT panel;
+      // say what is wrong instead of pretending the click worked.
+      this.notice("error", `找不到这个文件：${rel}`);
+      return;
+    }
+    this.host.pushDesktop({ type: "openFile", path: target.rel, line, endLine });
   }
 
   /**
    * Click targets come from prose, so they arrive in shorthand: a bare `run-activity.ts`
    * next to a list of changed files, or a stale `packages/old/path.ts`. When the literal
    * path is not on disk, fall back to the files this conversation changed (the reference
-   * almost always means one of those), then to a unique workspace match. Without this a
-   * chip opens nothing and the user reads it as "file not found".
+   * almost always means one of those), then to a loose workspace match anchored on the
+   * directories this conversation wrote into. Without this a chip opens nothing and the
+   * user reads it as "file not found".
    */
   private async reconcileOpenPath(
     root: string,
@@ -5322,9 +5423,45 @@ export class DesktopSessionController {
   ): Promise<string> {
     const literal = resolved?.rel ?? rel;
     if (resolved && (await pathIsFile(resolved.abs))) return literal;
+    // A change record can name a file the user deleted since; a real anchored copy beats it.
     const changed = this.changedPathMatching(rel);
-    if (changed) return changed;
-    return (await this.host.matchWorkspaceFile?.(literal)) ?? literal;
+    if (changed) {
+      const changedTarget = await resolveReadablePath(root, changed);
+      if (changedTarget && (await pathIsFile(changedTarget.abs))) return changedTarget.rel;
+    }
+    return (await this.host.matchWorkspaceFile?.(literal, this.anchorDirs())) ?? literal;
+  }
+
+  /**
+   * Directories this conversation wrote into, newest run first.
+   *
+   * A conclusion writes `rev-1/decision-backlog.md` relative to the directory its script was
+   * writing to (`…/SESSION-20261119/rev-1/…`), not relative to the workspace root. Session
+   * output is often `.gitignore`d and always repeats the same tree, so neither a literal read
+   * nor a unique-suffix match can resolve it — only these anchors can.
+   */
+  private anchorDirs(): string[] {
+    const out: string[] = [];
+    const seen = new Set<string>();
+    const add = (raw: string | undefined) => {
+      if (!raw) return;
+      for (const token of argsPathTokens(raw)) {
+        if (seen.has(token)) continue;
+        seen.add(token);
+        out.push(token);
+        if (out.length >= ANCHOR_TOKEN_LIMIT) return;
+      }
+    };
+    const runs = this.conversation.runs;
+    for (let i = runs.length - 1; i >= 0 && i >= runs.length - ANCHOR_RUN_LIMIT; i -= 1) {
+      const run = runs[i];
+      if (!run) continue;
+      for (const file of run.changes?.files ?? []) add(file.path);
+      for (const item of run.items) {
+        if (item.kind === "tool" && item.argumentsJson) add(item.argumentsJson);
+      }
+    }
+    return out;
   }
 
   /** Suffix / file-name match against every file this conversation reported, newest run first. */

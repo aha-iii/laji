@@ -285,6 +285,8 @@ export interface StudioGenerateInput {
   resolution?: "480p" | "720p" | "1080p" | "4K";
   /** 用户选的帧率，原样交给主进程：主进程靠它算帧数、封容器。 */
   fps?: number;
+  /** 采样步数：草稿 4 步、定稿 8 步。只对本地 ComfyUI 生效。 */
+  steps?: number;
   aspectRatio?: "16:9" | "9:16" | "1:1" | "21:9" | "4:3" | "3:4";
   /** 工作区相对输出路径；省略时由主进程生成到 `产物/` 下。 */
   filename?: string;
@@ -294,8 +296,12 @@ export interface StudioGenerateInput {
   refMode?: string;
   /** 尾帧图（工作区相对路径或 data URL）：给最后一段收尾用。 */
   lastFrame?: string;
+  /** 首帧（workspace 相对路径）：续拍时从这一帧开始，不是「长得像」。 */
+  firstFrame?: string;
   /** 调用方生成的 job id：心跳和取消靠它对上号。 */
   jobId?: string;
+  /** 上一镜的 jobId：主进程在轮到这一单时抽它的末帧，当本镜起幅。 */
+  relayFrom?: string;
 }
 
 export interface StudioGenerateOutcome {
@@ -310,6 +316,8 @@ export interface StudioGenerateOutcome {
   actualSecs?: number;
   /** 降级说明：本地显存不够时退到 turbo 档这类，成功也要说。 */
   note?: string;
+  /** 接力用的末帧：真接上了才有。 */
+  relayRel?: string;
   error?: string;
 }
 
@@ -469,6 +477,8 @@ export async function reframeStudioShot(input: {
  */
 export async function studioConcat(input: {
   parts: readonly string[];
+  /** 和 `parts` 下标对齐的配音路径（`studioTts` 返回的那种）；空串表示这一镜没人说话。 */
+  dubs?: readonly string[];
   filename?: string;
   resolution?: string;
   aspectRatio?: string;
@@ -484,11 +494,39 @@ export async function studioConcat(input: {
   try {
     const out = await invoke("studio:concat", {
       parts: [...input.parts],
+      ...(input.dubs === undefined ? {} : { dubs: [...input.dubs] }),
       ...(input.filename === undefined || input.filename === "" ? {} : { filename: input.filename }),
       ...(input.resolution === undefined ? {} : { resolution: input.resolution }),
       ...(input.aspectRatio === undefined ? {} : { aspectRatio: input.aspectRatio }),
     });
     return out ?? { ok: false, error: "拼接没回结果" };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+/**
+ * 合成一句台词，落成工作区里的 `配音/<name>.flac`。
+ * 和镜头解耦：这句要几秒就几秒，不再受镜头 5 秒的约束。
+ */
+export async function studioTts(input: {
+  text: string;
+  /** 角色卡上的声线（工作区相对）。 */
+  voiceRel: string;
+  name?: string;
+  emoText?: string;
+  /** 批量合成时保持模型常驻；单独试一句就别开。 */
+  unloadModel?: boolean;
+}): Promise<{ ok: boolean; relPath?: string; error?: string }> {
+  try {
+    const out = await invoke("studio:tts", {
+      text: input.text,
+      voiceRel: input.voiceRel,
+      ...(input.name === undefined || input.name === "" ? {} : { name: input.name }),
+      ...(input.emoText === undefined || input.emoText === "" ? {} : { emoText: input.emoText }),
+      ...(input.unloadModel === true ? { unloadModel: true } : {}),
+    });
+    return out ?? { ok: false, error: "配音没回结果" };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) };
   }
@@ -544,12 +582,15 @@ export async function studioGenerate(input: StudioGenerateInput): Promise<Studio
       ...(typeof input.duration === "number" ? { duration: input.duration } : {}),
       ...(input.resolution !== undefined ? { resolution: input.resolution } : {}),
       ...(typeof input.fps === "number" && Number.isFinite(input.fps) ? { fps: input.fps } : {}),
+      ...(typeof input.steps === "number" && Number.isFinite(input.steps) ? { steps: input.steps } : {}),
       ...(input.aspectRatio !== undefined ? { aspectRatio: input.aspectRatio } : {}),
       ...(input.filename !== undefined && input.filename !== "" ? { filename: input.filename } : {}),
       ...(Array.isArray(input.refs) && input.refs.length > 0 ? { refs: [...input.refs] } : {}),
       ...(input.refMode !== undefined && input.refMode !== "" ? { refMode: input.refMode } : {}),
       ...(input.lastFrame !== undefined && input.lastFrame !== "" ? { lastFrame: input.lastFrame } : {}),
+      ...(input.firstFrame !== undefined && input.firstFrame !== "" ? { firstFrame: input.firstFrame } : {}),
       ...(input.jobId !== undefined && input.jobId !== "" ? { jobId: input.jobId } : {}),
+      ...(input.relayFrom !== undefined && input.relayFrom !== "" ? { relayFrom: input.relayFrom } : {}),
     }));
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) };

@@ -415,6 +415,9 @@ mod tests {
         assert!(has(&n, WEB_FETCH_TOOL));
         assert!(has(&n, GENERATE_IMAGE_TOOL));
         assert!(has(&n, "builtin:remember"));
+        // 桌宠自己的桌面手：只在 macOS 注册，别处求交后为空是正常的。
+        #[cfg(target_os = "macos")]
+        assert!(has(&n, "builtin:computer_use"), "pet must keep the builtin hand: {n:?}");
         // 仓库级工具不进宠物手。
         assert!(!has(&n, "builtin:run_terminal"));
         assert!(!has(&n, "builtin:subagent"));

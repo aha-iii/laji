@@ -15,6 +15,12 @@ import {
   shortDirOfPath,
 } from "../run-artifacts";
 import type { ArtifactFilter } from "../run-artifacts";
+import {
+  collectSessionBackgroundTasks,
+  collectSessionResources,
+  collectSessionSubagents,
+} from "../session-context-model";
+import { SessionContextSections } from "./SessionContextSections";
 import type { RunView } from "@laji/client-core/shared/model";
 
 interface Props {
@@ -33,6 +39,8 @@ interface Props {
   /** 产物卡左键：**一律弹预览层**（图片 / mp4 / 音频 / md / html / pdf / 源码），
    *  「打开文件」只留给右键菜单——左键是「先看一眼」，不能顺手把人带进编辑器。 */
   onPreviewArtifact?: (artifact: RunArtifact) => void;
+  /** 点产物页里的子智能体行：打开那个子会话（不传则退回定位到父轮）。 */
+  onOpenSubagent?: (childRunId: string) => void;
   /** 点产物页里某一轮的分组头：在会话里定位到那一轮，宿主顺手把「本次任务」切到它。 */
   onLocateRun?: (runId: string) => void;
   /** 交给系统默认浏览器/关联程序看：html、pdf 这些在应用内打开只会进编辑器。 */
@@ -197,6 +205,7 @@ export function SessionArtifactsPanel({
   onRevealPath,
   initialFilter,
   onLocateRun,
+  onOpenSubagent,
   onOpenInBrowser,
   onOpenDiffFile,
   onFileInfo,
@@ -275,6 +284,10 @@ export function SessionArtifactsPanel({
     [runs],
   );
   const turn = currentRun ?? runs[runs.length - 1] ?? null;
+  // 底部那三块是会话级的：资源、委派出去的子智能体、后台还在跑的任务。
+  const resources = useMemo(() => collectSessionResources(runs), [runs]);
+  const subagents = useMemo(() => collectSessionSubagents(runs), [runs]);
+  const backgroundTasks = useMemo(() => collectSessionBackgroundTasks(runs), [runs]);
   const runArtifacts = useMemo<RunArtifact[]>(
     () => (turn ? keepLiveArtifacts(resolveRunArtifacts(turn.items, turn.runId, turn.changes?.files ?? []), ledgerRuns) : []),
     [turn, ledgerRuns],
@@ -1063,6 +1076,16 @@ export function SessionArtifactsPanel({
             {showFiles ? renderFiles() : null}
           </>
         )}
+        {scope === "session" ? (
+          <SessionContextSections
+            resources={resources}
+            subagents={subagents}
+            background={backgroundTasks}
+            onOpenFile={onOpenFile}
+            onOpenSubagent={onOpenSubagent}
+            onLocateRun={onLocateRun}
+          />
+        ) : null}
       </div>
     </div>
       {renderMenu()}

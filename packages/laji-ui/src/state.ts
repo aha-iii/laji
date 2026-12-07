@@ -178,7 +178,8 @@ function hasActiveRun(conversation: ConversationState): boolean {
  * Host snapshot/init adoption.
  *
  * `opts.trusted` marks a host that ships an atomic session frame (desktop: `sessionView`
- * describes this exact `conversation`). Such a frame is adopted verbatim.
+ * describes this exact `conversation`). Such a frame is adopted verbatim — except for the
+ * session it is *already showing*.
  *
  * Untrusted hosts (VS Code extension) keep the defensive path: a stray empty snapshot during
  * a live run is ignored unless the host explicitly asked for a reset.
@@ -188,7 +189,7 @@ function adoptHostConversation(
   incoming: ConversationState,
   incomingParent: string | null,
   resetSession?: boolean,
-  opts?: { forceSessionReset?: boolean; trusted?: boolean },
+  opts?: { forceSessionReset?: boolean; trusted?: boolean; sessionRootRunId?: string | null },
 ): Pick<AppState, "conversation" | "parentRunId"> {
   const next = normalizeConversationState(incoming);
   const prev = normalizeConversationState(state.conversation);
@@ -199,10 +200,23 @@ function adoptHostConversation(
     // then re-grows it event by event, which is exactly what "opening a finished session renders it
     // again" looks like. For the same session, keep the rendered bodies and let the skeleton own
     // identity and state.
-    if (prev.runs.length > 0 && conversationSameSession(prev.runs, next.runs, incomingParent)) {
-      return { conversation: mergeReadySkeleton(next, prev), parentRunId: incomingParent };
-    }
-    return { conversation: next, parentRunId: incomingParent };
+    //
+    // "Same session" must be decided by identity first. A frame that merely *starts* a session is
+    // `loading` with an empty `conversation`: it names the session only through `sessionView.
+    // sessionRootRunId`. Judging it by row overlap — the only signal the content carries — is
+    // always false for such a frame, so the previous timeline was thrown away and the pane sat
+    // empty until the replay landed (and stayed empty for good when that replay was superseded or
+    // failed). That is the "timeline suddenly disappears" report.
+    if (prev.runs.length === 0) return { conversation: next, parentRunId: incomingParent };
+    const incomingRoot = opts.sessionRootRunId ?? null;
+    const sameSession =
+      (incomingRoot !== null && prev.runs.some((r) => r.runId === incomingRoot)) ||
+      conversationSameSession(prev.runs, next.runs, incomingParent);
+    if (!sameSession) return { conversation: next, parentRunId: incomingParent };
+    return {
+      conversation: next.runs.length === 0 ? prev : mergeReadySkeleton(next, prev),
+      parentRunId: incomingParent ?? state.parentRunId,
+    };
   }
   if (prev.runs.length > 0 && next.runs.length === 0) {
     if (opts?.forceSessionReset !== true) {
@@ -459,6 +473,7 @@ function applyHost(state: AppState, msg: HostToWebview): AppState {
       const adopted = adoptHostConversation(state, msg.conversation, msg.parentRunId, msg.resetSession, {
         forceSessionReset: msg.forceSessionReset,
         trusted: msg.sessionView !== undefined,
+        sessionRootRunId: msg.sessionView?.sessionRootRunId ?? null,
       });
       return {
         ...state,
@@ -483,6 +498,7 @@ function applyHost(state: AppState, msg: HostToWebview): AppState {
       const adopted = adoptHostConversation(state, msg.conversation, msg.parentRunId, msg.resetSession, {
         forceSessionReset: msg.forceSessionReset,
         trusted: msg.sessionView !== undefined,
+        sessionRootRunId: msg.sessionView?.sessionRootRunId ?? null,
       });
       const conversation = keepOmittedItems(adopted.conversation, state.conversation, msg.itemsOmitted);
       return {

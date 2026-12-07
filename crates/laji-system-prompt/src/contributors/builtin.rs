@@ -13,7 +13,7 @@ use crate::registry::PromptSectionRegistry;
 use crate::run_shape::{resolve_run_shape, ModeId, SceneId};
 use crate::sections::output;
 use crate::sections::tools::{
-    file_io_section, mcp_config_guidance, tool_inventory, TOOL_INTENT, MEMORY,
+    file_io_section, mcp_config_guidance, tool_inventory, DESKTOP_CONTROL, TOOL_INTENT, MEMORY,
     META, SPAWN, TODOS_AUTO, TODOS_FULL,
 };
 use crate::sections::{
@@ -460,6 +460,11 @@ fn applies_lazy(input: &SystemPromptInput<'_>) -> bool {
     is_code(input) && input.opts.injection_mode == ContextInjectionMode::Lazy
 }
 
+/// 只有桌面之手真在工具表里才渲染。非 macOS、Chat 面、终稿阶段都不满足。
+fn applies_desktop_control(input: &SystemPromptInput<'_>) -> bool {
+    has_tool(input.tools, "builtin:computer_use")
+}
+
 fn applies_meta(input: &SystemPromptInput<'_>) -> bool {
     has_tool(input.tools, "builtin:ask_questions")
 }
@@ -728,6 +733,13 @@ pub fn register_builtins(reg: &mut PromptSectionRegistry) {
             priority: 40,
             applies: applies_memory,
             render: |_| Some(MEMORY.trim().to_string()),
+        },
+        StaticContributor {
+            id: "builtin:desktop_control",
+            slot: SectionSlot::ToolsMethod,
+            priority: 45,
+            applies: applies_desktop_control,
+            render: |_| Some(DESKTOP_CONTROL.trim().to_string()),
         },
         StaticContributor {
             id: "builtin:lazy_context",

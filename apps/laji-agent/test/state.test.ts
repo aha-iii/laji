@@ -87,6 +87,8 @@ describe("settings normalisation", () => {
     expect(normalizeSettings({ workbenchSkin: "terminal" }).workbenchSkin).toBe("terminal");
     // 已删除的 console 皮肤按未知值回落，旧设置不残留死值
     expect(normalizeSettings({ workbenchSkin: "console" }).workbenchSkin).toBe("default");
+    // 纸墨（paper）已下线，旧设置同样回落
+    expect(normalizeSettings({ workbenchSkin: "paper" }).workbenchSkin).toBe("default");
     // mystic / food 已从内置摘除（改为皮肤包分发）：未安装时按未知值回落
     expect(normalizeSettings({ workbenchSkin: "mystic" }).workbenchSkin).toBe("default");
     expect(normalizeSettings({ workbenchSkin: "food" }).workbenchSkin).toBe("default");

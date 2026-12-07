@@ -1539,7 +1539,10 @@
 }
 
 .assistant-answer .rc-block.rc-mermaid .rc-body {
-  padding: 0 6px 6px;
+  /* The toolbar floats over the top-right corner, so keep a band of empty space
+     above the ink: wide LR diagrams put cluster titles right under the frame edge
+     and the 源码/全屏 buttons used to hide them. */
+  padding: 22px 6px 6px;
   max-width: 100%;
   /* Wide LR diagrams: allow horizontal scroll instead of clipping ink. */
   overflow-x: auto;
@@ -1564,7 +1567,7 @@
 
 .assistant-answer .rc-block.rc-mermaid .rc-mermaid-svg {
   border-top: none;
-  padding: 2px 4px 2px;
+  padding: 0 4px 2px;
   max-width: 100%;
   box-sizing: border-box;
 }

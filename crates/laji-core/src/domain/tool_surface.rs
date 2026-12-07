@@ -23,6 +23,9 @@ pub const COMPANION_TOOL_NAMES: &[&str] = &[
     "builtin:generate_image",
     "builtin:generate_video",
     "builtin:remember",
+    // 桌宠自己的桌面手。它是 `#[cfg(target_os = "macos")]` 才注册的，非 mac 求交后
+    // 自然为空，词面里的那一段也会因为工具不在而整段不渲染 —— 白名单只管「允许」。
+    "builtin:computer_use",
 ];
 
 /// 与 protobuf `ToolSurface` 数值对齐。

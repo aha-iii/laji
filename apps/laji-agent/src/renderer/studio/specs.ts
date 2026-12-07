@@ -89,6 +89,8 @@ export interface StudioSpec {
   /** 侧栏图标名（取自内置 sprite 的 id 后缀，如 "film"、"brush"）。 */
   icon: string;
   builtin: boolean;
+  /** 旧标记：上一版短剧被存成独立 spec，读盘时照它并回短剧列表（见 store 的 migrateLegacyDramas）。 */
+  drama?: true;
   pages: readonly StudioPage[];
 }
 

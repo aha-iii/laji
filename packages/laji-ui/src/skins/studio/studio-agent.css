@@ -1,0 +1,799 @@
+/* ==========================================================================
+   Laji 创造模式 · Agent 模式「舞台」
+   作用域： :root[data-workbench-skin="studio"] .sa-*
+   只吃 --st-* 语义变量，配色跟 studio 皮肤走；换肤不改本文件。
+   ========================================================================== */
+
+/* 舞台 / 对话 的切换（挂在 .st-chat-head 里） */
+:root[data-workbench-skin="studio"] .sa-seg {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  margin-left: 6px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--st-line);
+  flex: 0 0 auto;
+}
+
+:root[data-workbench-skin="studio"] .sa-seg button {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--st-fg-3);
+  font: inherit;
+  font-size: 12.5px;
+  padding: 4px 11px;
+  border-radius: 7px;
+  cursor: pointer;
+  transition: color 0.16s ease, background 0.16s ease;
+}
+
+:root[data-workbench-skin="studio"] .sa-seg button:hover {
+  color: var(--st-fg);
+}
+
+:root[data-workbench-skin="studio"] .sa-seg button[aria-pressed="true"] {
+  color: #0a0b14;
+  font-weight: 600;
+  background: linear-gradient(135deg, var(--st-accent), var(--st-accent-2));
+}
+
+/* ── 根 ───────────────────────────────────────────────────────────── */
+:root[data-workbench-skin="studio"] .sa-root {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 78px;
+  background: var(--st-bg);
+}
+
+:root[data-workbench-skin="studio"] .sa-root.is-chat {
+  padding-bottom: 0;
+}
+
+/* ── 两栏 ─────────────────────────────────────────────────────────── */
+:root[data-workbench-skin="studio"] .sa-stage {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 316px;
+  gap: 16px;
+  padding: 16px 18px 0;
+}
+
+:root[data-workbench-skin="studio"] .sa-canvas {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  overflow: hidden;
+}
+
+/* ── 主镜 ─────────────────────────────────────────────────────────── */
+:root[data-workbench-skin="studio"] .sa-hero {
+  position: relative;
+  flex: 0 0 auto;
+  height: clamp(196px, 28vh, 286px);
+  border-radius: 16px;
+  overflow: hidden;
+  border: 1px solid var(--st-line);
+  background:
+    radial-gradient(120% 90% at 28% 18%, rgba(77, 141, 255, 0.32), transparent 62%),
+    radial-gradient(90% 80% at 82% 82%, rgba(122, 167, 255, 0.22), transparent 64%),
+    linear-gradient(140deg, #0c1226, #140e22 62%, #170f1e);
+}
+
+:root[data-workbench-skin="studio"] .sa-hero.is-run {
+  border-color: rgba(77, 141, 255, 0.42);
+  box-shadow: 0 0 34px -18px var(--st-accent);
+}
+
+:root[data-workbench-skin="studio"] .sa-hero-media {
+  position: absolute;
+  inset: 0;
+}
+
+:root[data-workbench-skin="studio"] .sa-hero-media img,
+:root[data-workbench-skin="studio"] .sa-hero-media video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+:root[data-workbench-skin="studio"] .sa-hero-shade {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(0deg, rgba(6, 7, 12, 0.92) 0%, rgba(6, 7, 12, 0.1) 58%, transparent 100%);
+}
+
+:root[data-workbench-skin="studio"] .sa-hero-top {
+  position: absolute;
+  left: 18px;
+  top: 15px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-family: var(--mono, ui-monospace, Menlo, monospace);
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  color: rgba(255, 255, 255, 0.66);
+}
+
+:root[data-workbench-skin="studio"] .sa-hero-top b {
+  color: #fff;
+  font-size: 11px;
+}
+
+:root[data-workbench-skin="studio"] .sa-hero-top .sa-live {
+  margin-left: 4px;
+  font-style: normal;
+  letter-spacing: 0.06em;
+  color: var(--st-ok);
+  background: rgba(53, 196, 139, 0.14);
+  border-radius: 5px;
+  padding: 2px 7px;
+}
+
+:root[data-workbench-skin="studio"] .sa-hero-info {
+  position: absolute;
+  left: 18px;
+  right: 18px;
+  bottom: 15px;
+  display: flex;
+  align-items: flex-end;
+  gap: 14px;
+}
+
+:root[data-workbench-skin="studio"] .sa-hero-info h2 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--st-fg);
+}
+
+:root[data-workbench-skin="studio"] .sa-hero-info p {
+  margin: 5px 0 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: rgba(255, 255, 255, 0.66);
+  max-width: 60ch;
+}
+
+:root[data-workbench-skin="studio"] .sa-hero-acts {
+  margin-left: auto;
+  display: flex;
+  gap: 7px;
+  flex: 0 0 auto;
+}
+
+:root[data-workbench-skin="studio"] .sa-btn {
+  appearance: none;
+  font: inherit;
+  font-size: 11.5px;
+  cursor: pointer;
+  padding: 7px 12px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+  backdrop-filter: blur(10px);
+  transition: background 0.16s ease;
+}
+
+:root[data-workbench-skin="studio"] .sa-btn:hover {
+  background: rgba(255, 255, 255, 0.18);
+}
+
+:root[data-workbench-skin="studio"] .sa-btn.is-primary {
+  border: 0;
+  font-weight: 650;
+  color: #0a0b14;
+  background: linear-gradient(135deg, var(--st-accent), var(--st-accent-2));
+  box-shadow: 0 8px 20px -10px var(--st-accent);
+}
+
+:root[data-workbench-skin="studio"] .sa-hero-gen {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+:root[data-workbench-skin="studio"] .sa-hero-gen i {
+  display: block;
+  width: 34%;
+  height: 100%;
+  background: linear-gradient(90deg, var(--st-accent), var(--st-accent-2));
+  animation: sa-sweep 1.9s ease-in-out infinite;
+}
+
+@keyframes sa-sweep {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(300%); }
+}
+
+/* ── 参数行（只读） ────────────────────────────────────────────────── */
+:root[data-workbench-skin="studio"] .sa-params {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  overflow: hidden;
+}
+
+:root[data-workbench-skin="studio"] .sa-prm {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--st-line);
+  background: rgba(255, 255, 255, 0.04);
+  font-size: 10.5px;
+  color: var(--st-fg-3);
+  white-space: nowrap;
+}
+
+:root[data-workbench-skin="studio"] .sa-prm b {
+  font-family: var(--mono, ui-monospace, Menlo, monospace);
+  font-size: 10px;
+  font-weight: 500;
+  color: #e8ecff;
+}
+
+:root[data-workbench-skin="studio"] .sa-sp {
+  flex: 1;
+  min-width: 0;
+}
+
+:root[data-workbench-skin="studio"] .sa-note {
+  font-family: var(--mono, ui-monospace, Menlo, monospace);
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  color: rgba(242, 243, 245, 0.24);
+  white-space: nowrap;
+}
+
+/* ── 分镜板 ───────────────────────────────────────────────────────── */
+:root[data-workbench-skin="studio"] .sa-board-head {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+:root[data-workbench-skin="studio"] .sa-board-head h3 {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--st-fg);
+}
+
+:root[data-workbench-skin="studio"] .sa-count,
+:root[data-workbench-skin="studio"] .sa-more {
+  font-family: var(--mono, ui-monospace, Menlo, monospace);
+  font-size: 9.5px;
+  color: var(--st-fg-3);
+}
+
+:root[data-workbench-skin="studio"] .sa-board.is-empty {
+  grid-template-columns: minmax(0, 1fr);
+  /* 空板时占满整块，虚线框跟着长高，不留一条悬空的白。 */
+  grid-auto-rows: 1fr;
+}
+
+:root[data-workbench-skin="studio"] .sa-board-empty {
+  min-height: 132px;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 18px;
+  border: 1px dashed rgba(255, 255, 255, 0.09);
+  border-radius: 13px;
+  background: rgba(255, 255, 255, 0.012);
+  color: var(--st-fg-3);
+  font: inherit;
+  text-align: center;
+  cursor: text;
+}
+
+:root[data-workbench-skin="studio"] .sa-board-empty b {
+  font-size: 12px;
+  font-weight: 500;
+  color: rgba(242, 243, 245, 0.5);
+}
+
+:root[data-workbench-skin="studio"] .sa-board-empty span {
+  font-size: 11px;
+  max-width: 430px;
+  line-height: 1.6;
+}
+
+:root[data-workbench-skin="studio"] .sa-board-empty:hover {
+  border-color: rgba(77, 141, 255, 0.34);
+  color: rgba(242, 243, 245, 0.56);
+}
+
+:root[data-workbench-skin="studio"] .sa-board {
+  /* 分镜板吃掉剩余高度：卡片顶部对齐、多余留白留在板内，
+     底部的状态行因此永远贴住输入条上沿，而不是浮在页面中间。 */
+  flex: 1 1 auto;
+  max-height: 100%;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  grid-auto-rows: max-content;
+  align-content: start;
+  gap: 11px;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+:root[data-workbench-skin="studio"] .sa-board::-webkit-scrollbar {
+  display: none;
+}
+
+:root[data-workbench-skin="studio"] .sa-shot {
+  position: relative;
+  aspect-ratio: 21 / 9;
+  min-height: 88px;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid var(--st-line);
+  background: #0d0e16;
+  cursor: pointer;
+  transition: transform 0.18s ease, border-color 0.18s ease;
+}
+
+:root[data-workbench-skin="studio"] .sa-shot:hover {
+  transform: translateY(-2px);
+  border-color: rgba(255, 255, 255, 0.22);
+}
+
+:root[data-workbench-skin="studio"] .sa-shot.is-sel {
+  border-color: transparent;
+  box-shadow: 0 0 0 1.5px var(--st-accent), 0 0 26px -12px var(--st-accent);
+}
+
+:root[data-workbench-skin="studio"] .sa-shot-media {
+  position: absolute;
+  inset: 0;
+}
+
+:root[data-workbench-skin="studio"] .sa-shot-media img,
+:root[data-workbench-skin="studio"] .sa-shot-media video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+:root[data-workbench-skin="studio"] .sa-shot-no {
+  position: absolute;
+  left: 9px;
+  top: 8px;
+  font-family: var(--mono, ui-monospace, Menlo, monospace);
+  font-size: 9px;
+  color: rgba(255, 255, 255, 0.85);
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: rgba(0, 0, 0, 0.38);
+  backdrop-filter: blur(6px);
+}
+
+:root[data-workbench-skin="studio"] .sa-shot-st {
+  position: absolute;
+  right: 8px;
+  top: 8px;
+  font-family: var(--mono, ui-monospace, Menlo, monospace);
+  font-size: 8.5px;
+  letter-spacing: 0.08em;
+  padding: 2px 6px;
+  border-radius: 5px;
+}
+
+:root[data-workbench-skin="studio"] .sa-shot-st.is-ok {
+  color: var(--st-ok);
+  background: rgba(53, 196, 139, 0.14);
+}
+
+:root[data-workbench-skin="studio"] .sa-shot-st.is-run {
+  color: #9bb0ff;
+  background: rgba(77, 141, 255, 0.2);
+}
+
+:root[data-workbench-skin="studio"] .sa-shot-st.is-bad {
+  color: #ff7b76;
+  background: rgba(255, 91, 87, 0.16);
+}
+
+:root[data-workbench-skin="studio"] .sa-shot-st.is-off {
+  color: rgba(255, 255, 255, 0.5);
+  background: rgba(255, 255, 255, 0.08);
+}
+
+:root[data-workbench-skin="studio"] .sa-shot-meta {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 14px 9px 8px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: linear-gradient(0deg, rgba(4, 4, 8, 0.92), transparent);
+}
+
+:root[data-workbench-skin="studio"] .sa-shot-meta b {
+  font-size: 11px;
+  font-weight: 550;
+  color: var(--st-fg);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:root[data-workbench-skin="studio"] .sa-shot-meta span {
+  margin-left: auto;
+  font-family: var(--mono, ui-monospace, Menlo, monospace);
+  font-size: 9px;
+  color: rgba(255, 255, 255, 0.5);
+}
+
+:root[data-workbench-skin="studio"] .sa-shot.is-add {
+  display: grid;
+  place-items: center;
+  border-style: dashed;
+  border-color: rgba(255, 255, 255, 0.14);
+  background: linear-gradient(150deg, #0c0c12, #14141c);
+  color: var(--st-fg-3);
+}
+
+:root[data-workbench-skin="studio"] .sa-shot.is-add:hover {
+  color: var(--st-fg);
+}
+
+:root[data-workbench-skin="studio"] .sa-shot.is-add b {
+  font-size: 11.5px;
+  font-weight: 500;
+}
+
+:root[data-workbench-skin="studio"] .sa-shot-gen {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: rgba(255, 255, 255, 0.07);
+  overflow: hidden;
+}
+
+:root[data-workbench-skin="studio"] .sa-shot-gen i {
+  display: block;
+  width: 34%;
+  height: 100%;
+  background: linear-gradient(90deg, var(--st-accent), var(--st-accent-2));
+  animation: sa-sweep 1.9s ease-in-out infinite;
+}
+
+/* ── 状态行 ───────────────────────────────────────────────────────── */
+:root[data-workbench-skin="studio"] .sa-status {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 10.5px;
+  color: var(--st-fg-3);
+  padding: 2px 0 8px;
+}
+
+:root[data-workbench-skin="studio"] .sa-status i {
+  font-style: normal;
+  font-family: var(--mono, ui-monospace, Menlo, monospace);
+  font-size: 9.5px;
+  color: rgba(242, 243, 245, 0.24);
+}
+
+:root[data-workbench-skin="studio"] .sa-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--st-fg-3);
+  flex: 0 0 auto;
+}
+
+:root[data-workbench-skin="studio"] .sa-dot.is-live {
+  background: var(--st-ok);
+  box-shadow: 0 0 8px var(--st-ok);
+}
+
+/* ── 右栏：拍摄日志 ───────────────────────────────────────────────── */
+:root[data-workbench-skin="studio"] .sa-rail {
+  min-height: 0;
+  display: flex;
+}
+
+:root[data-workbench-skin="studio"] .sa-panel {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border-radius: 14px;
+  border: 1px solid var(--st-line);
+  background: rgba(255, 255, 255, 0.03);
+  overflow: hidden;
+}
+
+:root[data-workbench-skin="studio"] .sa-panel-head {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 11px 13px;
+  border-bottom: 1px solid var(--st-line-soft);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--st-fg);
+}
+
+:root[data-workbench-skin="studio"] .sa-panel-head em {
+  margin-left: auto;
+  font-style: normal;
+  font-family: var(--mono, ui-monospace, Menlo, monospace);
+  font-size: 9px;
+  color: var(--st-fg-3);
+}
+
+:root[data-workbench-skin="studio"] .sa-log {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 8px 12px 12px;
+  scrollbar-width: none;
+}
+
+:root[data-workbench-skin="studio"] .sa-log::-webkit-scrollbar {
+  display: none;
+}
+
+:root[data-workbench-skin="studio"] .sa-log-empty {
+  padding: 10px 2px;
+  font-size: 11px;
+  line-height: 1.7;
+  color: var(--st-fg-3);
+}
+
+:root[data-workbench-skin="studio"] .sa-lg {
+  display: grid;
+  grid-template-columns: 36px 10px 1fr;
+  gap: 7px;
+  padding: 5px 0;
+  align-items: start;
+}
+
+:root[data-workbench-skin="studio"] .sa-lg-t {
+  font-family: var(--mono, ui-monospace, Menlo, monospace);
+  font-size: 9px;
+  color: rgba(242, 243, 245, 0.26);
+  padding-top: 3px;
+}
+
+:root[data-workbench-skin="studio"] .sa-lg-i {
+  width: 6px;
+  height: 6px;
+  border-radius: 2px;
+  margin-top: 5px;
+  background: currentColor;
+  box-shadow: 0 0 8px -2px currentColor;
+}
+
+:root[data-workbench-skin="studio"] .sa-lg-x {
+  font-size: 11px;
+  line-height: 1.55;
+  color: rgba(242, 243, 245, 0.72);
+  word-break: break-word;
+}
+
+:root[data-workbench-skin="studio"] .sa-lg-x i {
+  font-style: normal;
+  margin-left: 6px;
+  font-family: var(--mono, ui-monospace, Menlo, monospace);
+  font-size: 9.5px;
+  color: var(--st-fg-3);
+}
+
+:root[data-workbench-skin="studio"] .sa-lg.is-user {
+  color: #7aa7ff;
+}
+
+:root[data-workbench-skin="studio"] .sa-lg.is-user .sa-lg-x {
+  color: var(--st-fg);
+}
+
+:root[data-workbench-skin="studio"] .sa-lg.is-say {
+  color: #b9c6ff;
+}
+
+:root[data-workbench-skin="studio"] .sa-lg.is-tool {
+  color: #f0b46a;
+}
+
+:root[data-workbench-skin="studio"] .sa-lg.is-err {
+  color: #ff7b76;
+}
+
+:root[data-workbench-skin="studio"] .sa-log-more {
+  flex: 0 0 auto;
+  appearance: none;
+  border: 0;
+  border-top: 1px solid var(--st-line-soft);
+  background: transparent;
+  color: var(--st-fg-3);
+  font: inherit;
+  font-size: 11px;
+  text-align: left;
+  padding: 9px 13px;
+  cursor: pointer;
+}
+
+:root[data-workbench-skin="studio"] .sa-log-more:hover {
+  color: var(--st-fg);
+}
+
+/* ── 底部输入 ─────────────────────────────────────────────────────── */
+:root[data-workbench-skin="studio"] .sa-dock {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 0 18px 18px;
+  pointer-events: none;
+  z-index: 5;
+}
+
+:root[data-workbench-skin="studio"] .sa-comp {
+  pointer-events: auto;
+  max-width: 900px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px 8px 14px;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(16, 17, 26, 0.86);
+  backdrop-filter: blur(26px);
+  box-shadow: 0 30px 60px -24px #000, inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+:root[data-workbench-skin="studio"] .sa-comp-ic {
+  color: var(--st-accent-2);
+  font-size: 13px;
+  flex: 0 0 auto;
+}
+
+:root[data-workbench-skin="studio"] .sa-comp-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  resize: none;
+  background: transparent;
+  color: var(--st-fg);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.5;
+  max-height: 96px;
+  padding: 4px 0;
+}
+
+:root[data-workbench-skin="studio"] .sa-comp-input::placeholder {
+  color: rgba(242, 243, 245, 0.3);
+}
+
+:root[data-workbench-skin="studio"] .sa-kbd {
+  flex: 0 0 auto;
+  font-family: var(--mono, ui-monospace, Menlo, monospace);
+  font-size: 9.5px;
+  color: var(--st-fg-3);
+  padding: 4px 7px;
+  border: 1px solid var(--st-line);
+  border-radius: 6px;
+}
+
+:root[data-workbench-skin="studio"] .sa-go {
+  flex: 0 0 auto;
+  appearance: none;
+  border: 0;
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 650;
+  color: #0a0b14;
+  padding: 9px 16px;
+  border-radius: 11px;
+  background: linear-gradient(135deg, var(--st-accent), var(--st-accent-2));
+  box-shadow: 0 10px 22px -12px var(--st-accent);
+}
+
+:root[data-workbench-skin="studio"] .sa-go:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+/* ── 对话页 ───────────────────────────────────────────────────────── */
+:root[data-workbench-skin="studio"] .sa-tabs {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 18px;
+  border-bottom: 1px solid var(--st-line-soft);
+}
+
+:root[data-workbench-skin="studio"] .sa-tab {
+  appearance: none;
+  border: 1px solid var(--st-line);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--st-fg-2);
+  font: inherit;
+  font-size: 11.5px;
+  padding: 4px 10px;
+  border-radius: 7px;
+  cursor: pointer;
+}
+
+:root[data-workbench-skin="studio"] .sa-tab:hover {
+  color: var(--st-fg);
+  border-color: rgba(255, 255, 255, 0.2);
+}
+
+:root[data-workbench-skin="studio"] .sa-tabs-note {
+  font-size: 11px;
+  color: var(--st-fg-3);
+}
+
+:root[data-workbench-skin="studio"] .sa-chat {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* 窄窗：日志收起，舞台独占（1600 以下就开始挤了） */
+@media (max-width: 1440px) {
+  :root[data-workbench-skin="studio"] .sa-stage {
+    grid-template-columns: minmax(0, 1fr) 292px;
+  }
+}
+
+@media (max-width: 1180px) {
+  :root[data-workbench-skin="studio"] .sa-stage {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  :root[data-workbench-skin="studio"] .sa-rail {
+    display: none;
+  }
+}
+/* 参数条：允许换行，参数多时不再被 overflow:hidden 裁切 */
+:root[data-workbench-skin="studio"] .sa-params {
+  flex-wrap: wrap;
+  overflow: visible;
+}

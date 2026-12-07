@@ -10,7 +10,7 @@ use laji_core::{
     ModelRouter, ModelStream, VisionFallbackMode, VisionFallbackSection,
 };
 use laji_media::{
-    classify_path, detect_image_paths_in_prompt, materialize_resolved, mime_from_path,
+    classify_path, detect_existing_image_paths, materialize_resolved, mime_from_path,
     resolve_image_file, strip_detected_image_paths,
 };
 
@@ -49,7 +49,7 @@ pub fn collect_image_paths_for_caption(
         }
     }
     if detect_paths_in_prompt {
-        for path in detect_image_paths_in_prompt(user_prompt) {
+        for path in detect_existing_image_paths(workspace, user_prompt) {
             let mime = mime_from_path(&path).unwrap_or_else(|| "image/png".into());
             push(path, mime);
         }
@@ -139,13 +139,14 @@ pub async fn caption_images_for_fallback(
 
 /// Caption 后清理 user_prompt 内嗅探到的图片路径 token。
 pub fn strip_captioned_paths_from_prompt(
+    workspace: &Path,
     user_prompt: &str,
     detect_paths_in_prompt: bool,
 ) -> String {
     if !detect_paths_in_prompt {
         return user_prompt.to_string();
     }
-    let detected = detect_image_paths_in_prompt(user_prompt);
+    let detected = detect_existing_image_paths(workspace, user_prompt);
     strip_detected_image_paths(user_prompt, &detected)
 }
 

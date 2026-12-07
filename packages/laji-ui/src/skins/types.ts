@@ -28,7 +28,6 @@ export type WorkbenchSkinId =
   | "food"
   | "aurora"
   | "whale-pond"
-  | "paper"
   | "studio";
 
 /** 皮肤自带的配色变体名，第一个为默认。 */

@@ -94,6 +94,8 @@ contributors = [
   "builtin:version_control",
   "builtin:todos",
   "builtin:spawn",
+  # 桌面之手（macOS 才有这个工具，`applies()` 自己判，别处不渲染）
+  "builtin:desktop_control",
   "builtin:memory_tool",
   "builtin:lazy_context",
   "builtin:mcp_config",

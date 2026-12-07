@@ -64,6 +64,12 @@ pub enum ModelChunk {
     },
 }
 
+/// 适配器在「SSE 连接被对端中途跪断」时给错误打的标记前缀。
+///
+/// Loop 据此把这一段当「半截」处理（有正文就续写、零输出就重发/换回退 profile），
+/// 而不是把整个 Run 判失败。厂商自己报的 error 事件不带这个前缀。
+pub const STREAM_CUT_PREFIX: &str = "stream_cut:";
+
 pub type ModelStream = Pin<Box<dyn Stream<Item = AgentResult<ModelChunk>> + Send>>;
 
 /// 模型连接配置；API Key 由 adapter 从 env 读取，不在此 struct 持久化。

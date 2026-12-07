@@ -1,0 +1,675 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>laji-cu 能力地图：它是怎么操作电脑的</title>
+<style>
+  :root {
+    --ink: #0f172a;
+    --sub: #475569;
+    --muted: #64748b;
+    --line: #e2e8f0;
+    --bg: #f6f7f9;
+    --card: #ffffff;
+    --blue: #2563eb;
+    --blue-soft: #eff4ff;
+    --green: #15803d;
+    --green-soft: #eefbf2;
+    --amber: #b45309;
+    --amber-soft: #fff8eb;
+    --red: #b91c1c;
+    --red-soft: #fef2f2;
+    --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    font-size: 15px;
+    line-height: 1.7;
+    -webkit-font-smoothing: antialiased;
+  }
+  code { font-family: var(--mono); font-size: 0.9em; background: #eef1f6; padding: 1px 5px; border-radius: 4px; }
+  .wrap { max-width: 1060px; margin: 0 auto; padding: 0 24px 96px; }
+
+  nav {
+    position: sticky; top: 0; z-index: 20;
+    background: rgba(246,247,249,.88);
+    backdrop-filter: saturate(180%) blur(12px);
+    border-bottom: 1px solid var(--line);
+  }
+  nav .nav-inner {
+    max-width: 1060px; margin: 0 auto; padding: 10px 24px;
+    display: flex; gap: 18px; align-items: center; overflow-x: auto;
+  }
+  nav .brand { font-weight: 700; font-size: 14px; letter-spacing: .02em; white-space: nowrap; }
+  nav .brand span { color: var(--blue); }
+  nav a { color: var(--muted); text-decoration: none; font-size: 13px; white-space: nowrap; }
+  nav a:hover { color: var(--blue); }
+
+  header.hero { padding: 56px 0 28px; }
+  .kicker { font-size: 12px; letter-spacing: .16em; text-transform: uppercase; color: var(--blue); font-weight: 600; }
+  h1 { font-size: 34px; line-height: 1.3; margin: 10px 0 14px; letter-spacing: -.01em; }
+  .lead { font-size: 16px; color: var(--sub); max-width: 760px; margin: 0; }
+  .hero-tags { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 22px; }
+  .tag {
+    font-size: 12px; padding: 4px 10px; border-radius: 999px;
+    background: var(--card); border: 1px solid var(--line); color: var(--sub);
+  }
+
+  section { margin-top: 54px; }
+  h2 { font-size: 22px; margin: 0 0 6px; letter-spacing: -.01em; }
+  h2 .no {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 24px; height: 24px; border-radius: 7px; margin-right: 10px;
+    background: var(--blue); color: #fff; font-size: 13px; font-weight: 700; vertical-align: 2px;
+  }
+  .sub { color: var(--muted); font-size: 14px; margin: 0 0 18px; }
+
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: 14px;
+    padding: 22px; margin-top: 16px;
+  }
+  .card h3 { margin: 0 0 10px; font-size: 15px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-size: 12px; color: var(--muted); font-weight: 600; background: #fafbfc; white-space: nowrap; }
+  tr:last-child td { border-bottom: none; }
+  td span, th span { display: inline; }
+
+  .pill { font-size: 11.5px; padding: 2px 8px; border-radius: 6px; font-weight: 600; white-space: nowrap; }
+  .ok { background: var(--green-soft); color: var(--green); }
+  .warn { background: var(--amber-soft); color: var(--amber); }
+  .bad { background: var(--red-soft); color: var(--red); }
+  .info { background: var(--blue-soft); color: var(--blue); }
+
+  .figure { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px; margin-top: 16px; overflow-x: auto; }
+  .figure svg { display: block; margin: 0 auto; max-width: 100%; height: auto; }
+  .cap { font-size: 12.5px; color: var(--muted); text-align: center; margin-top: 10px; }
+
+  .note {
+    border-left: 3px solid var(--blue); background: var(--blue-soft);
+    padding: 14px 16px; border-radius: 0 10px 10px 0; font-size: 14px; color: #1e3a8a; margin-top: 16px;
+  }
+  .note strong { color: #1d4ed8; }
+  .note.warnbox { border-color: var(--amber); background: var(--amber-soft); color: #7c2d12; }
+  .note.warnbox strong { color: #b45309; }
+
+  ul.tight { margin: 8px 0 0; padding-left: 20px; }
+  ul.tight li { margin: 6px 0; }
+
+  .steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 8px; }
+  .step { background: #fbfcfe; border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
+  .step b { display: block; font-size: 12px; color: var(--blue); margin-bottom: 4px; }
+  .step span { font-size: 13px; color: var(--sub); }
+
+  footer { margin-top: 64px; padding-top: 20px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12.5px; }
+
+  @media (max-width: 760px) {
+    h1 { font-size: 26px; }
+    .grid2 { grid-template-columns: 1fr; }
+    .steps { grid-template-columns: 1fr 1fr; }
+    nav .nav-inner { gap: 14px; }
+  }
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="nav-inner">
+    <div class="brand">laji<span>-cu</span> · 能力地图</div>
+    <a href="#arch">链路</a>
+    <a href="#flow">一次操作</a>
+    <a href="#channels">三种手</a>
+    <a href="#parallel">并行</a>
+    <a href="#shadow">影子桌面</a>
+    <a href="#gate">闸门</a>
+    <a href="#compare">横向对比</a>
+    <a href="#gap">差距</a>
+    <a href="#oss">开源现状</a>
+  </div>
+</nav>
+
+<div class="wrap">
+
+  <header class="hero">
+    <div class="kicker">macOS · builtin:computer_use</div>
+    <h1>它不是「一个点鼠标的工具」，<br />是三件东西拼出来的一只远程的手</h1>
+    <p class="lead">
+      常驻的 Swift 进程当手，AX / CDP / 截图当眼，输入闸门和影子桌面负责「不打扰你」。
+      模型只看到 <code>read</code> 回来的编号行，点的时候说一句 <code>click index=4</code>——
+      底下走哪条路、会不会抢你的光标，全在这个进程里决定。
+    </p>
+    <div class="hero-tags">
+      <span class="tag">常驻助手：laji-cu</span>
+      <span class="tag">read 17–50 ms</span>
+      <span class="tag">click 3 ms</span>
+      <span class="tag">零第三方依赖</span>
+      <span class="tag">仅 macOS</span>
+    </div>
+  </header>
+
+  <!-- ===== 1. 链路 ===== -->
+  <section id="arch">
+    <h2><span class="no">1</span>整条链路：从一句话到屏幕上的一次按下</h2>
+    <p class="sub">两次进程边界，一次在 Rust，一次在 Swift。中间是 JSONL 一问一答。</p>
+
+    <div class="figure">
+      <svg viewBox="0 0 900 300" width="900" role="img" aria-label="链路图">
+        <defs>
+          <marker id="ar" markerWidth="9" markerHeight="9" refX="7" refY="3.5" orient="auto">
+            <path d="M0,0 L7,3.5 L0,7 Z" fill="#94a3b8"/>
+          </marker>
+        </defs>
+        <rect x="10" y="96" width="120" height="66" rx="10" fill="#eff4ff" stroke="#c7d8fd"/>
+        <text x="70" y="122" text-anchor="middle" font-size="13" fill="#1d4ed8" font-weight="700">你</text>
+        <text x="70" y="142" text-anchor="middle" font-size="11.5" fill="#475569">说话 / 点继续</text>
+
+        <rect x="160" y="86" width="152" height="86" rx="10" fill="#fff" stroke="#e2e8f0"/>
+        <text x="236" y="112" text-anchor="middle" font-size="13" font-weight="700">Laji 主进程</text>
+        <text x="236" y="132" text-anchor="middle" font-size="11.5" fill="#475569">computer_use.rs</text>
+        <text x="236" y="150" text-anchor="middle" font-size="11.5" fill="#94a3b8">校验 · 提示 · 超时</text>
+
+        <rect x="342" y="70" width="176" height="118" rx="10" fill="#0f172a"/>
+        <text x="430" y="96" text-anchor="middle" font-size="13" fill="#fff" font-weight="700">laji-cu（常驻）</text>
+        <text x="430" y="115" text-anchor="middle" font-size="11" fill="#94a3b8">JSONL over stdin/stdout</text>
+        <text x="430" y="136" text-anchor="middle" font-size="11" fill="#7dd3fc">常驻 = 元素句柄不失效</text>
+        <text x="430" y="154" text-anchor="middle" font-size="11" fill="#7dd3fc">读 → 点是同一份快照</text>
+        <text x="430" y="172" text-anchor="middle" font-size="11" fill="#94a3b8">单实例，管所有 App</text>
+
+        <rect x="560" y="20" width="316" height="40" rx="9" fill="#fff" stroke="#c7d8fd"/>
+        <text x="576" y="45" font-size="12" font-weight="600">AXUIElement</text>
+        <text x="676" y="45" font-size="11.5" fill="#475569">读控件树 · AXPress · 设值（不碰光标）</text>
+
+        <rect x="560" y="70" width="316" height="40" rx="9" fill="#fff" stroke="#fde68a"/>
+        <text x="576" y="95" font-size="12" font-weight="600">DevTools 协议</text>
+        <text x="700" y="95" font-size="11.5" fill="#475569">读 DOM · 按 DOM 点（不碰光标）</text>
+
+        <rect x="560" y="120" width="316" height="40" rx="9" fill="#fff" stroke="#fecaca"/>
+        <text x="576" y="145" font-size="12" font-weight="600">CGEvent</text>
+        <text x="652" y="145" font-size="11.5" fill="#475569">坐标点 · 打字 · 组合键（抢光标）</text>
+
+        <rect x="560" y="170" width="316" height="40" rx="9" fill="#fff" stroke="#e2e8f0"/>
+        <text x="576" y="195" font-size="12" font-weight="600">SCK · CGVirtualDisplay</text>
+        <text x="740" y="195" font-size="11.5" fill="#475569">截图 / 看不见的第二块屏</text>
+
+        <rect x="560" y="220" width="316" height="40" rx="9" fill="#fff" stroke="#e2e8f0"/>
+        <text x="576" y="245" font-size="12" font-weight="600">NSPanel</text>
+        <text x="646" y="245" font-size="11.5" fill="#475569">菜单栏状态条 · 药丸 · 预览小窗</text>
+
+        <path d="M130,129 L156,129" stroke="#94a3b8" stroke-width="1.6" marker-end="url(#ar)"/>
+        <path d="M312,129 L338,129" stroke="#94a3b8" stroke-width="1.6" marker-end="url(#ar)"/>
+        <path d="M518,100 L556,45" stroke="#cbd5e1" stroke-width="1.4" marker-end="url(#ar)"/>
+        <path d="M518,115 L556,92" stroke="#cbd5e1" stroke-width="1.4" marker-end="url(#ar)"/>
+        <path d="M518,135 L556,140" stroke="#cbd5e1" stroke-width="1.4" marker-end="url(#ar)"/>
+        <path d="M518,155 L556,190" stroke="#cbd5e1" stroke-width="1.4" marker-end="url(#ar)"/>
+        <path d="M518,170 L556,240" stroke="#cbd5e1" stroke-width="1.4" marker-end="url(#ar)"/>
+      </svg>
+      <div class="cap">Rust 那层只管「要不要让它动手、参数对不对」；真正的分辨率、通道选择、让路逻辑全在 Swift 里。</div>
+    </div>
+
+    <div class="grid2">
+      <div class="card">
+        <h3>为什么必须常驻</h3>
+        <p style="margin:0;color:var(--sub);font-size:13.5px">
+          冷启动一个进程只要 10 ms，但 <code>AXUIElement</code> 的句柄随进程退出全部作废——读一次、点一次就得重扫一遍树。
+          常驻之后「读到的第 4 号」和「点下去的第 4 号」是同一个元素对象，点击从 50 ms 掉到 3 ms。
+        </p>
+      </div>
+      <div class="card">
+        <h3>编号绑快照，不绑名字</h3>
+        <p style="margin:0;color:var(--sub);font-size:13.5px">
+          名字会重名（三个「关闭」），下标不会。界面变了旧下标明确报 stale，而不是点错行；快照还按 pid 隔离，
+          你点 Finder、它点 Chrome，互不串号。
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== 2. 一次操作 ===== -->
+  <section id="flow">
+    <h2><span class="no">2</span>一次操作长什么样：让造梦 AI 在创作页写一句话</h2>
+    <p class="sub">这是「空壳 Electron」最坏的一条路，也正好把四个能力全用上。</p>
+
+    <div class="stepperWrap card" style="padding:18px">
+      <div class="steps">
+        <div class="step"><b>01 读</b><span>read → 5 行，按钮无名</span></div>
+        <div class="step"><b>02 探</b><span>cdp status → enabled:false</span></div>
+        <div class="step"><b>03 开</b><span>cdp enable → 重启换端口</span></div>
+        <div class="step"><b>04 搬</b><span>shadow on → 窗口去虚拟屏</span></div>
+      </div>
+      <div class="steps" style="margin-top:10px">
+        <div class="step"><b>05 点</b><span>cdp type index=15 中文直落</span></div>
+        <div class="step"><b>06 看</b><span>小窗 0.7s 一帧播给你</span></div>
+        <div class="step"><b>07 还</b><span>shadow off → 位置还原</span></div>
+        <div class="step"><b>08 你</b><span>全程不用动鼠标</span></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <table>
+        <thead>
+          <tr><th><span>步</span></th><th><span>调用</span></th><th><span>耗时 / 结果</span></th><th><span>会不会影响你</span></th></tr>
+        </thead>
+        <tbody>
+          <tr><td><span>1</span></td><td><span><code>read app="Zaomeng AI"</code></span></td><td><span>50 ms 内，12 节点 / 5 行，按钮全无名</span></td><td><span class="pill ok">不影响</span></td></tr>
+          <tr><td><span>2</span></td><td><span><code>cdp action=status</code></span></td><td><span>enabled:false（没开调试端口）</span></td><td><span class="pill ok">不影响</span></td></tr>
+          <tr><td><span>3</span></td><td><span><code>cdp action=enable</code></span></td><td><span><b>会重启这个 App</b>，换 pid、拿端口</span></td><td><span class="pill warn">会关它的窗口</span></td></tr>
+          <tr><td><span>4</span></td><td><span><code>shadow action=on</code></span></td><td><span>窗口搬到 (−1420, 40)，你屏幕上那块变回桌面</span></td><td><span class="pill warn">窗口会跳走</span></td></tr>
+          <tr><td><span>5</span></td><td><span><code>cdp action=type index=15</code></span></td><td><span>中文直落 contenteditable，焦点没换</span></td><td><span class="pill ok">不影响</span></td></tr>
+          <tr><td><span>6</span></td><td><span>（自动）预览小窗</span></td><td><span>每 0.7 s 抓一帧，340 宽浮在右下角</span></td><td><span class="pill info">你只是在看</span></td></tr>
+          <tr><td><span>7</span></td><td><span><code>shadow action=off</code></span></td><td><span>窗口搬回原位，尺寸也还原</span></td><td><span class="pill warn">窗口会跳回来</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ===== 3. 三种手 ===== -->
+  <section id="channels">
+    <h2><span class="no">3</span>同样是「点一下」，底下是三条完全不同的路</h2>
+    <p class="sub">模型只需要说 <code>click</code>，选路是驱动的事。这张表是最容易看不懂的地方，也是全部性能差异的来源。</p>
+
+    <div class="figure">
+      <svg viewBox="0 0 900 250" width="900" role="img" aria-label="通道决策">
+        <defs>
+          <marker id="ar2" markerWidth="9" markerHeight="9" refX="7" refY="3.5" orient="auto">
+            <path d="M0,0 L7,3.5 L0,7 Z" fill="#94a3b8"/>
+          </marker>
+        </defs>
+        <rect x="14" y="96" width="126" height="56" rx="9" fill="#f1f5f9" stroke="#e2e8f0"/>
+        <text x="77" y="120" text-anchor="middle" font-size="12.5" font-weight="600">要动的目标</text>
+        <text x="77" y="139" text-anchor="middle" font-size="11" fill="#64748b">原生 / Electron / 自绘</text>
+
+        <rect x="188" y="20" width="176" height="52" rx="9" fill="#eefbf2" stroke="#bbf7d0"/>
+        <text x="276" y="42" text-anchor="middle" font-size="12" font-weight="600" fill="#15803d">无障碍树能读？</text>
+        <text x="276" y="60" text-anchor="middle" font-size="11" fill="#166534">原生 App：几乎都能</text>
+
+        <rect x="188" y="92" width="176" height="52" rx="9" fill="#fff8eb" stroke="#fde68a"/>
+        <text x="276" y="114" text-anchor="middle" font-size="12" font-weight="600" fill="#b45309">是不是 Chromium？</text>
+        <text x="276" y="132" text-anchor="middle" font-size="11" fill="#92400e">Electron / 浏览器 / 套壳</text>
+
+        <rect x="188" y="164" width="176" height="52" rx="9" fill="#fef2f2" stroke="#fecaca"/>
+        <text x="276" y="186" text-anchor="middle" font-size="12" font-weight="600" fill="#b91c1c">都不是（Canvas / 游戏）</text>
+        <text x="276" y="204" text-anchor="middle" font-size="11" fill="#991b1b">自绘界面</text>
+
+        <rect x="404" y="18" width="228" height="56" rx="9" fill="#fff" stroke="#bbf7d0"/>
+        <text x="518" y="40" text-anchor="middle" font-size="12" font-weight="600">AXPress：click index / name</text>
+        <text x="518" y="58" text-anchor="middle" font-size="11" fill="#475569">3 ms · 不碰光标 · 不需要前台</text>
+
+        <rect x="404" y="90" width="228" height="56" rx="9" fill="#fff" stroke="#fde68a"/>
+        <text x="518" y="112" text-anchor="middle" font-size="12" font-weight="600">CDP：cdp click index</text>
+        <text x="518" y="130" text-anchor="middle" font-size="11" fill="#475569">毫秒级 · 不碰光标 · 要调试端口</text>
+
+        <rect x="404" y="162" width="228" height="56" rx="9" fill="#fff" stroke="#fecaca"/>
+        <text x="518" y="184" text-anchor="middle" font-size="12" font-weight="600">click_at via=cursor</text>
+        <text x="518" y="202" text-anchor="middle" font-size="11" fill="#475569">要前台 · 抢光标 · 你就得停手</text>
+
+        <rect x="672" y="18" width="204" height="56" rx="9" fill="#f8fafc" stroke="#e2e8f0"/>
+        <text x="774" y="40" text-anchor="middle" font-size="11.5" fill="#334155">你可以同时干别的</text>
+        <text x="774" y="58" text-anchor="middle" font-size="11.5" fill="#15803d">✅ 真并行</text>
+
+        <rect x="672" y="90" width="204" height="56" rx="9" fill="#f8fafc" stroke="#e2e8f0"/>
+        <text x="774" y="112" text-anchor="middle" font-size="11.5" fill="#334155">代价：重启一次换端口</text>
+        <text x="774" y="130" text-anchor="middle" font-size="11.5" fill="#15803d">✅ 真并行</text>
+
+        <rect x="672" y="162" width="204" height="56" rx="9" fill="#f8fafc" stroke="#e2e8f0"/>
+        <text x="774" y="184" text-anchor="middle" font-size="11.5" fill="#334155">光标会被拽走</text>
+        <text x="774" y="202" text-anchor="middle" font-size="11.5" fill="#b91c1c">❌ 只能排队</text>
+
+        <path d="M140,118 L184,50" stroke="#cbd5e1" stroke-width="1.5" marker-end="url(#ar2)"/>
+        <path d="M140,124 L184,118" stroke="#cbd5e1" stroke-width="1.5" marker-end="url(#ar2)"/>
+        <path d="M140,132 L184,186" stroke="#cbd5e1" stroke-width="1.5" marker-end="url(#ar2)"/>
+        <path d="M364,46 L400,46" stroke="#cbd5e1" stroke-width="1.5" marker-end="url(#ar2)"/>
+        <path d="M364,118 L400,118" stroke="#cbd5e1" stroke-width="1.5" marker-end="url(#ar2)"/>
+        <path d="M364,190 L400,190" stroke="#cbd5e1" stroke-width="1.5" marker-end="url(#ar2)"/>
+        <path d="M632,46 L668,46" stroke="#cbd5e1" stroke-width="1.5" marker-end="url(#ar2)"/>
+        <path d="M632,118 L668,118" stroke="#cbd5e1" stroke-width="1.5" marker-end="url(#ar2)"/>
+        <path d="M632,190 L668,190" stroke="#cbd5e1" stroke-width="1.5" marker-end="url(#ar2)"/>
+      </svg>
+      <div class="cap">规则改了一句：能按元素 / DOM 就不按坐标；坐标也能走无障碍（<code>via=ax</code>），只有真要借光标时才排队等你停手。</div>
+    </div>
+
+    <div class="card">
+      <table>
+        <thead>
+          <tr><th><span>通道</span></th><th><span>怎么写</span></th><th><span>挪光标</span></th><th><span>要前台</span></th><th><span>实测</span></th></tr>
+        </thead>
+        <tbody>
+          <tr><td><span>按元素</span></td><td><span><code>click index=4</code> / <code>click name="重新加载"</code></span></td><td><span>否</span></td><td><span>否</span></td><td><span>3 ms，后台按下即生效</span></td></tr>
+          <tr><td><span>按坐标（无光标）</span></td><td><span><code>click_at x y via=ax</code></span></td><td><span>否</span></td><td><span>否</span></td><td><span>后台窗口按中 <code>CLICK ME</code>，光标 806,778 一动不动</span></td></tr>
+          <tr><td><span>按坐标（合成）</span></td><td><span><code>click_at x y via=cursor</code></span></td><td><span>是</span></td><td><span>是</span></td><td><span>一直可用，但你得停手</span></td></tr>
+          <tr><td><span>按 DOM</span></td><td><span><code>cdp click index=5</code></span></td><td><span>否</span></td><td><span>否</span></td><td><span>造梦真切页成功</span></td></tr>
+          <tr><td><span>投递给进程</span></td><td><span><code>CGEventPostToPid</code></span></td><td><span>否</span></td><td><span>否</span></td><td><span class="pill bad">Chromium 不吃，判死</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ===== 4. 并行 ===== -->
+  <section id="parallel">
+    <h2><span class="no">4</span>你操作的时候，它还能不能继续点？</h2>
+    <p class="sub">这是你问的核心。答案是：<b>看用哪只手</b>。同一件事，两种手，结论完全相反。</p>
+
+    <div class="card">
+      <table>
+        <thead>
+          <tr>
+            <th><span>你正在做的事</span></th>
+            <th><span>它在影子桌面里走 AX / CDP</span></th>
+            <th><span>它在影子桌面里走坐标点击</span></th>
+            <th><span>原因</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><span>移动鼠标</span></td>
+            <td><span class="pill ok">继续干</span></td>
+            <td><span class="pill bad">互相打架</span></td>
+            <td><span>全系统只有一个指针，合成点击要把它挪到虚拟屏坐标（你看不见的地方）</span></td>
+          </tr>
+          <tr>
+            <td><span>打字</span></td>
+            <td><span class="pill ok">继续干</span></td>
+            <td><span class="pill ok">继续干</span></td>
+            <td><span>键盘走 postToPid / CDP，不发前台按键，焦点不换</span></td>
+          </tr>
+          <tr>
+            <td><span>点别的应用</span></td>
+            <td><span class="pill ok">继续干</span></td>
+            <td><span class="pill bad">互相打架</span></td>
+            <td><span>同上，光标被抢的风险</span></td>
+          </tr>
+          <tr>
+            <td><span>什么都不做</span></td>
+            <td><span class="pill ok">继续干</span></td>
+            <td><span class="pill ok">继续干</span></td>
+            <td><span>没人抢</span></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="note">
+      <strong>结论：你要的「两边互不影响」现在是真成立了——包括点击。</strong>
+      关掉键：坐标点击不再必须借那颗光标。用这个应用自己的无障碍树去问「这个坐标上是哪个元素」，
+      问到就直接 <code>AXPress</code>，后台窗口一样按得下去，光标、焦点、前台应用一个都不动。
+      真机那一组：前台是 Finder，靶 App 在后台，<code>paused=true</code>，<code>click_at via=ax</code> 照样
+      <code>ok</code>、按钮日志立刻多一行，光标坐标前后完全一致。
+      剩下的天花板只有一类：**没有元素的画面**——游戏、自绘 canvas、视频画面，那里没有可问的无障碍节点，
+      只能借光标，那就还得排队。
+    </div>
+  </section>
+
+  <!-- ===== 5. 影子桌面 ===== -->
+  <section id="shadow">
+    <h2><span class="no">5</span>影子桌面：把「空间」借出来</h2>
+    <p class="sub">私有类 <code>CGVirtualDisplay</code> 长出一块你看不见的 1440×900 屏，挂在主屏左边。</p>
+
+    <div class="figure">
+      <svg viewBox="0 0 880 250" width="880" role="img" aria-label="影子桌面空间示意">
+        <rect x="20" y="46" width="240" height="150" rx="10" fill="#f1f5f9" stroke="#cbd5e1" stroke-dasharray="5 4"/>
+        <text x="140" y="34" text-anchor="middle" font-size="12" fill="#64748b">虚拟屏（你看不见）</text>
+        <text x="140" y="72" text-anchor="middle" font-size="11" fill="#94a3b8">bounds (−1440, 0, 1440, 900)</text>
+        <rect x="52" y="86" width="130" height="86" rx="6" fill="#fff" stroke="#93c5fd"/>
+        <text x="117" y="120" text-anchor="middle" font-size="11.5" fill="#1d4ed8">目标 App 窗口</text>
+        <text x="117" y="138" text-anchor="middle" font-size="10.5" fill="#64748b">(−1420, 40)</text>
+        <text x="117" y="156" text-anchor="middle" font-size="10.5" fill="#64748b">Laji 在这里点</text>
+
+        <rect x="300" y="46" width="380" height="150" rx="10" fill="#fff" stroke="#e2e8f0"/>
+        <text x="490" y="34" text-anchor="middle" font-size="12" fill="#64748b">你的屏幕 1920×1080</text>
+        <text x="490" y="120" text-anchor="middle" font-size="13" fill="#0f172a" font-weight="600">那块地方是你的桌面</text>
+        <text x="490" y="142" text-anchor="middle" font-size="11.5" fill="#64748b">窗口不在你的坐标系里，点错也伤不到你</text>
+
+        <rect x="706" y="46" width="150" height="150" rx="10" fill="#0f172a"/>
+        <text x="781" y="96" text-anchor="middle" font-size="11.5" fill="#fff">右下角小窗</text>
+        <text x="781" y="116" text-anchor="middle" font-size="10.5" fill="#94a3b8">340 宽 · 可放到 720</text>
+        <text x="781" y="140" text-anchor="middle" font-size="10.5" fill="#7dd3fc">只播那一块</text>
+        <text x="781" y="160" text-anchor="middle" font-size="10.5" fill="#7dd3fc">不是你的镜子</text>
+
+        <path d="M264,120 L296,120" stroke="#94a3b8" stroke-width="1.6" stroke-dasharray="4 3"/>
+        <path d="M684,120 L702,120" stroke="#94a3b8" stroke-width="1.6"/>
+      </svg>
+      <div class="cap">这块屏只活在这个进程的生命周期里：进程退出就撤屏，<code>kill -9</code> 系统也会把窗口收回去。</div>
+    </div>
+
+    <div class="card">
+      <h3>关于「自动 shadow on」——它不是一个新能力，是一个策略</h3>
+      <p style="margin:0 0 10px;color:var(--sub);font-size:13.5px">
+        现在：搬不搬窗，要模型自己调一次 <code>shadow action=on</code>。它可能忘、可能嫌麻烦直接在你屏幕上点。
+      </p>
+      <p style="margin:0;color:var(--sub);font-size:13.5px">
+        自动：驱动自己判断「这个 App 不在前台 + 你现在正在用电脑」，就把它搬进虚拟屏，干完搬回来。
+        省掉的只是那一次可能被忘掉的调用，能力边界一点没变——真正限制并行的永远是「用哪只手」，不是「搬不搬窗」。
+      </p>
+    </div>
+
+    <div class="note warnbox">
+      <strong>边界说清楚：</strong>影子桌面只解决「在哪操作」，不解决「能不能被点」。
+      原生应用按 <code>index</code> 点完全没问题；Electron 空壳搬进去照样只有坐标点击这条路。
+    </div>
+  </section>
+
+  <!-- ===== 6. 闸门 ===== -->
+  <section id="gate">
+    <h2><span class="no">6</span>闸门：什么时候它必须让路</h2>
+    <p class="sub">系统级输入监听 + 一个两态状态机，全在驱动进程里，所以 Laji 窗口关了它照样在。</p>
+
+    <div class="figure">
+      <svg viewBox="0 0 860 210" width="860" role="img" aria-label="状态机">
+        <defs>
+          <marker id="ar3" markerWidth="9" markerHeight="9" refX="7" refY="3.5" orient="auto">
+            <path d="M0,0 L7,3.5 L0,7 Z" fill="#94a3b8"/>
+          </marker>
+        </defs>
+        <rect x="60" y="70" width="180" height="66" rx="33" fill="#eefbf2" stroke="#86efac"/>
+        <text x="150" y="100" text-anchor="middle" font-size="13" font-weight="700" fill="#15803d">运行中</text>
+        <text x="150" y="120" text-anchor="middle" font-size="11" fill="#166534">write 正常执行</text>
+
+        <rect x="420" y="70" width="180" height="66" rx="33" fill="#fff8eb" stroke="#fcd34d"/>
+        <text x="510" y="100" text-anchor="middle" font-size="13" font-weight="700" fill="#b45309">暂停</text>
+        <text x="510" y="120" text-anchor="middle" font-size="11" fill="#92400e">write 返回 user_took_over</text>
+
+        <path d="M244,92 C300,72 350,72 416,90" stroke="#94a3b8" stroke-width="1.6" fill="none" marker-end="url(#ar3)"/>
+        <text x="330" y="66" text-anchor="middle" font-size="11" fill="#64748b">你动鼠标（&gt;2px）/ 按键 / 滚轮</text>
+
+        <path d="M416,122 C350,146 300,146 244,124" stroke="#94a3b8" stroke-width="1.6" fill="none" marker-end="url(#ar3)"/>
+        <text x="330" y="160" text-anchor="middle" font-size="11" fill="#64748b">点「继续」/ resume / force=true</text>
+
+        <rect x="660" y="16" width="188" height="60" rx="9" fill="#fff" stroke="#e2e8f0"/>
+        <text x="754" y="38" text-anchor="middle" font-size="11.5" font-weight="600">三条例外</text>
+        <text x="754" y="56" text-anchor="middle" font-size="10.5" fill="#475569">按元素 + 非前台 → 放行</text>
+        <text x="754" y="70" text-anchor="middle" font-size="10.5" fill="#475569">在影子桌面里 → 不拦</text>
+
+        <rect x="660" y="130" width="188" height="60" rx="9" fill="#fff" stroke="#e2e8f0"/>
+        <text x="754" y="152" text-anchor="middle" font-size="11.5" font-weight="600">不盖章的才算人</text>
+        <text x="754" y="170" text-anchor="middle" font-size="10.5" fill="#475569">自己发的事件打 0x4C414A49</text>
+        <text x="754" y="184" text-anchor="middle" font-size="10.5" fill="#475569">前后各留静默窗</text>
+      </svg>
+      <div class="cap">两个阈值都是实测调出来的：单帧位移 &lt; 2px 不算人（否则空转就「一直暂停」）；自己动手前后各 0.6 s 静默。</div>
+    </div>
+  </section>
+
+  <!-- ===== 7. 对比 ===== -->
+  <section id="compare">
+    <h2><span class="no">7</span>和别的方案比，差在哪</h2>
+    <p class="sub">四套东西不在一个层级上：豆包是「应用内视角」，pet-hands 是「通用驱动」，我们是「原生直连」。</p>
+
+    <div class="card">
+      <table>
+        <thead>
+          <tr>
+            <th><span>维度</span></th>
+            <th><span>豆包 gcu</span></th>
+            <th><span>pet-hands 插件</span></th>
+            <th><span>本实现 laji-cu</span></th>
+            <th><span>Playwright / 裸 CDP</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td><span>底层</span></td><td><span>应用内 JS 沙箱 + 宿主桥</span></td><td><span>外部 cua-driver（UIA/AX）</span></td><td><span>AX + CGEvent + 原生 CDP</span></td><td><span>只有网页 DOM</span></td></tr>
+          <tr><td><span>能碰什么</span></td><td><span>主要是自家 Electron 应用</span></td><td><span>任何应用</span></td><td><span>任何应用</span></td><td><span>只有网页</span></td></tr>
+          <tr><td><span>读应用内部结构</span></td><td><span class="pill ok">能（DOM、变量）</span></td><td><span class="pill bad">否</span></td><td><span class="pill warn">只有 AX，Electron 靠 CDP</span></td><td><span class="pill ok">网页能</span></td></tr>
+          <tr><td><span>读屏延迟</span></td><td><span>毫秒</span></td><td><span>1–1.5 s</span></td><td><span>16–50 ms</span></td><td><span>毫秒</span></td></tr>
+          <tr><td><span>点击延迟</span></td><td><span>毫秒</span></td><td><span>1–2.3 s</span></td><td><span>3 ms</span></td><td><span>毫秒</span></td></tr>
+          <tr><td><span>平台</span></td><td><span>内置</span></td><td><span>Windows + macOS</span></td><td><span class="pill warn">只 macOS</span></td><td><span>全平台</span></td></tr>
+          <tr><td><span>部署</span></td><td><span>内置</span></td><td><span>要装外部二进制</span></td><td><span>随包打包，零依赖</span></td><td><span>要开调试端口</span></td></tr>
+          <tr><td><span>你操作时的隔离</span></td><td><span>有接管保护</span></td><td><span>有</span></td><td><span>接管保护 + 影子桌面内不拦</span></td><td><span>无此概念</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ===== 8. 差距 ===== -->
+  <section id="gap">
+    <h2><span class="no">8</span>差距清单（按值得补的顺序）</h2>
+    <p class="sub">前三条是能力缺口，后四条是工程欠账。</p>
+
+    <div class="card">
+      <table>
+        <thead>
+          <tr><th><span>#</span></th><th><span>缺口</span></th><th><span>现在会怎样</span></th><th><span>补法</span></th><th><span>难度</span></th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><span>1</span></td>
+            <td><span>无元素画面的后台点击（游戏 / canvas）</span></td>
+            <td><span>有控件就能后台点（已通），纯像素画面只能借光标排队</span></td>
+            <td><span>事件记录直投（SkyLight 私有结构）或像素级命中测试</span></td>
+            <td><span class="pill bad">高，且不稳</span></td>
+          </tr>
+          <tr>
+            <td><span>2</span></td>
+            <td><span>应用内视角（宿主桥）</span></td>
+            <td><span>跨应用只有 AX；Electron 得重启换 CDP</span></td>
+            <td><span>造梦这类自家 Electron 里塞一个桥，直接读对象</span></td>
+            <td><span class="pill warn">中</span></td>
+          </tr>
+          <tr>
+            <td><span>3</span></td>
+            <td><span>接管判定不分应用</span></td>
+            <td><span>你在别的窗口打字，被驱动的窗口也停</span></td>
+            <td><span>加一层前台窗口比对</span></td>
+            <td><span class="pill ok">低</span></td>
+          </tr>
+          <tr>
+            <td><span>4</span></td>
+            <td><span>自动搬窗策略</span></td>
+            <td><span>全靠模型自己记得调 shadow on</span></td>
+            <td><span>非前台 + 用户在场 → 自动 on</span></td>
+            <td><span class="pill ok">低</span></td>
+          </tr>
+          <tr>
+            <td><span>5</span></td>
+            <td><span>Windows 支持</span></td>
+            <td><span>完全没有</span></td>
+            <td><span>UIA + SendInput 另写一份驱动</span></td>
+            <td><span class="pill warn">中高</span></td>
+          </tr>
+          <tr>
+            <td><span>6</span></td>
+            <td><span>小窗反向操作 / 撤销审计</span></td>
+            <td><span>只能看不能点，点了就点了</span></td>
+            <td><span>小窗发事件进虚拟屏；动作流水落盘</span></td>
+            <td><span class="pill warn">中</span></td>
+          </tr>
+          <tr>
+            <td><span>7</span></td>
+            <td><span>权限引导 UI</span></td>
+            <td><span>只在 status 里报 ax_trusted=false</span></td>
+            <td><span>一键跳系统设置 + 授权后自检</span></td>
+            <td><span class="pill ok">低</span></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ===== 9. 开源 ===== -->
+  <section id="oss">
+    <h2><span class="no">9</span>「双光标」这件事，开源做到哪一步了</h2>
+    <p class="sub">先纠正一个前提：你要的效果不需要两个光标，只需要「后台直投事件」。这两件事经常被混在一起谈。</p>
+
+    <div class="card">
+      <table>
+        <thead>
+          <tr><th><span>项目 / 方向</span></th><th><span>做了什么</span></th><th><span>能不能满足「互不影响」</span></th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><span>OpenBridge / KWWK Computer Use Core</span></td>
+            <td><span>把 AX、postToPid 投递、以及「哄后台窗口进入活动态」这套完整开源，配合一个浮动假光标做视觉</span></td>
+            <td><span class="pill ok">最接近</span> 后台点+打字，但不稳定、不同 App 表现不一</td>
+          </tr>
+          <tr>
+            <td><span>Codex computer use（参考实现）</span></td>
+            <td><span>屏幕上那个第二个光标是<b>画出来的</b>（视觉提示）；真正起作用的是后台事件直投 + 让目标窗口短暂自认为激活</span></td>
+            <td><span class="pill ok">做到了</span> 闭源，机制同上，不是「两个真指针」</td>
+          </tr>
+          <tr>
+            <td><span>TwoMice / DynaMouse / DualCursor</span></td>
+            <td><span>给第二只物理鼠标一个自己的指针</span></td>
+            <td><span class="pill warn">半成品</span> 点击瞬间真光标会跳过去，滚轮和 hover 不生效</td>
+          </tr>
+          <tr>
+            <td><span>X11 MPX（X Input 2）</span></td>
+            <td><span>真正的多指针：每个 master pointer 独立</span></td>
+            <td><span class="pill ok">Linux 上可以</span> Wayland 没有，macOS 没有对应物</td>
+          </tr>
+          <tr>
+            <td><span>Barrier / Deskflow</span></td>
+            <td><span>一套键鼠跨多台机器</span></td>
+            <td><span class="pill bad">不是这个</span> 是「多机一鼠」，不是「一机双标」</td>
+          </tr>
+          <tr>
+            <td><span>虚拟机 / 独立会话</span></td>
+            <td><span>macOS 虚拟机、独立登录会话、RDP 会话各有一套指针</span></td>
+            <td><span class="pill ok">真隔离</span> 代价最重，等于换一台电脑</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="note">
+      <strong>所以你的直觉是对的：</strong>「互不影响」在 macOS 上确实能做到，但门槛不在「第二个光标」，
+      而在<b>把事件投进后台窗口、并让它短暂进入活动态</b>。我们已经有了这条链上最稳的两段
+      （AX 元素、CDP DOM），缺的是「自绘界面也能后台点」那一段——那一段依赖私有行为，属于「能跑但不保证」的档位。
+    </div>
+
+    <div class="card" style="margin-top:16px">
+      <h3>缺口的可行性：本机实测的符号探测</h3>
+      <p style="margin:0 0 10px;color:var(--sub);font-size:13.5px">
+        「让后台窗口进入活动态」要靠 SkyLight 私有框架。在 macOS 27.2.1 上 <code>dlopen</code> 之后
+        <code>dlsym</code> 的结果是：这些符号都在。
+      </p>
+      <table>
+        <thead>
+          <tr><th><span>符号</span></th><th><span>作用</span></th><th><span>本机</span></th></tr>
+        </thead>
+        <tbody>
+          <tr><td><span><code>SLSMainConnectionID</code></span></td><td><span>拿窗口服务器连接</span></td><td><span class="pill ok">FOUND</span></td></tr>
+          <tr><td><span><code>SLPSSetFrontProcessWithOptions</code></span></td><td><span>把某个窗口设成 key，但不把 App 抬到最前</span></td><td><span class="pill ok">FOUND</span></td></tr>
+          <tr><td><span><code>SLPSPostEventRecordTo</code></span></td><td><span>往目标窗口投伪造事件记录</span></td><td><span class="pill ok">FOUND</span></td></tr>
+          <tr><td><span><code>CGSSetWindowTags</code></span></td><td><span>打窗口标签（yabai 那套也在用）</span></td><td><span class="pill ok">FOUND</span></td></tr>
+        </tbody>
+      </table>
+      <p style="margin:10px 0 0;color:var(--sub);font-size:13.5px">
+        缺的不是「有没有这个接口」，而是「投进去之后各个 App 认不认」——需要逐个 App 验证，
+        这决定了它只能做成「尽力而为」的通道，而不是默认通道。
+      </p>
+    </div>
+  </section>
+
+  <footer>
+    laji-cu · 基于 <code>crates/laji-tools/computer_use/</code> 的真实实现整理；延迟数字来自 M 系列 Mac 真机实测，
+    行为描述与代码一致。本页不含任何模拟数据。
+  </footer>
+</div>
+
+</body>
+</html>

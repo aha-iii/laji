@@ -319,6 +319,8 @@ export function Composer({
   const [selectedConnectors, setSelectedConnectors] = useState<string[]>([]);
   const [selectedExperts, setSelectedExperts] = useState<string[]>([]);
   const [attachSelection, setAttachSelection] = useState(false);
+  /** 被用户点 × 掉的选区（`path:start-end`）：只在编辑器选区换成另一处时才重新露头。 */
+  const [dismissedSelection, setDismissedSelection] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState(false);
   const [pasteBusy, setPasteBusy] = useState(false);
   const [planHintDismissed, setPlanHintDismissed] = useState(false);
@@ -725,7 +727,19 @@ export function Composer({
         return;
       }
       const files = dataTransferFiles(e.clipboardData);
-      if (files.length === 0) return;
+      if (files.length === 0) {
+        // 从网页 / 文档（语雀等）拷正文时剪贴板只有 `text/html`，图是远程地址、没有文件也没有
+        // data URL。这时默认粘贴会把每张图的文件名（`alt` 或地址最后一段）当成独立一行插进来，
+        // 那些 `xxx.png` 是引擎侧认的图片路径——于是变成一串「附件未纳入本轮」。
+        // 只删名字对得上的整行，其余正文照常粘贴。
+        const plain = e.clipboardData.getData("text/plain");
+        const cleaned = stripImageAltLines(plain, html);
+        if (cleaned !== plain) {
+          e.preventDefault();
+          insertPastedText(cleaned);
+        }
+        return;
+      }
       // 剪贴板同时带文本时不能吞掉默认粘贴：复制一整轮提问会同时写入文本与图片，
       // 无条件 preventDefault 只留下附件，文本被丢掉（表现为「粘贴出来只有图片」）。
       if (!e.clipboardData.getData("text/plain")) e.preventDefault();
@@ -1148,6 +1162,16 @@ export function Composer({
 
   const selection = editor.selection;
   const selectionLabel = selection ? selectionRange(selection.startLine, selection.endLine) : "";
+  const selectionKey = selection ? `${selection.path}:${selection.startLine}-${selection.endLine}` : "";
+  const showSelectionChip = selection !== null && selectionKey !== dismissedSelection;
+  const dropSelection = useCallback(() => {
+    setAttachSelection(false);
+    setDismissedSelection(selectionKey);
+  }, [selectionKey]);
+  // 编辑器里选区没了（光标挪走 / 关掉文件）就忘掉那次忽略：重新框同一段还能再请回来。
+  useEffect(() => {
+    if (editor.selection === null) setDismissedSelection(null);
+  }, [editor.selection]);
   const hasDraft = text.trim() !== "" || attachmentPaths.length > 0 || selectedSkills.length > 0 || selectedConnectors.length > 0 || selectedExperts.length > 0;
   const liveRuns = useMemo(() => liveTaskHubRuns(runningRuns, runningRuns), [runningRuns]);
   const queuedCount = queue.length + parallelQueue.length;
@@ -1198,17 +1222,28 @@ export function Composer({
           />
         </div>
       ) : null}
-      {selection && (
+      {showSelectionChip && (
         <div className="context-row" aria-label={t("composer.context.aria")}>
-          <button
-            type="button"
-            className={`ctx-chip ${attachSelection ? "on" : "off"}`}
-            title={t(attachSelection ? "composer.selection.on" : "composer.selection.off", { range: selectionLabel })}
-            onClick={() => setAttachSelection((v) => !v)}
-            aria-pressed={attachSelection}
-          >
-            <Icon name="selection" size={11} /> {selectionLabel}
-          </button>
+          <div className={`ctx-chip-wrap ${attachSelection ? "on" : "off"}`}>
+            <button
+              type="button"
+              className="ctx-chip-main"
+              title={t(attachSelection ? "composer.selection.on" : "composer.selection.off", { range: selectionLabel })}
+              onClick={() => setAttachSelection((v) => !v)}
+              aria-pressed={attachSelection}
+            >
+              <Icon name="selection" size={11} /> {selectionLabel}
+            </button>
+            <button
+              type="button"
+              className="ctx-chip-remove"
+              title={t("composer.selection.remove", { range: selectionLabel })}
+              aria-label={t("composer.selection.remove", { range: selectionLabel })}
+              onClick={dropSelection}
+            >
+              <Icon name="x" size={11} />
+            </button>
+          </div>
         </div>
       )}
       {showStatusBar ? (

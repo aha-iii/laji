@@ -26,6 +26,9 @@ packs/plugins/
 # ---- 本地示例皮肤包 ----
 samples/skin-packs/
 
+# ---- 测试临时夹具（每次运行重建） ----
+apps/laji-agent/test/.session-output-fixture/
+
 # ---- macOS ----
 .DS_Store
 
@@ -37,3 +40,10 @@ vendor/vscode/
 .env.local
 *local-api-keys.json
 services/wecom-adapter/config.local.json
+
+# laji-cu（scripts/build-computer-use-helper.sh 的产物）
+crates/laji-tools/bin/
+
+# 旧 studio 目录备份（软链到插件仓真源后保留，仅本地回滚用）
+**/studio.bak-plugin-share/
+apps/zaomeng/dist/

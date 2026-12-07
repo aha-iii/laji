@@ -182,6 +182,42 @@ describe("SessionRegistry.paintCache", () => {
   });
 });
 
+describe("display paths survive the seed frame", () => {
+  // 附件路径只活得住两处：本地态与磁盘缓存。daemon 的 `runMetaFromSummary` 一律填 `explicitPaths: []`，
+  // 能补回它们的只有该轮自己的 `mediaAttached` 回放——而历史是懒回放的，开屏只订最新一轮。
+  // 不把 meta 接过来，开屏就是「图先出现、种子帧一到就没了」。
+  const shot = [".laji/paste/clip-1.png", ".laji/paste/ ref.md"];
+  const cached: ConversationState = {
+    runs: [
+      { ...row(ROOT, { items: [item("r1")], lastSeq: 40 }), explicitPaths: shot },
+      row(CHILD, { items: [item("c1")], lastSeq: 9, parentRunId: ROOT }),
+    ],
+  };
+
+  it("keeps cached attachments when the daemon skeleton replaces the conversation", () => {
+    const registry = new SessionRegistry();
+    registry.commitDaemonLoad(
+      ROOT,
+      WS,
+      { conversation: { runs: [row(ROOT), row(CHILD, { parentRunId: ROOT })] }, parentRunId: null },
+      DEFAULTS,
+    );
+    expect(registry.get(ROOT)?.conversation.runs[0]?.explicitPaths).toEqual([]);
+
+    const painted = registry.paintCache(ROOT, WS, cached, DEFAULTS);
+    expect(painted?.conversation.runs[0]?.explicitPaths).toEqual(shot);
+
+    // 再落一次种子帧（例如重新激活）：路径不能因为反方向合并而丢掉。
+    registry.commitDaemonLoad(
+      ROOT,
+      WS,
+      { conversation: { runs: [row(ROOT), row(CHILD, { parentRunId: ROOT })] }, parentRunId: null },
+      DEFAULTS,
+    );
+    expect(registry.get(ROOT)?.conversation.runs[0]?.explicitPaths).toEqual(shot);
+  });
+});
+
 describe("TimelineController cache-first activation", () => {
   function summary(runId: string, parentRunId: string) {
     return {

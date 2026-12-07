@@ -1572,6 +1572,9 @@ function RunFooter({
   const hasTokens = Boolean(m && (m.inputTokens > 0 || m.outputTokens > 0));
   const showWall = wall > 0;
   const [menuOpen, setMenuOpen] = useState(false);
+  /** 「⋯」下拉的宿主节点：菜单弹出后点这以外任何地方都该关掉它。 */
+  const moreRef = useRef<HTMLSpanElement | null>(null);
+  const moreBtnRef = useRef<HTMLButtonElement | null>(null);
   const [copied, setCopied] = useState(false);
   /** 「⋯」菜单里的复制（复制消息 ID 等）用自己的反馈落点：不能点亮「复制回答」那个图标。 */
   const [copiedMenu, setCopiedMenu] = useState(false);
@@ -1579,6 +1582,28 @@ function RunFooter({
   /** 入口只在真的交了东西时出现；只有代码改动时入口标签是「变更 N」，不是「产物 N」。 */
   const showDelivered = artifactCount > 0;
   const showArtifacts = (artifactCount > 0 || fileCount > 0) && Boolean(onOpenArtifacts);
+  useEffect(() => {
+    // 菜单是就地弹出的浮层，没有遮罩：只有「再点按钮 / 选菜单项」能关它，点页面别处就留一个
+    // 悬空的面板。文档级 pointerdown（捕获相位）兜住外部点击，Escape 也放宽到整页——焦点此时
+    // 可能已经不在这一行里。
+    if (!menuOpen) return;
+    const onPointerDown = (ev: PointerEvent) => {
+      const host = moreRef.current;
+      if (host && ev.target instanceof Node && host.contains(ev.target)) return;
+      setMenuOpen(false);
+    };
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key !== "Escape") return;
+      setMenuOpen(false);
+      moreBtnRef.current?.focus();
+    };
+    document.addEventListener("pointerdown", onPointerDown, true);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown, true);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [menuOpen]);
   if (!hasTokens && !showWall && (!run.streamError || hideStreamError) && !showArtifacts) return null;
 
   const cacheTooltip =
@@ -1652,9 +1677,6 @@ function RunFooter({
       className="run-work-bar"
       role="toolbar"
       aria-label={t("runWorkBar.process")}
-      onKeyDown={(e) => {
-        if (e.key === "Escape") setMenuOpen(false);
-      }}
     >
       {/* 参照图式扁平行：动作图标在左、用量/模型在右，没有标题、没有分隔竖线 */}
       <span className="run-work-actions">
@@ -1702,9 +1724,10 @@ function RunFooter({
             <Icon name="refresh" size={14} />
           </button>
         ) : null}
-        <span className="run-work-more">
+        <span className="run-work-more" ref={moreRef}>
           <button
             type="button"
+            ref={moreBtnRef}
             className="run-work-act"
             aria-haspopup="menu"
             aria-expanded={menuOpen}

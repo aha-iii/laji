@@ -15,6 +15,7 @@ import path from "node:path";
 
 import { mediaDataUrl, mediaKindOf } from "./studio-media";
 import { studioGenerateImage } from "./studio-generate-image";
+import { generateComfyVideo, isComfyModel } from "./studio-generate-comfy";
 import { isMlxModel, type MlxEncoder } from "./studio-generate-mlx";
 import { generateMlxVideoSegmented } from "./studio-generate-segment";
 import { mlxFetch, type MlxHttp } from "./mlx-http";
@@ -41,8 +42,10 @@ export interface StudioGenerateParams {
   model?: string;
   duration?: number;
   resolution?: "480p" | "720p" | "1080p" | "4K";
-  /** 用户选的帧率：界面传了就收下（本地 MLX 那条自己算帧，暂不按它改）。 */
+  /** 用户选的帧率。界面上改了就得真发下去，慢是用户自己的选择。 */
   fps?: number;
+  /** 采样步数：草稿 4 步、定稿 8 步。只对本地 ComfyUI 有意义。 */
+  steps?: number;
   aspectRatio?: "16:9" | "9:16" | "1:1" | "21:9" | "4:3" | "3:4";
   /** 参考素材（工作区相对路径）。怎么用由 `refMode` 决定。 */
   refs?: string[];
@@ -50,8 +53,37 @@ export interface StudioGenerateParams {
   refMode?: string;
   /** 尾帧图（关键帧驱动的最后一段用）：让这一镜收在指定画面上。 */
   lastFrame?: string;
+  /** 首帧，workspace 相对路径：ComfyUI 那条接节点的 `first_frame` 口，续拍从这里接上。 */
+  firstFrame?: string;
+  /**
+   * 接力帧（上一镜真实末帧，工作区相对路径）：由主进程在轮到这一单时抽好再塞进来。
+   * 它抢的正是「从哪一帧开始」这个位置，所以优先于本镜自己的首帧。
+   */
+  relayFrame?: string;
   /** 工作区相对输出路径；省略时落 `产物/studio-<时间戳>.mp4`。 */
   filename?: string;
+  /** 当前短剧的素材目录名（名称-id）：产物落到 `产物/<它>/`，不和别的剧混在一起。 */
+  dramaDir?: string;
+}
+
+/**
+ * 让接力帧抢帧位。
+ *
+ * 帧位本来就是 `refs[0]`（`refMode` 取首帧/尾帧时）。接力帧顶掉它，后面几张人物的
+ * 编号一个都不动；本来没有帧位就插到最前，同时把模式切成「首帧」——新插入的这张
+ * 落回帧位，人物的编号同样不动。编号一动，提示词里的「参考图1」就指向别人了。
+ */
+function withRelayFrame(
+  refs: readonly string[] | undefined,
+  refMode: string | undefined,
+  relayFrame: string | undefined,
+): { refs: string[]; refMode: string } | undefined {
+  const relay = (relayFrame ?? "").trim();
+  if (relay === "") return undefined;
+  const list = refs ?? [];
+  const mode = (refMode ?? "").trim();
+  const hasSlot = mode === "首帧" || mode === "尾帧";
+  return { refs: hasSlot ? [relay, ...list.slice(1)] : [relay, ...list], refMode: "首帧" };
 }
 
 export interface StudioGenerateResult {
@@ -144,14 +176,31 @@ async function readRefImages(
   const urls: string[] = [];
   for (const rel of refs ?? []) {
     if (typeof rel !== "string" || rel === "") continue;
-    if (mediaKindOf(rel) !== "image") {
-      return { error: `参考位目前只把图片发给模型，视频/音频还不能当参考：${rel}` };
-    }
+    // 声线也在这个列表里混着走；这条通道不收音频，跳过而不是把整片报成失败。
+    if (mediaKindOf(rel) !== "image") continue;
     const url = await mediaDataUrl(workspace, rel);
     if (url === null) return { error: `参考图读不出来（不存在或超过 4MB）：${rel}` };
     urls.push(url);
   }
   return { urls };
+}
+
+/** 参考素材按类型分拨：图片给参考图槽，音频给声线槽。 */
+async function readRefMedia(
+  workspace: string,
+  refs: string[] | undefined,
+): Promise<{ images: string[]; audios: string[] } | { error: string }> {
+  const images: string[] = [];
+  const audios: string[] = [];
+  for (const rel of refs ?? []) {
+    if (typeof rel !== "string" || rel === "") continue;
+    const kind = mediaKindOf(rel);
+    if (kind !== "image" && kind !== "audio") continue;
+    const url = await mediaDataUrl(workspace, rel);
+    if (url === null) return { error: `参考素材读不出来（不存在或超过 4MB）：${rel}` };
+    (kind === "image" ? images : audios).push(url);
+  }
+  return { images, audios };
 }
 
 /**
@@ -198,10 +247,55 @@ export async function studioGenerate(
   const target = resolveTarget(workspace, params.filename);
   if ("error" in target) return { ok: false, error: target.error };
 
+  // ComfyUI 那条：多图参考 + 原生音轨，靠节点图出片。比 MLX 慢，但才做得到「几个人各对各的脸」。
+  if (isComfyModel(params.model, env)) {
+    const media = await readRefMedia(workspace, params.refs);
+    if ("error" in media) return { ok: false, error: media.error, elapsedMs: Date.now() - started };
+    /* 首帧走节点自己的 `first_frame` 口，和参考图不是一回事：读不出来就报错，
+       不能悄悄退成「没首帧」——那样片子看着正常，开头却根本没接上上一镜。 */
+    /* 接力帧优先：上一镜真实末帧才是这一镜的起幅，本镜首帧退成参考（编号不动）。 */
+    const firstRel = (params.relayFrame ?? "").trim() !== "" ? params.relayFrame : params.firstFrame;
+    const firstMedia =
+      typeof firstRel === "string" && firstRel !== ""
+        ? await readRefImages(workspace, [firstRel])
+        : undefined;
+    if (firstMedia !== undefined && "error" in firstMedia) {
+      return { ok: false, error: firstMedia.error, elapsedMs: Date.now() - started };
+    }
+    const firstFrame = firstMedia !== undefined && !("error" in firstMedia) ? firstMedia.urls[0] : undefined;
+    /* 末帧同理：给了就是 FL2VA，镜尾也能钉住。 */
+    const lastMedia =
+      typeof params.lastFrame === "string" && params.lastFrame !== ""
+        ? await readRefImages(workspace, [params.lastFrame])
+        : undefined;
+    if (lastMedia !== undefined && "error" in lastMedia) {
+      return { ok: false, error: lastMedia.error, elapsedMs: Date.now() - started };
+    }
+    const lastFrame = lastMedia !== undefined && !("error" in lastMedia) ? lastMedia.urls[0] : undefined;
+    return generateComfyVideo(
+      {
+        prompt,
+        ...(firstFrame === undefined ? {} : { firstFrame }),
+        ...(lastFrame === undefined ? {} : { lastFrame }),
+        ...(media.images.length > 0 ? { refs: media.images } : {}),
+        ...(media.audios.length > 0 ? { voices: media.audios } : {}),
+        ...(typeof params.duration === "number" ? { duration: params.duration } : {}),
+        ...(params.resolution ? { resolution: params.resolution } : {}),
+        ...(typeof params.fps === "number" && Number.isFinite(params.fps) ? { fps: params.fps } : {}),
+        ...(typeof params.steps === "number" && Number.isFinite(params.steps) ? { steps: params.steps } : {}),
+        ...(params.aspectRatio ? { aspectRatio: params.aspectRatio } : {}),
+        ...(signal !== undefined ? { signal } : {}),
+      },
+      target,
+      env,
+    );
+  }
+
   // 本地 MLX Serve（`/v1/video/generations`）：同步出片，回来的是 raw 帧要自己封装，
   // 也不需要 OpenRouter 的 key——它就是自己那台机器。
   if (isMlxModel(params.model, env)) {
-    const refs = await readRefImages(workspace, params.refs);
+    const relayed = withRelayFrame(params.refs, params.refMode, params.relayFrame);
+    const refs = await readRefImages(workspace, relayed?.refs ?? params.refs);
     if ("error" in refs) return { ok: false, error: refs.error, elapsedMs: Date.now() - started };
     // 本地模型只回一次、而且要先算完：别用 `fetch`（默认 5 分钟收不到响应头就断）。
     const http = fetchImpl === fetch ? mlxFetch : (fetchImpl as unknown as MlxHttp);
@@ -214,7 +308,11 @@ export async function studioGenerate(
         ...(params.resolution ? { resolution: params.resolution } : {}),
         ...(params.aspectRatio ? { aspectRatio: params.aspectRatio } : {}),
         ...(refs.urls.length > 0 ? { refs: refs.urls } : {}),
-        ...(params.refMode ? { refMode: params.refMode } : {}),
+        ...(relayed?.refMode !== undefined
+          ? { refMode: relayed.refMode }
+          : params.refMode
+            ? { refMode: params.refMode }
+            : {}),
         ...(typeof params.lastFrame === "string" && params.lastFrame !== "" ? { lastFrame: params.lastFrame } : {}),
         ...(signal !== undefined ? { signal } : {}),
       },
@@ -239,25 +337,41 @@ export async function studioGenerate(
   if (params.aspectRatio) body.aspect_ratio = params.aspectRatio;
 
   // 参考图只在本地文件里，provider 只收 URL —— 所以这里读成 data URL 再发。
-  const refs = await readRefImages(workspace, params.refs);
+  const relayed = withRelayFrame(params.refs, params.refMode, params.relayFrame);
+  const refs = await readRefImages(workspace, relayed?.refs ?? params.refs);
   if ("error" in refs) return { ok: false, error: refs.error, elapsedMs: Date.now() - started };
   const refImages = refs.urls;
+  // 首帧锁住片头，剩下的参考（人物定妆）照样发。
+  // 只发首帧：第 0 帧对了，人后面自己变；只发参考：人不乱跑但片头不是这张画面。
   if (refImages.length > 0) {
-    const mode = (params.refMode ?? "").trim();
+    const mode = (relayed?.refMode ?? params.refMode ?? "").trim();
     if (mode === "首帧" || mode === "尾帧") {
       body.frame_images = [
         { type: "image_url", image_url: { url: refImages[0] }, frame_type: mode === "首帧" ? "first_frame" : "last_frame" },
       ];
+      const rest = refImages.slice(1);
+      if (rest.length > 0) {
+        body.input_references = rest.map((url) => ({ type: "image_url", image_url: { url } }));
+      }
     } else {
       body.input_references = refImages.map((url) => ({ type: "image_url", image_url: { url } }));
     }
   }
 
-  const submit = await fetchImpl(`${base}/api/v1/videos`, {
-    method: "POST",
-    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  }).catch((e: unknown) => e as Error);
+  const post = (payload: Record<string, unknown>) =>
+    fetchImpl(`${base}/api/v1/videos`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }).catch((e: unknown) => e as Error);
+
+  let submit = await post(body);
+  // 首帧和参考同时发是个组合字段，provider 不认就退回只发首帧：片子能出比参数漂亮更要紧。
+  if (!(submit instanceof Error) && !submit.ok && body.frame_images !== undefined && body.input_references !== undefined) {
+    const onlyFrame: Record<string, unknown> = { ...body };
+    delete onlyFrame.input_references;
+    submit = await post(onlyFrame);
+  }
   if (submit instanceof Error) {
     return { ok: false, error: `提交失败：${submit.message}`, elapsedMs: Date.now() - started };
   }

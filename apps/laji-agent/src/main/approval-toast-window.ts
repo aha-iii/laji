@@ -17,6 +17,7 @@ import type { Logger } from "@laji/client-core/daemon/lifecycle";
 import {
   APPROVAL_TOAST_CHANNELS,
   type ApprovalToastChoice,
+  type ApprovalToastItem,
   type ApprovalToastRequest,
   type ApprovalToastView,
 } from "../shared/approval-toast";
@@ -28,34 +29,36 @@ export interface ApprovalToastOptions {
   log: Logger;
   /** 当前界面语言（`zh-CN` / `en`）：文案由渲染端用共享词表查。 */
   locale: () => string;
+  /** 当前界面明暗：通知卡跟主窗一起换主题。 */
+  theme?: () => "light" | "dark";
   /** 贴哪块工作区的右下角；缺省主屏。 */
   workArea?: () => Electron.Rectangle;
   /** 主窗里有这张卡可跳（存在时才显示「在会话中查看」）。 */
-  onLocate?: (request: ApprovalToastRequest) => void;
+  onLocate?: (item: ApprovalToastItem) => void;
   onDecision: (request: ApprovalToastRequest, choice: ApprovalToastChoice) => void;
 }
 
 export interface ApprovalToastController {
-  /** 新审批到达：入队并（空闲时）显示。 */
-  enqueue(request: ApprovalToastRequest): void;
+  /** 新条目到达：入队并（空闲时）显示。 */
+  enqueue(item: ApprovalToastItem): void;
   /** 这条审批已被处理（任意来源），把它从队列/展示位摘掉。 */
   dismiss(callId: string): void;
   dispose(): void;
 }
 
-const WIDTH = 424;
+const WIDTH = 388;
 const MARGIN = 18;
-const MIN_HEIGHT = 148;
+const MIN_HEIGHT = 144;
 const MAX_HEIGHT = 560;
 
 export function createApprovalToastController(opts: ApprovalToastOptions): ApprovalToastController {
   let win: BrowserWindow | null = null;
   let ready = false;
   let height = MIN_HEIGHT;
-  const queue: ApprovalToastRequest[] = [];
+  const queue: ApprovalToastItem[] = [];
   const workArea = (): Electron.Rectangle => opts.workArea?.() ?? screen.getPrimaryDisplay().workArea;
 
-  const current = (): ApprovalToastRequest | null => queue[0] ?? null;
+  const current = (): ApprovalToastItem | null => queue[0] ?? null;
 
   const applyBounds = (w: BrowserWindow): void => {
     if (w.isDestroyed()) return;
@@ -69,10 +72,11 @@ export function createApprovalToastController(opts: ApprovalToastOptions): Appro
     });
   };
 
-  const view = (request: ApprovalToastRequest): ApprovalToastView => ({
-    request,
+  const view = (item: ApprovalToastItem): ApprovalToastView => ({
+    item,
     queued: Math.max(0, queue.length - 1),
     locale: opts.locale(),
+    theme: opts.theme?.() ?? "dark",
   });
 
   const render = (): void => {
@@ -115,7 +119,9 @@ export function createApprovalToastController(opts: ApprovalToastOptions): Appro
       fullscreenable: false,
       skipTaskbar: true,
       alwaysOnTop: true,
-      hasShadow: true,
+      // 透明窗关掉系统阴影：macOS 会在窗口矩形上留一圈方形的影子/描边，
+      // 看起来就像卡片外面套了个壳。阴影全交给 CSS 的 box-shadow。
+      hasShadow: false,
       title: "Laji",
       webPreferences: {
         preload: path.join(opts.distDir, "preload", "approval-toast.cjs"),
@@ -125,6 +131,7 @@ export function createApprovalToastController(opts: ApprovalToastOptions): Appro
       },
     });
     win = created;
+    created.setBackgroundColor("#00000000");
     created.setMenuBarVisibility(false);
     created.setAlwaysOnTop(true, "floating");
     created.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
@@ -169,7 +176,7 @@ export function createApprovalToastController(opts: ApprovalToastOptions): Appro
   ipcMain.on(APPROVAL_TOAST_CHANNELS.decision, (event, choice: unknown) => {
     if (!fromToast(event)) return;
     const head = current();
-    if (!head) return;
+    if (!head || head.kind !== "approval") return;
     if (choice !== "allow" && choice !== "deny" && choice !== "allowAll") return;
     opts.onDecision(head, choice);
     dismiss(head.callId);
@@ -195,7 +202,11 @@ export function createApprovalToastController(opts: ApprovalToastOptions): Appro
     const next = Math.round(Math.min(MAX_HEIGHT, Math.max(MIN_HEIGHT, value)));
     if (Math.abs(next - height) < 1) return;
     height = next;
-    if (win && !win.isDestroyed()) applyBounds(win);
+    if (win && !win.isDestroyed()) {
+      applyBounds(win);
+      // 跟着内容改窗口高度的瞬间，合成层会留下上一帧的残影，强制重绘一次。
+      win.webContents.invalidate();
+    }
   });
 
   function dismiss(callId: string): void {
@@ -212,9 +223,9 @@ export function createApprovalToastController(opts: ApprovalToastOptions): Appro
   }
 
   return {
-    enqueue(request) {
-      if (queue.some((item) => item.callId === request.callId)) return;
-      queue.push(request);
+    enqueue(item) {
+      if (queue.some((entry) => entry.callId === item.callId)) return;
+      queue.push(item);
       ensureWindow();
       if (queue.length === 1) {
         showCurrent();

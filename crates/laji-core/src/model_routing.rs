@@ -152,6 +152,7 @@ pub struct ModelRouter {
     summarize: String,
     query_refine: String,
     fallback_after_failures: u32,
+    stream_cut_window_secs: u64,
     retry: RetryClasses,
     cache: ModelCacheSection,
     by_approval_mode: ByApprovalModeRouting,
@@ -505,6 +506,7 @@ impl ModelRouter {
             summarize: section.routing.summarize.clone(),
             query_refine: section.routing.query_refine.clone(),
             fallback_after_failures: section.routing.fallback_after_failures,
+            stream_cut_window_secs: section.routing.stream_cut_window_secs,
             retry: section.routing.retry_classes()?,
             cache: section.cache.clone(),
             by_approval_mode: section.routing.by_approval_mode.clone(),
@@ -542,6 +544,11 @@ impl ModelRouter {
     /// 连续多少次可重试失败后切换回退；0 = 不回退。
     pub fn fallback_after_failures(&self) -> u32 {
         self.fallback_after_failures
+    }
+
+    /// SSE 中途被对端跪断后的重连窗口（秒）；0 = 不重试。
+    pub fn stream_cut_window_secs(&self) -> u64 {
+        self.stream_cut_window_secs
     }
 
     /// 请求 → 模型配置。优先级：`profile` > 显式 `provider`/`model_id`（直连）> routing.default。

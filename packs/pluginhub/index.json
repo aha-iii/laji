@@ -111,7 +111,7 @@
       "order": 1,
       "name": "小小桌宠",
       "description": "桌面常驻的桌宠形象：随对话进展切换动作和气泡，正在处理、等待确认、报错、空闲都能一眼看到。默认自带大肥鱼，其余角色走素材包按需下载。",
-      "version": "1.2.8",
+      "version": "1.2.9",
       "category": "desktop",
       "kind": [
         "app",
@@ -125,14 +125,14 @@
         "type": "release",
         "owner": "13140983173",
         "repo": "laji",
-        "tag": "laji-pet-v1.2.8",
+        "tag": "laji-pet-v1.2.9",
         "assets": {
-          "win-x64": "laji-pet-1.2.8-win-x64.zip",
-          "mac-arm64": "laji-pet-1.2.8-mac-arm64-r2.zip"
+          "win-x64": "laji-pet-1.2.9-win-x64.zip",
+          "mac-arm64": "laji-pet-1.2.9-mac-arm64.zip"
         },
         "assetSha256": {
           "win-x64": "e384cb70000a36c4697f5484ae38165ff78dfd1f2e3ed0f2b289213e477148de",
-          "mac-arm64": "feef617cffcf7783995c628771ffdae4bd7c161fb6632084bc2d6fda95f56470"
+          "mac-arm64": "01ee8b12da9d6bbcb8118f6fc65f93f5dda5ad18efce4b20db521ef78de863d3"
         }
       },
       "preview": {
@@ -148,7 +148,7 @@
         ]
       },
       "size": 481348705,
-      "updated": "2026-11-18"
+      "updated": "2026-12-02"
     },
     {
       "id": "com.nerve.laji-pet-hands",

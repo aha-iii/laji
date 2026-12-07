@@ -1,737 +1,353 @@
 {
   "version": 1,
-  "updatedAt": "2026-09-15T16:00:00Z",
+  "updatedAt": "2026-12-06T00:00:00Z",
   "skills": [
     {
-      "id": "wsl-go",
-      "name": "wsl-go",
-      "description": "Run Go build/test/mod for this Windows+WSL monorepo inside WSL, never on the Windows host Go toolchain.",
-      "category": "devops",
+      "id": "docx-authoring",
+      "name": "docx-authoring",
+      "description": "撰写、修订与排版 Word 文档（.docx）：公文、报告、方案、简历、合同、说明书。 当用户要求写 Word、生成 .docx、改文档格式、加目录页码、套模板或把内容排成正式稿时使用。",
+      "category": "documents",
       "version": "1.0.0",
-      "homepage": "https://github.com/laji/skills/tree/main/wsl-go",
-      "downloads": 709000,
-      "rating": 166,
-      "publisher": "Nerve",
-      "install": {
-        "type": "raw",
-        "baseUrl": "https://raw.githubusercontent.com/laji/skills/main/wsl-go",
-        "files": ["SKILL.md"],
-        "fallback": "bundled"
-      }
-    },
-    {
-      "id": "wsl-scripts",
-      "name": "wsl-scripts",
-      "description": "Run shell scripts, Rust cargo, deploy, and Linux-target builds in WSL for this Windows+WSL monorepo.",
-      "category": "devops",
-      "version": "1.0.0",
-      "homepage": "https://github.com/laji/skills/tree/main/wsl-scripts",
-      "downloads": 512000,
-      "rating": 142,
-      "publisher": "Nerve",
-      "install": {
-        "type": "raw",
-        "baseUrl": "https://raw.githubusercontent.com/laji/skills/main/wsl-scripts",
-        "files": ["SKILL.md"],
-        "fallback": "bundled"
-      }
-    },
-    {
-      "id": "shell-scripts-lf",
-      "name": "shell-scripts-lf",
-      "description": "Enforces LF-only line endings for bash/shell scripts in this Windows+WSL repo.",
-      "category": "devops",
-      "version": "1.0.0",
-      "homepage": "https://github.com/laji/skills/tree/main/shell-scripts-lf",
-      "downloads": 388000,
-      "rating": 98,
-      "publisher": "Nerve",
-      "install": {
-        "type": "raw",
-        "baseUrl": "https://raw.githubusercontent.com/laji/skills/main/shell-scripts-lf",
-        "files": ["SKILL.md"],
-        "fallback": "bundled"
-      }
-    },
-    {
-      "id": "systematic-debugging",
-      "name": "systematic-debugging",
-      "description": "Use when encountering any bug, test failure, or unexpected behavior, before proposing fixes.",
-      "category": "workflow",
-      "version": "1.0.0",
-      "homepage": "https://github.com/laji/skills/tree/main/systematic-debugging",
-      "downloads": 620000,
-      "rating": 210,
-      "publisher": "Nerve",
-      "install": {
-        "type": "raw",
-        "baseUrl": "https://raw.githubusercontent.com/laji/skills/main/systematic-debugging",
-        "files": ["SKILL.md"],
-        "fallback": "bundled"
-      }
-    },
-    {
-      "id": "test-driven-development",
-      "name": "test-driven-development",
-      "description": "Use when implementing any feature or bugfix, before writing implementation code.",
-      "category": "workflow",
-      "version": "1.0.0",
-      "homepage": "https://github.com/laji/skills/tree/main/test-driven-development",
-      "downloads": 455000,
-      "rating": 175,
-      "publisher": "Nerve",
-      "install": {
-        "type": "raw",
-        "baseUrl": "https://raw.githubusercontent.com/laji/skills/main/test-driven-development",
-        "files": ["SKILL.md"],
-        "fallback": "bundled"
-      }
-    },
-    {
-      "id": "nerve-coding-standards",
-      "name": "nerve-coding-standards",
-      "description": "Use when writing or reviewing code in the Nerve monorepo (Rust / Go / TS). Enforces product boundaries and layering.",
-      "category": "nerve",
-      "version": "1.0.0",
-      "homepage": "https://github.com/laji/skills/tree/main/nerve-coding-standards",
-      "downloads": 280000,
-      "rating": 120,
-      "publisher": "Nerve",
-      "install": {
-        "type": "raw",
-        "baseUrl": "https://raw.githubusercontent.com/laji/skills/main/nerve-coding-standards",
-        "files": ["SKILL.md"],
-        "fallback": "bundled"
-      }
-    },
-    {
-      "id": "nerve-architecture-check",
-      "name": "nerve-architecture-check",
-      "description": "Pre-completion architecture and production readiness checklist for Nerve monorepo changes — layering, plugins, WSL verification, OSS hygiene.",
-      "category": "nerve",
-      "version": "1.0.0",
-      "homepage": "https://github.com/laji/skills/tree/main/nerve-architecture-check",
-      "downloads": 195000,
-      "rating": 108,
-      "publisher": "Nerve",
-      "featured": true,
-      "install": {
-        "type": "raw",
-        "baseUrl": "https://raw.githubusercontent.com/laji/skills/main/nerve-architecture-check",
-        "files": ["SKILL.md"],
-        "fallback": "bundled"
-      }
-    },
-    {
-      "id": "nerve-plugin-authoring",
-      "name": "nerve-plugin-authoring",
-      "description": "Author, install, and validate Laji plugins — laji.plugin.toml contributions (tools, apps, skills, MCP, presets), the plugin tool stdin contract, and the sideload lifecycle.",
-      "category": "nerve",
-      "version": "1.1.0",
-      "homepage": "https://github.com/laji/skills/tree/main/nerve-plugin-authoring",
-      "downloads": 168000,
-      "rating": 102,
-      "publisher": "Nerve",
-      "install": {
-        "type": "raw",
-        "baseUrl": "https://raw.githubusercontent.com/laji/skills/main/nerve-plugin-authoring",
-        "files": ["SKILL.md"],
-        "fallback": "bundled"
-      }
-    },
-    {
-      "id": "superpowers-spec-plan",
-      "name": "superpowers-spec-plan",
-      "description": "Write and execute Superpowers design specs and implementation plans — cross-layer features, API/proto changes, multi-product work.",
-      "category": "nerve",
-      "version": "1.0.0",
-      "homepage": "https://github.com/laji/skills/tree/main/superpowers-spec-plan",
-      "downloads": 142000,
-      "rating": 96,
-      "publisher": "Nerve",
-      "install": {
-        "type": "raw",
-        "baseUrl": "https://raw.githubusercontent.com/laji/skills/main/superpowers-spec-plan",
-        "files": ["SKILL.md"],
-        "fallback": "bundled"
-      }
-    },
-    {
-      "id": "brainstorming",
-      "name": "brainstorming",
-      "description": "Use before creative work — features, components, or behavior changes. Explores intent, requirements, and design before implementation.",
-      "category": "workflow",
-      "version": "1.0.0",
-      "homepage": "https://github.com/obra/superpowers/tree/main/skills/brainstorming",
-      "downloads": 890000,
-      "rating": 240,
-      "publisher": "Superpowers",
-      "featured": true,
-      "install": {
-        "type": "github",
-        "owner": "obra",
-        "repo": "superpowers",
-        "ref": "main",
-        "path": "skills/brainstorming"
-      }
-    },
-    {
-      "id": "writing-plans",
-      "name": "writing-plans",
-      "description": "Use when you have a spec or requirements for a multi-step task, before touching code.",
-      "category": "workflow",
-      "version": "1.0.0",
-      "homepage": "https://github.com/obra/superpowers/tree/main/skills/writing-plans",
-      "downloads": 760000,
-      "rating": 220,
-      "publisher": "Superpowers",
-      "featured": true,
-      "install": {
-        "type": "github",
-        "owner": "obra",
-        "repo": "superpowers",
-        "ref": "main",
-        "path": "skills/writing-plans"
-      }
-    },
-    {
-      "id": "executing-plans",
-      "name": "executing-plans",
-      "description": "Use when you have a written implementation plan to execute in a separate session with review checkpoints.",
-      "category": "workflow",
-      "version": "1.0.0",
-      "homepage": "https://github.com/obra/superpowers/tree/main/skills/executing-plans",
-      "downloads": 540000,
-      "rating": 190,
-      "publisher": "Superpowers",
-      "install": {
-        "type": "github",
-        "owner": "obra",
-        "repo": "superpowers",
-        "ref": "main",
-        "path": "skills/executing-plans"
-      }
-    },
-    {
-      "id": "subagent-driven-development",
-      "name": "subagent-driven-development",
-      "description": "Use when executing implementation plans with independent tasks in the current session.",
-      "category": "workflow",
-      "version": "1.0.0",
-      "homepage": "https://github.com/obra/superpowers/tree/main/skills/subagent-driven-development",
-      "downloads": 480000,
-      "rating": 185,
-      "publisher": "Superpowers",
-      "install": {
-        "type": "github",
-        "owner": "obra",
-        "repo": "superpowers",
-        "ref": "main",
-        "path": "skills/subagent-driven-development"
-      }
-    },
-    {
-      "id": "dispatching-parallel-agents",
-      "name": "dispatching-parallel-agents",
-      "description": "Use when facing 2+ independent tasks that can be worked on without shared state or sequential dependencies.",
-      "category": "workflow",
-      "version": "1.0.0",
-      "homepage": "https://github.com/obra/superpowers/tree/main/skills/dispatching-parallel-agents",
-      "downloads": 430000,
-      "rating": 178,
-      "publisher": "Superpowers",
-      "install": {
-        "type": "github",
-        "owner": "obra",
-        "repo": "superpowers",
-        "ref": "main",
-        "path": "skills/dispatching-parallel-agents"
-      }
-    },
-    {
-      "id": "verification-before-completion",
-      "name": "verification-before-completion",
-      "description": "Use before claiming work is complete — run verification commands and confirm output before success claims.",
-      "category": "workflow",
-      "version": "1.0.0",
-      "homepage": "https://github.com/obra/superpowers/tree/main/skills/verification-before-completion",
-      "downloads": 610000,
-      "rating": 205,
-      "publisher": "Superpowers",
-      "install": {
-        "type": "github",
-        "owner": "obra",
-        "repo": "superpowers",
-        "ref": "main",
-        "path": "skills/verification-before-completion"
-      }
-    },
-    {
-      "id": "requesting-code-review",
-      "name": "requesting-code-review",
-      "description": "Use when completing tasks, implementing major features, or before merging to verify work meets requirements.",
-      "category": "workflow",
-      "version": "1.0.0",
-      "homepage": "https://github.com/obra/superpowers/tree/main/skills/requesting-code-review",
-      "downloads": 390000,
+      "homepage": "",
+      "downloads": 320000,
       "rating": 168,
-      "publisher": "Superpowers",
+      "publisher": "Laji",
       "install": {
-        "type": "github",
-        "owner": "obra",
-        "repo": "superpowers",
-        "ref": "main",
-        "path": "skills/requesting-code-review"
+        "type": "bundled"
       }
     },
     {
-      "id": "receiving-code-review",
-      "name": "receiving-code-review",
-      "description": "Use when receiving code review feedback, before implementing suggestions — verify with rigor, not blind agreement.",
-      "category": "workflow",
-      "version": "1.0.0",
-      "homepage": "https://github.com/obra/superpowers/tree/main/skills/receiving-code-review",
-      "downloads": 360000,
-      "rating": 162,
-      "publisher": "Superpowers",
-      "install": {
-        "type": "github",
-        "owner": "obra",
-        "repo": "superpowers",
-        "ref": "main",
-        "path": "skills/receiving-code-review"
-      }
-    },
-    {
-      "id": "finishing-a-development-branch",
-      "name": "finishing-a-development-branch",
-      "description": "Use when implementation is complete and tests pass — guides merge, PR, or cleanup options.",
-      "category": "workflow",
-      "version": "1.0.0",
-      "homepage": "https://github.com/obra/superpowers/tree/main/skills/finishing-a-development-branch",
-      "downloads": 340000,
-      "rating": 155,
-      "publisher": "Superpowers",
-      "install": {
-        "type": "github",
-        "owner": "obra",
-        "repo": "superpowers",
-        "ref": "main",
-        "path": "skills/finishing-a-development-branch"
-      }
-    },
-    {
-      "id": "using-git-worktrees",
-      "name": "using-git-worktrees",
-      "description": "Use when starting feature work that needs isolation from the current workspace or before executing plans.",
-      "category": "devops",
-      "version": "1.0.0",
-      "homepage": "https://github.com/obra/superpowers/tree/main/skills/using-git-worktrees",
-      "downloads": 320000,
-      "rating": 148,
-      "publisher": "Superpowers",
-      "install": {
-        "type": "github",
-        "owner": "obra",
-        "repo": "superpowers",
-        "ref": "main",
-        "path": "skills/using-git-worktrees"
-      }
-    },
-    {
-      "id": "using-superpowers",
-      "name": "using-superpowers",
-      "description": "Use when starting any conversation — establishes how to find and invoke skills before responding.",
-      "category": "workflow",
-      "version": "1.0.0",
-      "homepage": "https://github.com/obra/superpowers/tree/main/skills/using-superpowers",
-      "downloads": 720000,
-      "rating": 198,
-      "publisher": "Superpowers",
-      "install": {
-        "type": "github",
-        "owner": "obra",
-        "repo": "superpowers",
-        "ref": "main",
-        "path": "skills/using-superpowers"
-      }
-    },
-    {
-      "id": "writing-skills",
-      "name": "writing-skills",
-      "description": "Use when creating new skills, editing existing skills, or verifying skills work before deployment.",
-      "category": "workflow",
-      "version": "1.0.0",
-      "homepage": "https://github.com/obra/superpowers/tree/main/skills/writing-skills",
-      "downloads": 410000,
-      "rating": 172,
-      "publisher": "Superpowers",
-      "install": {
-        "type": "github",
-        "owner": "obra",
-        "repo": "superpowers",
-        "ref": "main",
-        "path": "skills/writing-skills"
-      }
-    },
-    {
-      "id": "mcp-builder",
-      "name": "mcp-builder",
-      "description": "Guide for creating high-quality MCP servers in Python or TypeScript. Use when integrating external APIs via Model Context Protocol.",
-      "category": "devops",
-      "version": "1.0.0",
-      "homepage": "https://github.com/anthropics/skills/tree/main/skills/mcp-builder",
-      "downloads": 950000,
-      "rating": 250,
-      "publisher": "Anthropic",
-      "featured": true,
-      "install": {
-        "type": "github",
-        "owner": "anthropics",
-        "repo": "skills",
-        "ref": "main",
-        "path": "skills/mcp-builder"
-      }
-    },
-    {
-      "id": "webapp-testing",
-      "name": "webapp-testing",
-      "description": "Toolkit for testing local web apps with Playwright — UI verification, screenshots, and browser logs.",
-      "category": "devops",
-      "version": "1.0.0",
-      "homepage": "https://github.com/anthropics/skills/tree/main/skills/webapp-testing",
-      "downloads": 820000,
-      "rating": 228,
-      "publisher": "Anthropic",
-      "featured": true,
-      "install": {
-        "type": "github",
-        "owner": "anthropics",
-        "repo": "skills",
-        "ref": "main",
-        "path": "skills/webapp-testing"
-      }
-    },
-    {
-      "id": "skill-creator",
-      "name": "skill-creator",
-      "description": "Create, modify, and benchmark Agent Skills — evals, description tuning, and iterative improvement.",
-      "category": "workflow",
-      "version": "1.0.0",
-      "homepage": "https://github.com/anthropics/skills/tree/main/skills/skill-creator",
-      "downloads": 670000,
-      "rating": 215,
-      "publisher": "Anthropic",
-      "install": {
-        "type": "github",
-        "owner": "anthropics",
-        "repo": "skills",
-        "ref": "main",
-        "path": "skills/skill-creator"
-      }
-    },
-    {
-      "id": "frontend-design",
-      "name": "frontend-design",
-      "description": "Guidance for distinctive, intentional visual design when building or reshaping UI — typography, layout, and aesthetic direction.",
-      "category": "general",
-      "version": "1.0.0",
-      "homepage": "https://github.com/anthropics/skills/tree/main/skills/frontend-design",
-      "downloads": 580000,
-      "rating": 200,
-      "publisher": "Anthropic",
-      "install": {
-        "type": "github",
-        "owner": "anthropics",
-        "repo": "skills",
-        "ref": "main",
-        "path": "skills/frontend-design"
-      }
-    },
-    {
-      "id": "doc-coauthoring",
-      "name": "doc-coauthoring",
-      "description": "Structured workflow for co-authoring docs, specs, proposals, and decision documents with reader testing.",
-      "category": "workflow",
-      "version": "1.0.0",
-      "homepage": "https://github.com/anthropics/skills/tree/main/skills/doc-coauthoring",
-      "downloads": 490000,
-      "rating": 188,
-      "publisher": "Anthropic",
-      "install": {
-        "type": "github",
-        "owner": "anthropics",
-        "repo": "skills",
-        "ref": "main",
-        "path": "skills/doc-coauthoring"
-      }
-    },
-    {
-      "id": "web-artifacts-builder",
-      "name": "web-artifacts-builder",
-      "description": "Build elaborate multi-component HTML artifacts with React, Tailwind, and shadcn/ui — includes init and bundle scripts.",
-      "category": "general",
-      "version": "1.0.0",
-      "homepage": "https://github.com/anthropics/skills/tree/main/skills/web-artifacts-builder",
-      "downloads": 520000,
-      "rating": 192,
-      "publisher": "Anthropic",
-      "install": {
-        "type": "github",
-        "owner": "anthropics",
-        "repo": "skills",
-        "ref": "main",
-        "path": "skills/web-artifacts-builder"
-      }
-    },
-    {
-      "id": "docx",
-      "name": "docx",
-      "description": "Create, read, edit, or manipulate Word documents (.docx / .dotx) — reports, memos, templates, tracked changes, and comments.",
+      "id": "journal-submission",
+      "name": "journal-submission",
+      "description": "选刊、投稿准备与审稿意见回复：期刊匹配、投稿材料清单、cover letter、 逐条 response to reviewers。当用户问投哪个刊、怎么准备投稿、被拒/大修怎么回时使用。",
       "category": "documents",
       "version": "1.0.0",
-      "homepage": "https://github.com/anthropics/skills/tree/main/skills/docx",
-      "downloads": 880000,
-      "rating": 235,
-      "publisher": "Anthropic",
-      "featured": true,
-      "install": {
-        "type": "github",
-        "owner": "anthropics",
-        "repo": "skills",
-        "ref": "main",
-        "path": "skills/docx"
-      }
-    },
-    {
-      "id": "pdf",
-      "name": "pdf",
-      "description": "Read, merge, split, rotate, OCR, fill forms, and create PDFs — any task involving .pdf files.",
-      "category": "documents",
-      "version": "1.0.0",
-      "homepage": "https://github.com/anthropics/skills/tree/main/skills/pdf",
-      "downloads": 910000,
-      "rating": 242,
-      "publisher": "Anthropic",
-      "featured": true,
-      "install": {
-        "type": "github",
-        "owner": "anthropics",
-        "repo": "skills",
-        "ref": "main",
-        "path": "skills/pdf"
-      }
-    },
-    {
-      "id": "pptx",
-      "name": "pptx",
-      "description": "Create, edit, or extract content from PowerPoint decks (.pptx / .potx) — slides, templates, notes, and layouts.",
-      "category": "documents",
-      "version": "1.0.0",
-      "homepage": "https://github.com/anthropics/skills/tree/main/skills/pptx",
-      "downloads": 760000,
-      "rating": 218,
-      "publisher": "Anthropic",
-      "featured": true,
-      "install": {
-        "type": "github",
-        "owner": "anthropics",
-        "repo": "skills",
-        "ref": "main",
-        "path": "skills/pptx"
-      }
-    },
-    {
-      "id": "xlsx",
-      "name": "xlsx",
-      "description": "Open, edit, or create spreadsheets (.xlsx, .csv, .tsv) — formulas, formatting, charts, and financial models.",
-      "category": "documents",
-      "version": "1.0.0",
-      "homepage": "https://github.com/anthropics/skills/tree/main/skills/xlsx",
-      "downloads": 840000,
-      "rating": 226,
-      "publisher": "Anthropic",
-      "install": {
-        "type": "github",
-        "owner": "anthropics",
-        "repo": "skills",
-        "ref": "main",
-        "path": "skills/xlsx"
-      }
-    },
-    {
-      "id": "internal-comms",
-      "name": "internal-comms",
-      "description": "Write internal communications — 3P updates, newsletters, FAQs, status reports, leadership updates, and incident reports.",
-      "category": "workflow",
-      "version": "1.0.0",
-      "homepage": "https://github.com/anthropics/skills/tree/main/skills/internal-comms",
-      "downloads": 470000,
-      "rating": 182,
-      "publisher": "Anthropic",
-      "install": {
-        "type": "github",
-        "owner": "anthropics",
-        "repo": "skills",
-        "ref": "main",
-        "path": "skills/internal-comms"
-      }
-    },
-    {
-      "id": "canvas-design",
-      "name": "canvas-design",
-      "description": "Design polished visual artifacts and canvas layouts — typography, composition, and export-ready graphics.",
-      "category": "creative",
-      "version": "1.0.0",
-      "homepage": "https://github.com/anthropics/skills/tree/main/skills/canvas-design",
-      "downloads": 530000,
-      "rating": 195,
-      "publisher": "Anthropic",
-      "install": {
-        "type": "github",
-        "owner": "anthropics",
-        "repo": "skills",
-        "ref": "main",
-        "path": "skills/canvas-design"
-      }
-    },
-    {
-      "id": "algorithmic-art",
-      "name": "algorithmic-art",
-      "description": "Create generative and algorithmic art with code — patterns, shaders, and reproducible visual outputs.",
-      "category": "creative",
-      "version": "1.0.0",
-      "homepage": "https://github.com/anthropics/skills/tree/main/skills/algorithmic-art",
-      "downloads": 410000,
-      "rating": 176,
-      "publisher": "Anthropic",
-      "install": {
-        "type": "github",
-        "owner": "anthropics",
-        "repo": "skills",
-        "ref": "main",
-        "path": "skills/algorithmic-art"
-      }
-    },
-    {
-      "id": "theme-factory",
-      "name": "theme-factory",
-      "description": "Generate cohesive UI themes — color palettes, typography pairings, and design tokens for apps and artifacts.",
-      "category": "creative",
-      "version": "1.0.0",
-      "homepage": "https://github.com/anthropics/skills/tree/main/skills/theme-factory",
-      "downloads": 390000,
-      "rating": 170,
-      "publisher": "Anthropic",
-      "install": {
-        "type": "github",
-        "owner": "anthropics",
-        "repo": "skills",
-        "ref": "main",
-        "path": "skills/theme-factory"
-      }
-    },
-    {
-      "id": "brand-guidelines",
-      "name": "brand-guidelines",
-      "description": "Apply consistent brand identity — colors, typography, logo usage, and voice across documents and UI.",
-      "category": "creative",
-      "version": "1.0.0",
-      "homepage": "https://github.com/anthropics/skills/tree/main/skills/brand-guidelines",
-      "downloads": 360000,
-      "rating": 165,
-      "publisher": "Anthropic",
-      "install": {
-        "type": "github",
-        "owner": "anthropics",
-        "repo": "skills",
-        "ref": "main",
-        "path": "skills/brand-guidelines"
-      }
-    },
-    {
-      "id": "slack-gif-creator",
-      "name": "slack-gif-creator",
-      "description": "Create GIFs optimized for Slack — size limits, palette reduction, and loop-friendly animations.",
-      "category": "creative",
-      "version": "1.0.0",
-      "homepage": "https://github.com/anthropics/skills/tree/main/skills/slack-gif-creator",
-      "downloads": 280000,
-      "rating": 148,
-      "publisher": "Anthropic",
-      "install": {
-        "type": "github",
-        "owner": "anthropics",
-        "repo": "skills",
-        "ref": "main",
-        "path": "skills/slack-gif-creator"
-      }
-    },
-    {
-      "id": "claude-api",
-      "name": "claude-api",
-      "description": "Integrate the Claude API — messages, tools, streaming, prompt caching, and production integration patterns.",
-      "category": "devops",
-      "version": "1.0.0",
-      "homepage": "https://github.com/anthropics/skills/tree/main/skills/claude-api",
-      "downloads": 720000,
-      "rating": 210,
-      "publisher": "Anthropic",
-      "featured": true,
-      "install": {
-        "type": "github",
-        "owner": "anthropics",
-        "repo": "skills",
-        "ref": "main",
-        "path": "skills/claude-api"
-      }
-    },
-    {
-      "id": "academy-guide",
-      "name": "academy-guide",
-      "description": "Navigate Claude Academy resources — learning paths, exercises, and best practices for effective agent use.",
-      "category": "general",
-      "version": "1.0.0",
-      "homepage": "https://github.com/anthropics/skills/tree/main/skills/academy-guide",
-      "downloads": 320000,
+      "homepage": "",
+      "downloads": 244000,
       "rating": 152,
-      "publisher": "Anthropic",
+      "publisher": "Laji",
       "install": {
-        "type": "github",
-        "owner": "anthropics",
-        "repo": "skills",
-        "ref": "main",
-        "path": "skills/academy-guide"
+        "type": "bundled"
       }
     },
     {
-      "id": "discernment-nudge",
-      "name": "discernment-nudge",
-      "description": "Improve judgment on ambiguous tasks — clarify scope, surface trade-offs, and avoid overconfident answers.",
+      "id": "paper-polish",
+      "name": "paper-polish",
+      "description": "学术论文的润色、改写与结构审阅：摘要、引言逻辑、方法描述、结果叙述、讨论力度、 语言去中式英语。当用户说润色论文、改 abstract、让表达更学术/更 native 时使用。",
+      "category": "documents",
+      "version": "1.0.0",
+      "homepage": "",
+      "downloads": 287000,
+      "rating": 176,
+      "publisher": "Laji",
+      "install": {
+        "type": "bundled"
+      }
+    },
+    {
+      "id": "pdf-toolkit",
+      "name": "pdf-toolkit",
+      "description": "读取、抽取、拆分、合并、旋转、加水印、OCR、导出 PDF；从 PDF 取文字/表格/图片。 当用户给出 PDF 文件、要求提取内容、改页序、压缩、转图片或扫描件转文字时使用。",
+      "category": "documents",
+      "version": "1.0.0",
+      "homepage": "",
+      "downloads": 268000,
+      "rating": 158,
+      "publisher": "Laji",
+      "install": {
+        "type": "bundled"
+      }
+    },
+    {
+      "id": "peer-review",
+      "name": "peer-review",
+      "description": "以审稿人视角评审稿件：方法严谨性、证据充分性、创新点真实性、可复现性， 输出结构化评审意见与推荐决定。当用户要求审稿、评估稿件质量、预判审稿意见时使用。",
+      "category": "documents",
+      "version": "1.0.0",
+      "homepage": "",
+      "downloads": 198000,
+      "rating": 137,
+      "publisher": "Laji",
+      "install": {
+        "type": "bundled"
+      }
+    },
+    {
+      "id": "reference-audit",
+      "name": "reference-audit",
+      "description": "核查参考文献是否真实存在、是否被正确引用、正文编号与文献表是否一一对应， 并统一引用格式。当用户要求查重参考文献、核对引用、梳理文内对应关系时使用。",
+      "category": "documents",
+      "version": "1.0.0",
+      "homepage": "",
+      "downloads": 221000,
+      "rating": 143,
+      "publisher": "Laji",
+      "install": {
+        "type": "bundled"
+      }
+    },
+    {
+      "id": "spreadsheet-workbook",
+      "name": "spreadsheet-workbook",
+      "description": "用 Excel/CSV 做读取、清洗、计算、透视、财务建模与美化，输出可交付的 .xlsx。 当用户上传表格、给出表格路径、要求做报表/清洗数据/写公式/做透视表时使用。",
+      "category": "documents",
+      "version": "1.0.0",
+      "homepage": "",
+      "downloads": 305000,
+      "rating": 172,
+      "publisher": "Laji",
+      "install": {
+        "type": "bundled"
+      }
+    },
+    {
+      "id": "brand-visual-identity",
+      "name": "brand-visual-identity",
+      "description": "建立或整理品牌视觉基础：色彩体系、字体规范、图形语言、版式规则、应用示例。 当用户要做 VI/品牌手册/统一视觉规范，或要求“看起来像一个牌子”时使用。",
+      "category": "creative",
+      "version": "1.0.0",
+      "homepage": "",
+      "downloads": 193000,
+      "rating": 134,
+      "publisher": "Laji",
+      "install": {
+        "type": "bundled"
+      }
+    },
+    {
+      "id": "data-visualization",
+      "name": "data-visualization",
+      "description": "把数据变成能读懂、能决策的图表：选图型、清坐标轴、标注结论、配色与排版。 当用户有一组数字要做图、要解读图表、或要求报表可视化时使用。",
+      "category": "creative",
+      "version": "1.0.0",
+      "homepage": "",
+      "downloads": 259000,
+      "rating": 157,
+      "publisher": "Laji",
+      "install": {
+        "type": "bundled"
+      }
+    },
+    {
+      "id": "ecommerce-visual",
+      "name": "ecommerce-visual",
+      "description": "制作电商主图、详情页、买家秀合图、种草图：卖点提炼、画面结构、尺寸规范与合规。 当用户要求做主图/详情页/商品图或“把商品图做得能卖货”时使用。",
+      "category": "creative",
+      "version": "1.0.0",
+      "homepage": "",
+      "downloads": 214000,
+      "rating": 145,
+      "publisher": "Laji",
+      "install": {
+        "type": "bundled"
+      }
+    },
+    {
+      "id": "html-deliverable",
+      "name": "html-deliverable",
+      "description": "产出单文件 HTML 交付物：报表、仪表盘、一页纸、可交互图表、可打印版。 当用户要求“做个页面/网页/仪表盘/一页纸”或要求把内容做成可直接打开的文件时使用。",
+      "category": "creative",
+      "version": "1.0.0",
+      "homepage": "",
+      "downloads": 236000,
+      "rating": 149,
+      "publisher": "Laji",
+      "install": {
+        "type": "bundled"
+      }
+    },
+    {
+      "id": "image-prompting",
+      "name": "image-prompting",
+      "description": "写文生图提示词并迭代出可用图：主体/构图/光线/风格/约束的写法、负面词、 一致性保持与出图验收。当用户要求生图、批量出视觉素材或修提示词时使用。",
+      "category": "creative",
+      "version": "1.0.0",
+      "homepage": "",
+      "downloads": 348000,
+      "rating": 182,
+      "publisher": "Laji",
+      "install": {
+        "type": "bundled"
+      }
+    },
+    {
+      "id": "media-postprocess",
+      "name": "media-postprocess",
+      "description": "用 ffmpeg 做素材后处理：转码、裁剪、拼接、抽帧、压体积、加字幕、导出平台规格。 当用户要处理视频/音频/图片文件、格式不兼容、体积过大或需批量导出时使用。",
+      "category": "creative",
+      "version": "1.0.0",
+      "homepage": "",
+      "downloads": 165000,
+      "rating": 121,
+      "publisher": "Laji",
+      "install": {
+        "type": "bundled"
+      }
+    },
+    {
+      "id": "poster-design",
+      "name": "poster-design",
+      "description": "设计海报、活动主视觉、宣传单、易拉宝、封面：文案层级、版式网格、配色与出图。 当用户要做海报/KV/展架/活动物料或说“排一版设计”时使用。",
+      "category": "creative",
+      "version": "1.0.0",
+      "homepage": "",
+      "downloads": 276000,
+      "rating": 161,
+      "publisher": "Laji",
+      "install": {
+        "type": "bundled"
+      }
+    },
+    {
+      "id": "slide-deck",
+      "name": "slide-deck",
+      "description": "制作与修改演示文稿（.pptx）：汇报、提案、课程、路演。当用户要求做 PPT、改版式、 把文档转成幻灯片、或要求设计一套 page 结构与视觉风格时使用。",
+      "category": "creative",
+      "version": "1.0.0",
+      "homepage": "",
+      "downloads": 412000,
+      "rating": 195,
+      "publisher": "Laji",
+      "install": {
+        "type": "bundled"
+      }
+    },
+    {
+      "id": "storyboard-video",
+      "name": "storyboard-video",
+      "description": "把脚本变成分镜并落地成短视频/宣传片：镜头表、时长节奏、提示词、素材拼接与成片校验。 当用户要做短视频、宣传片、动画、需要分镜表或“把文案变成视频”时使用。",
+      "category": "creative",
+      "version": "1.0.0",
+      "homepage": "",
+      "downloads": 232000,
+      "rating": 148,
+      "publisher": "Laji",
+      "install": {
+        "type": "bundled"
+      }
+    },
+    {
+      "id": "voiceover-audio",
+      "name": "voiceover-audio",
+      "description": "做配音、旁白、音效与配乐：稿本口语化、语速重音标记、音色选择、音量归一化与混音。 当用户要求配音、做音频稿、加背景音乐或合成旁白时使用。",
+      "category": "creative",
+      "version": "1.0.0",
+      "homepage": "",
+      "downloads": 176000,
+      "rating": 128,
+      "publisher": "Laji",
+      "install": {
+        "type": "bundled"
+      }
+    },
+    {
+      "id": "browser-automation",
+      "name": "browser-automation",
+      "description": "用浏览器完成网页任务：抓数据、填表单、登录后操作、下载文件、跨站跳转。 当用户要求“打开某网页做某事”、批量抓取、自动填表或网页操作时报错时使用。",
       "category": "workflow",
       "version": "1.0.0",
-      "homepage": "https://github.com/anthropics/skills/tree/main/skills/discernment-nudge",
-      "downloads": 250000,
-      "rating": 140,
-      "publisher": "Anthropic",
+      "homepage": "",
+      "downloads": 392000,
+      "rating": 188,
+      "publisher": "Laji",
       "install": {
-        "type": "github",
-        "owner": "anthropics",
-        "repo": "skills",
-        "ref": "main",
-        "path": "skills/discernment-nudge"
+        "type": "bundled"
       }
     },
     {
-      "id": "create-skill",
-      "name": "create-skill",
-      "description": "Write a Laji skill (SKILL.md) the agent loads on demand — .laji/skills/ layout, front matter rules, progressive disclosure.",
+      "id": "content-calendar",
+      "name": "content-calendar",
+      "description": "制定内容日历：选题库、发布节奏、渠道分配、复用路径与效果复盘指标。 当用户要做月度/季度内容规划、选题排期或问“该发什么”时使用。",
       "category": "workflow",
-      "version": "1.1.0",
-      "homepage": "https://cursor.com/docs/skills",
-      "downloads": 540000,
-      "rating": 188,
-      "publisher": "Cursor",
+      "version": "1.0.0",
+      "homepage": "",
+      "downloads": 187000,
+      "rating": 132,
+      "publisher": "Laji",
+      "install": {
+        "type": "bundled"
+      }
+    },
+    {
+      "id": "desktop-computer-use",
+      "name": "desktop-computer-use",
+      "description": "操作 macOS/Windows 桌面上的应用与系统：点按、输入、菜单、快捷键、文件拖放、 窗口管理。当需要驱动 GUI（而非命令行）完成本地操作时使用。",
+      "category": "workflow",
+      "version": "1.0.0",
+      "homepage": "",
+      "downloads": 271000,
+      "rating": 154,
+      "publisher": "Laji",
+      "install": {
+        "type": "bundled"
+      }
+    },
+    {
+      "id": "gui-rpa-recording",
+      "name": "gui-rpa-recording",
+      "description": "把一次手工操作录成可重跑流程：步骤抽取、参数化、异常分支、稳定选择器， 最终沉淀为脚本或技能。当用户说“这个操作每周都要做”“帮我自动化这套流程”时使用。",
+      "category": "workflow",
+      "version": "1.0.0",
+      "homepage": "",
+      "downloads": 158000,
+      "rating": 119,
+      "publisher": "Laji",
+      "install": {
+        "type": "bundled"
+      }
+    },
+    {
+      "id": "multi-platform-rewrite",
+      "name": "multi-platform-rewrite",
+      "description": "把一份内容改写成多个平台版本：公众号、小红书、知乎、微博、短视口播、LinkedIn。 当用户要求“一稿多发”“改成小红书风格”“适配不同平台”时使用。",
+      "category": "workflow",
+      "version": "1.0.0",
+      "homepage": "",
+      "downloads": 252000,
+      "rating": 151,
+      "publisher": "Laji",
+      "install": {
+        "type": "bundled"
+      }
+    },
+    {
+      "id": "short-video-script",
+      "name": "short-video-script",
+      "description": "写短视频脚本：3 秒钩子、口播稿、分镜、标题与封面文案。当用户要写短视频文案、 口播稿、小红书/B 站/快手/视频号脚本或提“前 3 秒怎么说”时使用。",
+      "category": "workflow",
+      "version": "1.0.0",
+      "homepage": "",
+      "downloads": 335000,
+      "rating": 178,
+      "publisher": "Laji",
+      "install": {
+        "type": "bundled"
+      }
+    },
+    {
+      "id": "web-app-testing",
+      "name": "web-app-testing",
+      "description": "对 Web 应用做验收测试：主流程跑通、边界与异常、控制台报错、响应式与可访问性。 当用户要求测试页面/验收功能/检查改完有没有坏时使用。",
+      "category": "workflow",
+      "version": "1.0.0",
+      "homepage": "",
+      "downloads": 205000,
+      "rating": 139,
+      "publisher": "Laji",
+      "install": {
+        "type": "bundled"
+      }
+    },
+    {
+      "id": "wechat-article",
+      "name": "wechat-article",
+      "description": "写公众号长文与品牌稿：选题角度、开头钩子、分节结构、金句与排版节奏， 含标题与小标题体系。当用户要写公众号文章、品牌故事、深度稿件时使用。",
+      "category": "workflow",
+      "version": "1.0.0",
+      "homepage": "",
+      "downloads": 288000,
+      "rating": 164,
+      "publisher": "Laji",
       "install": {
         "type": "bundled"
       }
@@ -739,41 +355,209 @@
     {
       "id": "create-rule",
       "name": "create-rule",
-      "description": "Write persistent guidance for Laji — .laji/rules/ files, how they are injected, and why globs/alwaysApply do nothing there.",
-      "category": "workflow",
-      "version": "1.1.0",
-      "homepage": "https://cursor.com/docs/skills",
-      "downloads": 480000,
-      "rating": 180,
-      "publisher": "Cursor",
+      "description": "Write persistent guidance rules for Laji. Use when the user wants to create a rule, add coding standards, pin project conventions, or asks where rules live (.laji/rules/, not .cursor/rules/ or AGENTS.md).",
+      "category": "general",
+      "version": "1.0.0",
+      "homepage": "",
+      "downloads": 50000,
+      "rating": 50,
+      "publisher": "Laji",
       "install": {
         "type": "bundled"
       }
     },
     {
-      "id": "babysit",
-      "name": "babysit",
-      "description": "Keep a PR merge-ready — triage review comments, resolve conflicts, and fix CI in a loop until green.",
-      "category": "workflow",
+      "id": "create-skill",
+      "name": "create-skill",
+      "description": "Author a Laji skill (SKILL.md) that the agent loads on demand. Use when creating a new skill, asking where skills live (.laji/skills/), or asking how SKILL.md front matter and progressive loading work.",
+      "category": "general",
       "version": "1.0.0",
-      "homepage": "https://cursor.com/docs/skills",
-      "downloads": 310000,
-      "rating": 158,
-      "publisher": "Cursor",
+      "homepage": "",
+      "downloads": 50000,
+      "rating": 50,
+      "publisher": "Laji",
       "install": {
         "type": "bundled"
       }
     },
     {
-      "id": "split-to-prs",
-      "name": "split-to-prs",
-      "description": "Split current work into small reviewable PRs — plan slices, preserve dirty work, stage named files only.",
+      "id": "desktop-ui-debug",
+      "name": "desktop-ui-debug",
+      "description": "调试本地桌面应用（尤其 Electron 应用、宿主/插件独立客户端）的界面与启动链路。当出现以下任一情况时使用：按钮/入口/菜单/磁贴不出现、插件已安装却找不到独立客户端、窗口白屏或加载到错误页面、子进程/独立应用拉起失败或启动后崩溃、界面文案/布局/状态与预期不符、需要核对安装产物包/注册表/清单/运行日志/源码 IPC 与渲染条件链路，或需要通过桌面自动化（GCU / omni_device_use）发现应用、绑定窗口、读 AX 控件树定位元素、截图取证、点击/输入做端到端复验。覆盖进程、产物包、数据登记、源码链路、运行时五个层面的定位方法与修复后闭环验证。纯网页/线上站点排查走 browser-use，不在本技能范围。",
       "category": "workflow",
       "version": "1.0.0",
-      "homepage": "https://cursor.com/docs/skills",
-      "downloads": 290000,
+      "homepage": "",
+      "downloads": 50000,
+      "rating": 50,
+      "publisher": "Laji",
+      "install": {
+        "type": "bundled"
+      }
+    },
+    {
+      "id": "canvas-design",
+      "name": "canvas-design",
+      "description": "按设计哲学创作原创静态视觉：海报、封面、插画、宣传图，输出 .png/.pdf。当用户要海报或平面设计稿时使用，不模仿既有艺术家风格。",
+      "category": "creative",
+      "version": "1.0.0",
+      "homepage": "https://github.com/anthropics/skills",
+      "downloads": 268000,
+      "rating": 161,
+      "publisher": "Anthropic",
+      "install": {
+        "type": "bundled"
+      }
+    },
+    {
+      "id": "algorithmic-art",
+      "name": "algorithmic-art",
+      "description": "用 p5.js 写生成艺术：种子随机、流场、粒子系统，带可交互参数面板。当用户要代码生成艺术、生成式画面、算法绘画时使用。",
+      "category": "creative",
+      "version": "1.0.0",
+      "homepage": "https://github.com/anthropics/skills",
+      "downloads": 197000,
+      "rating": 143,
+      "publisher": "Anthropic",
+      "install": {
+        "type": "bundled"
+      }
+    },
+    {
+      "id": "frontend-design",
+      "name": "frontend-design",
+      "description": "前端视觉设计指导：先定审美方向与字体层级，避开模板化默认样式。当用户要新建界面、改造现有 UI 或提升设计质感时使用。",
+      "category": "creative",
+      "version": "1.0.0",
+      "homepage": "https://github.com/anthropics/skills",
+      "downloads": 284000,
+      "rating": 168,
+      "publisher": "Anthropic",
+      "install": {
+        "type": "bundled"
+      }
+    },
+    {
+      "id": "theme-factory",
+      "name": "theme-factory",
+      "description": "为幻灯片、文档、报告、HTML 落地页套统一主题：10 套预设配色与字体组合，也可即时生成新主题。当交付物需要统一视觉风格时使用。",
+      "category": "creative",
+      "version": "1.0.0",
+      "homepage": "https://github.com/anthropics/skills",
+      "downloads": 176000,
+      "rating": 138,
+      "publisher": "Anthropic",
+      "install": {
+        "type": "bundled"
+      }
+    },
+    {
+      "id": "slack-gif-creator",
+      "name": "slack-gif-creator",
+      "description": "制作适配 Slack 的动图 GIF：尺寸、帧率、体积约束，含校验脚本与动画思路。当用户要 Slack 用的 GIF 时使用。",
+      "category": "creative",
+      "version": "1.0.0",
+      "homepage": "https://github.com/anthropics/skills",
+      "downloads": 92000,
+      "rating": 112,
+      "publisher": "Anthropic",
+      "install": {
+        "type": "bundled"
+      }
+    },
+    {
+      "id": "web-artifacts-builder",
+      "name": "web-artifacts-builder",
+      "description": "用 React + Tailwind + shadcn/ui 构建多组件 HTML 产物：初始化仓库、开发、打包成单文件。当需要状态管理、路由或组件库的复杂前端产物时使用。",
+      "category": "devops",
+      "version": "1.0.0",
+      "homepage": "https://github.com/anthropics/skills",
+      "downloads": 231000,
       "rating": 152,
-      "publisher": "Cursor",
+      "publisher": "Anthropic",
+      "install": {
+        "type": "bundled"
+      }
+    },
+    {
+      "id": "mcp-builder",
+      "name": "mcp-builder",
+      "description": "构建高质量 MCP Server：工具设计、错误处理、评测。Python FastMCP 或 Node/TypeScript SDK。当要把外部 API 或服务接给 LLM 用时使用。",
+      "category": "devops",
+      "version": "1.0.0",
+      "homepage": "https://github.com/anthropics/skills",
+      "downloads": 205000,
+      "rating": 147,
+      "publisher": "Anthropic",
+      "install": {
+        "type": "bundled"
+      }
+    },
+    {
+      "id": "claude-api",
+      "name": "claude-api",
+      "description": "Claude API / Anthropic SDK 参考：模型 ID、定价、参数、流式、工具调用、缓存、token 计数、模型迁移。当代码涉及 Claude/Anthropic，或要选模型、算成本、调试 tool call 时使用。",
+      "category": "devops",
+      "version": "1.0.0",
+      "homepage": "https://github.com/anthropics/skills",
+      "downloads": 312000,
+      "rating": 173,
+      "publisher": "Anthropic",
+      "install": {
+        "type": "bundled"
+      }
+    },
+    {
+      "id": "doc-coauthoring",
+      "name": "doc-coauthoring",
+      "description": "结构化协作写长文：上下文收集 → 迭代重构 → 读者视角验证。当用户要写提案、技术规格、决策文档时使用。",
+      "category": "documents",
+      "version": "1.0.0",
+      "homepage": "https://github.com/anthropics/skills",
+      "downloads": 184000,
+      "rating": 141,
+      "publisher": "Anthropic",
+      "install": {
+        "type": "bundled"
+      }
+    },
+    {
+      "id": "internal-comms",
+      "name": "internal-comms",
+      "description": "内部沟通写作：3P 更新、公司简报、FAQ、状态汇报、事故复盘、项目进展，按公司惯用格式产出。当用户要写对内通报时使用。",
+      "category": "documents",
+      "version": "1.0.0",
+      "homepage": "https://github.com/anthropics/skills",
+      "downloads": 167000,
+      "rating": 133,
+      "publisher": "Anthropic",
+      "install": {
+        "type": "bundled"
+      }
+    },
+    {
+      "id": "discernment-nudge",
+      "name": "discernment-nudge",
+      "description": "给出实质性回答后追加 2–3 个针对性追问，帮用户核查事实、检验假设、发现缺失上下文。每次对话最多一次。",
+      "category": "workflow",
+      "version": "1.0.0",
+      "homepage": "https://github.com/anthropics/skills",
+      "downloads": 139000,
+      "rating": 126,
+      "publisher": "Anthropic",
+      "install": {
+        "type": "bundled"
+      }
+    },
+    {
+      "id": "skill-creator",
+      "name": "skill-creator",
+      "description": "创建、修改、评估 skill：写 SKILL.md、跑 eval、做基准对比、优化 description 提升触发准确率。当用户要做或改技能时使用。",
+      "category": "workflow",
+      "version": "1.0.0",
+      "homepage": "https://github.com/anthropics/skills",
+      "downloads": 297000,
+      "rating": 176,
+      "publisher": "Anthropic",
       "install": {
         "type": "bundled"
       }

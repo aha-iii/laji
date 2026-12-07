@@ -3,6 +3,11 @@
 // assembly from the Monaco editor context, and approval notifications.
 
 import { describe, expect, it, vi } from "vitest";
+import * as fs from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
+
+import { WorkspaceFiles } from "../src/main/files";
 
 import type { DaemonClient, RunStreamHandlers } from "@laji/client-core/daemon/client";
 import type { HostToWebview } from "@laji/client-core/shared/messages";
@@ -54,6 +59,20 @@ function queuedOf(controller: DesktopSessionController): Array<{ id: string; pro
 
 const CONNECTED: ConnectionState = { status: "connected", version: "0.1.0", socketPath: "unix:/tmp/s", detail: null };
 
+/**
+ * Real workspace directory for the open-file cases: `openFile` only pushes a document for a
+ * path that exists on disk, so a fake `/w/one` would now (rightly) be reported as missing.
+ */
+function tempWorkspace(files: Record<string, string>): string {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "laji-ws-"));
+  for (const [rel, body] of Object.entries(files)) {
+    const abs = path.join(root, rel);
+    fs.mkdirSync(path.dirname(abs), { recursive: true });
+    fs.writeFileSync(abs, body);
+  }
+  return root;
+}
+
 function runSummary(over: Partial<RunSummaryProto>): RunSummaryProto {
   return {
     run_id: "run-1",
@@ -82,6 +101,8 @@ function harness(
     model?: SessionSettings["model"];
     /** 覆盖 `desktopSettings()`（例如把 `parallelQueueMode` 钉在回滚档）。 */
     desktopSettings?: Partial<typeof DEFAULT_SETTINGS>;
+    /** 真实工作区目录：主进程的 `matchWorkspaceFile` 靠它解析正文里的短路径。 */
+    workspaceRoot?: string;
   } = {},
 ) {
   const posted: HostToWebview[] = [];
@@ -170,6 +191,8 @@ function harness(
     confirm: async () => true,
     readWorkspaceFile: over.readWorkspaceFile ?? (async () => "current content\n"),
     searchWorkspaceFiles: async () => ["src/a.ts"],
+    matchWorkspaceFile: async (rel, anchors) =>
+      new WorkspaceFiles().matchFileLoose(over.workspaceRoot ?? "/w/one", rel, anchors ?? []),
     recordUsage: (entry) => usage.push(entry),
   };
   const memory = {
@@ -1048,6 +1071,27 @@ describe("workspace switching", () => {
     expect(h.posted.some((m) => m.type === "init" && m.resetSession)).toBe(false);
   });
 
+  it("setWorkspace bundles a restoring frame that already names the remembered session", () => {
+    const h = harness();
+    h.sessions.set("/w/two", {
+      mode: "ask",
+      modelId: null,
+      parentRunId: "run-9",
+      selectedSessionRootRunId: "run-9",
+    });
+    h.posted.length = 0;
+
+    expect(h.controller.setWorkspace("/w/two", "two")).toBe(true);
+
+    const init = h.posted.find((m) => m.type === "init");
+    expect(init?.type).toBe("init");
+    if (init?.type !== "init") throw new Error("expected init");
+    // 空 draft 帧会把渲染端整块时间线清掉（恢复一旦失败就再也回不来），
+    // 这一帧必须是「正在打开 run-9」。
+    expect(init.sessionView?.sessionRootRunId).toBe("run-9");
+    expect(init.sessionView?.phase).not.toBe("draft");
+  });
+
   it("merges a follow-up on a stray draft into an existing bound session cache", async () => {
     let n = 0;
     const h = harness({
@@ -1725,9 +1769,47 @@ describe("desktop-only message handling", () => {
 
   it("relays a file open request to the Monaco panel", async () => {
     const h = harness();
-    h.controller.setWorkspace("/w/one", "one");
+    h.controller.setWorkspace(tempWorkspace({ "src/a.ts": "// a\n" }), "one");
     await h.controller.handle({ type: "openFile", path: "src/a.ts" });
     expect(h.desktop.at(-1)).toEqual({ type: "openFile", path: "src/a.ts" });
+  });
+
+  it("resolves a chip relative to the session directory the run wrote into", async () => {
+    // bug4: the conclusion said `rev-1/decision-backlog.md` while the pipeline wrote it into
+    // its own session directory; both sessions repeat that layout, so a suffix match is
+    // ambiguous and the literal root path does not exist.
+    const root = tempWorkspace({
+      "output/sessions/SESSION-OLD/rev-1/decision-backlog.md": "old\n",
+      "output/sessions/SESSION-NEW/rev-1/decision-backlog.md": "new\n",
+    });
+    const h = harness({ workspaceRoot: root });
+    h.controller.setWorkspace(root, "one");
+    await h.controller.send("run the pipeline", "auto", "", { attachActiveFile: false, attachSelection: false });
+    emit(h.streams[0]!, {
+      event_seq: 1,
+      timestamp_ms: 1,
+      payload: "tool_started",
+      tool_started: {
+        call_id: "c1",
+        tool_name: "builtin:run_terminal",
+        arguments_json: JSON.stringify({ command: "pd run --out-dir output/sessions/SESSION-NEW" }),
+        preview: "",
+      },
+    } as unknown as RunEventProto);
+    await h.controller.handle({ type: "openFile", path: "rev-1/decision-backlog.md" });
+    expect(h.desktop.at(-1)).toEqual({
+      type: "openFile",
+      path: "output/sessions/SESSION-NEW/rev-1/decision-backlog.md",
+    });
+  });
+
+  it("reports a chip that resolves nowhere instead of opening an empty document", async () => {
+    const root = tempWorkspace({ "src/a.ts": "// a\n" });
+    const h = harness({ workspaceRoot: root });
+    h.controller.setWorkspace(root, "one");
+    await h.controller.handle({ type: "openFile", path: "ghost/file.ts" });
+    expect(h.desktop.at(-1)).toBeUndefined();
+    expect(h.posted.at(-1)).toEqual({ type: "notice", level: "error", message: "找不到这个文件：ghost/file.ts" });
   });
 
   it("sends a plan decision as ApproveTool with the edited text and mirrors it locally", async () => {
@@ -1882,7 +1964,7 @@ describe("desktop-only message handling", () => {
     const h = harness({
       checkpointFile: async () => ({ exists_before: true, content: new Uint8Array(), truncated: false, too_large: true }),
     });
-    h.controller.setWorkspace("/w/one", "one");
+    h.controller.setWorkspace(tempWorkspace({ "big.bin": "binary\n" }), "one");
     await h.controller.send("edit big", "auto", "", { attachActiveFile: false, attachSelection: false });
     emit(h.streams[0]!, filesChangedSummary(7, "cp-1", ["big.bin"]));
 
@@ -1892,7 +1974,7 @@ describe("desktop-only message handling", () => {
 
   it("does not query a checkpoint for a file no run touched", async () => {
     const h = harness();
-    h.controller.setWorkspace("/w/one", "one");
+    h.controller.setWorkspace(tempWorkspace({ "src/untouched.ts": "// t\n" }), "one");
     await h.controller.send("look around", "auto", "", { attachActiveFile: false, attachSelection: false });
     emit(h.streams[0]!, filesChangedSummary(7, "cp-1", ["src/a.ts"]));
     await new Promise((r) => setTimeout(r, 0));

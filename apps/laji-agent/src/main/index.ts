@@ -88,6 +88,7 @@ import { runScheduledJobFire } from "./scheduled-job-runner";
 import { ScheduledJobTicker } from "./scheduled-job-ticker";
 import { ScheduledJobsStore } from "./scheduled-jobs-store";
 import { EditorWindowManager } from "./editor-windows";
+import { createZaomengController } from "./zaomeng-window";
 import { createMainWindow, installContentSecurityPolicy, applyTitleBarOverlay } from "./window";
 import { maybeAutoSeedWorkbenchDemo } from "./workbench-demo-seed";
 import { TimelineCacheStore } from "./timeline/timeline-cache";
@@ -203,6 +204,15 @@ installBlockedProgramGuard();
 app.setName("Laji Agent");
 if (platform === "win32") {
   app.setAppUserModelId("com.nerve.laji.agent");
+}
+
+/**
+ * 隔离测试实例：`LAJI_USER_DATA` 指向独立目录时，userData、单实例锁、settings/config
+ * 都跟着走，第二个客户端可以和日常实例并存而不互相覆盖。
+ */
+const userDataOverride = process.env.LAJI_USER_DATA?.trim();
+if (userDataOverride) {
+  app.setPath("userData", userDataOverride);
 }
 
 if (!app.requestSingleInstanceLock()) {
@@ -785,6 +795,12 @@ async function main(): Promise<void> {
       }
       approvalToastRef.enqueue(request);
     },
+    /** 提问 / 计划 / 模式切换：同样只在主窗不前台时提示，卡上不内联选项。 */
+    notifyAttention: (prompt) => {
+      const w = window();
+      if (w?.isFocused()) return;
+      approvalToastRef?.enqueue(prompt);
+    },
     confirm: async (message, okLabel) => {
       const options = { type: "warning" as const, buttons: [okLabel, "Cancel"], defaultId: 1, cancelId: 1, message: "Laji", detail: message };
       const w = window();
@@ -819,11 +835,11 @@ async function main(): Promise<void> {
       const cap = Math.min(200, Math.max(1, Math.floor(limit)));
       return (await files.search(root, query, cap)).map((m) => m.path);
     },
-    matchWorkspaceFile: async (rel) => {
+    matchWorkspaceFile: async (rel, anchors) => {
       const root = store.currentWorkspace?.path;
       if (!root) return null;
       try {
-        return await files.matchFile(root, rel);
+        return await files.matchFileLoose(root, rel, anchors ?? []);
       } catch {
         return null;
       }
@@ -999,6 +1015,15 @@ async function main(): Promise<void> {
   });
   editorWindowsRef = editorWindows;
 
+  const zaomengWindow = createZaomengController({
+    distDir: DIST_DIR,
+    devServerUrl: DEV_SERVER_URL,
+    iconPath,
+    theme: () => resolveTheme(store.settings.theme, nativeTheme.shouldUseDarkColors),
+    agentWindow: window,
+    log: log.child("zaomeng"),
+  });
+
   /**
    * 首帧皮肤就绪信号（renderer → main 的 `ui:ready`）：渲染层应用完持久化的 settings
    * 并把皮肤包 CSS 注入完之后上报一次。主窗口必须等这个信号才显示 —— 否则会先画
@@ -1088,6 +1113,8 @@ async function main(): Promise<void> {
     applyChromeTheme,
     onUiReady: markUiReady,
     editorWindows,
+    openZaomeng: () => zaomengWindow.open(),
+    isZaomengTrusted: (sender) => zaomengWindow.isTrusted(sender),
     appRoot: APP_ROOT,
     log: log.child("ipc"),
     startSnip: () => snipRef?.open() ?? Promise.resolve(),
@@ -1122,15 +1149,24 @@ async function main(): Promise<void> {
   // 会话消息只观察不回写：桌宠联动是旁路，失败不影响会话投递。
   // 每条都带当前任务标签（会话标题），桌宠才能说出「在做什么」而不只是「在忙」。
   hub.observeSession((msg) => dshPetRef?.push({ ...msg, task: controller.currentTaskLabel() }));
-  // 审批在任意来源被决定（卡片 / 快捷键 / daemon 超时）后，通知窗里那条同步出栈。
+  // 审批在任意来源被决定（卡片 / 快捷键 / daemon 超时）后，通知窗里那条同步出栈；
+  // 提问 / 计划 / 模式切换在主窗里处理完同样要收掉应用外那一条。
   hub.observeSession((msg) => {
-    if (msg.type === "approvalDecided") approvalToastRef?.dismiss(msg.callId);
+    if (
+      msg.type === "approvalDecided"
+      || msg.type === "questionsDecided"
+      || msg.type === "planDecided"
+      || msg.type === "modeSwitchDecided"
+    ) {
+      approvalToastRef?.dismiss(msg.callId);
+    }
   });
   approvalToastRef = createApprovalToastController({
     distDir: DIST_DIR,
     devServerUrl: DEV_SERVER_URL,
     log: log.child("approval-toast"),
     locale: () => store.settings.locale,
+    theme: () => resolveTheme(store.settings.theme, nativeTheme.shouldUseDarkColors),
     // 贴主窗所在显示器的右下角：副屏办公时不把通知丢到主屏。
     workArea: () => {
       const w = window();

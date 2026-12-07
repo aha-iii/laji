@@ -22,7 +22,7 @@ describe("parseCatalogDoc", () => {
     const text = fs.readFileSync(catalogPath, "utf8");
     const doc = parseCatalogDoc(text);
     expect(doc.skills.length).toBeGreaterThanOrEqual(24);
-    expect(doc.skills.some((s) => s.id === "wsl-go")).toBe(true);
+    expect(doc.skills.some((s) => s.id === "slide-deck")).toBe(true);
   });
 });
 
@@ -37,10 +37,10 @@ describe("mergeMarketEntries", () => {
       path: "",
     }));
     const merged = mergeMarketEntries(bundled, remote);
-    const wsl = merged.find((s) => s.id === "wsl-go");
+    const wsl = merged.find((s) => s.id === "slide-deck");
     expect(wsl?.description).toBe("remote description");
     expect(wsl?.catalog).toBe("remote");
-    expect(wsl?.dir).toContain("wsl-go");
+    expect(wsl?.dir).toContain("slide-deck");
   });
 
   it("reports mixed catalog when both sources present", () => {
@@ -76,8 +76,8 @@ describe("SkillHub.loadCatalog", () => {
     const { status, entries } = await hub.loadCatalog(true);
     expect(status.ok).toBe(true);
     expect(entries.length).toBeGreaterThanOrEqual(24);
-    expect(entries.some((s) => s.id === "brainstorming" && s.publisher === "Superpowers")).toBe(true);
-    expect(entries.some((s) => s.id === "mcp-builder" && s.publisher === "Anthropic")).toBe(true);
+    expect(entries.some((s) => s.id === "docx-authoring" && s.publisher === "Laji")).toBe(true);
+    expect(entries.some((s) => s.id === "slide-deck" && s.publisher === "Laji")).toBe(true);
     expect(fs.existsSync(skillHubCatalogCachePath())).toBe(true);
   });
 });

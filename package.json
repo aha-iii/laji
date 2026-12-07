@@ -10,6 +10,7 @@
     "build:win:pet": "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe -ExecutionPolicy Bypass -File apps/laji-agent/scripts/build-win.ps1 -WithPet",
     "build:win:no-restart": "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe -ExecutionPolicy Bypass -File apps/laji-agent/scripts/build-win.ps1 -NoAutoRestart",
     "build:pet": "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe -ExecutionPolicy Bypass -File scripts/build-pet.ps1",
+    "build:cu": "bash scripts/build-computer-use-helper.sh",
     "build:pet:bundle": "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe -ExecutionPolicy Bypass -File scripts/build-pet-bundle.ps1",
     "build:pet:bundle:all": "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe -ExecutionPolicy Bypass -File scripts/build-pet-bundle.ps1 -BuildPet -BuildAgent",
     "vscode:deps": "node scripts/vscode/npm-run.js deps",
@@ -40,7 +41,8 @@
     "packages/vs-tree",
     "apps/desktop",
     "apps/laji-agent",
-    "apps/laji-editor"
+    "apps/laji-editor",
+    "apps/zaomeng"
   ],
   "devDependencies": {
     "concurrently": "^10.0.5"

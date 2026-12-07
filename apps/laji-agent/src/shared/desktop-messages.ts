@@ -34,6 +34,7 @@ import type { SkinPackCard, SkinWallpaperDto } from "./skin-pack";
 import type { DesktopSettings } from "./settings";
 import type { RecentWorkspace, WorkspaceSession } from "./state";
 import type { StudioModelConfig } from "./studio-models";
+import type { WorkbenchModelsFile } from "./workbench-models";
 import type { UsageGroupBy, UsageReport } from "./usage";
 
 export const IPC_CHANNELS = {
@@ -791,6 +792,8 @@ export interface PluginCard {
    * 收上来的，所以单独一个字段，卡片上直接报名字。
    */
   bridgeTools?: string[];
+  /** 内嵌的独立客户端产物（可脱离宿主启动）；空或缺省 = 无。 */
+  standalone?: { id: string; name: string; executable: string; icon?: string }[];
   /** 逐条贡献明细（名称 + 一句话说明），详情页据此列出「它带来什么」。 */
   items: PluginContributionItem[];
   /**
@@ -1175,6 +1178,8 @@ export interface UsageQuery {
 
 export interface DesktopInvokeMap {
   "app:info": { params: Record<string, never>; result: AppInfo };
+  /** Open (or focus the existing) standalone Zaomeng AI client window. */
+  "zaomeng:open": { params: Record<string, never>; result: null };
   "workspace:state": { params: Record<string, never>; result: WorkspaceState };
   /** Native directory dialog; null when dismissed. Opening is a separate step so the renderer can confirm. */
   "workspace:pick": { params: Record<string, never>; result: string | null };
@@ -1190,6 +1195,14 @@ export interface DesktopInvokeMap {
   "studio:models": { params: { specId: string }; result: StudioModelConfig };
   /** 写回清单；同时把 daemon 的 profile 段补成最新（含 key 推送）。 */
   "studio:models:save": { params: { specId: string; config: StudioModelConfig }; result: StudioModelConfig };
+  /**
+   * 工作台自己的模型池（生图 / 视频 / 文本三类共用一份清单，全局一份不按工作室分）。
+   *
+   * 与 `studio:models` 不是一回事：那份是给 daemon 的 profile 清单，只在对话里可用；
+   * 工作台出图出片走主进程直连 provider，得按「用途」分开记。
+   */
+  "studio:wbModels": { params: Record<string, never>; result: WorkbenchModelsFile };
+  "studio:wbModels:save": { params: { config: WorkbenchModelsFile }; result: WorkbenchModelsFile };
   "workspace:open": { params: { path: string }; result: WorkspaceState };
   "workspace:remove": { params: { path: string }; result: WorkspaceState };
   /** Sidebar drag reorder; workbench (if any) stays pinned first. */
@@ -1622,6 +1635,11 @@ export interface DesktopInvokeMap {
   "plugins:pickInstall": { params: Record<string, never>; result: string | null };
   /** Install from local directory containing laji.plugin.toml. */
   "plugins:installPath": { params: { sourcePath: string; skin?: string }; result: PluginActionResult };
+  /** 唤起插件内嵌的独立客户端产物（脱离宿主启动）。 */
+  "plugins:openStandalone": {
+    params: { id: string; standaloneId?: string };
+    result: { name: string; executable: string };
+  };
   /** Daemon view of plugins-registry.json; null when RPC unavailable. */
   "plugins:runtime": { params: Record<string, never>; result: PluginRuntimeView | null };
   "experts:list": { params: Record<string, never>; result: ExpertListView };
@@ -1800,20 +1818,28 @@ export interface DesktopInvokeMap {
   "studio:generate": {
     params: {
       prompt: string;
+      /** 出图 / 出片 / 出音：省略按出片（老调用方不用改）。 */
+      kind?: "image" | "video" | "audio";
       model?: string;
       duration?: number;
-      resolution?: "480p" | "720p" | "1080p";
+      resolution?: "480p" | "720p" | "1080p" | "4K";
+      /** 用户选的帧率：界面上选什么就发什么，主进程照它算帧数。 */
+      fps?: number;
       aspectRatio?: "16:9" | "9:16" | "1:1" | "21:9" | "4:3" | "3:4";
       filename?: string;
       /** 参考素材（工作区相对路径）：按 refMode 当首帧/尾帧/参考图。 */
       refs?: string[];
       /** 参考模式（首帧/尾帧/全能参考/风格参考），决定 refs 怎么进请求。 */
       refMode?: string;
+      /** 尾帧图（工作区相对路径）：让这一条收在指定画面上。 */
+      lastFrame?: string;
       /**
        * 调用方给的 job id：心跳和取消都靠它对上号。
        * 省略时主进程自己生成一个，结果里回传。
        */
       jobId?: string;
+      /** 当前短剧的素材目录名（名称-id）：产物落到 `产物/<它>/`。 */
+      dramaDir?: string;
     };
     result: {
       ok: boolean;
@@ -1835,12 +1861,134 @@ export interface DesktopInvokeMap {
     result: { ok: boolean; canceled: boolean };
   };
   /**
+   * 现在还在断的生成单 id。
+   *
+   * 界面从创作台/别的皮肤切回对话时，心跳可能已经断了一拍：拿这个问一句就能分清
+   * 「主进程真的还在跑」和「记录里挂着 running 但早就没了」，不必靠猜。
+   */
+  "studio:active": {
+    params: Record<string, never>;
+    result: string[];
+  };
+  /**
+   * 最近这些生成单的结局账本（按时间倒序）。
+   *
+   * 生成是主进程在跑、产物也是它写的；渲染进程刷新（切皮肤、热更、重开窗口）就丢了
+   * 那次 IPC 的返回值，界面只能把记录标成「中断」。重进对话时用它把已落盘的成片认回来。
+   * 账本读不出来时返回空数组——认不回来最多是重跑一版，不该把界面卡住。
+   */
+  "studio:results": {
+    params: Record<string, never>;
+    result: StudioJobResult[];
+  };
+  /**
+   * 局部重拍：抽一帧、按指令改、有蒙版就只贴回选区。
+   *
+   * 回来的 `composedRel` 直接当首帧喂给生成，新产物落成这一镜的新版本，旧版不覆盖。
+   */
+  "studio:reframe": {
+    params: {
+      shotId: string;
+      videoRel?: string;
+      atSec?: number;
+      frameRel?: string;
+      instruction: string;
+      /** 蒙版 PNG data URL：白=重画，黑=保留原样。不传就是整帧重画。 */
+      maskDataUrl?: string;
+      model?: string;
+      resolution?: "480p" | "720p" | "1080p" | "4K";
+      aspectRatio?: "16:9" | "9:16" | "1:1" | "21:9" | "4:3" | "3:4";
+      refs?: string[];
+      dir?: string;
+    };
+    result: {
+      ok: boolean;
+      frameRel?: string;
+      editedRel?: string;
+      composedRel?: string;
+      error?: string;
+      canceled?: boolean;
+    };
+  };
+  /**
+   * 关键帧：一镜先出首帧/尾帧两张图，再拿它们驱动视频。
+   *
+   * 已经出过的（`firstRel`/`lastRel` 非空）会跳过，所以这个接口可以反复调，
+   * 只补缺的那张。单张失败不阻断整批，失败明细原样带回去。
+   */
+  "studio:keyframes": {
+    params: {
+      shots: {
+        id: string;
+        prompt: string;
+        /** 结尾时画面变在哪里；不给就只出首帧 */
+        change?: string;
+        firstRel?: string;
+        lastRel?: string;
+      }[];
+      style?: string;
+      model?: string;
+      resolution?: "480p" | "720p" | "1080p" | "4K";
+      aspectRatio?: "16:9" | "9:16" | "1:1" | "21:9" | "4:3" | "3:4";
+      refs?: string[];
+      jobId?: string;
+    };
+    result: {
+      done: { id: string; firstRel?: string; lastRel?: string }[];
+      failed: { id: string; kind: "first" | "last"; error: string }[];
+      canceled?: boolean;
+    };
+  };
+  /**
+   * 把一集的镜头按顺序拼成一条成片。
+   *
+   * 没出片的镜头直接跳过（不报错），`skipped` 里指名道姓带回去；
+   * 分辨率/画幅跟生成时一致时镜头尺寸不齐也能对齐补齐。
+   */
+  "studio:concat": {
+    params: {
+      parts?: string[];
+      filename?: string;
+      /** 成片画布：跟生成时的分辨率/画幅一致，镜头尺寸不齐时按它补齐 */
+      resolution?: string;
+      aspectRatio?: string;
+    };
+    result: {
+      ok: boolean;
+      relPath?: string;
+      bytes?: number;
+      parts?: number;
+      skipped?: string[];
+      note?: string;
+      error?: string;
+    };
+  };
+  /**
+   * 生成队列的当下快照：排在前面的还有几个、当前跑到哪、还剩多久。
+   *
+   * ETA 是按实测「秒/帧」标定算的，不是按条数凑的百分比——本地出片一动就是几分钟，
+   * 一个假的百分比比不给还难受。
+   */
+  "studio:queue": {
+    /** action 不给就是只读快照；pause/resume 是按住/放开后面的单。 */
+    params: { action?: "pause" | "resume" };
+    result: { running?: string; queued: string[]; etaMs: number | null; paused?: boolean };
+  };
+  /**
    * 创造模式的上传入口：弹系统文件对话框，选中的素材复制进工作区 `素材/`。
    *
    * 取消时 `canceled: true` 且 `items` 为空 —— 界面据此什么都不做，别把取消当失败报错。
    */
   "studio:pickUpload": {
-    params: { accept?: StudioAccept };
+    params: { accept?: StudioAccept; dramaDir?: string };
+    result: StudioUploadResult;
+  };
+  /**
+   * 粘贴 / 拖放进来的文件：没有磁盘路径，直接把字节交给主进程写进 `素材/`。
+   * 和 `studio:pickUpload` 回同一份结果，界面处理不用分两套。
+   */
+  "studio:importFiles": {
+    params: { files: { name: string; dataBase64: string }[]; accept?: StudioAccept; dramaDir?: string };
     result: StudioUploadResult;
   };
   /**
@@ -1849,8 +1997,38 @@ export interface DesktopInvokeMap {
    * 按修改时间新→旧排好，界面只管分组和筛选，不再自己扫目录。
    */
   "studio:assets": {
-    params: Record<string, never>;
+    params: { dramaDir?: string };
     result: StudioAssetItem[];
+  };
+  /**
+   * 智能导入角色包：选一个 zip 或一个文件夹，里面按人名分目录，一次把角色卡建好。
+   * 图片会落进 `素材/<名称-id>/角色/<名字>/`，回来的是可以直接上卡的数据。
+   */
+  "studio:importCastPack": {
+    params: { dramaDir?: string };
+    result: StudioCastPackResult;
+  };
+  /**
+   * 项目包导入：一个 zip 或文件夹，里面按 剧本 / 角色 / 场景 / 道具 / 设定 分目录。
+   * 图片落进 `素材/<名称-id>/`，剧本与设定原文原样回给渲染层去落槽位。
+   */
+  "studio:importProjectPack": {
+    params: { dramaDir?: string };
+    result: StudioProjectPackResult;
+  };
+  /** 从输入卡拖进来/粘进来的 zip：没有磁盘路径，字节直接交给主进程解。 */
+  "studio:importPackFiles": {
+    params: { files: { name: string; dataBase64: string }[]; dramaDir?: string };
+    result: StudioProjectPackResult;
+  };
+  /** 工作台生字：一次 chat/completions 往返，整段返回。 */
+  "studio:chat": {
+    params: {
+      messages: { role: "system" | "user" | "assistant"; content: string }[];
+      /** 不给就用模型池里「文本」那一档的选中项。 */
+      modelId?: string;
+    };
+    result: { ok: boolean; text?: string; error?: string; elapsedMs: number };
   };
 }
 
@@ -1859,13 +2037,18 @@ export interface StudioUploadResult {
   canceled: boolean;
   items: StudioUploadItem[];
   failed: { path: string; error: string }[];
+  /**
+   * 选的是一份 zip / 一个目录：那是整部剧的项目包，不是一张参考图。
+   * 解好的内容放这里，界面去铺卡，不塞进参考位。
+   */
+  pack?: StudioProjectPackResult;
 }
 
 /**
  * 上传入口的类型筛选：image/video/audio 只收一种；image-video 图片和视频都收（视频节点的首帧/参考视频）；
- * all 不限制。
+ * pack 只收项目包（zip）；all 不限制。
  */
-export type StudioAccept = "image" | "video" | "audio" | "image-video" | "all";
+export type StudioAccept = "image" | "video" | "audio" | "image-video" | "pack" | "all";
 
 /** 一份已收进工作区的素材。`rel` 是工作区相对路径，之后生成/预览都用它。 */
 export interface StudioUploadItem {
@@ -1890,6 +2073,82 @@ export interface StudioAssetItem {
   /** 文件修改时间（毫秒），按日期分组和排序都用它。 */
   mtimeMs: number;
   source: "upload" | "output";
+}
+
+/**
+ * 一次生成单的结局（账本里的一条）。
+ *
+ * `jobId` 是主进程记的那张单；`ok` 且带 `relPath` 才表示成片已落盘、界面可以认回来。
+ */
+export interface StudioJobResult {
+  jobId: string;
+  ok: boolean;
+  relPath?: string;
+  bytes?: number;
+  elapsedMs?: number;
+  actualSecs?: number;
+  note?: string;
+  error?: string;
+  canceled?: boolean;
+  /** 记账时间（毫秒），用来倒序。 */
+  at: number;
+}
+
+/** 角色包里认得的一个角色：定妆照一张、造型若干、人设一段原文。 */
+export interface StudioCastPackRole {
+  name: string;
+  desc: string;
+  portrait: string | null;
+  looks: { name: string; rel: string }[];
+  /** 一条声线（台词.wav 之类）；包里没录音就是 null。 */
+  voice?: { name: string; rel: string } | null;
+}
+
+export interface StudioCastPackResult {
+  canceled: boolean;
+  roles: StudioCastPackRole[];
+  /** 包里顺带带上的剧本：界面决定要不要拿它覆盖当前这一集。 */
+  scriptText: string | null;
+  scriptName: string | null;
+  /** 没导进来的东西：认不出来、写不进去、超上限——不静默丢。 */
+  warnings: string[];
+  error?: string;
+}
+
+/** 项目包里认出来的一张卡：和角色包同一套（定妆 + 造型 + 人设）。 */
+export interface StudioProjectPackAsset {
+  name: string;
+  desc: string;
+  portrait: string | null;
+  looks: { name: string; rel: string }[];
+  /** 卡片声线（目录里的台词录音）；没有就是 null。 */
+  voice?: { name: string; rel: string } | null;
+}
+
+/**
+ * 一个短剧项目包的全部内容。
+ *
+ * 剧本是数组：包里可以有第 1..n 集，界面决定哪一份落当前页。
+ */
+export interface StudioProjectPackResult {
+  canceled: boolean;
+  script: { name: string; text: string }[];
+  cover: string | null;
+  /** 人物表原文：卡片人设的解析规则在渲染层，主进程不重复实现。 */
+  castSheet: string | null;
+  roles: StudioProjectPackAsset[];
+  scenes: StudioProjectPackAsset[];
+  props: StudioProjectPackAsset[];
+  /** 全片风格提示词，出片时拼在每条镜头提示前面。 */
+  style: string;
+  /** 设定屏「风格」的候选名：`设定/风格.md` 写的是单行短名时才有。 */
+  styleLabel: string;
+  /** 设定屏「题材」：`设定/题材.md` 的第一行。 */
+  genre: string;
+  /** 全片禁忌，写成负向句。 */
+  negative: string;
+  warnings: string[];
+  error?: string;
 }
 
 export type InvokeMethod = keyof DesktopInvokeMap;
@@ -1967,6 +2226,19 @@ export type DesktopEvent =
    * 与其编一个假进度条，不如把计时如实摆出来。
    */
   | { type: "studio:progress"; jobId: string; stage: string; elapsedMs: number }
+  /** 一单跑完了（不论成败）。刷新丢掉了那次 IPC 返回值的界面，靠它把成片接回去。 */
+  | {
+      type: "studio:result";
+      jobId: string;
+      ok: boolean;
+      relPath?: string;
+      bytes?: number;
+      elapsedMs?: number;
+      actualSecs?: number;
+      note?: string;
+      error?: string;
+      canceled?: boolean;
+    }
   /** 插件安装走到哪一步了（工坊安装弹框靠它点亮阶段列表）。 */
   | {
       type: "pluginInstall";
@@ -2028,27 +2300,65 @@ type FieldType = BaseFieldType | `${BaseFieldType}?` | "string|null";
 type Schema = Record<string, FieldType>;
 
 const SCHEMAS: Record<InvokeMethod, Schema> = {
-  "studio:pickUpload": { accept: "string?" },
-  "studio:assets": {},
+  "studio:pickUpload": { accept: "string?", dramaDir: "string?" },
+  "studio:importFiles": { files: "array", accept: "string?", dramaDir: "string?" },
+  "studio:assets": { dramaDir: "string?" },
+  "studio:importCastPack": { dramaDir: "string?" },
+  "studio:importProjectPack": { dramaDir: "string?" },
+  "studio:importPackFiles": { files: "array", dramaDir: "string?" },
+  "studio:chat": { messages: "array", modelId: "string?" },
   "studio:generate": {
     prompt: "string",
+    kind: "string?",
     model: "string?",
     duration: "number?",
     resolution: "string?",
+    fps: "number?",
     aspectRatio: "string?",
     filename: "string?",
     refs: "array?",
     refMode: "string?",
+    lastFrame: "string?",
     jobId: "string?",
+    dramaDir: "string?",
   },
   "studio:cancel": { jobId: "string" },
+  "studio:concat": { parts: "array?", filename: "string?", resolution: "string?", aspectRatio: "string?" },
+  "studio:active": {},
+  "studio:results": {},
+  "studio:reframe": {
+    shotId: "string",
+    instruction: "string",
+    videoRel: "string?",
+    atSec: "number?",
+    frameRel: "string?",
+    maskDataUrl: "string?",
+    model: "string?",
+    resolution: "string?",
+    aspectRatio: "string?",
+    refs: "array?",
+    dir: "string?",
+  },
+  "studio:keyframes": {
+    shots: "array",
+    style: "string?",
+    model: "string?",
+    resolution: "string?",
+    aspectRatio: "string?",
+    refs: "array?",
+    jobId: "string?",
+  },
+  "studio:queue": { action: "string?" },
   "app:info": {},
+  "zaomeng:open": {},
   "app:relaunch": {},
   "workspace:state": {},
   "workspace:pick": {},
   "studio:space": { specId: "string" },
   "studio:models": { specId: "string" },
   "studio:models:save": { specId: "string", config: "object" },
+  "studio:wbModels": {},
+  "studio:wbModels:save": { config: "object" },
   "workspace:open": { path: "string" },
   "workspace:remove": { path: "string" },
   "workspace:reorder": { paths: "array" },
@@ -2244,6 +2554,7 @@ const SCHEMAS: Record<InvokeMethod, Schema> = {
   "plugins:readContribution": { id: "string", kind: "string", name: "string", ref: "string" },
   "plugins:pickInstall": {},
   "plugins:installPath": { sourcePath: "string", skin: "string?" },
+  "plugins:openStandalone": { id: "string", standaloneId: "string?" },
   "plugins:runtime": {},
   "experts:list": {},
   "experts:setActive": { id: "string|null" },

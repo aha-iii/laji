@@ -26,7 +26,7 @@ describe("parseCatalogDoc", () => {
     const text = fs.readFileSync(catalogPath, "utf8");
     const doc = parseCatalogDoc(text);
     expect(doc.skills.length).toBeGreaterThanOrEqual(24);
-    expect(doc.skills.some((s) => s.id === "wsl-go")).toBe(true);
+    expect(doc.skills.some((s) => s.id === "slide-deck")).toBe(true);
   });
 });
 
@@ -41,10 +41,10 @@ describe("mergeMarketEntries", () => {
       path: "",
     }));
     const merged = mergeMarketEntries(bundled, remote);
-    const wsl = merged.find((s) => s.id === "wsl-go");
+    const wsl = merged.find((s) => s.id === "slide-deck");
     expect(wsl?.description).toBe("remote description");
     expect(wsl?.catalog).toBe("remote");
-    expect(wsl?.dir).toContain("wsl-go");
+    expect(wsl?.dir).toContain("slide-deck");
   });
 
   it("reports mixed catalog when both sources present", () => {
@@ -82,8 +82,8 @@ describe("SkillHub.loadCatalog", () => {
     const { status, entries } = await hub.loadCatalog(true);
     expect(status.ok).toBe(true);
     expect(entries.length).toBeGreaterThanOrEqual(24);
-    expect(entries.some((s) => s.id === "brainstorming" && s.publisher === "Superpowers")).toBe(true);
-    expect(entries.some((s) => s.id === "mcp-builder" && s.publisher === "Anthropic")).toBe(true);
+    expect(entries.some((s) => s.id === "docx-authoring" && s.publisher === "Laji")).toBe(true);
+    expect(entries.some((s) => s.id === "slide-deck" && s.publisher === "Laji")).toBe(true);
     expect(fs.existsSync(skillHubCatalogCachePathFor(pathToFileURL(catalogPath).href))).toBe(true);
     // Every entry is tagged with the source it came from (official here).
     expect(entries.every((s) => s.source === "SkillHub")).toBe(true);
@@ -139,7 +139,7 @@ describe("SkillHub.loadCatalog", () => {
     expect(brainstorm?.version).toBe("9.9.9");
     expect(entries.some((s) => s.id === "team-only" && s.source === "团队源")).toBe(true);
     // Official rows still come through as fallback.
-    expect(entries.some((s) => s.id === "wsl-go" && s.source === "SkillHub")).toBe(true);
+    expect(entries.some((s) => s.id === "slide-deck" && s.source === "SkillHub")).toBe(true);
 
     // file:// raw packs materialize via fs copy — no network involved.
     const dir = await hub.materializePack("team-only", hub.getInstallSpec("team-only"), new Map());

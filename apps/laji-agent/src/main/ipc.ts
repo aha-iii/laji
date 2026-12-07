@@ -7,6 +7,7 @@ import { app, dialog, ipcMain, shell } from "electron";
 import type { BrowserWindow, IpcMainEvent, IpcMainInvokeEvent, WebContents } from "electron";
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { tmpdir } from "node:os";
 import { openPathInBrowser } from "./open-in-browser";
 import { daemonConfigPath } from "./mcp-config-file";
 import { openSnippet } from "./snippet-open";
@@ -32,6 +33,7 @@ import type {
   InvokeResult,
   MemoryView,
   McpListView,
+  StudioProjectPackResult,
   WorkspaceState,
 } from "../shared/desktop-messages";
 import { IPC_CHANNELS, decodeInvokeRequest } from "../shared/desktop-messages";
@@ -75,9 +77,63 @@ import {
 import { PET_SPACE_DIR_NAME, STUDIO_SPACE_DIR_NAME } from "../shared/user-data-layout";
 import { buildWorkbenchDemoRunList } from "../shared/workbench-demo";
 import { studioGenerate } from "./studio-generate";
+import { concatShots } from "./studio-concat";
+import { ttsToWorkspace } from "./studio-tts-comfy";
+import { framesFor } from "./studio-generate-mlx";
+import { drawKeyframes } from "./studio-keyframes";
+import { reframeShot } from "./studio-reframe";
+import { importCastPack } from "./cast-pack";
+import { importProjectPack } from "./project-pack";
+import { StudioQueue } from "./studio-queue";
 /** 正在跑的创造模式生成：jobId → 取消闸门。界面上的「停止」按这个找。 */
 const studioJobs = new Map<string, AbortController>();
-import { importStudioMedia, listStudioAssets, studioUploadFilters } from "./studio-media";
+
+/** 包没导成、或者用户取消：回一份空结果，让界面只有一条处理分支。 */
+function emptyProjectPack(canceled: boolean): StudioProjectPackResult {
+  return {
+    canceled,
+    script: [],
+    cover: null,
+    castSheet: null,
+    roles: [],
+    scenes: [],
+    props: [],
+    style: "",
+    styleLabel: "",
+    genre: "",
+    negative: "",
+    warnings: [],
+  };
+}
+
+/** 这个路径像不像一个项目包：zip，或者一个目录（文件夹直接读，不用先打包）。 */
+function isPackSource(p: string): boolean {
+  if (/\.zip$/i.test(p)) return true;
+  try {
+    return fs.statSync(p).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+/** 解一个项目包（zip 或目录）：产物写进 `素材/<名称-id>/`，返回值给渲染层去落槽位。 */
+async function runProjectPack(
+  workspace: string,
+  source: string,
+  log: { info(message: string): void; error(message: string): void },
+  dramaDir?: string,
+): Promise<StudioProjectPackResult> {
+  try {
+    const packed = await importProjectPack(workspace, source, dramaDir);
+    log.info(`studio:importProjectPack: ${packed.roles.length} roles, ${packed.script.length} scripts, ${packed.warnings.length} warnings`);
+    return { canceled: false, ...packed };
+  } catch (e) {
+    const error = e instanceof Error ? e.message : String(e);
+    log.error(`studio:importProjectPack failed: ${error}`);
+    return { ...emptyProjectPack(false), error };
+  }
+}
+import { importStudioMedia, importStudioBlobs, listStudioAssets, studioUploadFilters } from "./studio-media";
 import { isWorkbenchDemoEnabled } from "./workbench-demo-seed";
 import type { UsageReport, UsageRowView } from "../shared/usage";
 import { emptyRow } from "../shared/usage";
@@ -101,6 +157,10 @@ import { resolveDaemonApiKey } from "./secrets";
 import type { DesktopSessionController, ReaderId, SessionSettings } from "./session";
 import { PRIMARY_READER } from "./session";
 import { readStudioModels, writeStudioModels } from "./studio-models-file";
+import { readWorkbenchModels, writeWorkbenchModels } from "./workbench-models-file";
+import { workbenchModelById, selectedModelOf } from "../shared/workbench-models";
+import { studioChat } from "./studio-chat";
+import { readStudioResults, recordStudioResult, type StudioResultRecord } from "./studio-results";
 import type { StateStore } from "./state-store";
 import type { TerminalManager } from "./terminal";
 import type { AnnouncementService } from "./announcements";
@@ -395,6 +455,10 @@ export interface IpcDeps {
   /** 渲染层已把皮肤应用到首帧（`ui:ready`）：主窗口可以显示了。 */
   onUiReady?: () => void;
   editorWindows: EditorWindowManager;
+  /** Open (or focus) the standalone Zaomeng AI client window. */
+  openZaomeng: () => void;
+  /** True when the sender belongs to the open Zaomeng standalone window. */
+  isZaomengTrusted?: (sender: WebContents) => boolean;
   /** `apps/laji-agent` root (dev mirror or packaged asar parent). */
   appRoot: string;
   log: Logger;
@@ -499,6 +563,8 @@ export class IpcHub {
   private readonly externalEditorWorkspaces = new Map<string, string>();
   private readonly editorOpenInflight = new Map<string, Promise<void>>();
   private readonly sessionObservers = new Set<(msg: HostToWebview) => void>();
+  /** 工作区变了就换一份队列：队列文件跟着工作区走，不跨项目串任务。 */
+  private studioQueueCache: { ws: string; queue: Promise<StudioQueue> } | null = null;
 
   constructor(private readonly deps: IpcDeps) {
     this.handlers = this.buildHandlers();
@@ -854,7 +920,8 @@ export class IpcHub {
 
   private trusted(sender: WebContents): boolean {
     const win = this.deps.window();
-    return win !== null && !win.isDestroyed() && sender.id === win.webContents.id;
+    if (win !== null && !win.isDestroyed() && sender.id === win.webContents.id) return true;
+    return this.deps.isZaomengTrusted?.(sender) ?? false;
   }
 
   private async onInvoke(raw: unknown): Promise<InvokeResponse<unknown>> {
@@ -905,6 +972,19 @@ export class IpcHub {
     const root = this.deps.store.currentWorkspace?.path;
     if (!root) throw new Error("no workspace selected");
     return root;
+  }
+
+  /**
+   * 当前工作区的生成队列。
+   *
+   * 本地引擎只有一块显存，两个 job 一起跑就是一起 OOM，所以出片排队走这里：
+   * 队列跟工作区绑定、落盘保存，切项目不会串任务，重开窗口能接着看。
+   */
+  private studioQueueFor(workspace: string): Promise<StudioQueue> {
+    if (this.studioQueueCache?.ws !== workspace) {
+      this.studioQueueCache = { ws: workspace, queue: StudioQueue.open(workspace) };
+    }
+    return this.studioQueueCache.queue;
   }
 
   /**
@@ -1004,6 +1084,10 @@ export class IpcHub {
     };
     return {
       "app:info": () => d.appInfo(),
+      "zaomeng:open": () => {
+        d.openZaomeng();
+        return null;
+      },
       "workspace:state": () => this.workspaceState(),
       "workspace:pick": async () => {
         if (workspacePickInFlight) {
@@ -1060,6 +1144,19 @@ export class IpcHub {
         await applyDaemonConfigReload(d.daemon, d.log, `studio models (${specId})`);
         // reload 可能重启了 daemon，内存表是空的 → 逐个补推。
         for (const m of saved.models) await pushDaemonModelKey(d.daemon, d.secrets, d.log, m.id);
+        return saved;
+      },
+      /** 工作台自己的模型池：生图 / 视频 / 文本三类共用一份，全局一份不按工作室分。 */
+      "studio:wbModels": () => readWorkbenchModels(d.appInfo().userDataDir),
+      "studio:wbModels:save": ({ config }) => {
+        const userDataDir = d.appInfo().userDataDir;
+        const before = readWorkbenchModels(userDataDir);
+        const saved = writeWorkbenchModels(userDataDir, config);
+        // 删掉的条目要把 secret 槽一起清掉，否则下次同名 id 会拿到旧 key。
+        for (const gone of before.models) {
+          if (!saved.models.some((m) => m.id === gone.id)) d.secrets.setModelApiKey(gone.id, "");
+        }
+        d.log.info(`studio wbModels saved: ${saved.models.length} model(s)`);
         return saved;
       },
       "workspace:open": ({ path: p }) => {
@@ -1534,7 +1631,7 @@ export class IpcHub {
        *
        * 取消不是失败 —— 回 `canceled: true`，界面据此什么都不做。
        */
-      "studio:pickUpload": async ({ accept }) => {
+      "studio:pickUpload": async ({ accept, dramaDir }) => {
         const workspace = this.requireWorkspace();
         const win = d.window();
         // Windows 上对话框可能开到后台去：先把这个窗口拉到前面。
@@ -1542,15 +1639,46 @@ export class IpcHub {
           if (!win.isVisible()) win.show();
           if (!win.isFocused()) win.focus();
         }
+        /* 项目包这个入口要能选文件夹（解压好的包直接读），所以放开 openDirectory。 */
+        const folderable = accept === undefined || accept === "all" || accept === "pack";
         const options = {
-          properties: ["openFile" as const, "multiSelections" as const],
-          title: "选择参考素材",
+          properties: folderable
+            ? ["openFile" as const, "openDirectory" as const, "multiSelections" as const]
+            : ["openFile" as const, "multiSelections" as const],
+          title:
+            accept === "pack"
+              ? "选择一个项目包（zip 或文件夹）"
+              : folderable
+                ? "选择素材，或一份项目包（zip / 文件夹）"
+                : "选择参考素材",
           filters: studioUploadFilters(accept),
         };
         const res = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options);
         if (res.canceled || res.filePaths.length === 0) return { canceled: true, items: [], failed: [] };
-        const { items, failed } = await importStudioMedia(workspace, res.filePaths, accept);
+        /* 选的是一份 zip 或一个目录：那是整部剧的项目包，不是一张参考图。
+           当素材复制进去只会变成一份没用的附件。 */
+        const only = res.filePaths[0];
+        if (res.filePaths.length === 1 && only !== undefined && isPackSource(only)) {
+          const pack = await runProjectPack(workspace, only, d.log, dramaDir);
+          return { canceled: false, items: [], failed: [], pack };
+        }
+        const { items, failed } = await importStudioMedia(workspace, res.filePaths, accept, dramaDir);
         d.log.info(`studio:pickUpload: ${items.length} imported, ${failed.length} failed`);
+        return { canceled: false, items, failed };
+      },
+      /**
+       * 粘贴 / 拖放进来的文件：没有磁盘路径，直接把字节写进 `素材/`。
+       * 和 pickUpload 回同一份结果，界面处理不分两套。
+       */
+      "studio:importFiles": async ({ files, accept, dramaDir }) => {
+        const workspace = this.requireWorkspace();
+        const { items, failed } = await importStudioBlobs(
+          workspace,
+          Array.isArray(files) ? files : [],
+          accept,
+          dramaDir,
+        );
+        d.log.info(`studio:importFiles: ${items.length} imported, ${failed.length} failed`);
         return { canceled: false, items, failed };
       },
       /**
@@ -1558,11 +1686,85 @@ export class IpcHub {
        *
        * 不读渲染层存的历史 —— 目录才是「我到底有什么」的唯一事实。
        */
-      "studio:assets": async () => {
+      "studio:assets": async ({ dramaDir }) => {
         const workspace = this.requireWorkspace();
-        const items = await listStudioAssets(workspace);
+        const items = await listStudioAssets(workspace, dramaDir);
         d.log.info(`studio:assets: ${items.length} files`);
         return items;
+      },
+      /**
+       * 智能导入角色包：选一个 zip 或文件夹，里面按人名分目录，一次把角色卡建好。
+       * 图片落进 `素材/<名称-id>/角色/<名字>/`，回来的是可以直接上卡的数据。
+       */
+      "studio:importCastPack": async ({ dramaDir }) => {
+        const workspace = this.requireWorkspace();
+        const win = d.window();
+        if (win) {
+          if (!win.isVisible()) win.show();
+          if (!win.isFocused()) win.focus();
+        }
+        /* 文件夹和 zip 同一个对话框里选：选中的是目录就递归读，是文件就当 zip 解。
+           两个分开做入口只会让用户先猜自己该点哪个。 */
+        const options = {
+          properties: ["openFile" as const, "openDirectory" as const],
+          title: "选择一个角色包（zip 或文件夹）",
+          filters: [{ name: "角色包", extensions: ["zip"] }],
+        };
+        const res = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options);
+        const source = res.filePaths[0];
+        if (res.canceled || source === undefined) {
+          return { canceled: true, roles: [], scriptText: null, scriptName: null, warnings: [] };
+        }
+        try {
+          const packed = await importCastPack(workspace, source, dramaDir);
+          d.log.info(`studio:importCastPack: ${packed.roles.length} roles, ${packed.warnings.length} warnings`);
+          return { canceled: false, ...packed };
+        } catch (e) {
+          const error = e instanceof Error ? e.message : String(e);
+          d.log.error(`studio:importCastPack failed: ${error}`);
+          return { canceled: false, roles: [], scriptText: null, scriptName: null, warnings: [], error };
+        }
+      },
+      /** 项目包导入：剧本 / 封面 / 角色 / 场景 / 道具 / 设定一次读进来。 */
+      "studio:importProjectPack": async ({ dramaDir }) => {
+        const workspace = this.requireWorkspace();
+        const win = d.window();
+        if (win) {
+          if (!win.isVisible()) win.show();
+          if (!win.isFocused()) win.focus();
+        }
+        const options = {
+          properties: ["openFile" as const, "openDirectory" as const],
+          title: "选择一个项目包（zip 或文件夹）",
+          filters: [{ name: "项目包", extensions: ["zip"] }],
+        };
+        const res = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options);
+        const source = res.filePaths[0];
+        if (res.canceled || source === undefined) return emptyProjectPack(true);
+        return runProjectPack(workspace, source, d.log, dramaDir);
+      },
+      /** 拖进输入卡 / 粘进来的 zip：没有磁盘路径，字节落到临时目录再走同一套解包。 */
+      "studio:importPackFiles": async ({ files, dramaDir }) => {
+        const workspace = this.requireWorkspace();
+        const list = Array.isArray(files)
+          ? files.filter((f) => typeof f?.dataBase64 === "string" && f.dataBase64 !== "")
+          : [];
+        if (list.length === 0) return emptyProjectPack(true);
+        /* 临时目录用完就删，不把解出来的图留在系统垃圾里。 */
+        const tmp = await fs.promises.mkdtemp(path.join(tmpdir(), "laji-pack-"));
+        try {
+          let source: string | null = null;
+          for (const f of list) {
+            const target = path.join(tmp, path.basename(f.name) || "pack.zip");
+            const body = f.dataBase64.replace(/^data:[^,]*,/, "");
+            await fs.promises.writeFile(target, Buffer.from(body, "base64"));
+            if (source === null) source = target;
+          }
+          if (source === null) return emptyProjectPack(true);
+          return await runProjectPack(workspace, source, d.log, dramaDir);
+        } finally {
+          await fs.promises.rm(tmp, { recursive: true, force: true }).catch(() => undefined);
+        }
       },
       /**
        * 创造模式的「生成」：工作台自己出片，不经用户会话。
@@ -1570,38 +1772,186 @@ export class IpcHub {
        * 用户的 key 已经在进程环境里（`hydrateUserApiKeyEnv`），这里只负责跑 job 和落盘，
        * 不碰模型选择、不拼提示词——参数怎么来就怎么传，工作台上的时长/画幅因此是真的。
        */
-      "studio:generate": async (p) => {
+      "studio:generate": async (raw) => {
         const workspace = this.requireWorkspace();
+        /* 产物按剧分开：`产物/<名称-id>/studio-<时间戳>.png`。
+           调用方给了 filename 就尊重它（导出到指定位置时用得上）。 */
+        const scopeDir = (raw.dramaDir ?? "").trim();
+        const p =
+          scopeDir === "" || (raw.filename ?? "").trim() !== ""
+            ? raw
+            : {
+                ...raw,
+                filename: `产物/${scopeDir.replace(/[/\\:*?"<>|\u0000-\u001f]/g, "_")}/studio-${Date.now().toString(36)}`,
+              };
         const wanted = (p.jobId ?? "").trim();
         const jobId = wanted !== "" ? wanted : `studio-${Date.now().toString(36)}`;
         const gate = new AbortController();
         studioJobs.set(jobId, gate);
         const startedAt = Date.now();
+        const kind = p.kind === "image" ? "image" : "video";
+        const queue = await this.studioQueueFor(workspace);
+        let running = false;
         // 本地同步接口一跑就是几分钟，中间一声不响才叫「点了没用」：
         // 每秒把「已经跑了多久」推回界面，卡片上的计时就有东西可画。
         const beat = setInterval(() => {
-          this.pushDesktop({ type: "studio:progress", jobId, stage: "渲染中", elapsedMs: Date.now() - startedAt });
+          const ahead = queue.snapshot().queued.length - (running ? 0 : 1);
+          const stage = running
+            ? kind === "image"
+              ? "绘制中"
+              : "渲染中"
+            : `排队中（前面还有 ${Math.max(0, ahead)} 单）`;
+          this.pushDesktop({ type: "studio:progress", jobId, stage, elapsedMs: Date.now() - startedAt });
         }, 1000);
+        /* 一单的结局既写账本也往外推：账本是刷新/重开后的兜底，事件是当场接上的那一路。
+           只靠事件，恰好在刷新那一秒跑完的会漏；只靠账本，界面得等到下一次轮询才亮。 */
+        const finish = async (rec: Omit<StudioResultRecord, "at">) => {
+          await recordStudioResult(workspace, rec).catch(() => undefined);
+          this.pushDesktop({ type: "studio:result", ...rec });
+        };
         try {
-          const res = await studioGenerate(workspace, p, process.env, fetch, undefined, gate.signal);
+          // 进队：同一块显存上严格串行，前一单没结束就不会开跑。
+          const res = await queue.run(jobId, kind, kind === "image" ? 1 : framesFor(p.duration ?? 5), async () => {
+            running = true;
+            return studioGenerate(workspace, p, process.env, fetch, undefined, gate.signal);
+          });
+          if (res === undefined) {
+            /* 被取消的单也要记账：不然重进对话只看到「中断」，不知道是自己停的。 */
+            await finish({ jobId, ok: false, canceled: true, error: "已取消" });
+            return { ok: false, canceled: true, error: "已取消", jobId };
+          }
           d.log.info(
             res.canceled === true
-              ? `studio video canceled after ${res.elapsedMs ?? 0}ms`
+              ? `studio ${kind} canceled after ${res.elapsedMs ?? 0}ms`
               : res.ok
-                ? `studio video -> ${res.relPath} (${res.bytes ?? 0} bytes, ${res.elapsedMs ?? 0}ms)`
-                : `studio video failed: ${res.error}`,
+                ? `studio ${kind} -> ${res.relPath} (${res.bytes ?? 0} bytes, ${res.elapsedMs ?? 0}ms)`
+                : `studio ${kind} failed: ${res.error}`,
           );
+          await finish({
+            jobId,
+            ok: res.ok === true,
+            ...(res.relPath === undefined ? {} : { relPath: res.relPath }),
+            ...(res.bytes === undefined ? {} : { bytes: res.bytes }),
+            ...(res.elapsedMs === undefined ? {} : { elapsedMs: res.elapsedMs }),
+            ...(res.actualSecs === undefined ? {} : { actualSecs: res.actualSecs }),
+            ...(res.note === undefined ? {} : { note: res.note }),
+            ...(res.error === undefined ? {} : { error: res.error }),
+            ...(res.canceled === true ? { canceled: true } : {}),
+          });
           return { ...res, jobId };
+        } catch (e) {
+          const error = e instanceof Error ? e.message : String(e);
+          await finish({ jobId, ok: false, error });
+          throw e;
         } finally {
           clearInterval(beat);
           studioJobs.delete(jobId);
         }
       },
+      /**
+       * 关键帧：一镜先出首帧/尾帧两张图。
+       *
+       * 已经出过的会跳过，所以界面可以反复调，只补缺的那张；单张失败不影响其余。
+       */
+      "studio:keyframes": async (p) => {
+        const workspace = this.requireWorkspace();
+        const jobId = (p.jobId ?? "").trim() || `kf-${Date.now().toString(36)}`;
+        const gate = new AbortController();
+        studioJobs.set(jobId, gate);
+        try {
+          const out = await drawKeyframes(
+            workspace,
+            p.shots,
+            {
+              ...(p.style === undefined ? {} : { style: p.style }),
+              ...(p.model === undefined ? {} : { model: p.model }),
+              ...(p.resolution === undefined ? {} : { resolution: p.resolution }),
+              ...(p.aspectRatio === undefined ? {} : { aspectRatio: p.aspectRatio }),
+              ...(p.refs === undefined ? {} : { refs: p.refs }),
+              signal: gate.signal,
+            },
+            process.env,
+          );
+          d.log.info(`studio keyframes: ${out.done.length} 镜，失败 ${out.failed.length} 张`);
+          return out;
+        } finally {
+          studioJobs.delete(jobId);
+        }
+      },
+      /**
+       * 局部重拍：抽一帧 → 按指令重画 → （有蒙版就）只贴回选区。
+       *
+       * 只产出「一张可以当首帧的新图」；重跑视频由界面拿着 `composedRel` 走原来的
+       * 生成链路，新产物落成这一镜的新 take，旧成片不会被覆盖。
+       */
+      "studio:reframe": async (p) => {
+        const workspace = this.requireWorkspace();
+        const out = await reframeShot(workspace, p, process.env);
+        d.log.info(
+          out.ok
+            ? `studio reframe ${p.shotId}: frame=${out.frameRel ?? "-"} composed=${out.composedRel ?? "-"}`
+            : `studio reframe ${p.shotId} failed: ${out.error}`,
+        );
+        return out;
+      },
+      "studio:concat": async (p) => {
+        const workspace = this.requireWorkspace();
+        const out = await concatShots(workspace, p ?? {}, process.env);
+        if (out.ok) {
+          d.log.info(`studio concat: ${out.parts} 镜 → ${out.relPath} (${out.bytes} bytes)`);
+        } else {
+          d.log.info(`studio concat failed: ${out.error}`);
+        }
+        return out;
+      },
+      /**
+       * 一句台词合成一条配音，落到 `配音/<名字>.flac`。
+       *
+       * 和镜头解耦：这句要几秒就几秒，成片拼接时再按镜混成一条对白轨。
+       */
+      "studio:tts": async (p) => {
+        const params = (p ?? {}) as {
+          text?: string;
+          voiceRel?: string;
+          name?: string;
+          emoText?: string;
+          unloadModel?: boolean;
+        };
+        const out = await ttsToWorkspace(
+          this.requireWorkspace(),
+          {
+            text: params.text ?? "",
+            voiceRel: params.voiceRel ?? "",
+            name: params.name ?? `配音-${Date.now().toString(36)}`,
+            ...(params.emoText === undefined ? {} : { emoText: params.emoText }),
+            ...(params.unloadModel === true ? { unloadModel: true } : {}),
+          },
+          process.env,
+        );
+        d.log.info(
+          out.ok ? `studio tts -> ${out.relPath}` : `studio tts failed: ${out.error}`,
+        );
+        return out.ok ? { ok: true, relPath: out.relPath } : { ok: false, error: out.error };
+      },
+      /** 队列快照：前面还几个、ETA 多久。界面拿它算「还剩约 X 分」。传 action 就是按住/放开队列。 */
+      "studio:queue": async (p) => {
+        const queue = await this.studioQueueFor(this.requireWorkspace());
+        if (p?.action === "pause") queue.pause();
+        else if (p?.action === "resume") queue.resume();
+        return queue.snapshot();
+      },
+      /** 现在还在断的生成单：界面切回对话时用它分辨「真在跑」和「假 running」。 */
+      "studio:active": () => [...studioJobs.keys()],
+      /** 结局账本：刷新丢了返回值的那几单，按 jobId 把已落盘的成片认回来。 */
+      "studio:results": async () => readStudioResults(this.requireWorkspace()),
       /** 停掉一次生成：断请求、停心跳。已经落盘的产物不动。 */
-      "studio:cancel": ({ jobId }) => {
+      "studio:cancel": async ({ jobId }) => {
         const gate = studioJobs.get(jobId);
         if (gate === undefined) return { ok: true, canceled: false };
         gate.abort();
+        await this.studioQueueFor(this.requireWorkspace())
+          .then((q) => q.cancel(jobId))
+          .catch(() => undefined);
         return { ok: true, canceled: true };
       },
       "secrets:status": () => d.secrets.status(),
@@ -1737,6 +2087,26 @@ export class IpcHub {
       "worktree:resolve": async () => ({ path: null }),
       "worktree:openWindow": async () => {
         throw new Error("worktree_not_enabled");
+      },
+      /**
+       * 工作台生字：一次 chat/completions 往返，整段返回，不做流式。
+       *
+       * 模型从工作台模型池里挑（「文本」那一档的选中项），密钥先查这条模型自己的
+       * secret 槽，查不到再落全局 key——所以内置云端项不用单独填钥匙。
+       */
+      "studio:chat": async ({ messages, modelId }) => {
+        const file = readWorkbenchModels(d.appInfo().userDataDir);
+        const picked = modelId?.trim() ? workbenchModelById(file, modelId.trim()) : selectedModelOf(file, "text");
+        if (picked === undefined || picked.kind !== "text") {
+          return {
+            ok: false,
+            error: "还没有可用的文本模型：设置 → 模型 → 添加模型 → 用途选「文本」",
+            elapsedMs: 0,
+          };
+        }
+        const own = d.secrets.modelApiKey(picked.id)?.trim() ?? "";
+        const apiKey = own !== "" ? own : (d.secrets.apiKey() ?? "");
+        return studioChat({ model: picked.model, baseUrl: picked.baseUrl, apiKey, messages });
       },
       "model:probe": async ({ request }) => {
         let apiKey = request.apiKey.trim();
@@ -2060,6 +2430,11 @@ export class IpcHub {
         if (res.needsRestart) await applyDaemonConfigReload(d.daemon, d.log, `plugin sideload ${res.id}`);
         d.refreshPetExe?.();
         d.pluginApps.sync();
+        return res;
+      },
+      "plugins:openStandalone": ({ id, standaloneId }) => {
+        const res = d.plugins.openStandalone(id, standaloneId);
+        d.log.info(`plugin ${id} standalone client launched: ${res.executable}`);
         return res;
       },
       "plugins:webExtensions": async () => d.plugins.listWebExtensions(),

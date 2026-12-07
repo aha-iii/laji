@@ -2,12 +2,23 @@
  * 创造模式 · 原型浮层与子视图（严格对齐 docs/prototypes/studio-creator-mode.html）。
  */
 
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { CANVAS_KIND_LABEL, saveCurrentCanvas, type CanvasNodeKind, type StudioNodeParams } from "./store";
-import { pickStudioUpload } from "../studio-bridge";
+import { pickStudioUpload, importStudioFiles } from "../studio-bridge";
+import type { StudioUploadItem } from "../../shared/desktop-messages";
 import { MediaLightbox, MediaPeek, RefThumb } from "./StudioMedia";
-import { mediaKindOfRel } from "../../shared/studio-media-path";
+import { mediaKindOfRel, studioMediaUrl } from "../../shared/studio-media-path";
+import { studioModelCaps, studioRefCaps } from "../../shared/studio-model-caps";
+import { splitScript as splitScriptOps } from "./v8/scriptOps";
+import { briefTail } from "./format";
+import wideShot from "../assets/studio/wide.jpg";
+import potShot from "../assets/studio/pot.jpg";
+import ballShot from "../assets/studio/ball.jpg";
+import purpleShot from "../assets/studio/purple.jpg";
+import candleShot from "../assets/studio/candle.jpg";
+import rainShot from "../assets/studio/rain.jpg";
+import flowerShot from "../assets/studio/flower.jpg";
 
 export const TPL_COPY: Record<string, { title: string; sub: string; story: string }> = {
   replica: {
@@ -37,32 +48,257 @@ export const TPL_COPY: Record<string, { title: string; sub: string; story: strin
   },
 };
 
+/**
+ * 浮层图标：统一 24 网格描边矢量，按 CSS 尺寸渲染。
+ * 之前用 `✦ ▷ ▣ ♪` 这类文本符号和 emoji —— 字形基线各不相同，格子内偏上偏下，
+ * 缩放还会糊，所以这里一律走 SVG。
+ */
+function StIco({ children }: { children: ReactNode }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.7"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      {children}
+    </svg>
+  );
+}
+
+/**
+ * 原型里浮层条目的玻璃高光跟着鼠标走（--mx / --my），点击落一个涟漪。
+ * 事件统一挂在浮层根节点上做委托，条目自己不用带回调。
+ */
+function popItemAt(target: EventTarget | null): HTMLElement | null {
+  if (!(target instanceof Element)) return null;
+  return target.closest<HTMLElement>(".st-pop-item, .st-pop-card");
+}
+
+function trackPopGlow(event: React.PointerEvent<HTMLElement>) {
+  const item = popItemAt(event.target);
+  if (!item) return;
+  const box = item.getBoundingClientRect();
+  item.style.setProperty("--mx", `${event.clientX - box.left}px`);
+  item.style.setProperty("--my", `${event.clientY - box.top}px`);
+}
+
+function spawnPopRipple(event: React.PointerEvent<HTMLElement>) {
+  const item = popItemAt(event.target);
+  if (!item) return;
+  const box = item.getBoundingClientRect();
+  const ripple = document.createElement("span");
+  ripple.className = "st-pop-ripple";
+  ripple.style.left = `${event.clientX - box.left}px`;
+  ripple.style.top = `${event.clientY - box.top}px`;
+  item.appendChild(ripple);
+  window.setTimeout(() => ripple.remove(), 520);
+}
+
+const popHoverProps = {
+  onPointerMove: trackPopGlow,
+  onPointerDown: spawnPopRipple,
+};
+
 export const ALL_SKILLS_GRID: readonly {
   key: string;
-  icon: string;
+  icon: ReactNode;
   title: string;
   sub: string;
   badge?: string;
 }[] = [
-  { key: "replica", icon: "✂", title: "创意视频复刻", sub: "复刻热门视频创意，一键制作同款", badge: "热门" },
-  { key: "story", icon: "🎬", title: "叙事短片导演分镜", sub: "专业电影级叙事分镜，支持多风格", badge: "推荐" },
-  { key: "commerce", icon: "📦", title: "爆款带货短视频", sub: "智能生成产品高转化带货短片", badge: "推荐" },
-  { key: "detail", icon: "🖼", title: "电商详情页", sub: "高效打造高点击率商品详情套图" },
-  { key: "film", icon: "🎞", title: "电影广告全能导演", sub: "电影级商业广告策划与镜头生成" },
-  { key: "drama", icon: "🎭", title: "短剧分集剧本与分镜", sub: "把小说章节直接拆成可拍的 12 镜" },
-  { key: "mv", icon: "🎵", title: "音乐卡点 MV 生成", sub: "按鼓点自动对齐切镜与转场速度" },
-  { key: "poster", icon: "✨", title: "主视觉海报套装", sub: "横版、竖版、方形封面一次排齐" },
-  { key: "avatar", icon: "🗣", title: "多语种数字人口播", sub: "锁声线与口型，支持中英日韩" },
+  {
+    key: "replica",
+    icon: (
+      <StIco>
+        <circle cx="7.4" cy="6.8" r="2.2" />
+        <circle cx="7.4" cy="17.2" r="2.2" />
+        <path d="M9.4 8.2 18.8 17.4M9.4 15.8 18.8 6.6" />
+      </StIco>
+    ),
+    title: "创意视频复刻",
+    sub: "复刻热门视频创意，一键制作同款",
+    badge: "热门",
+  },
+  {
+    key: "story",
+    icon: (
+      <StIco>
+        <rect x="3.4" y="9.2" width="17.2" height="9.8" rx="2.4" />
+        <path d="M3.4 9.2 4.8 5.6h14.4l1.4 3.6" />
+        <path d="M8.6 5.8 7.6 9M13.4 5.8 12.4 9" />
+      </StIco>
+    ),
+    title: "叙事短片导演分镜",
+    sub: "专业电影级叙事分镜，支持多风格",
+    badge: "推荐",
+  },
+  {
+    key: "commerce",
+    icon: (
+      <StIco>
+        <path d="M5.6 8.6h12.8l-1 10a2 2 0 0 1-2 1.8H8.6a2 2 0 0 1-2-1.8Z" />
+        <path d="M9.2 10.4V7.6a2.8 2.8 0 0 1 5.6 0v2.8" />
+      </StIco>
+    ),
+    title: "爆款带货短视频",
+    sub: "智能生成产品高转化带货短片",
+    badge: "推荐",
+  },
+  {
+    key: "detail",
+    icon: (
+      <StIco>
+        <rect x="3.4" y="3.8" width="7.4" height="7.4" rx="2" />
+        <rect x="13.2" y="3.8" width="7.4" height="7.4" rx="2" />
+        <rect x="3.4" y="13.4" width="7.4" height="6.8" rx="2" />
+        <rect x="13.2" y="13.4" width="7.4" height="6.8" rx="2" />
+      </StIco>
+    ),
+    title: "电商详情页",
+    sub: "高效打造高点击率商品详情套图",
+  },
+  {
+    key: "film",
+    icon: (
+      <StIco>
+        <rect x="3.2" y="5" width="17.6" height="14" rx="2.6" />
+        <path d="M7.6 5v14M16.4 5v14" />
+        <path d="M3.2 9.4h4.4M3.2 14.6h4.4M16.4 9.4h4.4M16.4 14.6h4.4" />
+      </StIco>
+    ),
+    title: "电影广告全能导演",
+    sub: "电影级商业广告策划与镜头生成",
+  },
+  {
+    key: "drama",
+    icon: (
+      <StIco>
+        <path d="M12 7.2c-1.9-1.4-4.4-1.7-6.6-1v11.2c2.2-.7 4.7-.4 6.6 1 1.9-1.4 4.4-1.7 6.6-1V6.2c-2.2-.7-4.7-.4-6.6 1Z" />
+        <path d="M12 7.2v11.2" />
+      </StIco>
+    ),
+    title: "短剧分集剧本与分镜",
+    sub: "把小说章节直接拆成可拍的 12 镜",
+  },
+  {
+    key: "mv",
+    icon: (
+      <StIco>
+        <path d="M6.2 18.2V9.4l6.4-1.6v8.4" />
+        <circle cx="4.4" cy="18.4" r="1.9" />
+        <circle cx="10.8" cy="16.2" r="1.9" />
+        <path d="M16.6 8.6h4M16.6 12.6h4M16.6 16.6h4" />
+      </StIco>
+    ),
+    title: "音乐卡点 MV 生成",
+    sub: "按鼓点自动对齐切镜与转场速度",
+  },
+  {
+    key: "poster",
+    icon: (
+      <StIco>
+        <rect x="4.8" y="3.4" width="14.4" height="17.2" rx="2.4" />
+        <circle cx="9.8" cy="8.6" r="1.4" />
+        <path d="M6.8 17.6l3.8-3.6 2.6 2.3 2.4-2.2 3.2 3" />
+      </StIco>
+    ),
+    title: "主视觉海报套装",
+    sub: "横版、竖版、方形封面一次排齐",
+  },
+  {
+    key: "avatar",
+    icon: (
+      <StIco>
+        <rect x="9" y="3.2" width="6" height="10" rx="3" />
+        <path d="M5.8 11.2a6.2 6.2 0 0 0 12.4 0" />
+        <path d="M12 17.4v3.4" />
+      </StIco>
+    ),
+    title: "多语种数字人口播",
+    sub: "锁声线与口型，支持中英日韩",
+  },
 ];
 
-export const GEN_TYPES: readonly { mode: string; icon: string; sub: string }[] = [
-  { mode: "Agent 模式", icon: "✦", sub: "自动拆解剧本、分镜与工具调用，端到端出片" },
-  { mode: "视频生成", icon: "▷", sub: "精细化控制参数，支持首尾帧及多模态参考" },
-  { mode: "图片生成", icon: "▣", sub: "支持 4K 高清生图，精准还原细节与风格" },
-  { mode: "音乐生成", icon: "♪", sub: "支持纯音乐、人声歌曲，精准把控曲风与情绪" },
-  { mode: "音频生成", icon: "◈", sub: "语音合成、音效生成，贴合画面节奏" },
-  { mode: "数字人", icon: "☺", sub: "真实自然的口播视频、虚拟形象演绎" },
-  { mode: "动作模仿", icon: "🏃", sub: "驱动图片人物精准复刻参考视频的动作与神态" },
+export const GEN_TYPES: readonly { mode: string; icon: ReactNode; sub: string }[] = [
+  {
+    mode: "Agent 模式",
+    icon: (
+      <StIco>
+        <path d="M12 3.4 13.7 8.3 18.6 10 13.7 11.7 12 16.6 10.3 11.7 5.4 10 10.3 8.3Z" />
+        <path d="M17.6 15.2l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9Z" />
+      </StIco>
+    ),
+    sub: "自动拆解剧本、分镜与工具调用，端到端出片",
+  },
+  {
+    mode: "视频生成",
+    icon: (
+      <StIco>
+        <rect x="3.2" y="4.8" width="17.6" height="14.4" rx="3.2" />
+        <path d="M10.6 9.2 15.4 12l-4.8 2.8Z" />
+      </StIco>
+    ),
+    sub: "精细化控制参数，支持首尾帧及多模态参考",
+  },
+  {
+    mode: "图片生成",
+    icon: (
+      <StIco>
+        <rect x="3.2" y="4.8" width="17.6" height="14.4" rx="3.2" />
+        <circle cx="8.8" cy="9.6" r="1.4" />
+        <path d="M4.8 17.6l4.4-4.2 2.8 2.6 2.6-2.4 4.6 4" />
+      </StIco>
+    ),
+    sub: "支持 4K 高清生图，精准还原细节与风格",
+  },
+  {
+    mode: "音乐生成",
+    icon: (
+      <StIco>
+        <path d="M9.8 16.4V6.4l8.2-1.8v8.8" />
+        <circle cx="7.4" cy="17.2" r="2.4" />
+        <circle cx="15.6" cy="15.4" r="2.4" />
+      </StIco>
+    ),
+    sub: "支持纯音乐、人声歌曲，精准把控曲风与情绪",
+  },
+  {
+    mode: "音频生成",
+    icon: (
+      <StIco>
+        <path d="M4.6 10.2v3.6M8.4 7.4v9.2M12.2 9.6v4.8M16 5.8v12.4M19.8 10.2v3.6" />
+      </StIco>
+    ),
+    sub: "语音合成、音效生成，贴合画面节奏",
+  },
+  {
+    mode: "数字人",
+    icon: (
+      <StIco>
+        <rect x="3.2" y="4.8" width="17.6" height="14.4" rx="3.2" />
+        <circle cx="12" cy="9.8" r="2.5" />
+        <path d="M7.6 16.4a4.6 4.6 0 0 1 8.8 0" />
+      </StIco>
+    ),
+    sub: "真实自然的口播视频、虚拟形象演绎",
+  },
+  {
+    mode: "动作模仿",
+    icon: (
+      <StIco>
+        <circle cx="15" cy="4.8" r="2.2" />
+        <path d="M13.6 7.6 10.4 12.6l3.4 1.4" />
+        <path d="M13.6 7.6l3.4 2.2 1.2 3.4" />
+        <path d="M10.4 12.6 6.8 16.4" />
+        <path d="M13.8 14l1.8 5.4" />
+      </StIco>
+    ),
+    sub: "驱动图片人物精准复刻参考视频的动作与神态",
+  },
 ];
 
 export function PopType({
@@ -73,7 +309,7 @@ export function PopType({
   onSelect: (mode: string) => void;
 }) {
   return (
-    <div className="st-pop st-pop--type" onClick={(e) => e.stopPropagation()}>
+    <div className="st-pop st-pop--type" onClick={(e) => e.stopPropagation()} {...popHoverProps}>
       <div className="st-pop-head">生成类型</div>
       {GEN_TYPES.map((item) => (
         <button
@@ -99,10 +335,9 @@ export function PopSkill({
   onPickTpl: (tplKey: string) => void;
 }) {
   return (
-    <div className="st-pop st-pop--wide" onClick={(e) => e.stopPropagation()}>
+    <div className="st-pop st-pop--wide" onClick={(e) => e.stopPropagation()} {...popHoverProps}>
       <div className="st-pop-head">
         <span>全部技能</span>
-        <span className="st-pop-sub">复杂流程一键托管，专业创作更简单</span>
       </div>
       <div className="st-pop-grid">
         {ALL_SKILLS_GRID.map((item) => (
@@ -126,28 +361,50 @@ export function PopSkill({
 }
 
 /**
- * 输入卡上「当前视频模型」的可选项：云端一条，本机 MLX Serve 两条。
+ * 输入卡上「当前视频模型」的可选项：先只留一条 MiniMax H3。
  *
- * `id` 是真正传给主进程的值：本地那两条会被 `studio-generate-mlx` 翻成
- * `/v1/models` 里的模型 id。
+ * 清单本体在 `studio-models.ts`（`store.ts` 也要读显示名）。
  */
-export const VIDEO_MODELS = [
-  { id: "Seedance 2.0", label: "即梦 Seedance 2.0 mini", sub: "云端 · 即梦" },
-  { id: "本地 · LTX（MLX）", label: "本地 LTX 2.5", sub: "MLX Serve · 本机 · 快" },
-  { id: "本地 · MiniMax（MLX）", label: "本地 MiniMax H3", sub: "MLX Serve · 本机 · 质量高、慢一倍" },
-] as const;
+import { VIDEO_MODELS, IMAGE_MODELS, AUDIO_MODELS, MODEL_LABELS, modelLabel } from "./studio-models";
+export { VIDEO_MODELS, IMAGE_MODELS, AUDIO_MODELS, MODEL_LABELS };
+
+/** 名字是不是图片模型：进度预估和默认值都靠它分流。 */
+export function isImageModel(id: string): boolean {
+  return IMAGE_MODELS.some((m) => m.id === id);
+}
+
+/**
+ * 选项下面那行能力说明：从主进程共用那张表里推出来，不在这里另写一份判断。
+ * 认不出来的模型返回空串，界面就不多写。
+ */
+export function capsNote(id: string): string {
+  const caps = studioModelCaps(id);
+  if (caps === null) return "";
+  const out = caps.outputs.includes("image") ? "出图" : caps.outputs.includes("video") ? "出片" : "出音频";
+  if (caps.refs === null) return `${out} · 不吃参考`;
+  const accept = caps.refs.accepts.includes("image") ? "参考图" : caps.refs.accepts.join("/");
+  return `${out} · ${accept} ${caps.refs.max} 张`;
+}
 
 export function PopModel({
   current,
   onSelect,
+  kind = "video",
 }: {
   current: string;
   onSelect: (id: string) => void;
+  /** 出图、出片还是出音频：三边的模型清单不是一批。 */
+  kind?: "image" | "video" | "audio";
 }) {
+  const models = kind === "image" ? IMAGE_MODELS : kind === "audio" ? AUDIO_MODELS : VIDEO_MODELS;
+  const head = kind === "image" ? "图片模型" : kind === "audio" ? "音频模型" : "视频模型";
   return (
-    <div className="st-pop st-pop--type" onClick={(e) => e.stopPropagation()}>
-      <div className="st-pop-head">视频模型</div>
-      {VIDEO_MODELS.map((item) => (
+    <div className="st-pop st-pop--type" onClick={(e) => e.stopPropagation()} {...popHoverProps}>
+      <div className="st-pop-head">{head}</div>
+      {models.length === 0 ? (
+        <div className="st-pop-item is-empty">暂无支持{head === "图片模型" ? "出图" : head === "音频模型" ? "音频生成" : "出片"}的模型</div>
+      ) : null}
+      {models.map((item) => (
         <button
           key={item.id}
           type="button"
@@ -156,6 +413,105 @@ export function PopModel({
         >
           <span className="st-pop-txt">
             <b>{item.label}</b>
+            <small>
+              {item.sub} · {capsNote(item.id)}
+            </small>
+          </span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** 每种参考模式一句人话，选项里那行小字用它。 */
+export function refModeNote(mode: string): string {
+  if (mode === "首帧" || mode === "尾帧") return "第一张当片头/片尾，其余忽略";
+  if (mode === "风格参考") return "只借色调与质感，不改人设";
+  return "几张一起喂，保持人和景一致";
+}
+
+/** 创作页的「参考」下拉：和模型 / 生成类型弹层同一套 .st-pop 外观。 */
+export function PopRef({
+  current,
+  onSelect,
+}: {
+  current: string;
+  onSelect: (mode: string) => void;
+}) {
+  return (
+    <div className="st-pop st-pop--type" onClick={(e) => e.stopPropagation()} {...popHoverProps}>
+      <div className="st-pop-head">参考怎么用</div>
+      {REF_MODES.map((m) => (
+        <button
+          key={m}
+          type="button"
+          className={`st-pop-item ${current === m ? "is-on" : ""}`}
+          onClick={() => onSelect(m)}
+        >
+          <span className="st-pop-txt">
+            <b>{m}</b>
+            <small>{refModeNote(m)}</small>
+          </span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** 首页模式入口弹层：复用 .st-pop 体系，和模型 / 生成类型弹层同一套外观。 */
+export function PopMode({
+  current,
+  onSelect,
+}: {
+  current: string;
+  onSelect: (mode: string) => void;
+}) {
+  const modes = [
+    {
+      mode: "视频生成",
+      tone: "video",
+      sub: "文生视频 · 精细化控制首尾帧与多模态参考",
+      icon: (
+        <>
+          <rect x="2.5" y="7" width="11" height="10" rx="2" />
+          <path d="M13.5 10.8 19 7.5v9l-5.5-3.3" />
+        </>
+      ),
+    },
+    {
+      mode: "图片生成",
+      tone: "image",
+      sub: "文生图 · 高清还原细节与画面风格",
+      icon: (
+        <>
+          <rect x="3" y="4" width="18" height="16" rx="2" />
+          <circle cx="9" cy="9.5" r="1.6" />
+          <path d="M4 18l4.5-4.5 3 3L16 13l4 5" />
+        </>
+      ),
+    },
+    {
+      mode: "Agent 模式",
+      tone: "agent",
+      sub: "自动拆解剧本、分镜与工具调用，端到端出片",
+      icon: <path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8Z" />,
+    },
+  ];
+  return (
+    <div className="st-pop st-pop--type" onClick={(e) => e.stopPropagation()} {...popHoverProps}>
+      <div className="st-pop-head">创作模式</div>
+      {modes.map((item) => (
+        <button
+          key={item.mode}
+          type="button"
+          className={`st-pop-item ${current === item.mode ? "is-on" : ""}`}
+          onClick={() => onSelect(item.mode)}
+        >
+          <span className={`st-pop-ico is-${item.tone}`}>
+            <StIco>{item.icon}</StIco>
+          </span>
+          <span className="st-pop-txt">
+            <b>{item.mode}</b>
             <small>{item.sub}</small>
           </span>
         </button>
@@ -171,6 +527,8 @@ export function PopSettings({
   resolution,
   durationSec,
   count,
+  timed,
+  resOptions,
   onRatio,
   onResolution,
   onDuration,
@@ -180,13 +538,17 @@ export function PopSettings({
   resolution: string;
   durationSec: number;
   count: number;
+  /** 出图不摆时长。 */
+  timed?: boolean;
+  /** 出图多一个 4K 档。 */
+  resOptions?: readonly string[];
   onRatio: (r: string) => void;
   onResolution: (res: string) => void;
   onDuration: (d: number) => void;
   onCount: (n: number) => void;
 }) {
   return (
-    <div className="st-pop st-pop--settings" onClick={(e) => e.stopPropagation()}>
+    <div className="st-pop st-pop--settings" onClick={(e) => e.stopPropagation()} {...popHoverProps}>
       <SpecPanel
         value={{ res: resolution, dur: durationSec, ratio, n: count }}
         onChange={(patch) => {
@@ -195,7 +557,8 @@ export function PopSettings({
           if (patch.dur !== undefined) onDuration(patch.dur);
           if (patch.n !== undefined) onCount(patch.n);
         }}
-        resOptions={STUDIO_RES}
+        {...(timed === undefined ? {} : { timed })}
+        resOptions={resOptions ?? STUDIO_RES}
       />
     </div>
   );
@@ -211,6 +574,27 @@ const CANVAS_TOOLS = [
   { key: "assets", label: "资产库", d: "M2.8 5.2h10.4v8.2H2.8zM4 5.2V3.4h8v1.8" },
   { key: "upload", label: "上传", d: "M8 12.4V4.2M4.8 7.4 8 4.2l3.2 3.2M3.4 13.6h9.2" },
 ];
+
+/**
+ * 一段话里到底要几个镜头：按行、句号、分号、镜号切，太碎的并回上一句。
+ *
+ * 只做确定性的切分：认不出来就当一整镜，不硬摄他猜。
+ */
+function beatsOf(text: string): string[] {
+  const cut = text
+    .replace(/\r/g, "")
+    .split(/\n+/)
+    .flatMap((line) => line.split(/(?<=[。！？!?；;])/))
+    .map((s) => s.replace(/^\s*(?:镜\s*\d+|第\s*\d+\s*镜|\d+\s*[.)、])\s*[：:、.]?\s*/, "").trim())
+    .filter((s) => s.replace(/[，,、\s]/g, "").length >= 2);
+  const merged: string[] = [];
+  for (const piece of cut) {
+    const last = merged[merged.length - 1];
+    if (last !== undefined && last.replace(/[，,、\s]/g, "").length < 8) merged[merged.length - 1] = `${last}${piece}`;
+    else merged.push(piece);
+  }
+  return merged;
+}
 
 const CANVAS_FEATURES = [
   { title: "提示词反推", desc: "一张图倒推出可直接复用的提示词", tint: "#17304d" },
@@ -246,15 +630,11 @@ const ADD_MENU_ITEMS: readonly { label: string; kind?: CanvasNodeKind; hint?: st
 ];
 
 /** 各类型可选项：只列真能交给 provider 的值。 */
-const COMPOSER_MODELS = [
-  "Seedance 2.0",
-  "Kling 4.0",
-  "GPT-Image 1",
-  "Sora 2",
-  "本地 · LTX（MLX）",
-  "本地 · MiniMax（MLX）",
-] as const;
+const COMPOSER_VIDEO_MODELS = VIDEO_MODELS.map((m) => m.id);
+const COMPOSER_IMAGE_MODELS = IMAGE_MODELS.map((m) => m.id);
 const COMPOSER_REFS = ["全能参考", "首帧", "尾帧", "风格参考"] as const;
+/** 参考模式：创作页的下拉和短剧工作室的生成设置共用这一套取值。 */
+export const REF_MODES = COMPOSER_REFS;
 const COMPOSER_RATIOS = [
   { v: "自适应", w: 1, h: 1, auto: true },
   { v: "21:9", w: 21, h: 9 },
@@ -303,7 +683,13 @@ function Chip(props: {
 }
 
 /** 弹框里的纵向列表（模型、参考）：左侧文字，选中右侧勾。 */
-function OptList(props: { value: string; options: readonly string[]; onPick: (v: string) => void }) {
+function OptList(props: {
+  value: string;
+  options: readonly string[];
+  /** 选项值的显示名：值是内部 id（如「本地 · MiniMax（MLX）」），不直接给人看 */
+  labels?: Record<string, string>;
+  onPick: (v: string) => void;
+}) {
   return (
     <div className="st-cv-composer-list">
       {props.options.map((o) => (
@@ -313,7 +699,7 @@ function OptList(props: { value: string; options: readonly string[]; onPick: (v:
           className={`st-cv-composer-li ${o === props.value ? "is-on" : ""}`}
           onClick={() => props.onPick(o)}
         >
-          <span>{o}</span>
+          <span>{props.labels?.[o] ?? o}</span>
           {o === props.value ? (
             <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8">
               <path d="M3.6 8.4 6.4 11 12.4 5.4" strokeLinecap="round" strokeLinejoin="round" />
@@ -409,7 +795,7 @@ function SpecRatio(props: { value: string; onPick: (v: string) => void }) {
             className={`st-cv-spec-ratio-o ${r.v === props.value ? "is-on" : ""}`}
             onClick={() => props.onPick(r.v)}
           >
-            <span className={`st-cv-spec-ratio-ico${r.auto ? " is-auto" : ""}`}>
+            <span className={`st-cv-spec-ratio-ico${'auto' in r && r.auto ? " is-auto" : ""}`}>
               <i style={{ width: Math.round(r.w * s), height: Math.round(r.h * s) }} />
             </span>
             <span className="st-cv-spec-ratio-t">{r.v}</span>
@@ -615,6 +1001,10 @@ function NodeComposer(props: {
   const toggle = (which: "model" | "ref" | "spec", anchor: DOMRect) =>
     setPop((cur) => (cur && cur.which === which ? null : { which, anchor }));  const specText = `${p.res} · ${p.dr === "标准" ? "" : `${p.dr} · `}${timed ? `${p.dur}s · ` : ""}${p.ratio} · ×${p.n}`;
 
+  // 参考位能不能摆、能摆几个，全看所选模型自己的能力表；音频节点还没有任何模型。
+  const refCaps = node.kind === "audio" ? null : studioRefCaps(p.model);
+  const refFull = refCaps !== null && refs.length >= refCaps.max;
+
   return (
     <div
       ref={rootRef}
@@ -668,15 +1058,18 @@ function NodeComposer(props: {
               ))}
             </span>
           ) : null}
-          <button
-            type="button"
-            className="st-cv-composer-thumb-add"
-            title={ACCEPT_HINT[ACCEPT_OF_KIND[node.kind]]}
-            disabled={picking}
-            onClick={() => void addRefs()}
-          >
-            +
-          </button>
+          {/* 模型不吃参考就不摆这个 +，不然点了也只会拿到一句拒绝。 */}
+          {refCaps === null ? null : (
+            <button
+              type="button"
+              className="st-cv-composer-thumb-add"
+              title={refFull ? `这个模型最多 ${refCaps.max} 张参考图` : ACCEPT_HINT[ACCEPT_OF_KIND[node.kind]]}
+              disabled={picking || refFull}
+              onClick={() => void addRefs()}
+            >
+              +
+            </button>
+          )}
         </span>
         <span className="st-cv-composer-title">
           {CANVAS_KIND_LABEL[node.kind]}
@@ -710,7 +1103,7 @@ function NodeComposer(props: {
         <Chip
           spark
           title="模型"
-          text={p.model}
+          text={MODEL_LABELS[p.model] ?? p.model}
           open={pop?.which === "model"}
           onToggle={(rect) => toggle("model", rect)}
         />
@@ -759,7 +1152,16 @@ function NodeComposer(props: {
                 onPointerDown={(e) => e.stopPropagation()}
               >
             {pop.which === "model" ? (
-              <OptList options={COMPOSER_MODELS} value={p.model} onPick={(v) => props.onParams(node.id, { model: v })} />
+              node.kind === "audio" ? (
+                <div className="st-pop-empty">暂无支持音频生成的模型</div>
+              ) : (
+                <OptList
+                  options={node.kind === "image" ? COMPOSER_IMAGE_MODELS : COMPOSER_VIDEO_MODELS}
+                  labels={MODEL_LABELS}
+                  value={p.model}
+                  onPick={(v) => props.onParams(node.id, { model: v })}
+                />
+              )
             ) : null}
             {pop.which === "ref" ? (
               <OptList options={COMPOSER_REFS} value={p.ref} onPick={(v) => props.onParams(node.id, { ref: v })} />
@@ -768,7 +1170,7 @@ function NodeComposer(props: {
               <SpecPanel
                 value={p}
                 onChange={(patch) => props.onParams(node.id, patch)}
-                timed={timed}
+                timed={timed && node.kind !== "image"}
                 drOptions={COMPOSER_DR}
               />
             ) : null}
@@ -795,7 +1197,6 @@ export interface CanvasViewNode {
 }
 
 export function CanvasView({
-  onBackToCreate,
   nodes,
   edges,
   onAddNode,
@@ -808,7 +1209,6 @@ export function CanvasView({
   onUnlinkNodes,
   projectName,
 }: {
-  onBackToCreate: () => void;
   /** 当前画布名，顶栏显示。空 = 还没落过盘。 */
   projectName?: string;
   nodes: readonly CanvasViewNode[];
@@ -824,6 +1224,11 @@ export function CanvasView({
   onUnlinkNodes: (from: string, to: string) => void;
 }) {
   const [entered, setEntered] = useState(nodes.length > 0);
+  /* 编辑区被清空（侧栏「画布」开新画布 / 最后一格删掉）时退回欢迎页，
+     否则会停在一张空白画板上，看着像画布坏了。 */
+  useEffect(() => {
+    if (nodes.length === 0) setEntered(false);
+  }, [nodes.length]);
   /** 刚存过的那一下：顶栏闪一句「已保存」，否则按了 Ctrl+S 没任何反应。 */
   const [savedFlash, setSavedFlash] = useState(false);
 
@@ -1042,14 +1447,89 @@ export function CanvasView({
     return left < vp.w && left + b.w * view.k > 0 && top < vp.h && top + b.h * view.k > 0;
   });
 
-  /** 落地页的输入框 / 亮点卡：一句话就是一个文本节点。 */
-  const seedNode = (prompt: string, kind: CanvasNodeKind = "text") => {
-    const rect = gridRef.current?.getBoundingClientRect();
-    const cx = rect ? (rect.width / 2 - view.x) / view.k : 200;
-    const cy = rect ? (rect.height / 2 - view.y) / view.k : 200;
-    const x = Math.round(cx - 150 + (nodes.length % 3) * 24);
-    const y = Math.round(cy - 90 + (nodes.length % 3) * 24);
-    onAddNode({ kind, prompt, x, y });
+  const submitBrief = () => {
+    const text = draft.trim();
+    if (text === "") return;
+    setDraft("");
+    setSkillOpen(false);
+    seedCanvas(text, cvRefs.map((r) => r.rel));
+    setEntered(true);
+  };
+
+  /** 落地页要先攒的参考素材：贴在输入卡里，发送时挂到每个图片节点上。 */
+  const [cvRefs, setCvRefs] = useState<StudioUploadItem[]>([]);
+  const [cvDrop, setCvDrop] = useState(false);
+  const [skillKey, setSkillKey] = useState("");
+  const [skillOpen, setSkillOpen] = useState(false);
+
+  const addCvRefs = async () => {
+    const res = await pickStudioUpload("all");
+    if (res.items.length === 0) return;
+    setCvRefs((prev) => {
+      const seen = new Set(prev.map((x) => x.rel));
+      return [...prev, ...res.items.filter((x) => !seen.has(x.rel))];
+    });
+  };
+
+  const dropCvFiles = async (files: readonly File[]) => {
+    if (files.length === 0) return;
+    const res = await importStudioFiles(files, "all");
+    if (res.items.length === 0) return;
+    setCvRefs((prev) => {
+      const seen = new Set(prev.map((x) => x.rel));
+      return [...prev, ...res.items.filter((x) => !seen.has(x.rel))];
+    });
+  };
+
+  /**
+   * 一句话 / 一段剧本 → 一张画布。
+   *
+   * 能算准的部分当场算：按行、句号、分号、镜号切镜头，每镜给「图 → 片」两格，
+   * 镜与镜串起来；说了 `@谁` 就把主体写进每一镜的提示词。
+   * 拆不出多镜时，就先落一格想法再接连。
+   */
+  const seedCanvas = (brief: string, refs: readonly string[]) => {
+    const subjectHits = brief.match(/@[^\s@，。、,:：;；]{1,16}/g) ?? [];
+    const subject = subjectHits.map((m) => m.slice(1));
+    const body = brief.replace(/@[^\s@，。、,:：;；]{1,16}/g, " ").replace(/\s+/g, " ").trim();
+    if (body === "" && subject.length === 0) return;
+
+    const skill = skillKey === "" ? undefined : TPL_COPY[skillKey] ?? TPL_COPY.story;
+    const withSubject = (text: string) => (subject.length === 0 ? text : `主体：${subject.join("、")}。${text}`);
+    const beats = beatsOf(body).slice(0, 5);
+    const shots = beats.length === 0 ? [body] : beats;
+    const head = [skill === undefined ? "" : `${skill.title}：${skill.story}`, subject.length === 0 ? "" : `主体：${subject.join("、")}`]
+      .filter((x) => x !== "")
+      .join("；");
+
+    const imgX = 96 + NODE_BOX.text.w + 110;
+    const vidX = imgX + NODE_BOX.image.w + 110;
+    const stepY = Math.max(NODE_BOX.image.h, NODE_BOX.video.h) + 90;
+
+    let prev: string | null = null;
+    if (head !== "" || shots.length > 1) {
+      prev = onAddNode({ kind: "text", prompt: head === "" ? `${body}（拆成 ${shots.length} 镜）` : head, x: 96, y: 96 });
+    }
+    shots.forEach((shot, i) => {
+      const y = 96 + i * stepY;
+      const imgId = onAddNode({
+        kind: "image",
+        prompt: withSubject(shot),
+        x: prev === null ? 96 : imgX,
+        y,
+        ...(refs.length > 0 ? { params: { refPaths: [...refs] } } : {}),
+      });
+      if (prev !== null) onLinkNodes(prev, imgId);
+      const vidId = onAddNode({
+        kind: "video",
+        prompt: withSubject(shot),
+        x: prev === null ? 96 + NODE_BOX.text.w + 110 : vidX,
+        y,
+      });
+      onLinkNodes(imgId, vidId);
+      prev = vidId;
+    });
+    ensureVisible(96, 96, NODE_BOX.text.w);
   };
 
   /**
@@ -1210,15 +1690,6 @@ export function CanvasView({
   if (!entered && nodes.length === 0) {
     return (
       <div className="st-cv-home">
-        <nav className="st-seg-top" aria-label="创作与画布切换">
-          <button type="button" onClick={onBackToCreate}>
-            生成
-          </button>
-          <button type="button" className="is-on">
-            画布
-          </button>
-        </nav>
-
         <h1 className="st-cv-title">用画布，即刻造梦</h1>
 
         <button type="button" className="st-cv-new" onClick={() => setEntered(true)}>
@@ -1230,28 +1701,125 @@ export function CanvasView({
           <span className="st-cv-new-label">新建画布</span>
         </button>
 
-        <form
-          className="st-cv-input"
-          onSubmit={(e) => {
+        <div
+          className={`st-cv-cf${cvDrop ? " is-drop" : ""}`.trim()}
+          onPaste={(e) => {
+            const files = Array.from(e.clipboardData?.files ?? []);
+            if (files.length === 0) return;
             e.preventDefault();
-            const text = draft.trim();
-            if (!text) return;
-            setDraft("");
-            setEntered(true);
-            seedNode(text);
+            void dropCvFiles(files);
+          }}
+          onDragOver={(e) => {
+            if (!Array.from(e.dataTransfer.types).includes("Files")) return;
+            e.preventDefault();
+            setCvDrop(true);
+          }}
+          onDragLeave={() => setCvDrop(false)}
+          onDrop={(e) => {
+            const files = Array.from(e.dataTransfer.files);
+            setCvDrop(false);
+            if (files.length === 0) return;
+            e.preventDefault();
+            void dropCvFiles(files);
           }}
         >
-          <input
+          {cvRefs.length > 0 ? (
+            <div className="st-cv-cf-refs">
+              {cvRefs.map((r) => (
+                <button
+                  key={r.rel}
+                  type="button"
+                  className="st-cv-cf-ref"
+                  title={`${r.name} · 点一下就不再带上`}
+                  onClick={() => setCvRefs((prev) => prev.filter((x) => x.rel !== r.rel))}
+                >
+                  <RefThumb rel={r.rel} />
+                  <em>×</em>
+                </button>
+              ))}
+            </div>
+          ) : null}
+          <textarea
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
-            placeholder="输入想法、剧本或上传参考，支持 / 使用技能，@ 添加主体，和 Agent 一起创作"
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                submitBrief();
+              }
+            }}
+            rows={2}
+            placeholder="说清要拍什么：一句想法、一段剧本、几个镜头都行；贴参考图、/ 用技能、@ 指定主体，发送后直接排出一整张画布"
           />
-          <button type="submit" className={`st-cv-send ${draft.trim() ? "is-ready" : ""}`} title="开始创作">
-            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.9">
-              <path d="M8 12.5v-9M4.2 7.2 8 3.5l3.8 3.7" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-          </button>
-        </form>
+          <div className="st-cv-cf-bar">
+            <button
+              type="button"
+              className="st-cv-cf-pill"
+              title="选参考素材（也可以直接粘贴或拖进这个框）"
+              onClick={() => void addCvRefs()}
+            >
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6">
+                <rect x="2.4" y="2.4" width="4.2" height="4.2" rx="1.1" />
+                <rect x="9.4" y="2.4" width="4.2" height="4.2" rx="1.1" />
+                <rect x="2.4" y="9.4" width="4.2" height="4.2" rx="1.1" />
+                <path d="M11.5 9.2v5M9 11.7h5" strokeLinecap="round" />
+              </svg>
+              参考
+            </button>
+            <div className="st-cv-cf-menu">
+              <button
+                type="button"
+                className={`st-cv-cf-pill${skillKey === "" ? "" : " is-on"}`}
+                title="用技能：选一个，风格和要求会写进画布第一格"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setSkillOpen((v) => !v);
+                }}
+              >
+                / {skillKey === "" ? "技能" : (TPL_COPY[skillKey]?.title ?? skillKey)}
+              </button>
+              {skillOpen ? (
+                <div className="st-cv-cf-pop">
+                  {ALL_SKILLS_GRID.map((item) => (
+                    <button
+                      key={item.key}
+                      type="button"
+                      className={`st-cv-cf-opt${skillKey === item.key ? " is-on" : ""}`}
+                      onClick={() => {
+                        setSkillKey((cur) => (cur === item.key ? "" : item.key));
+                        setSkillOpen(false);
+                      }}
+                    >
+                      <b>{item.title}</b>
+                      <i>{item.sub}</i>
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+            </div>
+            <button
+              type="button"
+              className="st-cv-cf-pill"
+              title="先打一个 @，后面写名字：画布里每一镜都会带上这个主体"
+              onClick={() => setDraft((d) => (d === "" || d.endsWith(" ") ? `${d}@` : `${d} @`))}
+            >
+              @ 主体
+            </button>
+            <span className="st-cv-cf-hint">
+              {draft.trim() === "" ? "自动排节点与连线" : `${beatsOf(draft.trim()).length || 1} 镜 · 自动排节点与连线`}
+            </span>
+            <button
+              type="button"
+              className={`st-cv-send ${draft.trim() ? "is-ready" : ""}`}
+              title="生成画布"
+              onClick={submitBrief}
+            >
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.9">
+                <path d="M8 12.5v-9M4.2 7.2 8 3.5l3.8 3.7" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            </button>
+          </div>
+        </div>
 
         <section className="st-cv-features">
           <h3>亮点功能</h3>
@@ -1263,7 +1831,7 @@ export function CanvasView({
                 className="st-cv-feature"
                 onClick={() => {
                   setEntered(true);
-                  seedNode(`用「${f.title}」：${f.desc}。`);
+                  seedCanvas(`${f.title}：${f.desc}`, cvRefs.map((r) => r.rel));
                 }}
               >
                 <span className="st-cv-thumb" style={{ background: f.tint }} />
@@ -1666,168 +2234,1152 @@ export function CanvasView({
   );
 }
 
-export function PlainGridView({
-  kind,
+const TOOL_CATS = [
+  { key: "all", label: "全部" },
+  { key: "gen", label: "生成" },
+  { key: "edit", label: "编辑" },
+  { key: "fix", label: "修复" },
+  { key: "ana", label: "分析" },
+] as const;
+
+/** 24 网格、1.2 描边、42px —— 工具卡封面图标（原型 gallery 同款）。 */
+function ToolIco({ children }: { children: ReactNode }) {
+  return (
+    <svg
+      width="42"
+      height="42"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      {children}
+    </svg>
+  );
+}
+
+const TOOLS: Array<{
+  title: string;
+  desc: string;
+  cat: "gen" | "edit" | "fix" | "ana";
+  cov: number;
+  badge?: "new" | "beta";
+  prompt: string;
+  ico: ReactNode;
+}> = [
+  {
+    title: "视频复刻",
+    desc: "爆款视频，换角色重演一遍",
+    cat: "gen",
+    cov: 1,
+    badge: "new",
+    prompt: "参考这段视频的节奏与运镜，换主角重演一遍",
+    ico: (
+      <ToolIco>
+        <rect x="3.2" y="8.4" width="11.6" height="9.4" rx="2.6" />
+        <path d="M6.8 5.4h9.2a3.6 3.6 0 013.6 3.6v5.4" opacity=".5" />
+        <path d="M7.9 11.2l3.4 2-3.4 2z" fill="currentColor" stroke="none" />
+      </ToolIco>
+    ),
+  },
+  {
+    title: "智能编辑",
+    desc: "圈出画面局部，只改这一块",
+    cat: "edit",
+    cov: 2,
+    prompt: "圈出画面里要改的区域，只重绘这一块，其余保持不动",
+    ico: (
+      <ToolIco>
+        <path d="M3.6 20.4l4.1-1 10.4-10.4a2 2 0 00-2.8-2.8L4.9 16.6z" />
+        <path d="M14.6 6.9l2.6 2.6" />
+        <path d="M4.6 16.5l2.8 2.8" opacity=".55" />
+      </ToolIco>
+    ),
+  },
+  {
+    title: "智能超清",
+    desc: "低清素材补细节，最高 8K",
+    cat: "fix",
+    cov: 3,
+    prompt: "把这段低清素材补出细节，输出 4K",
+    ico: (
+      <ToolIco>
+        <circle cx="10.4" cy="10.4" r="5.8" />
+        <path d="M14.6 14.6 20.2 20.2" />
+        <path d="M18.6 4.4c.2 1.7 1 2.5 2.7 2.7-1.7.2-2.5 1-2.7 2.7-.2-1.7-1-2.5-2.7-2.7 1.7-.2 2.5-1 2.7-2.7Z" />
+      </ToolIco>
+    ),
+  },
+  {
+    title: "视频局部重拍",
+    desc: "指定秒数重新生成，前后帧接得上",
+    cat: "edit",
+    cov: 4,
+    prompt: "从第 3 秒起重新生成 2 秒，前后帧要接得住",
+    ico: (
+      <ToolIco>
+        <rect x="3.4" y="6.6" width="17.2" height="10.8" rx="2.8" />
+        <path d="M9.2 6.6v10.8M14.8 6.6v10.8" strokeDasharray="2.6 2.6" opacity=".6" />
+      </ToolIco>
+    ),
+  },
+  {
+    title: "提示词反推",
+    desc: "从画面解析镜头语言与提示词",
+    cat: "ana",
+    cov: 5,
+    prompt: "分析这张画面的镜头语言，反推一段可直接用的提示词",
+    ico: (
+      <ToolIco>
+        <path d="M6.6 5.6h10.8M12 5.6v12.8" />
+        <path d="M19.4 12.6c.2 1.6.9 2.3 2.5 2.5-1.6.2-2.3.9-2.5 2.5-.2-1.6-.9-2.3-2.5-2.5 1.6-.2 2.3-.9 2.5-2.5Z" />
+      </ToolIco>
+    ),
+  },
+  {
+    title: "首尾帧补间",
+    desc: "给两帧，自动补齐中间运动",
+    cat: "gen",
+    cov: 6,
+    badge: "beta",
+    prompt: "用给定的首帧和尾帧，自动补齐中间的运动",
+    ico: (
+      <ToolIco>
+        <rect x="3.2" y="8.6" width="7" height="10" rx="2.2" />
+        <rect x="13.8" y="8.6" width="7" height="10" rx="2.2" />
+        <path d="M10.6 13.6h2.6M12.2 12.2l1.4 1.4-1.4 1.4" />
+      </ToolIco>
+    ),
+  },
+  {
+    title: "音频对口型",
+    desc: "语音驱动口型与面部表情",
+    cat: "gen",
+    cov: 7,
+    prompt: "用这段语音驱动角色口型与面部表情",
+    ico: (
+      <ToolIco>
+        <path d="M3.4 10.8v3.6M7 7.8v9.6M10.6 5.6v14M14.2 8.4v8.4M17.8 10.6v3.4" />
+      </ToolIco>
+    ),
+  },
+  {
+    title: "角色一致性",
+    desc: "跳镜头锁住同一张脸",
+    cat: "fix",
+    cov: 8,
+    prompt: "跳镜头锁住同一个角色的脸，保持多镜头一致",
+    ico: (
+      <ToolIco>
+        <circle cx="8.6" cy="8.4" r="3" />
+        <path d="M3.6 19.4c0-2.8 2.2-4.6 5-4.6s5 1.8 5 4.6" />
+        <circle cx="16.4" cy="9.6" r="2.4" opacity=".6" />
+        <path d="M13.4 19.6c0-2.2 1.4-3.6 3-3.6s3 1.4 3 3.6" opacity=".6" />
+      </ToolIco>
+    ),
+  },
+  {
+    title: "风格迁移",
+    desc: "把 A 片的调色挪到 B 片",
+    cat: "fix",
+    cov: 3,
+    prompt: "把参考片的调色与质感迁移到我的画面上",
+    ico: (
+      <ToolIco>
+        <path d="M4 12a8 8 0 0113.6-5.7" />
+        <path d="M20 12a8 8 0 01-13.6 5.7" />
+        <path d="M17.6 2.9v5.5h-5.5M6.4 21.1v-5.5h5.5" />
+      </ToolIco>
+    ),
+  },
+  {
+    title: "视频延长",
+    desc: "5 秒续到 15 秒，接得住原镜头",
+    cat: "gen",
+    cov: 1,
+    prompt: "把这段 5 秒镜头延长到 15 秒，保持同一场景",
+    ico: (
+      <ToolIco>
+        <rect x="2.8" y="7.2" width="12.4" height="9.6" rx="2.4" />
+        <path d="M18.6 8.4v7.2M20.6 12h-4" />
+      </ToolIco>
+    ),
+  },
+  {
+    title: "去水印",
+    desc: "框住标记，抹掉不留痕",
+    cat: "fix",
+    cov: 4,
+    prompt: "框住水印位置，抹掉且不留痕迹",
+    ico: (
+      <ToolIco>
+        <rect x="3.4" y="5.6" width="17.2" height="12.8" rx="2.8" />
+        <path d="M9.4 9.4l5.2 5.2M14.6 9.4l-5.2 5.2" />
+      </ToolIco>
+    ),
+  },
+  {
+    title: "分镜拆解",
+    desc: "一镜拆成多格，自动配景别",
+    cat: "ana",
+    cov: 5,
+    prompt: "把这段视频拆成分镜格，并标注每格的景别",
+    ico: (
+      <ToolIco>
+        <rect x="3.2" y="3.6" width="7.4" height="7.4" rx="2" />
+        <rect x="3.2" y="13.8" width="7.4" height="7.4" rx="2" />
+        <path d="M14.4 8.3l6.4 3.7-6.4 3.7z" fill="currentColor" stroke="none" opacity=".9" />
+      </ToolIco>
+    ),
+  },
+];
+
+function SearchBox({ value, onChange, placeholder }: { value: string; onChange: (v: string) => void; placeholder: string }) {
+  return (
+    <div className="st-page-search">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.06" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <circle cx="10.6" cy="10.6" r="6.4" />
+        <path d="M15.2 15.2 20.4 20.4" />
+      </svg>
+      <input value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />
+    </div>
+  );
+}
+
+export function ToolsView({
   onUsePrompt,
+  onNewWorkflow,
 }: {
-  kind: "explore" | "tools";
   onUsePrompt: (text: string) => void;
+  onNewWorkflow?: () => void;
 }) {
-  const config = {
-    explore: {
-      title: "探索",
-      sub: "别人跑通的片子与配方，点一下就把设定带进自己的创作台。",
-      items: [
-        { title: "产品旋转台 · 15s", desc: "白底棚拍，360° 绕物，适合详情页首屏", tag: "热门", prompt: "白底棚拍产品旋转台 15s，360° 匀速绕物，高光柔顺" },
-        { title: "口播切片 · 9 条", desc: "一条长口播自动切 9 条竖版，带字幕与封面", tag: "带货", prompt: "把长口播自动拆成 9 条 9:16 竖版短视频，生成双语字幕与首帧封面" },
-        { title: "短剧开场 3 镜", desc: "钩子、冲突、悬念，三镜定一个开场", tag: "短剧", prompt: "短剧开场 3 镜：第 1 镜抓人钩子，第 2 镜正面冲突，第 3 镜反转悬念" },
-        { title: "品牌 TVC 30s", desc: "品牌调性、运镜节奏、音乐卡点一次到位", tag: "品牌", prompt: "30s 品牌 TVC：电影级冷暖对比灯光，音乐鼓点卡点切镜" },
-      ],
-    },
-    tools: {
-      title: "AI 工具",
-      sub: "工作台已接入的工具。每一步都走同一套审批与额度，不在这里绕过。",
-      items: [
-        { title: "Seedance 2.0", desc: "文 / 图生视频，10s 起，竖版直出", tag: "已就绪", prompt: "使用 Seedance 2.0 生成一段 10s 视频：" },
-        { title: "Seedream 5.5", desc: "图像生成与改图，支持多图参考", tag: "已就绪", prompt: "使用 Seedream 5.5 生成 4K 分镜关键帧：" },
-        { title: "智能抠像 / 锁脸", desc: "主体与脸部一致性锁定", tag: "已就绪", prompt: "锁定参考图中的主角脸部特征，保持多镜头一致：" },
-        { title: "配音 · 声音克隆", desc: "文本转语音，可上传样本克隆", tag: "需授权", prompt: "为当前分镜生成旁白配音：" },
-      ],
-    },
-  }[kind];
+  const [q, setQ] = useState("");
+  const [cat, setCat] = useState<string>("all");
+
+  const kw = q.trim();
+  const shown = TOOLS.filter(
+    (t) => (cat === "all" || t.cat === cat) && (kw === "" || t.title.includes(kw) || t.desc.includes(kw)),
+  );
 
   return (
-    <div className="st-page-plain">
-      <h2>{config.title}</h2>
-      <p className="st-page-sub">{config.sub}</p>
-      <div className="st-tile-grid">
-        {config.items.map((item) => (
+    <div className="st-tools-page">
+      <div className="st-page-head">
+        <div>
+          <h1>工具与技能</h1>
+          <p>{TOOLS.length} 个工具 · 单独用，也能串成一条流水线</p>
+        </div>
+        <SearchBox value={q} onChange={setQ} placeholder="搜索工具：超清、重拍、对口型…" />
+      </div>
+
+      <div className="st-page-tabs">
+        {TOOL_CATS.map((c) => (
           <button
-            key={item.title}
+            key={c.key}
             type="button"
-            className="st-tile"
-            onClick={() => onUsePrompt(item.prompt)}
+            className={cat === c.key ? "is-on" : undefined}
+            onClick={() => setCat(c.key)}
           >
-            <h4>{item.title}</h4>
-            <p>{item.desc}</p>
-            <span className="st-tile-tag">{item.tag}</span>
+            {c.label}
+            <em>{c.key === "all" ? TOOLS.length : TOOLS.filter((t) => t.cat === c.key).length}</em>
           </button>
         ))}
+        <span className="st-tabs-spacer" />
+        <span className="st-tabs-note">点卡片直接进创作台，参数已预填</span>
+      </div>
+
+      <div className="st-tool-grid">
+        {shown.map((t) => (
+          <button key={t.title} type="button" className="st-tool-card" onClick={() => onUsePrompt(t.prompt)}>
+            <div className={`st-tc-cover st-cov-${t.cov}`}>
+              {t.ico}
+              {t.badge ? (
+                <span className={`st-tc-badge st-tc-badge--${t.badge}`}>
+                  {t.badge === "new" ? "New" : "Beta"}
+                </span>
+              ) : null}
+            </div>
+            <div className="st-tc-title">{t.title}</div>
+            <div className="st-tc-desc">{t.desc}</div>
+          </button>
+        ))}
+      </div>
+
+      <div className="st-wf-banner">
+        <div className="st-wf-ic">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.87" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <rect x="3.2" y="4" width="6" height="5" rx="1.8" />
+            <rect x="3.2" y="15" width="6" height="5" rx="1.8" />
+            <rect x="14.8" y="9.5" width="6" height="5" rx="1.8" />
+            <path d="M9.2 6.5h2.8v5.5h2.8M9.2 17.5h2.8v-5.5" />
+          </svg>
+        </div>
+        <div>
+          <b>把工具串成工作流</b>
+          <span>超清 → 局部重拍 → 对口型，一次跑完整条流水线</span>
+        </div>
+        <button type="button" className="st-ghost-btn" onClick={onNewWorkflow}>
+          新建工作流
+        </button>
       </div>
     </div>
   );
 }
 
-export function TplView({
-  tplKey,
-  ratio,
-  durationSec,
-  onBack,
-  onSendShot,
-}: {
-  tplKey: string;
-  ratio: string;
-  durationSec: number;
-  onBack: () => void;
-  onSendShot: (prompt: string) => void;
+const EXP_TABS = ["最新", "本周热门", "短剧", "商业", "实验"];
+
+const EXP_TAGS = ["暗黑童话", "烛光质感", "雨夜霓虹", "21:9 宽画幅", "一镜到底"];
+
+const EXP_ITEMS = [
+  { name: "女巫的药·暗黑童话", by: "@kite.studio", dur: "0:10", img: wideShot, prompt: "暗黑童话质感：女巫在烛光与药锅前俯身，21:9 宽画幅，实验室烟雾弥散" },
+  { name: "烛光与药锅的转场", by: "@anlin", dur: "0:05", img: potShot, prompt: "烛光与蒸汽锅的转场镜头，暖黄火光与冷蓝环境光对比，浅景深" },
+  { name: "黄昏球场运球", by: "@momo.vision", dur: "0:05", img: ballShot, prompt: "黄昏球场逆光运球，镜头低机位跟拍，尘埃与光斑飞舞" },
+  { name: "紫雾里的剪影", by: "@kite.studio", dur: "0:08", img: purpleShot, prompt: "紫色雾气中的剪影，逆光轮廓发光，缓慢推镜，梦幻颗粒感" },
+  { name: "烛焰三连特写", by: "@northlab", dur: "0:04", img: candleShot, prompt: "烛焰三连特写：焰心、蜡油、熄灭的背烟，微距镜头" },
+  { name: "雨夜街角霓虹", by: "@anlin", dur: "0:06", img: rainShot, prompt: "雨夜街角霓虹倒影，地面湿润反光，摄影机缓缓横移" },
+  { name: "花与手的散景", by: "@momo.vision", dur: "0:05", img: flowerShot, prompt: "花与手部互动的散景特写，大光圈虚化，柔和自然光" },
+  { name: "女巫熬药·宽画幅", by: "@northlab", dur: "0:10", img: wideShot, prompt: "女巫熬药全景，21:9 宽画幅，古典油画光源，烟雾流动" },
+];
+
+/**
+ * 探索作品的查看层：点卡片先进这里看作品，满意了才把提示词带进创作台。
+ * 卡片直接跳创作会把人吓一跳 —— 只是点开看看，却被换了页面。
+ */
+function ExploreDetail(props: {
+  item: (typeof EXP_ITEMS)[number];
+  onClose: () => void;
+  onUse: () => void;
 }) {
-  const meta = TPL_COPY[tplKey] ?? TPL_COPY.story!;
-  const [story, setStory] = useState(meta.story);
-
-  const shots = [
-    { no: 1, desc: "推门，雨珠从衣摆滴到地面", dur: "4s", state: "已完成", act: "重做" },
-    { no: 2, desc: "特写：杯子推过台面", dur: "3s", state: "待生成", act: "投这一镜" },
-    { no: 3, desc: "拉远，玻璃上的霓虹与雨痕", dur: "3s", state: "待生成", act: "投这一镜" },
-  ];
-
-  return (
-    <div className="st-tpl-view">
-      <div className="st-tpl-head">
-        <button type="button" className="st-back-btn" onClick={onBack}>
-          ‹ 回创作台
-        </button>
-        <div>
-          <h2>{meta.title}</h2>
-          <p>{meta.sub}</p>
+  const { item, onClose, onUse } = props;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  return createPortal(
+    <div className="st-lightbox st-exp-view" role="dialog" aria-label={item.name} onPointerDown={onClose}>
+      <div className="st-lightbox-box st-exp-view-box" onPointerDown={(e) => e.stopPropagation()}>
+        <div className="st-exp-view-stage" style={{ backgroundImage: `url(${item.img})` }}>
+          <span className="st-exp-view-dur">
+            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M8 6.4l8 5.6-8 5.6z" fill="currentColor" />
+            </svg>
+            {item.dur}
+          </span>
         </div>
-      </div>
-
-      <div className="st-tpl-body">
-        <div className="st-tpl-panel">
-          <h3>这一页的设定</h3>
-          <div className="st-tpl-field">
-            <label>故事一句话</label>
-            <input
-              className="st-tpl-ctrl"
-              value={story}
-              onChange={(e) => setStory(e.target.value)}
-            />
+        <div className="st-exp-view-side">
+          <div className="st-exp-view-head">
+            <h2>{item.name}</h2>
+            <button type="button" className="st-lightbox-x" onClick={onClose} title="关闭">
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+                <path d="M4 4l8 8M12 4l-8 8" />
+              </svg>
+            </button>
           </div>
-          <div className="st-tpl-field is-two">
-            <div>
-              <label>时长</label>
-              <div className="st-tpl-ctrl">{durationSec}s <span className="st-arrow">▾</span></div>
-            </div>
-            <div>
-              <label>画幅</label>
-              <div className="st-tpl-ctrl">{ratio} <span className="st-arrow">▾</span></div>
-            </div>
+          <span className="st-exp-by">
+            <i className="st-exp-av" />
+            {item.by}
+          </span>
+          <div className="st-exp-view-prompt">
+            <span className="st-tabs-note">镜头提示词</span>
+            <p>{item.prompt}</p>
           </div>
-          <div className="st-tpl-field is-two">
-            <div>
-              <label>模型</label>
-              <div className="st-tpl-ctrl">Seedance 2.0 <span className="st-arrow">▾</span></div>
-            </div>
-            <div>
-              <label>拆镜数</label>
-              <div className="st-tpl-ctrl">3 镜 <span className="st-arrow">▾</span></div>
-            </div>
-          </div>
-          <div className="st-tpl-actions">
-            <button
-              type="button"
-              className="st-tpl-go"
-              onClick={() => onSendShot(`【${meta.title}】${story}（${durationSec}s · ${ratio} · 拆 3 镜）`)}
-            >
-              生成分镜
+          <div className="st-exp-view-actions">
+            <button type="button" className="st-primary-btn" onClick={onUse}>
+              用同款参数创作
+            </button>
+            <button type="button" className="st-ghost-btn" onClick={onClose}>
+              继续逛
             </button>
           </div>
         </div>
+      </div>
+    </div>,
+    document.body,
+  );
+}
 
-        <div className="st-tpl-panel">
-          <h3>分镜表</h3>
-          <table className="st-shot-table">
-            <thead>
-              <tr>
-                <th>镜</th>
-                <th>画面</th>
-                <th>时长</th>
-                <th>状态</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {shots.map((s) => (
-                <tr key={s.no}>
-                  <td>{s.no}</td>
-                  <td>{s.desc}</td>
-                  <td>{s.dur}</td>
-                  <td className="st-shot-state">{s.state}</td>
-                  <td>
-                    <button
-                      type="button"
-                      className="st-go-mini"
-                      onClick={() => onSendShot(`【${meta.title} · 第 ${s.no} 镜】${s.desc}（${s.dur} · ${ratio}）`)}
-                    >
-                      {s.act}
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <p className="st-tpl-note">「投这一镜」= 一次等价发送，走同一套门控与审批。</p>
+/** 探索页：社区作品流，点卡先看作品，再用同款设定进创作台。 */
+export function ExploreView({ onUsePrompt }: { onUsePrompt: (text: string) => void }) {
+  const [q, setQ] = useState("");
+  const [tab, setTab] = useState(0);
+  const [round, setRound] = useState(0);
+  const [open, setOpen] = useState<(typeof EXP_ITEMS)[number] | undefined>(undefined);
+
+  const kw = q.trim();
+  const matched = EXP_ITEMS.filter(
+    (e) => kw === "" || e.name.includes(kw) || e.by.includes(kw) || e.prompt.includes(kw),
+  );
+  // 切 tab / 换一批 只改顺序，不造假数据
+  const shift = (tab * 3 + round * 5) % Math.max(matched.length, 1);
+  const shown = matched.length === 0 ? matched : [...matched.slice(shift), ...matched.slice(0, shift)];
+
+  return (
+    <div className="st-exp-page">
+      <div className="st-page-head">
+        <div>
+          <h1>探索</h1>
+          <p>社区里正在火的镜头 · 点开看作品，满意再用同款参数</p>
         </div>
+        <SearchBox value={q} onChange={setQ} placeholder="搜索作品、作者、镜头风格…" />
+      </div>
+
+      <div className="st-page-tabs">
+        {EXP_TABS.map((label, i) => (
+          <button key={label} type="button" className={tab === i ? "is-on" : undefined} onClick={() => setTab(i)}>
+            {label}
+          </button>
+        ))}
+        <span className="st-tabs-spacer" />
+        <span className="st-tabs-note">已按你最近看的暗黑童话口味排序</span>
+      </div>
+
+      <div className="st-exp-grid">
+        {shown.map((e) => (
+          <button key={e.name} type="button" className="st-exp-card" onClick={() => setOpen(e)}>
+            <div className="st-exp-thumb" style={{ backgroundImage: `url(${e.img})` }}>
+              <span className="st-exp-play">
+                <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M8 6.4l8 5.6-8 5.6z" fill="currentColor" stroke="none" />
+                </svg>
+                {e.dur}
+              </span>
+            </div>
+            <div className="st-exp-meta">
+              <span className="st-exp-name">{e.name}</span>
+              <span className="st-exp-by">
+                <i className="st-exp-av" />
+                {e.by}
+              </span>
+            </div>
+          </button>
+        ))}
+      </div>
+
+      <div className="st-exp-foot">
+        <span className="st-tabs-note">热门标签</span>
+        {EXP_TAGS.map((t) => (
+          <button key={t} type="button" className="st-chip" onClick={() => setQ(t)}>
+            {t}
+          </button>
+        ))}
+        <span className="st-tabs-spacer" />
+        <button type="button" className="st-ghost-btn" onClick={() => setRound((r) => r + 1)}>
+          换一批
+        </button>
+      </div>
+
+      {open !== undefined ? (
+        <ExploreDetail
+          item={open}
+          onClose={() => setOpen(undefined)}
+          onUse={() => {
+            const prompt = open.prompt;
+            setOpen(undefined);
+            onUsePrompt(prompt);
+          }}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+export type DramaShotState = "done" | "ready" | "run" | "wait" | "fail";
+
+/** 一镜下已经跑过的某一条：能回看、能选成片 */
+export type DramaTake = {
+  id: string;
+  state: "done" | "run" | "fail";
+  /** 当前选作定稿的那一条 */
+  picked: boolean;
+  relPath?: string;
+};
+
+/**
+ * 一镜 = 分镜表里的一行（项目结构）；跑过的生成是它下面的 take。
+ * 所以重做、失败都不会长出新镜，镜号也不会跟着漂。
+ */
+export type DramaShot = {
+  id: string;
+  no: number;
+  title: string;
+  /** 画面描述：这一镜要拍什么 */
+  brief: string;
+  /** 台词，可空 */
+  line: string;
+  /** 这一镜出场的角色名：空 = 空镜 */
+  who?: string;
+  /** ② 动作：一个动词短语，带起点和落点 */
+  action?: string;
+  /** ③ 表演细节：眼、下颌、手、呼吸、站姿 */
+  detail?: string;
+  /** ④ 场景：只写画面里看得见的那几件东西，同场景几镜共用一份 */
+  scene?: string;
+  /** ⑥ 光与调色 */
+  light?: string;
+  /** ⑦ 环境音 */
+  sound?: string;
+  dur: string;
+  ratio: string;
+  model: string;
+  state: DramaShotState;
+  /** 这一镜跑过几次 */
+  takes: number;
+  /** 具体哪几条：检查器里选版本用 */
+  variants?: readonly DramaTake[];
+  /** 关键镜头：先试它，稳了再铺开 */
+  key?: boolean;
+  size?: string;
+  /** 机位：平视 / 俯拍 / 仰拍… */
+  angle?: string;
+  /** 运镜：固定 / 推 / 拉 / 横移… */
+  move?: string;
+  /** 生成失败的原因：不写出来，用户只会看到「失败」两个字 */
+  error?: string;
+  relPath?: string;
+  /** 这一镜的首帧：批量生成时拿它当参考图，勾上关键帧才会出现 */
+  firstRel?: string;
+  /** 这一镜的尾帧：只给最后一镜用 */
+  lastRel?: string;
+  /** 正在跑的那一单的起点与预估耗时：界面靠它算真实百分比（不落库，只在内存里过一遍） */
+  runStartedAt?: number;
+  runEstMs?: number;
+  /** 单子已交给主进程，但还没轮到它：这时没有真实起点，不能拿排队时间冒充进度。 */
+  runQueued?: boolean;
+  /** 正在跑（或在队里等着）的那一单的 jobId：单镜停止就靠它找目标。 */
+  runJobId?: string;
+};
+
+/**
+ * 生成中的进度：按「已等 / 预估」推到 96% 就停住等真结果，
+ * 和幕布那边同一套口径（见 StudioSessionView 的 estimateMs）。
+ */
+export function shotRunPct(shot: DramaShot, now: number): number | null {
+  /* 排队中的单不算百分比：起点还没到，算了也只是一根匀速爬的假进度条。 */
+  if (shot.runQueued === true) return null;
+  if (shot.state !== "run" || shot.runStartedAt === undefined || shot.runEstMs === undefined) return null;
+  const est = Math.max(1, shot.runEstMs);
+  return Math.min(96, Math.max(1, Math.round(((now - shot.runStartedAt) / est) * 100)));
+}
+
+const DRAMA_STATE_TEXT: Record<DramaShotState, string> = {
+  done: "已定格",
+  ready: "待定版",
+  run: "生成中",
+  wait: "待生成",
+  fail: "失败",
+};
+
+const DRAMA_STATE_CLS: Record<DramaShotState, string> = {
+  done: "st-state-done",
+  ready: "st-state-ready",
+  run: "st-state-run",
+  wait: "st-state-wait",
+  fail: "st-state-fail",
+};
+
+const DRAMA_STATE_PCT: Record<DramaShotState, string> = {
+  done: "100%",
+  ready: "88%",
+  run: "62%",
+  wait: "0%",
+  fail: "100%",
+};
+
+type DramaPane = "script" | "assets" | "shots" | "gen" | "post";
+
+/**
+ * 短剧工作室：原型 `data-screen="studio"` 的头部 + 五步条 + 三栏工作台。
+ * 这里的每一个数字都来自当前页的真实草稿与生成记录，没有出片就是空的。
+ */
+export function TplView({
+  tplKey,
+  ratio,
+  resolution,
+  durationSec,
+  model,
+  projectName,
+  scriptText,
+  onScriptChange,
+  shots,
+  refPaths,
+  onGenerateShot,
+  onShotAdd,
+  onShotUpdate,
+  onShotPick,
+  onOpenMedia,
+  onBack,
+}: {
+  tplKey: string;
+  ratio: string;
+  resolution: string;
+  durationSec: number;
+  model: string;
+  projectName: string;
+  scriptText: string;
+  onScriptChange: (text: string) => void;
+  shots: readonly DramaShot[];
+  refPaths: readonly string[];
+  onGenerateShot: (prompt: string, shotId?: string) => void;
+  onShotAdd: (seed?: { brief?: string }) => void;
+  onShotRemove: (id: string) => void;
+  onShotMove: (id: string, delta: number) => void;
+  onShotUpdate: (id: string, patch: { brief?: string; line?: string; dur?: number; key?: boolean; size?: string }) => void;
+  onShotPick: (shotId: string, jobId: string) => void;
+  onResetShots: () => void;
+  onOpenMedia: (rel: string) => void;
+  onBack: () => void;
+}) {
+  const meta = TPL_COPY[tplKey] ?? TPL_COPY.story!;
+  const [pane, setPane] = useState<DramaPane>("shots");
+  const [activeId, setActiveId] = useState("");
+  const [locked, setLocked] = useState(true);
+  const [caption, setCaption] = useState(true);
+  const [score, setScore] = useState(false);
+
+  const active = shots.find((s) => s.id === activeId) ?? shots[0];
+  const doneCount = shots.filter((s) => s.state === "done").length;
+  const readyCount = shots.filter((s) => s.state === "ready").length;
+  const runCount = shots.filter((s) => s.state === "run").length;
+  const failCount = shots.filter((s) => s.state === "fail").length;
+  /** 生成中的百分比跟着时间走：没镜在跑就不挂定时器 */
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  useEffect(() => {
+    if (runCount === 0) return;
+    setNowMs(Date.now());
+    const id = window.setInterval(() => setNowMs(Date.now()), 700);
+    return () => window.clearInterval(id);
+  }, [runCount]);
+  const keyCount = shots.filter((s) => s.key === true).length;
+  const totalSec = shots.reduce((sum, s) => sum + (Number.parseInt(s.dur, 10) || 0), 0);
+  const scriptLen = scriptText.trim().length;
+  const avgSec = shots.length === 0 ? 0 : Math.round((totalSec / shots.length) * 10) / 10;
+
+  const steps: Array<{ key: DramaPane; no: string; name: string; hint: string }> = [
+    { key: "script", no: "01", name: "剧本", hint: scriptLen === 0 ? "还是一张白纸" : `${scriptLen} 字` },
+    {
+      key: "assets",
+      no: "02",
+      name: "资产",
+      hint: refPaths.length === 0 ? "没有参考图" : `${refPaths.length} 张参考`,
+    },
+    {
+      key: "shots",
+      no: "03",
+      name: "分镜",
+      hint: shots.length === 0 ? "还没有镜头" : `${shots.length} 镜 · 共 ${totalSec}s`,
+    },
+    { key: "gen", no: "04", name: "生成", hint: `${doneCount} / ${shots.length} 已定格` },
+    { key: "post", no: "05", name: "后期", hint: caption ? "字幕 开" : "字幕 关" },
+  ];
+  const stepIndex = steps.findIndex((s) => s.key === pane);
+
+  const paneHead =
+    pane === "script"
+      ? { title: "剧本", desc: scriptLen === 0 ? "还没有写" : `${scriptLen} 字 · ${ratio} · ${durationSec}s` }
+      : pane === "assets"
+        ? {
+            title: "资产",
+            desc: refPaths.length === 0 ? "没有参考图" : `${refPaths.length} 张参考图`,
+          }
+        : pane === "gen"
+          ? {
+              title: "生成",
+              desc: `${shots.length} 镜 · ${doneCount} 已出片${runCount > 0 ? ` · 队列 ${runCount}` : ""}${
+                failCount > 0 ? ` · 失败 ${failCount}` : ""
+              }`,
+            }
+          : pane === "post"
+            ? { title: "后期", desc: `字幕 ${caption ? "开" : "关"} · 配乐 ${score ? "开" : "关"}` }
+            : {
+                title: "分镜",
+                desc:
+                  shots.length === 0
+                    ? "还没有镜头"
+                    : `${shots.length} 镜 · 平均 ${avgSec}s · 共 ${totalSec}s`,
+              };
+
+  const askGenerate = (text: string, shotId?: string) => {
+    onGenerateShot(text, shotId);
+    setPane("gen");
+  };
+
+  /**
+   * 剧本拆分镜：走 scriptOps 那套规则（正文提取 + 场次 / 台词识别），与 v8 工作台同一种拆法。
+   * 拆镜头是文本活，不该占一次生成额度 —— 真花钱的是逐镜出片。
+   */
+  const splitScript = () => {
+    const text = scriptText.trim();
+    if (text === "") {
+      setPane("script");
+      return;
+    }
+    const seeds = splitScriptOps(text).slice(0, 60);
+    if (seeds.length === 0) return;
+    for (const seed of seeds) onShotAdd(seed);
+    setPane("shots");
+  };
+
+  const openOne = () => {
+    const first = shots.find((s) => s.relPath !== undefined);
+    if (first?.relPath !== undefined) onOpenMedia(first.relPath);
+    else setPane("post");
+  };
+
+  const shotCard = (s: DramaShot) => {
+    const pct = shotRunPct(s, nowMs);
+    return (
+    <button
+      key={s.id}
+      type="button"
+      className={`st-shot-card${s.id === active?.id ? " is-active" : ""}`}
+      onClick={() => setActiveId(s.id)}
+    >
+      <span
+        className={`st-shot-th${s.relPath === undefined ? " is-empty" : ""}`}
+        style={s.relPath === undefined ? undefined : { backgroundImage: `url(${studioMediaUrl(s.relPath)})` }}
+      >
+        <em className="st-shot-no">#{String(s.no).padStart(2, "0")}</em>
+        <em className="st-shot-dur">{s.dur}</em>
+        {s.key === true ? <em className="st-shot-key" title="关键镜头">K</em> : null}
+        {s.takes > 1 ? <em className="st-shot-takes">×{s.takes}</em> : null}
+        <span className={`st-shot-state ${DRAMA_STATE_CLS[s.state]}`}>
+          {DRAMA_STATE_TEXT[s.state]}
+          {pct === null ? "" : ` ${pct}%`}
+        </span>
+      </span>
+      <span className="st-shot-body">
+        <span className="st-shot-title">
+          <b>{s.title}</b>
+          <i>{s.size ?? modelLabel(s.model)}</i>
+        </span>
+        <span className="st-shot-line">
+          {s.brief.trim() === "" ? "（还没写画面描述）" : briefTail(s.brief.trim())}
+        </span>
+        <span className="st-shot-bar">
+          <i style={{ width: pct === null ? DRAMA_STATE_PCT[s.state] : `${pct}%` }} />
+        </span>
+      </span>
+    </button>
+    );
+  };
+
+  const emptyBoard = (
+    <div className="st-board-empty">
+      <b>还没有镜头</b>
+      <span>先写画面描述，或者去剧本页把这一集拆成分镜。</span>
+    </div>
+  );
+
+  return (
+    <div className="st-drama">
+      <header className="st-drama-head">
+        <button type="button" className="st-drama-back" onClick={onBack} aria-label="返回创作台">
+          <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.35" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M14.4 5.6 8 12l6.4 6.4" />
+          </svg>
+        </button>
+        <div className="st-drama-project">
+          <span className="st-drama-poster" />
+          <span className="st-drama-ptxt">
+            <b>{projectName}</b>
+            <i>
+              {meta.title} · {shots.length} 个镜头
+            </i>
+          </span>
+        </div>
+        <div className="st-drama-specs">
+          <span>{ratio}</span>
+          <span>{resolution}</span>
+          <span>{durationSec}s</span>
+          <span>{modelLabel(model)}</span>
+        </div>
+        <div className="st-drama-actions">
+          <button type="button" className="st-ghost-btn" onClick={() => setPane("assets")}>
+            资产
+          </button>
+          <button type="button" className="st-ghost-btn" onClick={openOne}>
+            看成片
+          </button>
+          <button
+            type="button"
+            className="st-primary-btn"
+            onClick={() =>
+              askGenerate(`${projectName} 按当前分镜批量生成 ${shots.length} 条（${ratio} · ${durationSec}s）`)
+            }
+          >
+            批量生成
+          </button>
+        </div>
+      </header>
+
+      <div className="st-steps">
+        {steps.map((s, i) => (
+          <Fragment key={s.key}>
+            <button
+              type="button"
+              className={`st-step${i === stepIndex ? " is-on" : ""}${i < stepIndex ? " is-done" : ""}`}
+              onClick={() => setPane(s.key)}
+            >
+              <em>{s.no}</em>
+              <span>
+                <b>{s.name}</b>
+                <i>{s.hint}</i>
+              </span>
+            </button>
+            {i < steps.length - 1 ? (
+              <span className={`st-line${i < stepIndex ? " is-done" : ""}`} />
+            ) : null}
+          </Fragment>
+        ))}
+      </div>
+
+      <div className="st-drama-stage">
+        <div className="st-pane is-on">
+          <div className="st-body">
+        <aside className="st-scenes">
+          <div className="st-pane-head">
+            <span>镜头</span>
+            <button type="button" className="st-ghost-add" aria-label="新增镜头" onClick={() => setPane("gen")}>
+              ＋
+            </button>
+          </div>
+          {shots.length === 0 ? (
+            <p className="st-scenes-empty">还没有镜头</p>
+          ) : (
+            shots.map((s) => (
+              <button
+                key={s.id}
+                type="button"
+                className={`st-scene${s.id === active?.id ? " is-on" : ""}`}
+                onClick={() => setActiveId(s.id)}
+              >
+                <b>
+                  #{String(s.no).padStart(2, "0")} · {s.title}
+                </b>
+                <span>{DRAMA_STATE_TEXT[s.state]}</span>
+                <i>
+                  {s.dur} · {s.ratio}
+                </i>
+              </button>
+            ))
+          )}
+
+          <div className="st-pane-head is-gap">
+            <span>参考图</span>
+          </div>
+          {refPaths.length === 0 ? (
+            <p className="st-scenes-empty">没有参考图</p>
+          ) : (
+            <div className="st-cast">
+              {refPaths.slice(0, 4).map((rel, i) => (
+                <button
+                  key={rel}
+                  type="button"
+                  className="st-cast-card"
+                  style={{ backgroundImage: `url(${studioMediaUrl(rel)})` }}
+                  onClick={() => onOpenMedia(rel)}
+                  title={rel}
+                >
+                  <span>参考 {i + 1}</span>
+                </button>
+              ))}
+            </div>
+          )}
+
+          <div className="st-pane-head is-gap">
+            <span>规格</span>
+          </div>
+          <button type="button" className="st-style-pill" onClick={() => setPane("gen")}>
+            <i />
+            {ratio} · {resolution} · {durationSec}s
+          </button>
+        </aside>
+
+        <div className="st-board">
+          <div className="st-board-head">
+            <div>
+              <h2>{paneHead.title}</h2>
+              <p>{paneHead.desc}</p>
+            </div>
+            <div className="st-board-tools">
+              {pane === "script" ? (
+                <button type="button" className="st-ghost-btn" onClick={splitScript}>
+                  拆成分镜
+                </button>
+              ) : null}
+              {pane === "assets" ? (
+                <button type="button" className="st-ghost-btn" onClick={onBack}>
+                  去上传参考
+                </button>
+              ) : null}
+              <button type="button" className="st-ghost-btn" onClick={() => onShotAdd()}>
+                新建一镜
+              </button>
+            </div>
+          </div>
+
+          {pane === "script" ? (
+            <div className="st-doc">
+              <div
+                className="st-doc-body"
+                contentEditable
+                suppressContentEditableWarning
+                spellCheck={false}
+                onBlur={(e) => onScriptChange(e.currentTarget.innerText)}
+              >
+                {scriptText === "" ? (
+                  <span className="st-doc-empty">在这里写第 1 集：谁、在哪、发生什么。写完点「拆成分镜」。</span>
+                ) : (
+                  scriptText
+                )}
+              </div>
+            </div>
+          ) : pane === "assets" ? (
+            refPaths.length === 0 ? (
+              <div className="st-board-empty">
+                <b>还没有参考图</b>
+                <span>在创作台上传参考图 / 剧本，这里会跟着出现。</span>
+              </div>
+            ) : (
+              <div className="st-assets-grid">
+                {refPaths.map((rel) => (
+                  <button key={rel} type="button" className="st-asset-cell" onClick={() => onOpenMedia(rel)} title={rel}>
+                    <span style={{ backgroundImage: `url(${studioMediaUrl(rel)})` }} />
+                  </button>
+                ))}
+              </div>
+            )
+          ) : pane === "shots" || pane === "gen" ? (
+            shots.length === 0 ? (
+              emptyBoard
+            ) : (
+              <div className="st-shot-grid">
+                {shots.map(shotCard)}
+                <button type="button" className="st-shot-add" onClick={() => onShotAdd()}>
+                  <span className="st-shot-add-ic">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.87" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="M12 5.4v13.2M5.4 12h13.2" />
+                    </svg>
+                  </span>
+                  <span className="st-shot-add-t">新建一镜</span>
+                </button>
+              </div>
+            )
+          ) : (
+            <div className="st-post">
+              <div className="st-post-rail">
+                <span className="is-done">成片 {doneCount}</span>
+                <span className={failCount > 0 ? "is-err" : ""}>失败 {failCount}</span>
+                <span>总时长 {totalSec}s</span>
+              </div>
+              <div className="st-post-list">
+                <label className="st-post-row">
+                  <span>字幕</span>
+                  <input type="checkbox" checked={caption} onChange={(e) => setCaption(e.target.checked)} />
+                </label>
+                <label className="st-post-row">
+                  <span>配乐</span>
+                  <input type="checkbox" checked={score} onChange={(e) => setScore(e.target.checked)} />
+                </label>
+                <label className="st-post-row">
+                  <span>锁定画风</span>
+                  <input type="checkbox" checked={locked} onChange={(e) => setLocked(e.target.checked)} />
+                </label>
+              </div>
+              <div className="st-board-empty">
+                <b>{doneCount === 0 ? "还没有可导出的成片" : `可以导出 ${doneCount} 条`}</b>
+                <span>
+                  {doneCount === 0
+                    ? "先在分镜里生成本镜，出片后再回到这里。"
+                    : "字幕与配乐是导出选项，这里只记录偏好。"}
+                </span>
+              </div>
+            </div>
+          )}
+        </div>
+
+        <aside className="st-inspector">
+          {active === undefined ? (
+            <div className="st-ins-empty">
+              <b>还没有选中镜头</b>
+              <span>生成第一条之后，这里会显示它的参数。</span>
+            </div>
+          ) : (
+            <>
+              <div className="st-ins-thumb" style={active.relPath === undefined ? undefined : { backgroundImage: `url(${studioMediaUrl(active.relPath)})` }}>
+                {active.relPath === undefined ? null : (
+                  <button type="button" className="st-ins-play" aria-label="看大图" onClick={() => onOpenMedia(active.relPath!)}>
+                    <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                      <path d="M8.6 5.4l9.8 6.6-9.8 6.6z" />
+                    </svg>
+                  </button>
+                )}
+              </div>
+
+              <div className="st-ins-head">
+                <span className="st-ins-title">
+                  #{String(active.no).padStart(2, "0")} · {active.title}
+                </span>
+                <span className="st-ins-badge">{DRAMA_STATE_TEXT[active.state]}</span>
+              </div>
+
+              <div className="st-ins-grid">
+                <label>
+                  <i>时长</i>
+                  <b>{active.dur}</b>
+                </label>
+                <label>
+                  <i>画幅</i>
+                  <b>{active.ratio}</b>
+                </label>
+                <label>
+                  <i>分辨率</i>
+                  <b>{resolution}</b>
+                </label>
+                <label>
+                  <i>序号</i>
+                  <b>#{String(active.no).padStart(2, "0")}</b>
+                </label>
+              </div>
+
+              <div className="st-ins-block">
+                <span className="st-ins-label">画面描述</span>
+                <div className="st-ins-prompt">
+                  <p>{active.brief.trim() === "" ? "（还没写画面描述）" : active.brief}</p>
+                </div>
+              </div>
+
+              {active.line.trim() === "" ? null : (
+                <div className="st-ins-block">
+                  <span className="st-ins-label">台词</span>
+                  <div className="st-ins-prompt is-line">
+                    <p>{active.line}</p>
+                  </div>
+                </div>
+              )}
+
+              <div className="st-ins-grid is-takes">
+                <label>
+                  <i>生成次数</i>
+                  <b>{active.takes}</b>
+                </label>
+                <label>
+                  <i>关键镜</i>
+                  <b
+                    className="st-ins-toggle"
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => onShotUpdate(active.id, { key: active.key !== true })}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") onShotUpdate(active.id, { key: active.key !== true });
+                    }}
+                  >
+                    {active.key === true ? "是" : "否"}
+                  </b>
+                </label>
+              </div>
+
+              {active.variants !== undefined && active.variants.length > 0 ? (
+                <div className="st-ins-block">
+                  <span className="st-ins-label">
+                    跑过的 {active.variants.length} 条
+                    <em>点一条定为成片</em>
+                  </span>
+                  <div className="st-take-strip">
+                    {active.variants.map((v, i) => (
+                      <button
+                        type="button"
+                        key={v.id}
+                        className={`st-take${v.picked ? " is-picked" : ""}${v.state === "fail" ? " is-fail" : ""}`}
+                        title={
+                          v.state === "done" ? "这一条已出片" : v.state === "run" ? "还在生成" : "这一条没出片"
+                        }
+                        disabled={v.state !== "done"}
+                        onClick={() => onShotPick(active.id, v.id)}
+                      >
+                        <span
+                          className="st-take-ph"
+                          style={
+                            v.relPath === undefined ? undefined : { backgroundImage: `url(${studioMediaUrl(v.relPath)})` }
+                          }
+                        >
+                          {v.relPath === undefined ? (v.state === "run" ? "…" : "×") : null}
+                        </span>
+                        <em>{String(i + 1).padStart(2, "0")}</em>
+                        {v.picked ? <i>定</i> : null}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+
+              <div className="st-ins-switches">
+                <label>
+                  <span>锁定画风</span>
+                  <input type="checkbox" checked={locked} onChange={(e) => setLocked(e.target.checked)} />
+                </label>
+                <label>
+                  <span>字幕</span>
+                  <input type="checkbox" checked={caption} onChange={(e) => setCaption(e.target.checked)} />
+                </label>
+              </div>
+
+              <div className="st-ins-acts">
+                <button
+                  type="button"
+                  className="st-ghost-btn"
+                  disabled={active.brief.trim() === ""}
+                  onClick={() => askGenerate(active.brief, active.id)}
+                >
+                  重做此镜
+                </button>
+                <button
+                  type="button"
+                  className="st-primary-btn"
+                  disabled={active.brief.trim() === ""}
+                  onClick={() => askGenerate(active.brief, active.id)}
+                >
+                  {active.takes > 0 ? "再跑一条" : "生成本镜"}
+                </button>
+              </div>
+            </>
+          )}
+        </aside>
+          </div>
+        </div>
+      </div>
+
+      <div className="st-summary">
+        <span>
+          镜头 <b>{shots.length}</b>
+        </span>
+        <span>
+          已定格 <b>{doneCount}</b>
+        </span>
+        {readyCount > 0 ? (
+          <span>
+            待选 <b>{readyCount}</b>
+          </span>
+        ) : null}
+        <span>
+          关键镜 <b>{keyCount}</b>
+        </span>
+        <span>
+          队列 <b>{runCount}</b>
+        </span>
+        {failCount > 0 ? (
+          <span className="is-warn">
+            失败 <b>{failCount}</b>
+          </span>
+        ) : null}
+        <span className="st-summary-spec">
+          {modelLabel(model)} · {ratio} · {resolution} · {durationSec}s
+        </span>
       </div>
     </div>
   );

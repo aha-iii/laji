@@ -227,6 +227,29 @@ describe("WorkspaceFiles.savePaste", () => {
     }
   });
 
+  it("keeps a 中文 file name readable instead of masking it with underscores", async () => {
+    const files = new WorkspaceFiles();
+    const saved = await files.savePaste(root, [
+      { name: "设计稿-首页 v2.png", mimeType: "image/png", dataBase64: Buffer.from("x").toString("base64"), sourcePath: "" },
+      // 真不能用的是路径分隔符与 Windows 保留标点，它们仍然要换掉。
+      { name: "a/b\\c:d*e?.txt", mimeType: "text/plain", dataBase64: Buffer.from("y").toString("base64"), sourcePath: "" },
+    ]);
+    expect(saved.items[0]?.name).toBe("设计稿-首页_v2.png");
+    expect(saved.items[0]?.path).toBe(".laji/paste/设计稿-首页_v2.png");
+    expect(saved.items[1]?.name).toBe("c_d_e_.txt");
+  });
+
+  it("caps a long 中文 name by bytes but keeps the extension", async () => {
+    const files = new WorkspaceFiles();
+    const saved = await files.savePaste(root, [
+      { name: `${"文".repeat(200)}.md`, mimeType: "text/markdown", dataBase64: Buffer.from("z").toString("base64"), sourcePath: "" },
+    ]);
+    const name = saved.items[0]?.name ?? "";
+    expect(name.endsWith(".md")).toBe(true);
+    expect(Buffer.byteLength(name)).toBeLessThanOrEqual(180);
+    expect(name.startsWith("文文")).toBe(true);
+  });
+
   it("says how big a rejected paste was and what to do instead", async () => {
     const files = new WorkspaceFiles();
     const oversized = Buffer.alloc(PASTE_MAX_BYTES + 1);

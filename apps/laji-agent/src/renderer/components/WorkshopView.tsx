@@ -553,6 +553,15 @@ export function WorkshopView({ onNotify, workbenchSkin, onApplySkin }: Props) {
     });
   };
 
+  const openStandalone = async (card: PluginCard, standaloneId?: string) => {
+    try {
+      const res = await invoke("plugins:openStandalone", { id: card.id, standaloneId });
+      onNotify("info", t("workshop.standalone.opened", { name: res.name }));
+    } catch (e) {
+      onNotify("error", e instanceof Error ? e.message : String(e));
+    }
+  };
+
   const sideload = async () => {
     try {
       const picked = await invoke("plugins:pickInstall", {});
@@ -660,6 +669,7 @@ export function WorkshopView({ onNotify, workbenchSkin, onApplySkin }: Props) {
           onBrowse={() => setView("market")}
           onToggle={toggleEnabled}
           onUninstall={uninstall}
+          onOpenStandalone={openStandalone}
           onOpen={(card) => setDetail({ card, entry: marketById.get(card.id) })}
           t={t}
         />
@@ -1021,6 +1031,7 @@ function InstalledPlugins({
   onBrowse,
   onToggle,
   onUninstall,
+  onOpenStandalone,
   onOpen,
   t,
 }: {
@@ -1031,6 +1042,7 @@ function InstalledPlugins({
   onBrowse(): void;
   onToggle(card: PluginCard, enabled: boolean): void;
   onUninstall(card: PluginCard): void;
+  onOpenStandalone(card: PluginCard, standaloneId?: string): void;
   onOpen(card: PluginCard): void;
   t: (k: MessageKey, p?: Record<string, string | number>) => string;
 }) {
@@ -1078,6 +1090,18 @@ function InstalledPlugins({
               <h3 className="nd-skill-tile-title">{card.name}</h3>
             </div>
             <div className="nd-skill-tile-ops">
+              {(card.standalone ?? []).length > 0 && card.enabled ? (
+                <button
+                  type="button"
+                  className="nd-skill-tile-add"
+                  title={t("workshop.standalone.open")}
+                  aria-label={t("workshop.standalone.open")}
+                  disabled={!(card.standalone ?? []).some((s) => s.executable)}
+                  onClick={() => onOpenStandalone(card, card.standalone?.[0]?.id)}
+                >
+                  <Icon name="plug" size={13} />
+                </button>
+              ) : null}
               <label className="nd-switch sm" title={t("workshop.toggle")}>
                 <input
                   type="checkbox"
@@ -1130,6 +1154,9 @@ function InstalledPlugins({
             ) : null}
             {card.introCount > 0 ? (
               <span className="nd-skill-tile-tag muted">{t("workshop.contrib.intro")}</span>
+            ) : null}
+            {(card.standalone ?? []).length > 0 ? (
+              <span className="nd-skill-tile-tag">{t("workshop.standalone.tag")}</span>
             ) : null}
           </div>
         </article>

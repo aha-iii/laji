@@ -46,7 +46,9 @@ pub use mime::{
     is_image_extension, is_image_mime, is_vision_mime, looks_like_svg, mime_from_path,
     sniff_image_mime, VISION_MIMES,
 };
-pub use path_detect::{detect_image_paths_in_prompt, strip_detected_image_paths};
+pub use path_detect::{
+    detect_existing_image_paths, detect_image_paths_in_prompt, strip_detected_image_paths,
+};
 pub use probe::{
     dims_from_base64_prefix, dims_from_bytes, estimate_vision_tokens, image_tokens_in,
     tokens_for_image, FALLBACK_IMAGE_TOKENS,

@@ -2155,6 +2155,7 @@ impl McpServerConfig {
 /// query_refine = "cheap"                 # 用户问题归纳/清洗（检索 query）；空 = 仅规则层
 /// retry_on = ["429", "5xx", "timeout"]   # 视为可重试（触发 HTTP 重试与回退）的失败类别
 /// fallback_after_failures = 1            # 连续多少次可重试失败（每次已含 HTTP 层重试）后切换；0 = 不回退
+/// stream_cut_window_secs = 120           # SSE 中途被对端跪断后的重连窗口（秒）；0 = 不重试
 ///
 /// [model.routing.by_approval_mode]       # 客户端 profile = "auto" 时按审批模式选 profile（G-03）
 /// ask = "main"                           # Ask 模式；空 = routing.default
@@ -2342,6 +2343,9 @@ pub struct RoutingSection {
     pub query_refine: String,
     pub retry_on: Vec<String>,
     pub fallback_after_failures: u32,
+    /// SSE 中途被对端跪断后的重连窗口（秒）：窗口内可续写 / 重发，超时就按现状收场。
+    /// 0 = 不重试（断流立即按可重试的模型失败处理）。
+    pub stream_cut_window_secs: u64,
     /// 规则路由开关：`off`（默认，仅静态查表）| `rules`（按 `tier` 打分）。
     pub mode: String,
     /// `mode = "rules"` 时的档位：`cost` | `balance` | `intelligence`。
@@ -2370,6 +2374,7 @@ impl Default for RoutingSection {
             query_refine: String::new(),
             retry_on: vec!["429".into(), "5xx".into(), "timeout".into()],
             fallback_after_failures: 1,
+            stream_cut_window_secs: 120,
             mode: "off".into(),
             tier: "balance".into(),
             sticky: true,

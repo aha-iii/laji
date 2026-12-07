@@ -90,6 +90,14 @@ export function pluginsInstallRoot(): string {
   return path.join(lajiRoot(), "plugins");
 }
 
+/**
+ * 插件内嵌独立客户端产物的落盘根。与 `plugins/` 分开：独立客户端可能长期运行、
+ * 自己占着目录，放插件版本目录里会让卸载/升级撞上占用；这里按 `apps/<pluginId>/` 隔离。
+ */
+export function pluginAppsInstallRoot(): string {
+  return path.join(lajiRoot(), "apps");
+}
+
 export function pluginsRegistryPath(): string {
   return path.join(lajiRoot(), "plugins-registry.json");
 }

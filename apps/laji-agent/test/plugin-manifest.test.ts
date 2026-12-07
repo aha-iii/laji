@@ -83,6 +83,19 @@ describe("parsePluginManifest", () => {
     expect(wb?.skin).toBe("whale-pond");
   });
 
+  it("declares an embedded standalone client contribution", () => {
+    const p = path.join(repoRoot, "packs", "plugins", "laji-zaomeng", pluginManifestFileName());
+    const m = parsePluginManifest(fs.readFileSync(p, "utf8"));
+    expect(m.plugin.id).toBe("com.nerve.zaomeng");
+    const sa = m.contributions?.standalone?.[0];
+    expect(sa?.id).toBe("zaomeng");
+    expect(sa?.name).toBe("造梦 AI");
+    expect(sa?.dir).toBe("standalone/${platform}");
+    expect(sa?.entry).toBe("bin/zaomeng");
+    expect(sa?.platform).toBe("darwin-arm64");
+    expect(sa?.icon).toBe("sparkles");
+  });
+
   it("declares a startup intro contribution", () => {
     const p = path.join(repoRoot, "packs", "plugins", "dsh-intro-video", pluginManifestFileName());
     const m = parsePluginManifest(fs.readFileSync(p, "utf8"));

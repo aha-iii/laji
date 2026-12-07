@@ -67,25 +67,53 @@ export function htmlToPlainText(html: string): string {
 /**
  * 删掉浏览器为 `<img>` 写进 `text/plain` 的文件名行。
  * 复制含图片卡片的选区时，剪贴板的纯文本视图会带上图片的 `alt`（也就是附件文件名，
- * 如 `image-5.png`），粘贴端直接插入就多出一行文字。图片卡片的可见文件名与 `alt` 同字，
- * 一并被这层筛掉。
+ * 如 `image-5.png`）；从网页 / 文档（语雀、Notion 这类）粘贴时，`text/plain` 里还会多出
+ * 远程图片地址的最后一段——语雀的图片文件名就是这样一整行 `1623318234328-058ed9d8-….png`。
+ * 这些行跟着正文一起塞进提问，就会变成一串找不到文件的「附件」（引擎侧把纯文本里
+ * 形如 `x.png` 的 token 当图片路径）。图片卡片的可见文件名与 `alt` 同字，一并被这层筛掉。
  */
 export function stripImageAltLines(text: string, html: string): string {
   if (!text || !html) return text;
-  const names = new Set<string>();
-  const re = /<img[^>]*\balt\s*=\s*["']([^"']+)["']/gi;
-  let m = re.exec(html);
-  while (m) {
-    const name = m[1]?.trim();
-    if (name) names.add(name);
-    m = re.exec(html);
-  }
+  const names = imageFileNamesFromHtml(html);
   if (names.size === 0) return text;
   return text
     .split(/\r?\n/)
     .filter((line) => !names.has(line.trim()))
     .join("\n")
     .replace(/^\n+/, "");
+}
+
+/** HTML 里每张图可能留在纯文本视图上的文件名：`alt` 属性 + 远程地址的最后一段。 */
+export function imageFileNamesFromHtml(html: string): Set<string> {
+  const names = new Set<string>();
+  if (!html) return names;
+  const alt = /<img[^>]*\balt\s*=\s*["']([^"']+)["']/gi;
+  let m = alt.exec(html);
+  while (m) {
+    const name = m[1]?.trim();
+    if (name) names.add(name);
+    m = alt.exec(html);
+  }
+  const src = /<img[^>]*\bsrc\s*=\s*["'](https?:\/\/[^"']+)["']/gi;
+  m = src.exec(html);
+  while (m) {
+    const name = fileNameFromUrl(m[1] ?? "");
+    if (name) names.add(name);
+    m = src.exec(html);
+  }
+  return names;
+}
+
+/** URL 最后一段（去掉 query / 锚点）；解不出文件名时返回空串。 */
+function fileNameFromUrl(url: string): string {
+  const path = url.split(/[?#]/)[0] ?? "";
+  const seg = path.slice(path.lastIndexOf("/") + 1);
+  if (seg === "") return "";
+  try {
+    return decodeURIComponent(seg).trim();
+  } catch {
+    return seg.trim();
+  }
 }
 
 /**

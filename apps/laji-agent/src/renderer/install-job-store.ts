@@ -21,10 +21,12 @@ let jobs: InstallJob[] = [];
 let openId: string | null = null;
 
 /**
- * 用户按 `✕` 关掉的任务 id。
+ * 用户按 `✕` 关掉、并且已经没有界面可关的任务 id（已装完 / 已失败）。
  *
  * 关掉不等于没发生：主进程后面还会推 `done` / `failed`，那是同一个任务的下半截，
  * 不该把弹框又拉回来。名单在下次点安装（`start`）时清掉。
+ *
+ * 还在下载的任务不走这里——它留在 `jobs` 上，只是打个 `dismissed` 标。
  */
 const silenced = new Set<string>();
 
@@ -55,24 +57,23 @@ function subscribe(listener: () => void): () => void {
       // 同一个插件再装一次（`start`）就不再是他关掉的那个任务了。
       if (ev.phase === "start") silenced.delete(ev.id);
       jobs = reduceInstallJobs(jobs, ev);
-      if (silenced.has(ev.id)) {
-        // 他关掉的那个任务：后续事件（装完了 / 失败了）只当收尾，别把卡片放回来。
+      const job = findJob(ev.id);
+      // 关过的任务收尾了（装完 / 失败）：这条已经没人看，直接拿掉，别再挂着占位。
+      const quiet = silenced.has(ev.id) || (job !== null && job.dismissed && job.phase !== "running");
+      if (quiet) {
         jobs = jobs.filter((j) => j.id !== ev.id);
         if (openId === ev.id) openId = null;
-      } else {
+      } else if (
         // 要装依赖（step）或失败时把弹框拉出来；已经有别的任务占着弹框时不抢，
         // 那条留在右下角卡片里。`✕` 过的不再打扰，用户手动收起的窗也不被后续
         // step 再弹开。
-        const job = findJob(ev.id);
-        if (
-          openId === null &&
-          job !== null &&
-          !job.dismissed &&
-          !job.minimized &&
-          (ev.phase === "step" || ev.phase === "failed")
-        ) {
-          openId = ev.id;
-        }
+        openId === null &&
+        job !== null &&
+        !job.dismissed &&
+        !job.minimized &&
+        (ev.phase === "step" || ev.phase === "failed")
+      ) {
+        openId = ev.id;
       }
       publish();
     });
@@ -112,17 +113,25 @@ export function minimizeInstallJob(id: string): void {
 }
 
 export function dismissInstallJob(id: string): void {
-  if (findJob(id) === null) return;
-  // 直接从列表拿掉：卡片/弹框都消失，主进程后续的同 id 事件也不再把它放回来。
-  silenced.add(id);
-  jobs = jobs.filter((j) => j.id !== id);
+  const job = findJob(id);
+  if (job === null) return;
   if (openId === id) openId = null;
+  if (job.phase === "running") {
+    // 还在下载：`✕` 只关掉这块界面，下载继续。任务留着，卡片上的「＋」照样转圈，
+    // 点它能再把进度弹框打开——从列表里删掉就等于假装安装结束了。
+    jobs = jobs.map((j) => (j.id === id ? { ...j, dismissed: true } : j));
+  } else {
+    // 已经结束：直接从列表拿掉，主进程后续的同 id 事件也不再把它放回来。
+    silenced.add(id);
+    jobs = jobs.filter((j) => j.id !== id);
+  }
   publish();
 }
 
 /** 还有没有别的安装任务在跑（`exceptId` 之外）：装完一个不该把用户从市场页踢走。 */
 export function hasRunningInstallJob(exceptId?: string): boolean {
-  return jobs.some((j) => j.phase === "running" && !j.dismissed && j.id !== exceptId);
+  // 关掉界面的任务也还在跑：同一个判定不能把它排除，否则还没装完就把人踢到别处。
+  return jobs.some((j) => j.phase === "running" && j.id !== exceptId);
 }
 
 /** 某个插件是不是正装到一半：工坊用它点亮卡片上的转圈图标。 */

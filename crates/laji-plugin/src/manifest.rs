@@ -102,6 +102,9 @@ pub struct PluginContributions {
     /// 长驻外部程序（桌宠 / 托盘 / 后台服务）；宿主 supervisor 托管其生命周期。
     #[serde(default)]
     pub apps: Vec<AppContribution>,
+    /// 内嵌独立客户端产物：解盘后可脱离宿主单独启动，不挂宿主生命周期。
+    #[serde(default)]
+    pub standalone: Vec<StandaloneContribution>,
 }
 
 /// manifest `[[contributions.apps]]`
@@ -125,6 +128,30 @@ pub struct AppContribution {
 
 fn default_app_autostart() -> bool {
     true
+}
+
+/// manifest `[[contributions.standalone]]`
+///
+/// 内嵌独立客户端产物：安装时解到插件目录之外的应用目录，登记可执行入口，
+/// 可脱离宿主单独启动。`dir` 支持 `${platform}` 占位，由宿主展开。
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
+pub struct StandaloneContribution {
+    pub id: String,
+    #[serde(default)]
+    pub name: String,
+    /// 包内产物根目录（相对插件目录）。
+    pub dir: String,
+    /// 相对 `dir` 的可执行入口；留空按平台探测。
+    #[serde(default)]
+    pub entry: String,
+    /// darwin / darwin-arm64 / win32-x64 / *；留空 = 全平台。
+    #[serde(default)]
+    pub platform: String,
+    /// Launchpad 磁贴图标名；缺省由宿主按插件回退。
+    #[serde(default)]
+    pub icon: String,
+    #[serde(default)]
+    pub args: Vec<String>,
 }
 
 /// manifest `[[contributions.retrieval_backends]]`

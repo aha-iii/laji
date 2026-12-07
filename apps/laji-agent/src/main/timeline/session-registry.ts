@@ -20,6 +20,39 @@ import { conversationBelongsToSession, hasSessionRoot } from "./contract";
 import { capConversationForCache } from "./timeline-cache";
 
 /**
+ * 展示用的附件路径（图片 / 拖入的文件）只能从缓存里带过来。
+ *
+ * daemon 的 `RunSummary` 没有这个字段（`runMetaFromSummary` 一律填 `[]`），能补回它的只有那一轮自己
+ * 回放时的 `mediaAttached` 事件。而历史是分批懒回放的（开屏只订最新一轮，其余等滚动）：种子帧一落地
+ * 就把缓存里已画好的附件抹掉，用户看到的就是「刚才还有图，一瞬就没了」；没被回放到的轮次则再也不出现。
+ * 所以整份替换时把上一态已知的附件路径接过来，让回放只负责补新的、不负责恢复旧的。
+ */
+function carryDisplayMeta(
+  prev: ConversationState,
+  next: ConversationState,
+  /** 只接这些轮次（默认全部）：已经读到行的轮次由自己那次回放负责，不去碰它的 meta。 */
+  allow: (run: ConversationState["runs"][number]) => boolean = () => true,
+): ConversationState {
+  if (prev.runs.length === 0) return next;
+  const byId = new Map(prev.runs.map((r) => [r.runId, r] as const));
+  let carried = 0;
+  const runs = next.runs.map((run) => {
+    const old = byId.get(run.runId);
+    if (!old || !allow(run)) return run;
+    const paths =
+      run.explicitPaths.length === 0 && old.explicitPaths.length > 0 ? old.explicitPaths : run.explicitPaths;
+    const openFiles = run.openFilesCount > 0 ? run.openFilesCount : old.openFilesCount;
+    const selection = run.selection ?? old.selection;
+    if (paths === run.explicitPaths && openFiles === run.openFilesCount && selection === run.selection) {
+      return run;
+    }
+    carried += 1;
+    return { ...run, explicitPaths: paths, openFilesCount: openFiles, selection };
+  });
+  return carried === 0 ? next : normalizeConversationState({ ...next, runs });
+}
+
+/**
  * 把缓存里的行贴到刚从 daemon 拿到的种子状态上：轮次列表以 daemon 为准，只有**还没读到行的**轮次
  * 拿缓存里的行、seq 与 run 级状态（`restored` / `changes` / metrics / todos …）；已经读到行的轮次
  * 一个字也不动。run 级状态必须跟过来，原因见下面的注释：水位贴住了，回放就再也补不出它们。
@@ -51,9 +84,12 @@ function mergeCachedRows(base: ConversationState, cached: ConversationState): Co
       contextBreakdown: hit.contextBreakdown,
       queryRefined: hit.queryRefined,
       lastCompaction: hit.lastCompaction,
+      // 行都贴回来了，附件路径自然一起：种子里的 `explicitPaths` 永远是空的。
+      ...(hit.explicitPaths.length === 0 ? {} : { explicitPaths: hit.explicitPaths }),
     };
   });
-  return filled === 0 ? base : normalizeConversationState({ ...base, runs });
+  const merged = filled === 0 ? base : normalizeConversationState({ ...base, runs });
+  return carryDisplayMeta(cached, merged, (run) => run.items.length === 0);
 }
 
 /** Retained sessions before the least recently touched inactive one is dropped. */
@@ -160,7 +196,11 @@ export class SessionRegistry {
     defaults: { mode: UiMode; modelId: string | null },
   ): SessionEntry {
     const entry = this.ensure(sessionRootRunId, workspaceRoot, defaults);
-    entry.conversation = normalizeConversationState(load.conversation);
+    // 整份替换前先把附件路径接过来：种子帧不认识它们（见 carryDisplayMeta）。
+    entry.conversation = carryDisplayMeta(
+      normalizeConversationState(entry.conversation),
+      normalizeConversationState(load.conversation),
+    );
     entry.parentRunId = load.parentRunId;
     entry.loadState = hasSessionRoot(entry.conversation, sessionRootRunId) ? "ready" : "loading";
     entry.error = null;

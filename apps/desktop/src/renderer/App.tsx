@@ -30,6 +30,7 @@ import { WorkshopView } from "./components/WorkshopView";
 import { FilePicker } from "./components/FilePicker";
 import { HomeView } from "./components/HomeView";
 import { InlineEditDialog } from "./components/InlineEditDialog";
+import { Launchpad } from "./components/Launchpad";
 import { PanelView } from "./components/PanelView";
 import { SettingsDialog } from "./components/SettingsDialog";
 import { Sidebar } from "./components/Sidebar";
@@ -854,6 +855,10 @@ export function App() {
             )}
           </div>
         </main>
+
+        {state.route !== "settings" && (
+          <Launchpad route={state.route} onNavigate={(r) => dispatch({ type: "route", route: r })} />
+        )}
 
         {state.route === "settings" && (
           <SettingsDialog

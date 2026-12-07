@@ -38,6 +38,6 @@ describe("skillsMarketRoot", () => {
     const roots = skillsMarketCandidates(fakeApp, false).filter((r) => fs.existsSync(r));
     const skills = listMarketSkillsFromRoots(roots);
     expect(skills.length).toBeGreaterThanOrEqual(6);
-    expect(skills.some((s) => s.id === "wsl-go")).toBe(true);
+    expect(skills.some((s) => s.id === "slide-deck")).toBe(true);
   });
 });

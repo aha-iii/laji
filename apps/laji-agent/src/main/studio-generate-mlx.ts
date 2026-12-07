@@ -195,6 +195,8 @@ export interface MlxVideoResult {
   relPath?: string;
   bytes?: number;
   elapsedMs?: number;
+  /** 成片真实秒数：显存规划可能把时长砍短，界面照实际显示。 */
+  actualSecs?: number;
   /** 降级说明（比如显存不够退到了 turbo 档），界面照实显示。 */
   note?: string;
   error?: string;
@@ -507,12 +509,13 @@ export async function generateMlxVideo(
   }
 
   const pcm = typeof raw.audio_data === "string" && raw.audio_data !== "" ? Buffer.from(raw.audio_data, "base64") : undefined;
+  const fps = typeof raw.fps === "number" && raw.fps > 0 ? raw.fps : FPS;
   const encoded = await encode({
     rgb,
     pcm,
     width: w,
     height: h,
-    fps: typeof raw.fps === "number" && raw.fps > 0 ? raw.fps : FPS,
+    fps,
     audioSampleRate: raw.audio_sample_rate,
     audioChannels: raw.audio_channels,
     out: target.abs,
@@ -526,6 +529,7 @@ export async function generateMlxVideo(
     ok: true,
     relPath: target.rel,
     bytes,
+    actualSecs: frames / fps,
     elapsedMs: Date.now() - started,
     ...(note !== undefined ? { note } : {}),
   };

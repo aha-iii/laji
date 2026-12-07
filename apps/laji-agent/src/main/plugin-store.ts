@@ -2,6 +2,7 @@
 
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { spawn } from "node:child_process";
 
 import type {
   PluginActionResult,
@@ -27,7 +28,8 @@ import { parseSkill, validateSkill } from "../shared/skill-format";
 import { parseExpert } from "../shared/expert-format";
 import type { McpCustomStore } from "./mcp-custom-store";
 import { ExpertsStore, removeContextLayerFiles, removeExpertFiles } from "./experts-store";
-import { globalContextLayersDir, globalExpertsDir, globalPluginRulesDir, pluginsInstallRoot, pluginsRegistryPath } from "./laji-paths";
+import { globalContextLayersDir, globalExpertsDir, globalPluginRulesDir, pluginAppsInstallRoot, pluginsInstallRoot, pluginsRegistryPath } from "./laji-paths";
+import { appMatchesPlatform, expandAppTokens, platformTag } from "./plugin-apps";
 import { listPluginHubSources, PluginHub, mergePluginCatalogKind, writePluginHubSources, pluginHubCacheDir, pluginHubPackCacheDir, OFFICIAL_PLUGIN_SOURCE_NAME, PLUGINHUB_CATALOG_TTL_MS } from "./plugin-hub";
 import { materializeRemotePack, probeRemotePack, RemotePluginError, bridgeToolsFromManifest, writeHubProbe } from "./plugin-remote";
 import type { ProbeOutcome } from "./plugin-remote";
@@ -60,6 +62,21 @@ export interface PluginStoreOptions {
   autoloadIds?: ReadonlySet<string>;
 }
 
+/** 已解盘的独立客户端产物（registry 记录）。 */
+export interface StandaloneInstalled {
+  id: string;
+  name: string;
+  /** 解盘后的产物根目录（绝对路径）。 */
+  dir: string;
+  /** 可执行入口（绝对路径）。 */
+  executable: string;
+  /** 产物匹配的平台 tag。 */
+  platform: string;
+  args: string[];
+  /** Launchpad 磁贴图标名（缺省回退 `plug`）。 */
+  icon?: string;
+}
+
 interface PluginInstalledRecord {
   version: string;
   path: string;
@@ -75,6 +92,8 @@ interface PluginInstalledRecord {
     intro?: string[];
     /** 桥接包暴露的工具名（写进 MCP 的那一半由桥在运行时提供）。 */
     tools?: string[];
+    /** 内嵌独立客户端产物（脱离宿主启动），落盘在插件目录之外。 */
+    standalone?: StandaloneInstalled[];
   };
 }
 
@@ -324,6 +343,7 @@ export class PluginStore {
         expertCount: contrib.experts.length,
         introCount: (contrib.intro ?? []).length,
         bridgeTools: contrib.tools ?? [],
+        standalone: (contrib.standalone ?? []).map((s) => ({ id: s.id, name: s.name, executable: s.executable, icon: s.icon })),
         items,
         // 这个插件如果有界面脚本且跑挂过，「已安装」就得跟着说明白，否则用户只会
         // 看到绿灯和一个什么也没发生的界面。
@@ -866,6 +886,48 @@ export class PluginStore {
   }
 
   /**
+   * 唤起插件内嵌的独立客户端。`detached + unref`：它脱离宿主进程树运行，
+   * 宿主退出不会连带杀掉它。找不到产物或入口缺失时抛错。
+   */
+  openStandalone(id: string, standaloneId?: string): { name: string; executable: string } {
+    const reg = this.readRegistry();
+    const rec = reg.installed[id];
+    if (!rec) throw new Error(`plugin not installed: ${id}`);
+    const list = normalizeContributions(rec.contributions).standalone ?? [];
+    const target = standaloneId ? list.find((s) => s.id === standaloneId) : list[0];
+    if (!target) throw new Error(`no standalone client for ${id}`);
+    if (!target.executable || !fs.existsSync(target.executable)) {
+      throw new Error(`standalone client entry missing: ${target.name}`);
+    }
+    // 同步校验执行位：缺失时直接抛给 IPC，由 renderer 弹错，别让进程静默起不来。
+    try {
+      fs.accessSync(target.executable, fs.constants.X_OK);
+    } catch {
+      throw new Error(`standalone client entry not executable: ${target.name}`);
+    }
+    const child = spawn(target.executable, target.args, {
+      cwd: target.dir,
+      detached: true,
+      stdio: "ignore",
+      windowsHide: false,
+    });
+    // detached 进程脱离宿主进程树；异步 exec 失败（EACCES/ENOENT 等）只触发 error 事件，
+    // 不接监听会变成 unhandled，这里记到主进程控制台兜底。
+    child.on("error", (err) => {
+      console.error(`[standalone] launch failed ${target.name}: ${err.message}`);
+    });
+    child.unref();
+    return { name: target.name, executable: target.executable };
+  }
+
+  /** 插件登记的独立客户端条目（供卡片展示「打开客户端」入口）。 */
+  standaloneOf(id: string): StandaloneInstalled[] {
+    const rec = this.readRegistry().installed[id];
+    if (!rec) return [];
+    return normalizeContributions(rec.contributions).standalone ?? [];
+  }
+
+  /**
    * 这个插件**自带**的皮肤 id：`skinPacks` 里登记过的包，或清单 workbench 贡献声明的 `skin`。
    *
    * 不要用 `reg.workbenchSkin[id]` 代替：那张表还记着「这个界面插件被授权在哪个皮肤下生效」，
@@ -962,6 +1024,10 @@ export class PluginStore {
       delete intro[id];
       reg.intro = intro;
     }
+    // 内嵌独立客户端产物一起带走：它落在插件目录之外的 apps/<id>/ 下，不删会随卸载留残骸。
+    // 独立客户端是 detached 进程、宿主不持有句柄；还开着占目录时删不掉，按 leftover 记录。
+    const standaloneRoot = path.join(pluginAppsInstallRoot(), id);
+    if (fs.existsSync(standaloneRoot)) removeDirWithRetry(standaloneRoot);
     delete reg.installed[id];
     delete reg.enabled[id];
     // 内置包卸掉后记住，不要在下次启动被自动装回来。
@@ -1085,6 +1151,29 @@ export class PluginStore {
       experts.push(destName);
     }
 
+    const installedStandalone: StandaloneInstalled[] = [];
+    for (const c of manifest.contributions?.standalone ?? []) {
+      if (c.id.trim() === "") continue;
+      // 平台不符的条目不是错误：一个包同时带多平台产物，别的平台那份安静跳过。
+      if (!appMatchesPlatform(c.platform)) continue;
+      const srcRel = expandAppTokens(c.dir, packDir).trim();
+      const srcDir = path.join(packDir, srcRel);
+      if (!fs.existsSync(srcDir)) continue;
+      const destDir = path.join(pluginAppsInstallRoot(), id, c.id, manifest.plugin.version);
+      if (fs.existsSync(destDir)) removeDirWithRetry(destDir);
+      copyDirRecursive(srcDir, destDir);
+      const executable = resolveStandaloneExecutable(destDir, (c.entry ?? "").trim());
+      installedStandalone.push({
+        id: c.id,
+        name: (c.name ?? "").trim() || c.id,
+        dir: destDir,
+        executable,
+        platform: platformTag(),
+        args: c.args ?? [],
+        icon: (c.icon ?? "").trim() || undefined,
+      });
+    }
+
     const contributions = {
       skills,
       mcp: mcpNames,
@@ -1096,6 +1185,7 @@ export class PluginStore {
       // 桥接包的工具名（来自 `[x-dsh] bridge_tools`）：详情页据此列出「它带来了
       // 哪几只工具」，而不是只显示「MCP ×1」。
       tools: bridgeToolsFromManifest(fs.readFileSync(path.join(packDir, pluginManifestFileName()), "utf8")),
+      standalone: installedStandalone,
     };
     // 上面的 `reg` 是 await 依赖之前读的快照，那时别的插件可能还没进表（或者正
     // 等着写自己那条）。整份写回会把它们抹掉，所以重读一次、只改自己这条记录：
@@ -1438,6 +1528,15 @@ function normalizeContributions(raw: PluginInstalledRecord["contributions"] | un
     experts: raw?.experts ?? [],
     intro: raw?.intro ?? [],
     tools: raw?.tools ?? [],
+    standalone: (raw?.standalone ?? []).map((s) => ({
+      id: s.id,
+      name: s.name,
+      dir: s.dir,
+      executable: s.executable,
+      platform: s.platform,
+      args: s.args ?? [],
+      icon: s.icon,
+    })),
   };
 }
 
@@ -1489,6 +1588,58 @@ function mcpContributionToEntry(
     headers: {},
     disabled: false,
   };
+}
+
+/**
+ * 在解盘后的产物目录里定位可执行入口。`entry` 显式给定时按它解析；否则按平台探测：
+ * macOS → `*.app` bundle 内 `Contents/MacOS/<bin>`；Windows → 顶层 `*.exe`；
+ * 其它 → 目录内第一个带执行位的文件。找不到返回 ""（卡片据此标不可用）。
+ */
+function resolveStandaloneExecutable(destDir: string, entry: string): string {
+  const joinEntry = entry ? path.join(destDir, entry) : "";
+  if (joinEntry && fs.existsSync(joinEntry)) return joinEntry;
+
+  let names: string[] = [];
+  try {
+    names = fs.readdirSync(destDir);
+  } catch {
+    return "";
+  }
+
+  if (process.platform === "darwin") {
+    const app = names.find((n) => n.endsWith(".app"));
+    if (app) {
+      const macosDir = path.join(destDir, app, "Contents", "MacOS");
+      if (fs.existsSync(macosDir)) {
+        const bins = fs.readdirSync(macosDir).filter((n) => {
+          const p = path.join(macosDir, n);
+          try {
+            return fs.statSync(p).isFile();
+          } catch {
+            return false;
+          }
+        });
+        if (bins.length > 0) return path.join(macosDir, bins[0]!);
+      }
+      return path.join(destDir, app);
+    }
+  }
+
+  if (process.platform === "win32") {
+    const exe = names.find((n) => n.toLowerCase().endsWith(".exe"));
+    if (exe) return path.join(destDir, exe);
+  }
+
+  for (const n of names) {
+    const p = path.join(destDir, n);
+    try {
+      const st = fs.statSync(p);
+      if (st.isFile() && (st.mode & 0o111) !== 0) return p;
+    } catch {
+      /* skip */
+    }
+  }
+  return "";
 }
 
 function copyDirRecursive(src: string, dest: string): void {

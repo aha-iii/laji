@@ -3,7 +3,8 @@
 // 阶段状态全从主进程的 `pluginInstall` 事件来，界面不按时长编进度——装驱动要
 // 1~3 分钟，画一条能走完的假进度条是在骗人。
 //
-// 两个出口：`—` 收成右下角常驻卡片（安装继续），`✕` 彻底关掉（失败也不再弹回）。
+// 两个出口：`—` 收成右下角常驻卡片（安装继续），`✕` 关掉这块界面（下载也在继续——
+// 卡片上的「＋」仍在转圈，点它能把进度重新打开；只有装完 / 失败后 `✕` 才是真正收起）。
 
 import { useEffect, useRef, useState } from "react";
 import type { CSSProperties } from "react";
@@ -69,7 +70,7 @@ interface DialogProps {
   job: InstallJob;
   /** `—`：收成右下角卡片，安装继续。 */
   onMinimize(): void;
-  /** `✕`：彻底关掉，失败也不再弹回来。 */
+  /** `✕`：关掉这块界面，安装继续（结束后不再自动弹回）。 */
   onClose(): void;
   onRestart(): void;
 }
@@ -192,6 +193,7 @@ interface ToastProps {
   /** 卡片上的「查看进度」：把弹框重新拉出来。 */
   onExpand(): void;
   onRestart(): void;
+  /** `✕`：关掉这张卡片，下载继续（工坊卡片上仍能看到它在装）。 */
   onDismiss(): void;
 }
 

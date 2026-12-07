@@ -1,0 +1,53 @@
+# electron-builder configuration for the standalone Zaomeng AI client.
+# Phase 1: app.asar holds main + preload + renderer bundles. The daemon
+# sidecar and asset packs are added with the engine integration phase.
+
+appId: com.nerve.laji.zaomeng
+productName: Zaomeng AI
+copyright: Laji contributors
+
+directories:
+  output: release
+  buildResources: build
+
+files:
+  - dist/**/*
+  - package.json
+  - "!**/*.map"
+
+asarUnpack: []
+
+npmRebuild: false
+
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+  artifactName: ${productName}-${version}-${arch}.${ext}
+
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Zaomeng AI
+  menuCategory: Nerve
+  artifactName: ${productName} Setup ${version}.${ext}
+  deleteAppDataOnUninstall: false
+
+mac:
+  target:
+    - dmg
+  category: public.app-category.graphics-design
+  hardenedRuntime: false
+
+linux:
+  target:
+    - AppImage
+    - deb
+  category: Graphics
+  maintainer: Laji contributors
+  synopsis: Standalone Zaomeng AI creative client
+  syncDesktopName: true

@@ -79,3 +79,73 @@ describe("WorkspaceFiles.matchFile", () => {
     expect(await files.matchFile(fixture, "nowhere.ts")).toBeNull();
   });
 });
+
+// The reported bug (bug4): a conclusion wrote `rev-1/decision-backlog.md`, the pipeline had
+// written it into a per-session output directory, and clicking the chip opened
+// `<root>/rev-1/decision-backlog.md` → ENOENT. Every session repeats the same `rev-1/` tree,
+// so a unique-suffix match is null by construction and session output is usually gitignored.
+describe("WorkspaceFiles.matchFileLoose", () => {
+  const fixture = path.resolve(__dirname, ".session-output-fixture");
+  const sessionDir = (id: string) => path.join(fixture, "output", "sessions", id);
+
+  beforeEach(() => {
+    fs.rmSync(fixture, { recursive: true, force: true });
+    fs.mkdirSync(path.join(fixture, "output", "sessions"), { recursive: true });
+    // Session output is the project's own artifact tree, so it is ignored by git.
+    fs.writeFileSync(path.join(fixture, ".gitignore"), "output/\n");
+    for (const [id, mtime] of [
+      ["SESSION-CP_013-20261101", 1_700_000_000],
+      ["SESSION-CP_014-20261119", 1_700_100_000],
+    ] as const) {
+      const dir = path.join(sessionDir(id), "rev-1");
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(path.join(dir, "decision-backlog.md"), `# ${id}\n`);
+      fs.writeFileSync(path.join(sessionDir(id), "session.json"), "{}\n");
+      fs.utimesSync(path.join(dir, "decision-backlog.md"), mtime, mtime);
+    }
+  });
+
+  it("explains the bug: the strict path is ambiguous and never on disk literally", async () => {
+    const files = new WorkspaceFiles();
+    const { files: listing } = await files.listFiles(fixture);
+    expect(listing.some((f) => f.endsWith("rev-1/decision-backlog.md"))).toBe(false);
+    expect(matchWorkspacePath([...listing, "a/rev-1/decision-backlog.md", "b/rev-1/decision-backlog.md"], "rev-1/decision-backlog.md")).toBeNull();
+    expect(await files.matchFile(fixture, "rev-1/decision-backlog.md")).toBeNull();
+  });
+
+  it("resolves against the directory the conversation was writing into", async () => {
+    const files = new WorkspaceFiles();
+    const older = await files.matchFileLoose(fixture, "rev-1/decision-backlog.md", [
+      "output/sessions/SESSION-CP_013-20261101/session.json",
+    ]);
+    expect(older).toBe("output/sessions/SESSION-CP_013-20261101/rev-1/decision-backlog.md");
+    const newer = await files.matchFileLoose(fixture, "rev-1/decision-backlog.md", [
+      sessionDir("SESSION-CP_014-20261119"),
+    ]);
+    expect(newer).toBe("output/sessions/SESSION-CP_014-20261119/rev-1/decision-backlog.md");
+  });
+
+  it("falls back to the newest copy when no anchor matches", async () => {
+    const files = new WorkspaceFiles();
+    expect(await files.matchFileLoose(fixture, "rev-1/decision-backlog.md")).toBe(
+      "output/sessions/SESSION-CP_014-20261119/rev-1/decision-backlog.md",
+    );
+  });
+
+  it("bridges a path whose middle the prose dropped", async () => {
+    fs.mkdirSync(path.join(sessionDir("SESSION-CP_014-20261119"), "reports", "rev-1"), { recursive: true });
+    const moved = path.join(sessionDir("SESSION-CP_014-20261119"), "reports", "rev-1", "decision-backlog.md");
+    fs.writeFileSync(moved, "# moved\n");
+    fs.utimesSync(moved, 1_700_200_000, 1_700_200_000);
+    const files = new WorkspaceFiles();
+    expect(await files.matchFileLoose(fixture, "rev-1/decision-backlog.md", [])).toBe(
+      "output/sessions/SESSION-CP_014-20261119/reports/rev-1/decision-backlog.md",
+    );
+  });
+
+  it("ignores anchors that escape the workspace and needles that are not paths", async () => {
+    const files = new WorkspaceFiles();
+    expect(await files.matchFileLoose(fixture, "../../../etc/passwd", [fixture])).toBeNull();
+    expect(await files.matchFileLoose(fixture, "", [fixture])).toBeNull();
+  });
+});

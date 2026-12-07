@@ -133,9 +133,14 @@ pub async fn stream(
         while let Some(item) = stream.next().await {
             let chunk = match item {
                 Ok(b) => b,
+                // 与 openai 侧同义：连接被对端掐断，带 `stream_cut:` 前缀上报，
+                // 由 Loop 决定续写还是重发（厂商 error 事件仍走下面的 provider error 分支）。
                 Err(e) => {
                     let _ = tx
-                        .send(Err(AgentError::Model(format!("stream: {e}"))))
+                        .send(Err(AgentError::Model(format!(
+                            "{}{e}",
+                            laji_core::STREAM_CUT_PREFIX
+                        ))))
                         .await;
                     return;
                 }

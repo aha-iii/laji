@@ -90,6 +90,23 @@ export interface PluginContributions {
      */
     platform?: string;
   }>;
+  /**
+   * 内嵌独立客户端产物：安装时解到与插件目录分离的应用目录，登记可执行入口，
+   * 可脱离宿主单独启动。与 `apps`（宿主托管的长驻子进程）不同，它不挂宿主生命周期。
+   */
+  standalone?: Array<{
+    id: string;
+    name?: string;
+    /** 包内产物根目录（相对插件目录），支持 `${platform}`。 */
+    dir: string;
+    /** 相对 `dir` 的可执行入口；留空按平台探测（`.app` / `.exe` / 二进制）。 */
+    entry?: string;
+    /** darwin / darwin-arm64 / win32-x64 / *；留空 = 全平台。 */
+    platform?: string;
+    args?: string[];
+    /** Launchpad 磁贴图标名（认不出回退 `plug`）；缺省由宿主按插件选。 */
+    icon?: string;
+  }>;
   /** 外部命令工具：`plugin:<plugin.id>:<tool.id>`。 */
   tools?: Array<{
     id: string;
@@ -250,6 +267,21 @@ function mapContributions(t: TomlTable): PluginContributions | undefined {
     return [entry];
   });
   if (apps.length > 0) out.apps = apps;
+
+  const standalone = tables(t["standalone"]).flatMap((row) => {
+    const id = str(row["id"]);
+    const dir = str(row["dir"]);
+    if (id === undefined || dir === undefined || dir.trim() === "") return [];
+    const entry: NonNullable<PluginContributions["standalone"]>[number] = { id, dir };
+    assignOptional(entry, "name", str(row["name"]));
+    assignOptional(entry, "entry", str(row["entry"]));
+    assignOptional(entry, "platform", str(row["platform"]));
+    assignOptional(entry, "icon", str(row["icon"]));
+    const args = strList(row["args"]);
+    if (args.length > 0) entry.args = args;
+    return [entry];
+  });
+  if (standalone.length > 0) out.standalone = standalone;
 
   const tools = tables(t["tools"]).flatMap((row) => {
     const id = str(row["id"]);

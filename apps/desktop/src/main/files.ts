@@ -259,10 +259,29 @@ function relPathIfInside(root: string, absOrRel: string): string | null {
   return toPosixRelative(root, abs);
 }
 
+/** Longest paste file name we write (bytes, not chars): macOS allows 255 per path component. */
+const PASTE_NAME_MAX_BYTES = 180;
+
+/**
+ * `\w` is ASCII-only, so a 中文 file name used to land in `.laji/paste/` as `____.png` and the
+ * composer chip showed exactly that. Replace only what cannot be in a file name.
+ */
 function sanitizePasteName(name: string): string {
   const base = path.basename(name.replace(/\\/g, "/")).trim();
-  const cleaned = base.replace(/[^\w.\-()+@]/g, "_").replace(/^\.+/, "");
-  return cleaned === "" ? "paste.bin" : cleaned.slice(0, 180);
+  const cleaned = base
+    .replace(/[^\p{L}\p{N}\p{M}._()+@,\- ]/gu, "_")
+    .replace(/\s+/g, "_")
+    .replace(/^\.+/, "");
+  return truncatePasteName(cleaned === "" ? "paste.bin" : cleaned);
+}
+
+/** Byte-wise cut that keeps the extension: a long CJK stem overflows the 255-byte limit. */
+function truncatePasteName(name: string): string {
+  if (Buffer.byteLength(name) <= PASTE_NAME_MAX_BYTES) return name;
+  const ext = path.extname(name);
+  let stem = ext ? name.slice(0, -ext.length) : name;
+  while (stem !== "" && Buffer.byteLength(stem + ext) > PASTE_NAME_MAX_BYTES) stem = stem.slice(0, -1);
+  return `${stem}${ext}`;
 }
 
 function uniquePastePath(dir: string, name: string): string {

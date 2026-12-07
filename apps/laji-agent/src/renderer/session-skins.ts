@@ -58,6 +58,17 @@ export function sessionViewFor(skin: WorkbenchSkin): ComponentType<SessionViewPr
   return REGISTRY[skeletonIdFor(skin)]?.sessionView ?? ChatView;
 }
 
+/**
+ * 该皮肤是否把「首页」也画在会话页里。
+ *
+ * 造梦（studio）的会话页自己排首页：我的剧 / 资产和主体 / 脚本 / 成片都在
+ * `StudioSessionView` 里，不依赖内置开屏页。它没有会话时也得挂会话页，否则一块通用的
+ * 「需要帮助吗」会顶在暗色玻璃皮上，看着就像皮肤掉了。
+ */
+export function skinHostsHomeInSession(skin: WorkbenchSkin): boolean {
+  return skeletonIdFor(skin) === "studio";
+}
+
 /** 壳层侧栏槽位：皮肤自带则替换内置 Sidebar，否则回落。props 契约与内置 Sidebar 完全一致。 */
 export function sidebarFor(skin: WorkbenchSkin): ComponentType<ComponentProps<typeof Sidebar>> | null {
   switch (skeletonIdFor(skin)) {

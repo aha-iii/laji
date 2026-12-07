@@ -508,6 +508,86 @@ export function createEditorWindow(opts: EditorWindowOptions): BrowserWindow {
   return win;
 }
 
+const ZAOMENG_DEFAULT_WIDTH = 1180;
+const ZAOMENG_DEFAULT_HEIGHT = 800;
+
+/** Standalone Zaomeng AI client window: same isolation as the Agent, loads `zaomeng.html`. */
+export function createZaomengWindow(opts: EditorWindowOptions): BrowserWindow {
+  const work = screen.getPrimaryDisplay().workArea;
+  const { width, height } = fitToWorkArea(work, 0.7, {
+    width: ZAOMENG_DEFAULT_WIDTH,
+    height: ZAOMENG_DEFAULT_HEIGHT,
+  });
+
+  let x: number | undefined;
+  let y: number | undefined;
+  const anchor = opts.anchor && !opts.anchor.isDestroyed() ? opts.anchor : null;
+  if (anchor) {
+    const b = anchor.getBounds();
+    x = Math.min(Math.max(work.x, b.x + 32), work.x + work.width - width);
+    y = Math.min(Math.max(work.y, b.y + 32), work.y + work.height - height);
+  }
+
+  const win = new BrowserWindow({
+    width,
+    height,
+    ...(x !== undefined && y !== undefined ? { x, y } : {}),
+    minWidth: WINDOW_MIN_WIDTH,
+    minHeight: WINDOW_MIN_HEIGHT,
+    show: false,
+    title: "Zaomeng AI",
+    icon: opts.iconPath ?? undefined,
+    backgroundColor: opts.theme === "dark" ? "#09090e" : "#ffffff",
+    autoHideMenuBar: true,
+    ...frameOptions(opts.theme),
+    webPreferences: {
+      preload: path.join(opts.distDir, "preload", "index.cjs"),
+      contextIsolation: true,
+      sandbox: true,
+      nodeIntegration: false,
+      webviewTag: false,
+      spellcheck: false,
+    },
+  });
+
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:\/\//.test(url)) void shell.openExternal(url);
+    return { action: "deny" };
+  });
+  win.webContents.on("will-navigate", (event, url) => {
+    if (opts.devServerUrl) {
+      const origin = new URL(opts.devServerUrl).origin;
+      if (url.startsWith(origin)) return;
+    } else if (url.startsWith("file://")) {
+      return;
+    }
+    event.preventDefault();
+    opts.log.warn(`blocked navigation to ${url}`);
+  });
+  win.once("ready-to-show", () => {
+    if (x === undefined) win.center();
+    win.show();
+  });
+
+  const zaomengUrl = opts.devServerUrl
+    ? `${opts.devServerUrl.replace(/\/$/, "")}/zaomeng.html`
+    : null;
+  if (zaomengUrl) {
+    void win.loadURL(zaomengUrl).catch((err: unknown) => {
+      opts.log.error(`loadURL failed: ${describeLoadError(err)} (${zaomengUrl})`);
+    });
+  } else {
+    void win.loadFile(path.join(opts.distDir, "renderer", "zaomeng.html")).catch((err: unknown) => {
+      opts.log.error(`loadFile failed: ${describeLoadError(err)}`);
+    });
+  }
+  win.webContents.on("did-fail-load", (_event, code, desc, url) => {
+    opts.log.error(`zaomeng did-fail-load ${code} ${desc} ${url}`);
+  });
+
+  return win;
+}
+
 function describeLoadError(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }

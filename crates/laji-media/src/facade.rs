@@ -13,7 +13,7 @@ use crate::budget::apply_image_budget;
 use crate::classifier::classify_path;
 use crate::fallback::apply_vision_fallback;
 use crate::mime::{is_video_extension, is_video_mime, mime_from_path};
-use crate::path_detect::detect_image_paths_in_prompt;
+use crate::path_detect::detect_existing_image_paths;
 use crate::resolver::{resolve_image_file, resolved_to_part};
 use crate::video::{extract_frames, frames_dir_for, FrameExtractConfig};
 
@@ -114,7 +114,7 @@ pub fn resolve_run_media(
     }
 
     if input.detect_paths_in_prompt {
-        for path in detect_image_paths_in_prompt(&input.user_prompt) {
+        for path in detect_existing_image_paths(workspace, &input.user_prompt) {
             let mime = mime_from_path(&path).unwrap_or_else(|| "image/png".into());
             push_image(&mut image_queue, &mut seen, path, mime, "prompt_path");
         }

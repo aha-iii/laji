@@ -1,4 +1,8 @@
-/* 透明无边框窗：卡片自己撑圆角与阴影，页面背景必须全透明。 */
+/* 透明无边框窗：卡片自己撑圆角与阴影，页面背景必须全透明。
+ *
+ * 版式只有四件东西：44px logo、一句问句（标题）、一句灰字（原因/风险/排队）、
+ * 一排等宽药丸按钮。不摆头部标签、meta 行和通栏页脚——同一套外壳也用在
+ * 电脑授权弹层上，两处看起来是同一个产品。 */
 
 html,
 body {
@@ -6,8 +10,7 @@ body {
   padding: 0;
   background: transparent;
   overflow: hidden;
-  color: var(--fg, #e6e6e6);
-  font-family: var(--font-ui, "Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif);
+  font-family: -apple-system, "SF Pro Text", "PingFang SC", "Microsoft YaHei UI", system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -21,206 +24,169 @@ body {
 }
 
 .approval-toast-root {
-  padding: 8px;
+  padding: 10px;
 }
 
 .approval-toast-card {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 14px 16px 13px;
+  --card-bg: #fbfbfd;
+  --card-edge: rgba(0, 0, 0, 0.07);
+  --card-fg: #1d1d1f;
+  --card-desc: #86868b;
+  --card-pill: rgba(0, 0, 0, 0.055);
+  --card-pill-fg: #3a3a3c;
+  --card-hover: rgba(0, 0, 0, 0.09);
+  --card-primary: #e6f0ff;
+  --card-primary-fg: #0a63d6;
+  --card-shadow:
+    0 12px 32px rgba(0, 0, 0, 0.22),
+    0 1px 3px rgba(0, 0, 0, 0.12);
+
+  position: relative;
+  padding: 16px;
+  border: 0.5px solid var(--card-edge);
   border-radius: 16px;
-  border: 1px solid var(--border-strong, rgba(255, 255, 255, 0.14));
-  background: var(--surface-raised, #1c1f24);
-  box-shadow: 0 14px 38px rgba(0, 0, 0, 0.5);
+  background: var(--card-bg);
+  box-shadow: var(--card-shadow);
+  color: var(--card-fg);
 }
 
-/* 高风险：左缘一道警示条，和审批卡的告警态同语义。 */
-.approval-toast-card--severe {
-  border-color: color-mix(in srgb, #f0703a 55%, transparent);
-  box-shadow:
-    inset 3px 0 0 #f0703a,
-    0 14px 38px rgba(0, 0, 0, 0.5);
+[data-theme="dark"] .approval-toast-card {
+  --card-bg: #26262a;
+  --card-edge: rgba(255, 255, 255, 0.08);
+  --card-fg: #f2f2f5;
+  --card-desc: #9a9aa0;
+  --card-pill: rgba(255, 255, 255, 0.09);
+  --card-pill-fg: #ededf0;
+  --card-hover: rgba(255, 255, 255, 0.16);
+  --card-primary: #1e3c66;
+  --card-primary-fg: #85b6ff;
+  --card-shadow:
+    0 12px 32px rgba(0, 0, 0, 0.52),
+    0 1px 3px rgba(0, 0, 0, 0.4);
+}
+
+/* ↗ / ✕ 只在悬停时浮在右上角，静息态就是一张干干净净的卡。 */
+.approval-toast-marks {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  display: flex;
+  gap: 2px;
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+
+.approval-toast-card:hover .approval-toast-marks,
+.approval-toast-marks:focus-within {
+  opacity: 1;
+}
+
+.approval-toast-x {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: none;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--card-fg) 7%, var(--card-bg));
+  color: var(--card-desc);
+  font-family: inherit;
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.approval-toast-x:hover {
+  color: var(--card-fg);
 }
 
 .approval-toast-head {
   display: flex;
-  align-items: center;
-  gap: 8px;
+  align-items: flex-start;
+  gap: 12px;
 }
 
+/* 应用图标：直接用最新的 logo（assets/agent-corex-logo.svg，自带深底圆角），
+   渐变只当图没加载上时的兜底。 */
 .approval-toast-mark {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 21px;
-  height: 21px;
-  border-radius: 7px;
-  font-size: 12px;
-  font-weight: 700;
-  color: #0d1117;
-  background: var(--accent, #6aa9ff);
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  background:
+    url("../../assets/agent-corex-logo.svg") center / 44px 44px no-repeat,
+    linear-gradient(165deg, #6aa9ff, #2f6fbf 78%);
+  box-shadow: 0 0.5px 1.5px rgba(0, 0, 0, 0.22);
 }
 
+.approval-toast-text {
+  min-width: 0;
+  flex: 1 1 auto;
+  padding-top: 2px;
+}
+
+/* 标题 = 一句完整的问句，单行截断；完整值走 title。 */
 .approval-toast-title {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 8px;
-  min-width: 0;
-  font-size: 14px;
+  overflow: hidden;
+  font-size: 14.5px;
   font-weight: 600;
-  letter-spacing: 0.01em;
-}
-
-.approval-toast-source {
-  overflow: hidden;
-  max-width: 190px;
-  font-size: 12px;
-  font-style: normal;
-  font-weight: 400;
+  line-height: 1.32;
+  letter-spacing: 0.1px;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--fg-muted, #9aa3ad);
 }
 
-.approval-toast-x {
-  margin-left: auto;
-  padding: 0 4px;
-  border: none;
-  background: transparent;
-  color: var(--fg-muted, #9aa3ad);
-  font-size: 13px;
-  line-height: 1;
-  cursor: pointer;
-}
-
-/* 定位图标紧跟在 ✕ 左侧，不抢标题栏的自动外边距。 */
-.approval-toast-x.approval-toast-locate {
-  margin-left: auto;
-  font-size: 15px;
-}
-
-.approval-toast-x.approval-toast-locate + .approval-toast-x {
-  margin-left: 2px;
-}
-
-.approval-toast-x:hover {
-  color: var(--fg, #e6e6e6);
-}
-
-/* harness 行在浮窗里只留一行摘要：命令 / 文件名过长时截断，完整值交给 title。 */
-.approval-toast-stream {
-  min-width: 0;
-}
-
-.approval-toast-stream .harness-stream-row {
-  padding: 0;
-  background: transparent;
-  font-size: 13px;
-}
-
-.approval-toast-stream .harness-stream-body {
-  min-width: 0;
+/* 灰字一行：高风险 / 超时 / 排队 / 原因，全部用 · 串起来。 */
+.approval-toast-desc {
+  margin-top: 3px;
   overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.approval-toast-reason {
-  overflow: hidden;
-  padding: 7px 10px;
-  border-radius: 8px;
-  background: rgba(255, 255, 255, 0.045);
   font-size: 12.5px;
-  line-height: 1.5;
-  color: var(--fg-muted, #9aa3ad);
-  display: -webkit-box;
-  -webkit-line-clamp: 3;
-  -webkit-box-orient: vertical;
-}
-
-.approval-toast-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 9px;
-  font-size: 12px;
-  color: var(--fg-muted, #9aa3ad);
-}
-
-.approval-toast-risk {
-  padding: 0 6px;
-  border-radius: 999px;
-  color: #ffb08a;
-  background: rgba(240, 112, 58, 0.16);
+  line-height: 1.4;
+  color: var(--card-desc);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .approval-toast-actions {
   display: flex;
-  align-items: center;
-  gap: 8px;
+  gap: 10px;
+  margin-top: 14px;
 }
-.approval-toast-actions .toast-btn {
+
+.toast-btn {
   display: inline-flex;
+  flex: 1 1 0;
   align-items: center;
   justify-content: center;
-  height: 31px;
-  padding: 0 14px;
-  border: 1px solid transparent;
-  border-radius: 8px;
+  min-width: 0;
+  height: 34px;
+  padding: 0 10px;
+  border: none;
+  border-radius: 9px;
+  background: var(--card-pill);
+  color: var(--card-pill-fg);
   font-family: inherit;
   font-size: 12.5px;
+  font-weight: 500;
   line-height: 1;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   cursor: pointer;
+  transition: background-color 0.1s ease;
+}
+
+.toast-btn:hover {
+  background: var(--card-hover);
 }
 
 .toast-btn--primary {
-  background: var(--nv-accent, #4c8dff);
-  color: var(--nv-accent-fg, #0b1220);
+  background: var(--card-primary);
+  color: var(--card-primary-fg);
   font-weight: 600;
 }
 
 .toast-btn--primary:hover {
-  background: var(--nv-accent-hover, #6ba1ff);
+  background: color-mix(in srgb, var(--card-primary-fg) 22%, transparent);
 }
 
-.toast-btn--danger {
-  border-color: color-mix(in srgb, var(--nv-error, #f14c4c) 70%, transparent);
-  background: transparent;
-  color: var(--nv-error, #ff7b72);
-}
-
-.toast-btn--danger:hover {
-  background: rgba(241, 76, 76, 0.14);
-}
-
-.toast-btn--ghost {
-  background: rgba(255, 255, 255, 0.07);
-  color: var(--fg, #e6e6e6);
-}
-
-.toast-btn--ghost:hover {
-  background: rgba(255, 255, 255, 0.12);
-}
-
-.approval-toast-locate {
-  margin-left: 0;
-  font-size: 13px;
-}
-
-.approval-toast-x + .approval-toast-x {
-  margin-left: 2px;
-}
-
-.approval-toast-locate:hover {
-  color: var(--fg, #e6e6e6);
-  text-decoration: underline;
-}
-
-.approval-toast-settled {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12.5px;
-  color: var(--fg-muted, #9aa3ad);
-}
+/* 已决策不带按钮；结果直接写在标题里（✓ 已允许 · …）。 */

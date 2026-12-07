@@ -5,11 +5,16 @@
  * 独立的 secret 槽（槽名 = 这个条目的 profile 名），与主 Agent 的模型互不影响。
  */
 
-import { useCallback, useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useState } from "react";
 
 import { PROVIDER_PRESETS, providerPreset, type ProviderPresetId, type WireProvider } from "../../shared/providers";
-import { newStudioModelId, type StudioModelConfig } from "../../shared/studio-models";
-import { newUserModelFromPreset, type UserModelEntry } from "../../shared/user-models";
+import {
+  WORKBENCH_KINDS,
+  WORKBENCH_KIND_LABELS,
+  newWorkbenchModelId,
+  type WorkbenchKind,
+  type WorkbenchModelsFile,
+} from "../../shared/workbench-models";
 import { invoke } from "../bridge";
 import { providerBrand } from "../components/provider-brand";
 
@@ -21,21 +26,20 @@ interface Props {
   onSelected(modelId: string): void;
 }
 
-const EMPTY: StudioModelConfig = { models: [], selected: "" };
-
-function entryLabel(entry: UserModelEntry): string {
-  const named = entry.name?.trim();
-  if (named) return named;
-  return `${providerPreset(entry.presetId).label} · ${entry.modelId}`;
-}
+const EMPTY_WB: WorkbenchModelsFile = { models: [], selected: { text: "", image: "", video: "" } };
 
 function message(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
 
-type Step = "provider" | "key" | "done";
+type Step = "kind" | "provider" | "key" | "model" | "done";
 
-const STEPS = ["选择服务商", "填入 Key", "完成"] as const;
+/** 向导标签随用途变：生图 / 视频不需要选服务商，直接填模型名。 */
+function stepsFor(kind: WorkbenchKind): readonly string[] {
+  return kind === "text"
+    ? ["选择用途", "选择服务商", "填入 Key", "完成"]
+    : ["选择用途", "填写模型", "完成"];
+}
 
 /** 卡片顺序：厂商清单顺序，自建网关固定最后（与主 Agent 的「添加服务商」一致）。 */
 const CARD_PRESETS = [
@@ -44,8 +48,13 @@ const CARD_PRESETS = [
 ];
 
 export function StudioSettingsDialog({ specId, specName, onClose, onSelected }: Props) {
-  const [config, setConfig] = useState<StudioModelConfig>(EMPTY);
+  const [wb, setWb] = useState<WorkbenchModelsFile>(EMPTY_WB);
   const [step, setStep] = useState<Step | null>(null);
+  /** 这次要在加的是哪类模型；向导入口第一步选它，决定后面走哪条表单。 */
+  const [kind, setKind] = useState<WorkbenchKind>("text");
+  const [wbLabel, setWbLabel] = useState("");
+  const [wbModel, setWbModel] = useState("");
+  const [wbBase, setWbBase] = useState("");
   const [presetId, setPresetId] = useState<ProviderPresetId>("");
   const [query, setQuery] = useState("");
   const [added, setAdded] = useState("");
@@ -68,9 +77,9 @@ export function StudioSettingsDialog({ specId, specName, onClose, onSelected }: 
 
   useEffect(() => {
     let alive = true;
-    void invoke("studio:models", { specId })
+    void invoke("studio:wbModels", {})
       .then((next) => {
-        if (alive) setConfig(next);
+        if (alive) setWb(next);
       })
       .catch((e: unknown) => {
         if (alive) setError(message(e));
@@ -78,7 +87,7 @@ export function StudioSettingsDialog({ specId, specName, onClose, onSelected }: 
     return () => {
       alive = false;
     };
-  }, [specId]);
+  }, []);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -88,13 +97,13 @@ export function StudioSettingsDialog({ specId, specName, onClose, onSelected }: 
     return () => document.removeEventListener("keydown", onKey);
   }, [onClose]);
 
-  const save = useCallback(
-    async (next: StudioModelConfig): Promise<StudioModelConfig | null> => {
+  const saveWb = useCallback(
+    async (next: WorkbenchModelsFile): Promise<WorkbenchModelsFile | null> => {
       setBusy(true);
       setError("");
       try {
-        const saved = await invoke("studio:models:save", { specId, config: next });
-        setConfig(saved);
+        const saved = await invoke("studio:wbModels:save", { config: next });
+        setWb(saved);
         return saved;
       } catch (e) {
         setError(message(e));
@@ -103,26 +112,53 @@ export function StudioSettingsDialog({ specId, specName, onClose, onSelected }: 
         setBusy(false);
       }
     },
-    [specId],
+    [],
   );
 
-  const select = async (id: string) => {
-    const saved = await save({ ...config, selected: id });
+  const pick = async (id: string) => {
+    const target = wb.models.find((m) => m.id === id);
+    if (target === undefined) return;
+    const saved = await saveWb({ models: wb.models, selected: { ...wb.selected, [target.kind]: id } });
     if (saved) {
       setNote("");
-      onSelected(id);
+      if (target.kind === "text") onSelected(id);
     }
   };
 
-  const remove = async (id: string) => {
-    const saved = await save({
-      models: config.models.filter((m) => m.id !== id),
-      selected: config.selected === id ? "" : config.selected,
-    });
-    if (saved && saved.selected === "") setNote("");
+  const drop = async (id: string) => {
+    const selected = { ...wb.selected };
+    for (const k of WORKBENCH_KINDS) if (selected[k] === id) selected[k] = "";
+    await saveWb({ models: wb.models.filter((m) => m.id !== id), selected });
   };
 
   const runAdd = async () => {
+    // 生图 / 视频：一行就能加 —— 云端只要一个模型名，密钥用全局 OpenRouter key。
+    if (kind !== "text") {
+      const wire = wbModel.trim();
+      if (wire === "") {
+        setError("先填模型名（例：bytedance-seed/seedream-4.5）");
+        return;
+      }
+      const entry = {
+        id: newWorkbenchModelId(),
+        kind,
+        label: wbLabel.trim() === "" ? wire : wbLabel.trim(),
+        model: wire,
+        baseUrl: wbBase.trim(),
+      };
+      const saved = await saveWb({
+        models: [...wb.models, entry],
+        selected: { ...wb.selected, [kind]: wb.selected[kind] === "" ? entry.id : wb.selected[kind] },
+      });
+      if (!saved) return;
+      setAdded(`${WORKBENCH_KIND_LABELS[kind]} · ${entry.label}`);
+      setStep("done");
+      setWbLabel("");
+      setWbModel("");
+      setWbBase("");
+      return;
+    }
+
     if (presetId === "") {
       setError("先选服务商");
       return;
@@ -136,11 +172,20 @@ export function StudioSettingsDialog({ specId, specName, onClose, onSelected }: 
       setError("这个服务商需要 API Key");
       return;
     }
-    const entry = newUserModelFromPreset(presetId, wire, { id: newStudioModelId(specId) });
-    if (custom) entry.baseUrl = baseUrl.trim();
-    const saved = await save({
-      models: [...config.models, entry],
-      selected: config.selected === "" ? entry.id : config.selected,
+    if (custom && baseUrl.trim() === "") {
+      setError("自建服务商要填接口地址");
+      return;
+    }
+    const entry = {
+      id: newWorkbenchModelId(),
+      kind: "text" as const,
+      label: wbLabel.trim() === "" ? `${preset.label} · ${wire}` : wbLabel.trim(),
+      model: wire,
+      baseUrl: custom ? baseUrl.trim() : preset.baseUrl,
+    };
+    const saved = await saveWb({
+      models: [...wb.models, entry],
+      selected: { ...wb.selected, text: wb.selected.text === "" ? entry.id : wb.selected.text },
     });
     if (!saved) return;
     if (apiKey.trim() !== "") {
@@ -148,15 +193,15 @@ export function StudioSettingsDialog({ specId, specName, onClose, onSelected }: 
         await invoke("secrets:setModelApiKey", { modelId: entry.id, apiKey: apiKey.trim() });
       } catch (e) {
         setError(message(e));
-        return;
       }
     }
-    if (config.selected === "") onSelected(entry.id);
-    setAdded(entryLabel(entry));
+    if (saved.selected.text === entry.id) onSelected(entry.id);
+    setAdded(`${WORKBENCH_KIND_LABELS.text} · ${entry.label}`);
     setStep("done");
     setApiKey("");
     setModelId("");
     setBaseUrl("");
+    setWbLabel("");
     setNote("");
   };
 
@@ -195,7 +240,17 @@ export function StudioSettingsDialog({ specId, specName, onClose, onSelected }: 
     }
   };
 
-  const stepIndex = step === "provider" ? 0 : step === "key" ? 1 : 2;
+  const STEPS = stepsFor(kind);
+  const stepIndex =
+    step === null || step === "kind"
+      ? 0
+      : step === "done"
+        ? STEPS.length - 1
+        : kind === "text"
+          ? step === "provider"
+            ? 1
+            : 2
+          : 1;
   const brand = providerBrand(presetId, preset.label);
 
   return (
@@ -222,35 +277,45 @@ export function StudioSettingsDialog({ specId, specName, onClose, onSelected }: 
         {step === null ? (
           <>
             <div className="st-model-list">
-              {config.models.length === 0 ? (
+              {wb.models.length === 0 ? (
                 <p className="st-modal-empty">还没有模型，加一个才能开始创作。</p>
               ) : (
-                config.models.map((entry) => (
-                  <div
-                    key={entry.id}
-                    className={`st-model-row ${entry.id === config.selected ? "is-on" : ""}`}
-                  >
-                    <button
-                      type="button"
-                      className="st-model-pick"
-                      title={entry.modelId}
-                      disabled={busy}
-                      onClick={() => void select(entry.id)}
-                    >
-                      <span className="st-model-dot" />
-                      <span className="st-model-name">{entryLabel(entry)}</span>
-                    </button>
-                    <button
-                      type="button"
-                      className="st-model-del"
-                      title="移除"
-                      disabled={busy}
-                      onClick={() => void remove(entry.id)}
-                    >
-                      ×
-                    </button>
-                  </div>
-                ))
+                WORKBENCH_KINDS.map((k) => {
+                  const rows = wb.models.filter((m) => m.kind === k);
+                  if (rows.length === 0) return null;
+                  return (
+                    <Fragment key={k}>
+                      <p className="st-model-group">{WORKBENCH_KIND_LABELS[k]}</p>
+                      {rows.map((m) => (
+                        <div key={m.id} className={`st-model-row ${m.id === wb.selected[k] ? "is-on" : ""}`}>
+                          <button
+                            type="button"
+                            className="st-model-pick"
+                            title={m.model}
+                            disabled={busy}
+                            onClick={() => void pick(m.id)}
+                          >
+                            <span className="st-model-dot" />
+                            <span className="st-model-name">{m.label}</span>
+                          </button>
+                          {m.builtin === true ? (
+                            <span className="st-model-tag">内置</span>
+                          ) : (
+                            <button
+                              type="button"
+                              className="st-model-del"
+                              title="移除"
+                              disabled={busy}
+                              onClick={() => void drop(m.id)}
+                            >
+                              ×
+                            </button>
+                          )}
+                        </div>
+                      ))}
+                    </Fragment>
+                  );
+                })
               )}
               <button
                 type="button"
@@ -258,7 +323,7 @@ export function StudioSettingsDialog({ specId, specName, onClose, onSelected }: 
                 onClick={() => {
                   setError("");
                   setNote("");
-                  setStep("provider");
+                  setStep("kind");
                 }}
               >
                 + 添加模型
@@ -364,6 +429,66 @@ export function StudioSettingsDialog({ specId, specName, onClose, onSelected }: 
               </div>
             ) : null}
 
+            {step === "kind" ? (
+              <div className="st-wiz-body">
+                <p className="st-wiz-hint">这条模型拿来干什么？选完再填参数。</p>
+                <div className="st-wiz-grid">
+                  {WORKBENCH_KINDS.map((k) => (
+                    <button
+                      key={k}
+                      type="button"
+                      className={`st-wiz-card${k === kind ? " is-on" : ""}`}
+                      aria-pressed={k === kind}
+                      onClick={() => {
+                        setKind(k);
+                        setError("");
+                        setNote("");
+                      }}
+                    >
+                      <span className="st-wiz-name">{WORKBENCH_KIND_LABELS[k]}</span>
+                      <span className="st-wiz-sub">
+                        {k === "text" ? "写剧本、拆镜、改台词" : k === "image" ? "分镜图、定妆照" : "成片镜头"}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+
+            {step === "model" ? (
+              <div className="st-wiz-body">
+                <label className="st-field">
+                  <span>模型名（provider 的 slug）</span>
+                  <input
+                    className="st-input"
+                    value={wbModel}
+                    autoFocus
+                    placeholder={kind === "image" ? "bytedance-seed/seedream-4.5" : "alibaba/wan-2.5"}
+                    onChange={(e) => setWbModel(e.target.value)}
+                  />
+                </label>
+                <label className="st-field">
+                  <span>显示名（可不填）</span>
+                  <input
+                    className="st-input"
+                    value={wbLabel}
+                    placeholder="下拉里看到的名字"
+                    onChange={(e) => setWbLabel(e.target.value)}
+                  />
+                </label>
+                <label className="st-field">
+                  <span>端点（不填走 OpenRouter）</span>
+                  <input
+                    className="st-input"
+                    value={wbBase}
+                    placeholder="https://api.example.com/v1"
+                    onChange={(e) => setWbBase(e.target.value)}
+                  />
+                </label>
+                {error !== "" ? <p className="st-modal-err">{error}</p> : null}
+              </div>
+            ) : null}
+
             {step === "done" ? (
               <div className="st-wiz-body st-wiz-done">
                 <span className="st-wiz-ok" aria-hidden="true">
@@ -375,6 +500,36 @@ export function StudioSettingsDialog({ specId, specName, onClose, onSelected }: 
             ) : null}
 
             <footer className="st-modal-foot">
+              {step === "kind" ? (
+                <>
+                  <span className="st-foot-spacer" />
+                  <button type="button" className="st-btn" onClick={() => setStep(null)}>
+                    取消
+                  </button>
+                  <button
+                    type="button"
+                    className="st-btn is-primary"
+                    onClick={() => {
+                      setError("");
+                      setNote("");
+                      setStep(kind === "text" ? "provider" : "model");
+                    }}
+                  >
+                    下一步
+                  </button>
+                </>
+              ) : null}
+              {step === "model" ? (
+                <>
+                  <span className="st-foot-spacer" />
+                  <button type="button" className="st-btn" onClick={() => setStep("kind")}>
+                    返回
+                  </button>
+                  <button type="button" className="st-btn is-primary" disabled={busy} onClick={() => void runAdd()}>
+                    添加
+                  </button>
+                </>
+              ) : null}
               {step === "key" ? (
                 <>
                   <button
@@ -397,8 +552,8 @@ export function StudioSettingsDialog({ specId, specName, onClose, onSelected }: 
               {step === "provider" ? (
                 <>
                   <span className="st-foot-spacer" />
-                  <button type="button" className="st-btn" onClick={() => setStep(null)}>
-                    取消
+                  <button type="button" className="st-btn" onClick={() => setStep("kind")}>
+                    返回
                   </button>
                   <button
                     type="button"

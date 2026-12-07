@@ -1,0 +1,218 @@
+/* Standalone Zaomeng AI client window — dark glass shell (fixed palette,
+   aligned with the high-fidelity prototype). */
+
+.zm-app {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background:
+    radial-gradient(1200px 700px at 70% -10%, rgba(79, 124, 255, 0.16), transparent 60%),
+    radial-gradient(900px 600px at 10% 110%, rgba(139, 92, 246, 0.14), transparent 55%),
+    #09090e;
+  color: #fff;
+}
+
+.zm-topbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 18px 26px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.zm-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: 0.2px;
+}
+
+.zm-brand .nd-icon,
+.zm-brand svg {
+  color: #aebfff;
+}
+
+.zm-sub {
+  font-size: 12.5px;
+  color: rgba(255, 255, 255, 0.42);
+}
+
+.zm-main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 40px 26px;
+  text-align: center;
+}
+
+.zm-hero {
+  margin: 0;
+  font-size: 30px;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+}
+
+.zm-hint {
+  margin: 0;
+  max-width: 520px;
+  font-size: 13.5px;
+  line-height: 1.7;
+  color: rgba(255, 255, 255, 0.5);
+}
+
+.zm-features {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+  margin-top: 22px;
+  width: 100%;
+  max-width: 720px;
+}
+
+.zm-feature {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 24px 18px;
+  border-radius: 20px;
+  background: rgba(19, 20, 27, 0.82);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1), 0 20px 44px rgba(5, 6, 10, 0.45);
+  font-size: 13.5px;
+  color: rgba(255, 255, 255, 0.86);
+}
+
+.zm-feature-icon {
+  width: 50px;
+  height: 50px;
+  display: grid;
+  place-items: center;
+  border-radius: 15px;
+  color: #fff;
+  background: linear-gradient(135deg, #4f7cff, #8b5cf6);
+  box-shadow: 0 12px 24px rgba(79, 124, 255, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+
+@media (max-width: 640px) {
+  .zm-features {
+    grid-template-columns: 1fr;
+  }
+}
+
+
+/* ════════════════════════════════════════════════════════════════
+   01 设定屏排版修正
+   宿主 studio 视图里没有 .zm-shell 祖先（那是独立客户端 App.tsx 的根），
+   所以这里只用 studio 组件自己的类名作前缀，保证在宿主里也能命中。
+   ════════════════════════════════════════════════════════════════ */
+.v8-su-main {
+  --su-1: rgba(255, 255, 255, 0.92);
+  --su-2: rgba(255, 255, 255, 0.58);
+  --su-3: rgba(255, 255, 255, 0.36);
+  --su-line: rgba(255, 255, 255, 0.07);
+  --su-accent: #8fa9ff;
+}
+
+/* 卡片贴顶；它是 flex 子项，不锁住就会被压缩，把下面的标题挤到边框上 */
+.v8-su-main .v8-su-box {
+  margin: 12px 14px 0;
+  flex: none;
+}
+
+/* 四行参数排成 2×2 小格，不再横向拉出一条空线 */
+.v8-su-main .v8-su-box-body {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px 8px;
+  padding: 0 8px 8px;
+}
+.v8-su-main .v8-spec-item {
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 9px;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.055);
+}
+.v8-su-main .v8-spec-item + .v8-spec-item {
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.055);
+}
+.v8-su-main .v8-spec-item:hover {
+  background: rgba(255, 255, 255, 0.06);
+  box-shadow: inset 0 0 0 1px rgba(143, 169, 255, 0.32);
+}
+.v8-su-main .v8-spec-k {
+  width: 40px;
+  font-size: 11.5px;
+}
+.v8-su-main .v8-spec-v {
+  font-size: 12.5px;
+}
+/* 箭头紧跟值，不在格子中间空出一大段 */
+.v8-su-main .v8-spec-chev {
+  margin-left: 10px;
+}
+
+/* 标题栏和输入框那行标题共用 .v8-su-scene，这里分开 */
+.v8-su-main .v8-su-bar .v8-su-scene {
+  margin-bottom: 0;
+  font-size: 12.5px;
+  letter-spacing: 0;
+  color: rgba(255, 255, 255, 0.66);
+}
+
+/* 一句话区：原来套的是 17px 正文编辑器尺寸，这里收到正常行高并撑满 */
+.v8-su-main .v8-su-input {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 14px 12px;
+  font-size: 13px;
+  line-height: 1.7;
+  overflow: hidden;
+}
+.v8-su-main .v8-su-input .v8-su-scene {
+  margin-bottom: 0;
+  font-size: 11.5px;
+  letter-spacing: 0;
+  color: rgba(255, 255, 255, 0.42);
+}
+.v8-su-main .v8-su-input textarea {
+  flex: 1;
+  width: 100%;
+  min-height: 88px;
+  padding: 11px 13px;
+  border: none;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.045);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+  color: rgba(255, 255, 255, 0.9);
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.8;
+  resize: none;
+  outline: none;
+}
+.v8-su-main .v8-su-input textarea::placeholder {
+  color: rgba(255, 255, 255, 0.28);
+}
+.v8-su-main .v8-su-input textarea:focus {
+  box-shadow: inset 0 0 0 1px rgba(143, 169, 255, 0.42);
+}
+/* 按钮行跟着输入框走，不再单独一层通栏底色 */
+.v8-su-main .v8-su-input .v8-su-cta {
+  padding: 0;
+  border-top: none;
+  background: none;
+}
+
+/* 压过 vendor 里同名 body 的布局，确保 2×2 */
+.v8-su-main .v8-su-box-body {
+  display: grid !important;
+  grid-template-columns: 1fr 1fr !important;
+}

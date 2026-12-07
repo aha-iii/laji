@@ -1,3 +1,4 @@
+pub mod desktop;
 pub mod file_io;
 pub mod index;
 pub mod intent;
@@ -7,6 +8,7 @@ pub mod meta;
 pub mod spawn;
 pub mod todos;
 
+pub use desktop::DESKTOP_CONTROL;
 pub use file_io::{file_io_section, FILE_IO};
 pub use index::WORKSPACE_CAPABILITIES;
 pub use intent::TOOL_INTENT;

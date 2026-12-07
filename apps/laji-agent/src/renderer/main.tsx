@@ -35,8 +35,10 @@ import "./host-panel.css";
 import "@laji/ui/skins/terminal/terminal.css";
 import "@laji/ui/skins/aurora/aurora.css";
 import "@laji/ui/skins/whale-pond/whale-pond.css";
-import "@laji/ui/skins/paper/paper.css";
 import "@laji/ui/skins/studio/studio.css";
+import "@laji/ui/skins/studio/studio-v8.css";
+import "@laji/ui/skins/studio/studio-timeline.css";
+import "@laji/ui/skins/studio/studio-agent.css";
 // mystic / food 不再内置：组件骨架仍编译进 exe，CSS 由皮肤包（userData/skins/）注入。
 
 const root = document.getElementById("root");

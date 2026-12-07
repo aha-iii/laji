@@ -126,6 +126,76 @@ function only(hits: readonly string[]): string | null {
   return hits.length === 1 ? hits[0]! : null;
 }
 
+/** Ancestor directories a single anchor contributes to the probe list (deep → shallow). */
+const ANCHOR_DEPTH_LIMIT = 8;
+/** Upper bound on `stat` probes per click: a conversation can name thousands of paths. */
+const ANCHOR_PROBE_LIMIT = 400;
+/** Upper bound on the ignored-tree walk used when the index has no suffix hit at all. */
+const LOOSE_WALK_LIMIT = 40_000;
+
+/** Normalize a prose reference into a posix relative needle; null when it cannot be one. */
+export function pathNeedle(rel: string): string | null {
+  const needle = rel.replace(/\\/g, "/").replace(/^\.\/+/, "").replace(/\/+$/, "").trim();
+  if (needle === "" || needle.startsWith("/") || /^[A-Za-z]:/.test(needle)) return null;
+  if (needle.split("/").includes("..")) return null;
+  return needle;
+}
+
+/** Workspace-relative posix form of `abs`, or null when it is outside `root`. */
+export function relFromAbs(root: string, abs: string): string | null {
+  const norm = path.isAbsolute(abs) ? path.normalize(abs) : resolveInside(root, abs);
+  if (!norm) return null;
+  const rel = path.relative(root, norm).split(path.sep).join("/");
+  return rel === "" || rel.startsWith("..") || path.isAbsolute(rel) ? null : rel;
+}
+
+/**
+ * Probe `rel` under every directory an anchor names, deepest first.
+ *
+ * Prose writes paths relative to the directory the run was working in: a conclusion says
+ * `rev-1/decision-backlog.md` while the file sits in
+ * `output/sessions/SESSION-…/rev-1/decision-backlog.md`. A global suffix match cannot see
+ * that (every session repeats the same `rev-1/` layout, so it is ambiguous by construction),
+ * and the literal read lands on `<root>/rev-1/…` which does not exist. The directories this
+ * conversation actually touched are the only thing that tells the two apart.
+ */
+export async function probeUnderAnchors(
+  root: string,
+  rel: string,
+  anchors: readonly string[],
+): Promise<string | null> {
+  const needle = pathNeedle(rel);
+  if (!needle) return null;
+  const dirs: string[] = [];
+  const seen = new Set<string>();
+  for (const anchor of anchors) {
+    const norm = relFromAbs(root, anchor);
+    if (!norm) continue;
+    const segs = norm.split("/").filter((s) => s !== "");
+    // The anchor may be a file (`…/rev-1/report.json`) or already a directory (`…/SESSION-x`).
+    for (let i = segs.length; i >= 0 && segs.length - i < ANCHOR_DEPTH_LIMIT; i -= 1) {
+      const dir = segs.slice(0, i).join("/");
+      if (seen.has(dir)) continue;
+      seen.add(dir);
+      dirs.push(dir);
+    }
+  }
+  let probes = 0;
+  for (const dir of dirs) {
+    if (probes >= ANCHOR_PROBE_LIMIT) break;
+    const candidate = dir === "" ? needle : `${dir}/${needle}`;
+    const abs = resolveInside(root, candidate);
+    if (!abs) continue;
+    probes += 1;
+    try {
+      if ((await fsp.stat(abs)).isFile()) return candidate;
+    } catch {
+      // Missing, or the anchor turned out to be a file (`ENOTDIR`): just not this candidate.
+    }
+  }
+  return null;
+}
+
 function loadLayer(dir: string): IgnoreLayer | null {
   try {
     const text = fs.readFileSync(path.join(dir, ".gitignore"), "utf8");
@@ -232,6 +302,77 @@ export class WorkspaceFiles {
     return matchWorkspacePath(files, rel);
   }
 
+  /**
+   * Click resolution for prose references: anchors first, then every on-disk suffix hit.
+   *
+   * `matchFile` refuses ambiguous references on purpose (opening the wrong file is worse
+   * than opening none), but that makes the repeated-layout case unresolvable — projects
+   * that write one `rev-1/decision-backlog.md` per session directory always have several.
+   * Here the directories the conversation touched decide, and when nothing matches them the
+   * most recently written copy wins.
+   */
+  async matchFileLoose(root: string, rel: string, anchors: readonly string[] = []): Promise<string | null> {
+    const anchored = await probeUnderAnchors(root, rel, anchors);
+    if (anchored) return anchored;
+    const hits = await this.suffixCandidates(root, rel);
+    if (hits.length > 0) return hits.length === 1 ? hits[0]! : newestOf(root, hits);
+    // Last tier: prose also abbreviates the *middle* of a path (`rev-1/x.md` for
+    // `output/sessions/S…/reports/rev-1/x.md`), which no suffix match can bridge.
+    const needle = pathNeedle(rel);
+    if (!needle || !needle.includes("/")) return null;
+    const byName = await this.suffixCandidates(root, path.posix.basename(needle));
+    if (byName.length === 0) return null;
+    return byName.length === 1 ? byName[0]! : newestOf(root, byName);
+  }
+
+  /**
+   * Every path ending with `rel`, indexed or not. The index is `.gitignore`-aware and session
+   * output — exactly what prose links point at — is usually ignored, so the tree is always
+   * walked too (bounded); picking the right copy among them is `matchFileLoose`'s job.
+   */
+  async suffixCandidates(root: string, rel: string, limit = 20): Promise<string[]> {
+    const needle = pathNeedle(rel);
+    if (!needle) return [];
+    const suffix = `/${needle.toLowerCase()}`;
+    const { files } = await this.listFiles(root);
+    const out = files.filter((f) => f.toLowerCase().endsWith(suffix)).slice(0, limit);
+    const seen = new Set(out);
+    for (const found of await this.walkSuffix(root, suffix, limit)) {
+      if (seen.has(found)) continue;
+      seen.add(found);
+      out.push(found);
+      if (out.length >= limit) break;
+    }
+    return out;
+  }
+
+  /** Bounded recursive scan for names ending with `suffix`; skips generated / dependency dirs. */
+  private async walkSuffix(root: string, suffix: string, limit: number): Promise<string[]> {
+    const out: string[] = [];
+    let visited = 0;
+    const walk = async (dir: string): Promise<void> => {
+      let entries: fs.Dirent[];
+      try {
+        entries = await fsp.readdir(dir, { withFileTypes: true });
+      } catch {
+        return;
+      }
+      for (const e of entries) {
+        if (out.length >= limit || visited >= LOOSE_WALK_LIMIT) return;
+        visited += 1;
+        const abs = path.join(dir, e.name);
+        if (e.isDirectory()) {
+          if (DEFAULT_EXCLUDED_DIRS.has(e.name) || e.name === ".git") continue;
+          await walk(abs);
+        } else if (e.isFile() && toPosixRelative(root, abs).toLowerCase().endsWith(suffix)) {
+          out.push(toPosixRelative(root, abs));
+        }
+      }
+    };
+    await walk(root);
+    return out;
+  }
+
   /** One level of the tree; directories first. Ignored entries are included but flagged. */
   async tree(root: string, relDir: string): Promise<TreeEntry[]> {
     const abs = resolveInside(root, relDir === "" ? "." : relDir);
@@ -275,7 +416,8 @@ export class WorkspaceFiles {
     return { path: relTarget };
   }
 
-  async read(root: string, rel: string): Promise<FileContent> {    const resolved = await resolveReadablePath(root, rel);
+  async read(root: string, rel: string): Promise<FileContent> {
+    const resolved = await resolveReadablePath(root, rel);
     if (!resolved) throw new Error(`path escapes the workspace: ${rel}`);
     const { rel: readRel, abs } = resolved;
     const stat = await fsp.stat(abs);
@@ -570,10 +712,31 @@ async function cloneOrCopy(src: string, dst: string): Promise<void> {
   await fsp.copyFile(src, dst, fs.constants.COPYFILE_FICLONE);
 }
 
+/** Longest paste file name we write (bytes, not chars): macOS allows 255 per path component. */
+const PASTE_NAME_MAX_BYTES = 180;
+
+/**
+ * Keep the user's own script in the name. `\w` only matches ASCII, so a 中文 file name used to
+ * land in `.laji/paste/` as `____.png` and the composer chip showed exactly that. Only what
+ * really cannot be a file name is replaced: path separators, control chars and the Windows
+ * reserved punctuation `< > : " | ? *`.
+ */
 function sanitizePasteName(name: string): string {
   const base = path.basename(name.replace(/\\/g, "/")).trim();
-  const cleaned = base.replace(/[^\w.\-()+@]/g, "_").replace(/^\.+/, "");
-  return cleaned === "" ? "paste.bin" : cleaned.slice(0, 180);
+  const cleaned = base
+    .replace(/[^\p{L}\p{N}\p{M}._()+@,\- ]/gu, "_")
+    .replace(/\s+/g, "_")
+    .replace(/^\.+/, "");
+  return truncatePasteName(cleaned === "" ? "paste.bin" : cleaned);
+}
+
+/** Byte-wise cut that keeps the extension: 180 个汉字的 stem 会超出文件系统单段上限。 */
+function truncatePasteName(name: string): string {
+  if (Buffer.byteLength(name) <= PASTE_NAME_MAX_BYTES) return name;
+  const ext = path.extname(name);
+  let stem = ext ? name.slice(0, -ext.length) : name;
+  while (stem !== "" && Buffer.byteLength(stem + ext) > PASTE_NAME_MAX_BYTES) stem = stem.slice(0, -1);
+  return `${stem}${ext}`;
 }
 
 function uniquePastePath(dir: string, name: string): string {
@@ -586,6 +749,26 @@ function uniquePastePath(dir: string, name: string): string {
     if (!fs.existsSync(candidate)) return candidate;
   }
   throw new Error("too many paste name collisions");
+}
+
+/**
+ * Most recently written candidate. Repeated layouts make a suffix match ambiguous; the copy
+ * the user is looking at is the one that was just produced, which is also the newest on disk.
+ */
+async function newestOf(root: string, rels: readonly string[]): Promise<string | null> {
+  let best: { rel: string; mtimeMs: number } | null = null;
+  for (const rel of rels.slice(0, 50)) {
+    const abs = resolveInside(root, rel);
+    if (!abs) continue;
+    try {
+      const stat = await fsp.stat(abs);
+      if (!stat.isFile()) continue;
+      if (!best || stat.mtimeMs > best.mtimeMs) best = { rel, mtimeMs: stat.mtimeMs };
+    } catch {
+      // Gone between listing and stat: just not a candidate.
+    }
+  }
+  return best?.rel ?? rels[0] ?? null;
 }
 
 async function isRegularFile(abs: string): Promise<boolean> {

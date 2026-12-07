@@ -1,7 +1,10 @@
+import { mkdtempSync, mkdirSync, rmSync, statSync, writeFileSync, chmodSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { API_KEY_ENV } from "../src/main/daemon";
-import { defaultShell, nativeBuildHint, terminalEnv } from "../src/main/terminal";
+import { defaultShell, ensureSpawnHelperExecutable, nativeBuildHint, terminalEnv } from "../src/main/terminal";
 
 describe("defaultShell", () => {
   it("uses PowerShell on Windows and the login shell elsewhere", () => {
@@ -34,6 +37,49 @@ describe("terminalEnv", () => {
     const env = terminalEnv({ A: undefined, B: "b" });
     expect("A" in env).toBe(false);
     expect(env.B).toBe("b");
+  });
+});
+
+describe("ensureSpawnHelperExecutable", () => {
+  const withRoot = (layout: (root: string) => void) => {
+    const root = mkdtempSync(join(tmpdir(), "laji-pty-"));
+    try {
+      layout(root);
+      return ensureSpawnHelperExecutable(root);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  };
+
+  it("gives a 0644 prebuild helper its exec bit back", () => {
+    const root = mkdtempSync(join(tmpdir(), "laji-pty-"));
+    const helper = join(root, "prebuilds", "darwin-arm64", "spawn-helper");
+    mkdirSync(join(root, "prebuilds", "darwin-arm64"), { recursive: true });
+    writeFileSync(helper, "#!/bin/sh\n");
+    chmodSync(helper, 0o644);
+    try {
+      expect(ensureSpawnHelperExecutable(root)).toEqual([helper]);
+      expect(statSync(helper).mode & 0o111).not.toBe(0);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("leaves an executable helper alone", () => {
+    const root = mkdtempSync(join(tmpdir(), "laji-pty-"));
+    const helper = join(root, "build", "Release", "spawn-helper");
+    mkdirSync(join(root, "build", "Release"), { recursive: true });
+    writeFileSync(helper, "#!/bin/sh\n");
+    chmodSync(helper, 0o755);
+    try {
+      expect(ensureSpawnHelperExecutable(root)).toEqual([]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("reports nothing when the package has no helper for this platform", () => {
+    expect(withRoot(() => {})).toEqual([]);
   });
 });
 

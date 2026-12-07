@@ -332,7 +332,6 @@ export async function applySkinPackCss(skin: string, rev: number): Promise<void>
     skin === "terminal" ||
     skin === "aurora" ||
     skin === "whale-pond" ||
-    skin === "paper" ||
     skin === "mystic" ||
     skin === "food";
   if (builtin) {

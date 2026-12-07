@@ -76,6 +76,8 @@ interface Props {
   onSaveImage?(rel: string): void;
   /** 产物页签里点某一轮：回会话里定位到它。 */
   onLocateRun?(runId: string): void;
+  /** 产物页签里点子智能体行：打开那个子会话。 */
+  onOpenSubagent?(childRunId: string): void;
   onOpenPlan?(payload: { callId: string; title: string; markdown: string; runId?: string }): void;
 }
 
@@ -337,6 +339,7 @@ export function PanelView(props: Props) {
           onSaveImage={props.onSaveImage}
           onNotify={props.onNotify}
           onLocateRun={props.onLocateRun}
+          onOpenSubagent={props.onOpenSubagent}
           onClose={props.onClose}
         />
       )}

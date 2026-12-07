@@ -129,6 +129,7 @@ pub use ports::media::{DecodeOutcome, MediaDecodeError, MediaDecoder};
 pub use ports::memory::{DeferDecision, DeferredMemory, MemoryStore};
 pub use ports::model::{
     ModelAdapterCaps, ModelChunk, ModelClient, ModelConfig, ModelStream, ModelToolCall, TokenUsage,
+    STREAM_CUT_PREFIX,
 };
 pub use ports::model_log::{current_model_log_context, ModelLogContext, MODEL_LOG_CTX};
 pub use ports::planner::{ExternalPlanRequest, ExternalPlanResponse, PlannerClient};
