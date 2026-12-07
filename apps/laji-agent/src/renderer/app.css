@@ -736,21 +736,25 @@
 
 /* 侧栏头的产品 logo：Launchpad（磁贴面板）入口。左缘与下方主入口图标列对齐，
  * 这条外边距原本在 .nd-sidebar-brand 上。
- * 图标 SVG 是 512 见方的 app icon，图形只占中心约 48%×42%（留白是给桌面图标用的），
- * 按 1:1 渲染会比旁边 22px 的品牌字显小一圈，所以这里把画布裁到按钮尺寸、
- * 再放大内部图形，字形视觉大小才和文字匹配。 */
+ * 图标 SVG 是 512 见方的 app icon：外圈是给桌面图标用的深色圆角底，图形只占中心一块。
+ * 侧栏里只要图形（带底在这条浅色横带里像块黑磕），所以下面把 rect 隐掉、
+ * 再放大图形到与左邻图标列、右邻品牌字同一视觉量级。 */
 .nd-brand-logo {
   -webkit-app-region: no-drag;
+  position: relative;
   flex: none;
   display: inline-flex;
   align-items: center;
-  width: calc(var(--laji-font-size, 14px) * 1.71); /* 24 */
-  height: calc(var(--laji-font-size, 14px) * 1.71);
-  margin-left: calc(var(--laji-font-size, 14px) * 0.42 + 1px);
+  /* 32：图形实际只占视口的 ~69%，按钮得比图形本身大一圈才装得下。 */
+  width: calc(var(--laji-font-size, 14px) * 2.29);
+  height: calc(var(--laji-font-size, 14px) * 2.29);
+  /* 0.25 而不是 0.42：图形在视口里左边比右边宽，居中后左缘会多出一块留白。 */
+  margin-left: calc(var(--laji-font-size, 14px) * 0.25 + 1px);
   padding: 0;
   border: 0;
   border-radius: calc(var(--laji-font-size, 14px) * 0.36); /* 5 */
-  overflow: hidden;
+  /* 没有底也不用裁：图形要盖过按钮边才够大，裁掉就会削掉一笔。 */
+  overflow: visible;
   background: none;
   cursor: pointer;
   opacity: 0.92;
@@ -762,13 +766,25 @@
   transform: translateY(-1px);
 }
 
+/* app icon 的深色圆角底（唯一一个顶层 rect）在侧栏不要。 */
+.nd-brand-logo svg > rect {
+  display: none;
+}
+
 .nd-brand-logo svg {
   display: block;
-  width: 100%;
-  height: 100%;
-  /* 512 画布里的图形只有中心一块，放大后铺满按钮，四边外溢的部分被 overflow 裁掉。 */
-  transform: scale(1.75);
-  transform-origin: center;
+  /* 放大靠布局盒子（135%），不要用 transform: scale ——
+   * transform 是先把小尺寸光栅化再拉伸，边缘必糊。
+   * 宽高必须写成百分比：svg 是替换元素，width:auto 会退回 width 属性的 24px、
+   * 后面的 inset 根本不参与计算。负 margin 抵回一半，保持居中。 */
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 135%;
+  height: 135%;
+  margin: -17.5%;
+  max-width: none;
+  max-height: none;
 }
 
 .nd-sidebar-version {
