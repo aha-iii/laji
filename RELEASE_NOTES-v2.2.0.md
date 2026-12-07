@@ -50,6 +50,8 @@
 ## 界面
 
 - 新增会话上下文面板（`SessionContextSections` / `session-context-model`）。
+- 修审批提示窗的卡片 logo：`laji-ui` 里同名规则排在窗口样式之后，把 logo 盖成一块纯蓝方块，现在按卡片作用域提了特异性。
+- 造梦磁贴的描述收敛成一行「视频 · 图片 · 分镜生成」。
 - 桌面端与编辑器外壳的文件面板、i18n 文案与 favicon 同步。
 
 ## 技能包
