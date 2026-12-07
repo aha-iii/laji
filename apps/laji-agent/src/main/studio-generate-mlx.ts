@@ -6,11 +6,19 @@
 //
 // 端点默认 `http://127.0.0.1:11234`（同机的 Studio 页面不需要 key；别的机器要，见 `LAJI_MLX_API_KEY`）。
 
-import { spawn } from "node:child_process";
-import { existsSync } from "node:fs";
-import { mkdir, rm, stat, writeFile } from "node:fs/promises";
-import { homedir, tmpdir } from "node:os";
+import { mkdir, mkdtemp, rm, stat, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import path from "node:path";
+
+import {
+  availableGb,
+  estimateVideoGb,
+  fitCanvas,
+  noteAvailableGb,
+  readAvailableGb,
+} from "./studio-budget";
+import { resolveFfmpeg, runFfmpeg } from "./studio-ffmpeg";
+import { mlxFetch, mlxRefusal, type MlxHttp, type MlxResponse } from "./mlx-http";
 
 /** 模型名里带这个串就是本地 MLX 模型：`LTX-2.5-MLX-Serve-4bit`。 */
 const MLX_MODEL_MARK = /-mlx-serve-/i;
@@ -30,6 +38,84 @@ const MLX_TIMEOUT_MS = 30 * 60_000;
 
 /** LTX 的帧数按 8n+1 出，视频 24 fps。 */
 const FPS = 24;
+
+/**
+ * 显存不够的 400：引擎会用「needs ~51.6 GB but 45.1 GB is available」这种口吻拒掉，
+ * 并在括弧里给出「换 turbo」这条路。
+ */
+const MEMORY_REFUSAL = /GB is available|free GPU memory|attention cache|needs ~/i;
+
+/**
+ * 引擎只认自己那套帧数梯子，差一帧就 400：
+ * H3 是 5+17k（最多 362 帧 = 15.08s），LTX 是 9+8k（最多 193 帧 = 8.04s）。
+ * 按模型算，别再让它自己去猜（之前 10s 会被它偷偷振成 243 帧）。
+ */
+const FRAME_LADDER = {
+  h3: { min: 5, step: 17, max: 362 },
+  ltx: { min: 9, step: 8, max: 193 },
+} as const;
+
+export function ladderOf(modelId: string): { min: number; step: number; max: number } {
+  return /h3/i.test(modelId) ? FRAME_LADDER.h3 : FRAME_LADDER.ltx;
+}
+
+/** 把我们要的帧数吸附到梯子上；超上限时原值返回，由调用方直接拒。 */
+export function snapFrames(frames: number, ladder: { min: number; step: number; max: number }): number {
+  if (frames > ladder.max) return frames;
+  const k = Math.round((frames - ladder.min) / ladder.step);
+  const snapped = ladder.min + Math.max(0, k) * ladder.step;
+  return Math.min(ladder.max, Math.max(ladder.min, snapped));
+}
+
+/**
+ * 两枪：先正常档，显存不够再退 turbo。
+ *
+ * 10s / 21:9 / 480P 就是 1120×480 × 243 帧，正常档的 attention cache 要 ~35GB，
+ * 加上 16.6GB 的 DiT 超过这台机器的可用显存；turbo 不留 attention cache（4 步采样），
+ * 构图和时长都不变，只是细节软一点——比整条出不来强。
+ * 第三枪直接降画布：显存不够时降像素比降步数管用得多。
+ */
+const RECIPE_LADDER: { extra: Record<string, unknown>; size?: string; note?: string }[] = [
+  { extra: {} },
+  // steps 跟 turbo LoRA 的口径对齐（引擎文档里就是 turbo = 4 步）。实浏：
+  // 1120×480 × 243 帧（10s）4 步一共 13.5 分钟；再往上加步数就是线性变慢。
+  { extra: { turbo: true, steps: 4 }, note: "显存不够，已用 turbo 档出片（时长与构图不变，细节略软）" },
+  // 实测：720p 21:9 × 124 帧要 35.8GB 而只有 25.5GB 可用；同样帧数降到 480P 只占约 1/3。
+  // 画幅、时长、构图都不动，只有像素变少。
+  {
+    extra: { turbo: true, steps: 4 },
+    size: "480p",
+    note: "显存不够，已自动降到 480P + turbo 出片（画幅、时长不变，清晰度按样片算）",
+  },
+];
+
+/** 降档顺序：只往小里走，不往大里猜。 */
+export const RES_ORDER = ["1080p", "720p", "480p"] as const;
+
+/**
+ * 按预算先选一个装得下的画布。
+ *
+ * 候选按「先保分辨率、再保时长」排：原分辨率原时长 → 原分辨率减到 3 秒
+ * → 降一档分辨率 → 直到 480P × 3 秒。预算口径按 turbo 算：turbo 不挂
+ * attention cache，是唯一确定能跑的那档。
+ */
+function planFor(input: {
+  resolution: string | undefined;
+  aspectRatio: string | undefined;
+  frames: number;
+  ladder: { min: number; step: number; max: number };
+}): ReturnType<typeof fitCanvas> {
+  const asked = (input.resolution ?? "720p").trim().toLowerCase();
+  const at = RES_ORDER.indexOf(asked as (typeof RES_ORDER)[number]);
+  const resList = RES_ORDER.slice(at >= 0 ? at : 1);
+  const short = Math.min(input.frames, snapFrames(3 * FPS, input.ladder));
+  const frameList = input.frames > short ? [input.frames, short] : [input.frames];
+  const candidates = resList.flatMap((r) => {
+    const [w, h] = mlxSizeFor(r, input.aspectRatio);
+    return frameList.map((f) => ({ resolution: r, width: w, height: h, frames: f }));
+  });
+  return fitCanvas(candidates);
+}
 
 /**
  * 分辨率 × 画幅 → 像素尺寸。宽高都得是 32 的倍数（模型硬要求），
@@ -60,6 +146,15 @@ const DIMENSIONS: Record<string, Record<string, [number, number]>> = {
     "3:4": [1088, 1440],
     "21:9": [2560, 1088],
   },
+  // 只有出图会用到 4K。出片不接受 4K，本地模型也背不上那么大的帧缓冲。
+  "4k": {
+    "16:9": [3840, 2176],
+    "9:16": [2176, 3840],
+    "1:1": [2048, 2048],
+    "4:3": [2880, 2176],
+    "3:4": [2176, 2880],
+    "21:9": [5120, 2176],
+  },
 };
 
 export interface MlxVideoParams {
@@ -72,6 +167,8 @@ export interface MlxVideoParams {
   /** 参考素材的 data URL（主进程已经读好了）。 */
   refs?: string[];
   refMode?: string;
+  /** 尾帧图（关键帧驱动的最后一段才传）：让这一段收在指定画面上。 */
+  lastFrame?: string;
   /** 调用方的取消闸门（界面上的「停止」）。abort 后请求立刻断，不会继续烧 GPU。 */
   signal?: AbortSignal;
 }
@@ -98,6 +195,8 @@ export interface MlxVideoResult {
   relPath?: string;
   bytes?: number;
   elapsedMs?: number;
+  /** 降级说明（比如显存不够退到了 turbo 档），界面照实显示。 */
+  note?: string;
   error?: string;
 }
 
@@ -133,23 +232,55 @@ export function mlxModelId(requested: string | undefined, env: NodeJS.ProcessEnv
   return MLX_ALIASES[wanted.toLowerCase()] ?? wanted;
 }
 
-/** `/v1/video/generations` 的地址：base 可以写到 `/v1`，也可以只写主机。 */
-export function mlxEndpoint(env: NodeJS.ProcessEnv): string {
+/** 同一个 base：可以写到 `/v1`，也可以只写主机。 */
+function mlxPath(env: NodeJS.ProcessEnv, suffix: string): string {
   const raw = (env.LAJI_MLX_BASE_URL ?? env.MLX_SERVE_BASE_URL ?? "").trim();
   const base = (raw === "" ? DEFAULT_MLX_BASE : raw).replace(/\/+$/, "");
-  return base.endsWith("/v1") ? `${base}/video/generations` : `${base}/v1/video/generations`;
+  return (base.endsWith("/v1") ? base : `${base}/v1`) + suffix;
+}
+
+/** `/v1/video/generations`。 */
+export function mlxEndpoint(env: NodeJS.ProcessEnv): string {
+  return mlxPath(env, "/video/generations");
+}
+
+/** `/v1/images/generations`：纯文生图。 */
+export function mlxImageEndpoint(env: NodeJS.ProcessEnv): string {
+  return mlxPath(env, "/images/generations");
+}
+
+/** `/v1/images/edits`：带参考图的出图，multipart 上传（本机引擎只认这个入口吃图）。 */
+export function mlxImageEditsEndpoint(env: NodeJS.ProcessEnv): string {
+  return mlxPath(env, "/images/edits");
+}
+
+/** 本地服务的鉴权头：同一台机器不需要 key，跨机才看 `LAJI_MLX_API_KEY`。 */
+export function mlxAuthHeaders(env: NodeJS.ProcessEnv): Record<string, string> {
+  const key = (env.LAJI_MLX_API_KEY ?? env.MLX_SERVE_API_KEY ?? "").trim();
+  return key === "" ? {} : { Authorization: `Bearer ${key}` };
+}
+
+/** JSON 请求头 = 鉴权 + content-type。multipart 不能带这个 content-type（得让 fetch 自己写 boundary）。 */
+export function mlxHeaders(env: NodeJS.ProcessEnv): Record<string, string> {
+  return { "Content-Type": "application/json", ...mlxAuthHeaders(env) };
 }
 
 const FALLBACK_SIZE: [number, number] = [1280, 736];
 
-function sizeFor(resolution: string | undefined, aspectRatio: string | undefined): [number, number] {
-  const byRes = DIMENSIONS[(resolution ?? "720p").trim()] ?? DIMENSIONS["720p"];
-  if (byRes === undefined) return FALLBACK_SIZE;
-  return byRes[(aspectRatio ?? "16:9").trim()] ?? byRes["16:9"] ?? FALLBACK_SIZE;
+/** 721→恰好尺寸：出片和出图共用一个口径。*/
+export function mlxSizeFor(
+  resolution: string | undefined,
+  aspectRatio: string | undefined,
+  fallback: [number, number] = FALLBACK_SIZE,
+): [number, number] {
+  const asked = (resolution ?? "720p").trim();
+  const byRes = DIMENSIONS[asked] ?? DIMENSIONS[asked.toLowerCase()] ?? DIMENSIONS["720p"];
+  if (byRes === undefined) return fallback;
+  return byRes[(aspectRatio ?? "16:9").trim()] ?? byRes["16:9"] ?? fallback;
 }
 
 /** 秒 → LTX 的帧数（8n+1）。没给时长就按 5s 走，和界面默认一致。 */
-function framesFor(duration: number | undefined): number {
+export function framesFor(duration: number | undefined): number {
   const secs = typeof duration === "number" && Number.isFinite(duration) && duration > 0 ? duration : 5;
   const frames = Math.round((secs * FPS) / 8) * 8 + 1;
   return Math.max(9, frames);
@@ -184,33 +315,14 @@ function abortWith(signal: AbortSignal | undefined, ms: number): { signal: Abort
   };
 }
 
-/** 找 ffmpeg：显式配置 → 本机 MLX-Serve 自带的那一份 → PATH。 */
-export function resolveFfmpeg(env: NodeJS.ProcessEnv): string | null {
-  const explicit = (env.LAJI_FFMPEG ?? env.FFMPEG ?? "").trim();
-  if (explicit !== "") return explicit;
-  const bundled = path.join(homedir(), ".mlx-serve", "bin", "ffmpeg");
-  if (existsSync(bundled)) return bundled;
-  return "ffmpeg";
-}
-
-function runFfmpeg(bin: string, args: string[]): Promise<string | null> {
-  return new Promise((resolve) => {
-    const child = spawn(bin, args, {
-      // 自带的 ffmpeg 把依赖库放在自己旁边，得指一下。
-      env: bin.includes("/") ? { ...process.env, DYLD_LIBRARY_PATH: path.dirname(bin), LD_LIBRARY_PATH: path.dirname(bin) } : process.env,
-    });
-    let stderr = "";
-    child.stderr?.on("data", (chunk: Buffer) => {
-      if (stderr.length < 4000) stderr += chunk.toString();
-    });
-    child.on("error", (e) => resolve(e.message));
-    child.on("close", (code) => resolve(code === 0 ? null : stderr.trim() || `ffmpeg 退出码 ${code}`));
-  });
-}
+export { resolveFfmpeg };
 
 /** 默认编码器：raw RGB（+ 可选 pcm）→ H.264 mp4。临时文件放系统临时目录，完事就删。 */
 export const encodeWithFfmpeg: MlxEncoder = async (job) => {
   const bin = resolveFfmpeg(process.env);
+  if (bin === null) {
+    return { error: "找不到 ffmpeg：装一个（brew install ffmpeg）或放到 ~/.mlx-serve/bin/ffmpeg，否则本地出片只能停在 raw 帧" };
+  }
   const stamp = `${process.pid}-${Date.now().toString(36)}`;
   const rgbPath = path.join(tmpdir(), `laji-mlx-${stamp}.rgb`);
   const pcmPath = path.join(tmpdir(), `laji-mlx-${stamp}.pcm`);
@@ -245,7 +357,7 @@ export const encodeWithFfmpeg: MlxEncoder = async (job) => {
 };
 
 /**
- * 跑一次本地视频生成。同步请求，成功时产物已经落在 `targetAbs`。
+ * 跑一次单段本地视频生成（不拆段）。成功时产物已经落在 `target.abs`。
  *
  * 失败一律回 `{ ok: false, error }`，把服务端原文带上——本地模型的 400 往往
  * 名字段（"width must be a multiple of 32"），藏起来就没法修。
@@ -254,17 +366,56 @@ export async function generateMlxVideo(
   params: MlxVideoParams,
   target: { rel: string; abs: string },
   env: NodeJS.ProcessEnv,
-  fetchImpl: typeof fetch,
+  http: MlxHttp = mlxFetch,
   encode: MlxEncoder = encodeWithFfmpeg,
+  fixedFrames?: number,
 ): Promise<MlxVideoResult> {
   const started = Date.now();
-  const [width, height] = sizeFor(params.resolution, params.aspectRatio);
+  const modelId = mlxModelId(params.model, env);
+  const ladder = ladderOf(modelId);
+  const wanted = fixedFrames ?? framesFor(params.duration);
+  // 超上限就当场拒：这台机上一轮要十几到二十分钟，让它白跑才是真浪费。
+  if (wanted > ladder.max) {
+    const maxSecs = (ladder.max / FPS).toFixed(1);
+    return {
+      ok: false,
+      error: `本地这个模型单条最多 ${maxSecs} 秒（${ladder.max} 帧）：把时长调小，或拆成两条各自出片再拼`,
+      elapsedMs: Date.now() - started,
+    };
+  }
+
+  // 显存预算：发出去之前就算好要多少。以前每镜都要白撞一次 400 才知道装不下。
+  const plan = planFor({
+    resolution: params.resolution,
+    aspectRatio: params.aspectRatio,
+    frames: snapFrames(wanted, ladder),
+    ladder,
+  });
+  if (plan === null) {
+    const most = mlxSizeFor("480p", params.aspectRatio);
+    return {
+      ok: false,
+      error: `本机可用显存约 ${availableGb()} GB，连最小的 480P×3 秒（${most[0]}×${most[1]}）都装不下：先关掉别的占显存的程序，或把镜头的时长改成 3 秒`,
+      elapsedMs: Date.now() - started,
+    };
+  }
+
+  const [width, height] = [plan.width, plan.height];
+  const normalGb = estimateVideoGb({ width, height, frames: plan.frames, cached: true }).gb;
+  // 正常档（带 attention cache）装不下就直接从 turbo 开始，省一轮白撞。
+  const steps = normalGb <= availableGb() ? RECIPE_LADDER : RECIPE_LADDER.slice(1);
+  const dropped =
+    plan.resolution === (params.resolution ?? "720p").trim().toLowerCase() &&
+    plan.frames === snapFrames(wanted, ladder)
+      ? undefined
+      : `本机可用显存约 ${availableGb()} GB，这单按 ${plan.resolution.toUpperCase()} · ${(plan.frames / FPS).toFixed(1)} 秒出`;
+
   const body: Record<string, unknown> = {
-    model: mlxModelId(params.model, env),
+    model: modelId,
     prompt: params.prompt,
     width,
     height,
-    num_frames: framesFor(params.duration),
+    num_frames: plan.frames,
   };
 
   // 本地模型只有关键帧能力：首帧/尾帧各一张，其他参考模式把第一张当首帧。
@@ -274,27 +425,46 @@ export async function generateMlxVideo(
     const mode = (params.refMode ?? "").trim();
     body[mode === "尾帧" ? "last_frame_image" : "first_frame_image"] = stripDataUrl(first);
   }
+  // 关键帧的尾帧：只有当这一段就是整镜最后一段时才有意义。
+  if (params.lastFrame !== undefined && params.lastFrame !== "") {
+    body.last_frame_image = stripDataUrl(params.lastFrame);
+  }
 
-  const key = (env.LAJI_MLX_API_KEY ?? env.MLX_SERVE_API_KEY ?? "").trim();
-  const headers: Record<string, string> = { "Content-Type": "application/json" };
-  if (key !== "") headers.Authorization = `Bearer ${key}`;
+  const headers = mlxHeaders(env);
 
   const guard = abortWith(params.signal, MLX_TIMEOUT_MS);
-  let res: Response | Error = new Error("请求没有发出去");
+  let res: MlxResponse | Error = new Error("请求没有发出去");
   let raw: MlxVideoBody | null = null;
+  let refusal = "";
+  let note: string | undefined = dropped;
   try {
-    res = await fetchImpl(mlxEndpoint(env), {
-      method: "POST",
-      headers,
-      body: JSON.stringify(body),
-      signal: guard.signal,
-    }).catch((e: unknown) => e as Error);
-    if (!(res instanceof Error)) {
-      if (!res.ok) {
-        const text = await res.text().catch(() => "");
-        return { ok: false, error: `本地模型拒了这次请求（HTTP ${res.status}）：${text.slice(0, 500)}`, elapsedMs: Date.now() - started };
+    // 显存不够是个 400，而且发生在开跑之前，所以重打一次几乎不花时间。
+    for (const step of steps) {
+      if (guard.signal.aborted) break;
+      // 降档只往下走：当前画布已经不大于这一档就别白打一轮。
+      const dims = step.size === undefined ? undefined : mlxSizeFor(step.size, params.aspectRatio);
+      if (dims !== undefined && dims[0] * dims[1] >= width * height) continue;
+      const shape = dims === undefined ? {} : { width: dims[0], height: dims[1] };
+      const r = await http(mlxEndpoint(env), {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ ...body, ...shape, ...step.extra }),
+        signal: guard.signal,
+      }).catch((e: unknown) => e as Error);
+      res = r;
+      if (r instanceof Error) break;
+      if (r.ok) {
+        raw = (await r.json().catch(() => null)) as MlxVideoBody | null;
+        // 引擎真的降了档就用它的说法；没降就保留预算那句（否则用户不知道画质为何变了）。
+        note = step.note ?? note;
+        break;
       }
-      raw = (await res.json().catch(() => null)) as MlxVideoBody | null;
+      const text = await r.text().catch(() => "");
+      refusal = mlxRefusal(r.status, text);
+      // 服务端说的是真话：把实报的可用显存记下来，下一镜的预算就更准。
+      noteAvailableGb(readAvailableGb(text));
+      // 不是显存问题就别瞎降级：字段错、模型不认，退一次还是一样错。
+      if (!MEMORY_REFUSAL.test(text)) break;
     }
   } finally {
     guard.done();
@@ -307,6 +477,9 @@ export async function generateMlxVideo(
   if (res instanceof Error) {
     const why = elapsed >= MLX_TIMEOUT_MS ? `超过 ${MLX_TIMEOUT_MS / 60_000} 分钟没回` : res.message;
     return { ok: false, error: `连不上本地模型服务：${why}（地址 ${mlxEndpoint(env)}）`, elapsedMs: elapsed };
+  }
+  if (!res.ok) {
+    return { ok: false, error: refusal === "" ? `本地模型拒绝（HTTP ${res.status}）` : refusal, elapsedMs: elapsed };
   }
   if (raw === null) {
     return { ok: false, error: "本地模型回的不是 JSON", elapsedMs: elapsed };
@@ -349,5 +522,11 @@ export async function generateMlxVideo(
   }
 
   const bytes = await stat(target.abs).then((s) => s.size).catch(() => rgb.byteLength);
-  return { ok: true, relPath: target.rel, bytes, elapsedMs: Date.now() - started };
+  return {
+    ok: true,
+    relPath: target.rel,
+    bytes,
+    elapsedMs: Date.now() - started,
+    ...(note !== undefined ? { note } : {}),
+  };
 }

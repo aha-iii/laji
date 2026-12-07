@@ -6,8 +6,9 @@
 import { mkdir, mkdtemp, readdir, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 
+import { setAvailableGb } from "../src/main/studio-budget";
 import { studioGenerate } from "../src/main/studio-generate";
 import type { MlxEncodeJob } from "../src/main/studio-generate-mlx";
 
@@ -43,6 +44,8 @@ async function workspace(): Promise<string> {
 const ENV = { OPENROUTER_API_KEY: "sk-test" };
 
 describe("studioGenerate（工作台自己出片）", () => {
+  // 可用显存是模块级状态：默认值要回到「谁也没说过」的状态，不然用例会互相影响。
+  beforeEach(() => setAvailableGb(null));
   it("把工作台参数结构化送进请求体，产物落到工作区", async () => {
     const ws = await workspace();
     const seen: Seen[] = [];
@@ -66,7 +69,7 @@ describe("studioGenerate（工作台自己出片）", () => {
     expect(out.relPath).toBe(`产物/${out.relPath?.split("/").pop()}`);
     const written = await readdir(path.join(ws, "产物"));
     expect(written).toHaveLength(1);
-    expect((await readFile(path.join(ws, "产物", written[0]))).byteLength).toBe(8);
+    expect((await readFile(path.join(ws, "产物", written[0]!))).byteLength).toBe(8);
   }, 20_000);
 
   it("provider 报失败时把原文带回来，不假装成功", async () => {
@@ -172,6 +175,8 @@ describe("studioGenerate（工作台自己出片）", () => {
   it("本地 MLX 模型走同步接口：不要 OpenRouter key，参数换成 width/height/num_frames", async () => {
     const ws = await workspace();
     const seen: Seen[] = [];
+    // 显存给足：这条锁的是「参数怎么进请求体」，不是预算怎么降档。
+    setAvailableGb(200);
     const frames = 9;
     const width = 64;
     const height = 32;
@@ -212,5 +217,72 @@ describe("studioGenerate（工作台自己出片）", () => {
     expect(encoded).toHaveLength(1);
     expect(encoded[0]).toMatchObject({ width: 64, height: 32, fps: 24 });
     expect((await readFile(path.join(ws, "产物", path.basename(out.relPath ?? "")))).byteLength).toBe(4);
+  }, 20_000);
+
+  it("本地显存不够时退到 turbo 档重发一次，并把降级说明带回来", async () => {
+    const ws = await workspace();
+    const seen: Seen[] = [];
+    // 预算先认为装得下（否则会提前降到 3 秒，就测不到重试那一跳了）。
+    setAvailableGb(60);
+    const frames = 9;
+    const width = 64;
+    const height = 32;
+    const refusal =
+      "1120x480 x 243 frames needs ~51.6 GB (16.6 GB DiT + 34.9 GB for 39135 sequence rows with the fast recipe's attention cache) but 45.1 GB is available: use a smaller canvas or fewer frames, or 'turbo', which keeps no attention cache.";
+    const fetchImpl = (async (url: string | URL | Request, init?: RequestInit) => {
+      seen.push({ url: String(url), method: init?.method ?? "GET", body: init?.body ? JSON.parse(String(init.body)) : null });
+      if (seen.length === 1) return new Response(JSON.stringify({ error: refusal }), { status: 400 });
+      const data = Buffer.alloc(frames * width * height * 3, 7).toString("base64");
+      return new Response(
+        JSON.stringify({ created: 0, frames, width, height, fps: 24, format: "rgb8", data }),
+        { status: 200 },
+      );
+    }) as unknown as typeof fetch;
+
+    const out = await studioGenerate(
+      ws,
+      { prompt: "雨夜的街", model: "本地 · MiniMax（MLX）", duration: 10, aspectRatio: "21:9", resolution: "480p" },
+      { LAJI_MLX_BASE_URL: "http://127.0.0.1:11234" },
+      fetchImpl,
+      async (job) => {
+        await mkdir(path.dirname(job.out), { recursive: true });
+        await writeFile(job.out, Buffer.from([0, 1, 2, 3]));
+        return {};
+      },
+    );
+
+    expect(seen).toHaveLength(2);
+    expect(seen[0]?.body?.turbo).toBeUndefined();
+    expect(seen[1]?.body).toMatchObject({ num_frames: 243, width: 1120, height: 480, turbo: true, steps: 4 });
+    expect(out.ok).toBe(true);
+    expect(out.note ?? "").toContain("turbo");
+  }, 20_000);
+
+  it("超长到拆段也救不回来时当场拒，不发请求白等二十分钟", async () => {
+    const ws = await workspace();
+    const seen: Seen[] = [];
+    const out = await studioGenerate(
+      ws,
+      { prompt: "雨夜的街", model: "本地 · MiniMax（MLX）", duration: 200 },
+      { LAJI_MLX_BASE_URL: "http://127.0.0.1:11234" },
+      fakeProvider(seen) as unknown as typeof fetch,
+    );
+    expect(seen).toHaveLength(0);
+    expect(out.ok).toBe(false);
+    expect(out.error).toContain("90.5");
+  }, 20_000);
+
+  it("音频生成还没接：直接拒，不拿视频模型出一段无声 mp4", async () => {
+    const ws = await workspace();
+    const seen: Seen[] = [];
+    const out = await studioGenerate(
+      ws,
+      { prompt: "一段轻音乐", model: "Seedance 2.0", kind: "audio" },
+      ENV,
+      fakeProvider(seen) as unknown as typeof fetch,
+    );
+    expect(out.ok).toBe(false);
+    expect(out.error).toContain("音频");
+    expect(seen).toHaveLength(0);
   }, 20_000);
 });

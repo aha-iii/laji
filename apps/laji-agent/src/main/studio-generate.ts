@@ -14,7 +14,10 @@ import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { mediaDataUrl, mediaKindOf } from "./studio-media";
-import { generateMlxVideo, isMlxModel, type MlxEncoder } from "./studio-generate-mlx";
+import { studioGenerateImage } from "./studio-generate-image";
+import { isMlxModel, type MlxEncoder } from "./studio-generate-mlx";
+import { generateMlxVideoSegmented } from "./studio-generate-segment";
+import { mlxFetch, type MlxHttp } from "./mlx-http";
 
 const DEFAULT_BASE = "https://openrouter.ai";
 const POLL_MS = 5_000;
@@ -31,15 +34,22 @@ const MODEL_SLUGS: Record<string, string> = {
 
 export interface StudioGenerateParams {
   prompt: string;
+  /** 出图还是出片。省略时按出片处理：老调用方和旧记录都不用改。 */
+  /** 出什么：出图、出片，或音频（音频暂时没有模型，入口会直接拒）。 */
+  kind?: "image" | "video" | "audio";
   /** 工作台参数里的模型显示名，或直接的 provider slug。 */
   model?: string;
   duration?: number;
-  resolution?: "480p" | "720p" | "1080p";
+  resolution?: "480p" | "720p" | "1080p" | "4K";
+  /** 用户选的帧率：界面传了就收下（本地 MLX 那条自己算帧，暂不按它改）。 */
+  fps?: number;
   aspectRatio?: "16:9" | "9:16" | "1:1" | "21:9" | "4:3" | "3:4";
   /** 参考素材（工作区相对路径）。怎么用由 `refMode` 决定。 */
   refs?: string[];
   /** 节点上选的参考模式：首帧/尾帧进 `frame_images`，其余当参考图。 */
   refMode?: string;
+  /** 尾帧图（关键帧驱动的最后一段用）：让这一镜收在指定画面上。 */
+  lastFrame?: string;
   /** 工作区相对输出路径；省略时落 `产物/studio-<时间戳>.mp4`。 */
   filename?: string;
 }
@@ -52,6 +62,10 @@ export interface StudioGenerateResult {
   bytes?: number;
   jobId?: string;
   elapsedMs?: number;
+  /** 成片真实秒数：显存装不下时请求时长会被砍短，界面照这个显示。 */
+  actualSecs?: number;
+  /** 降级说明（例如显存不够退到了 turbo 档）：成功也要照实告诉用户。 */
+  note?: string;
   /** 失败原因：provider 原文优先，其次是本地缺配置的说明。 */
   error?: string;
 }
@@ -157,6 +171,30 @@ export async function studioGenerate(
   const prompt = String(params?.prompt ?? "").trim();
   if (prompt === "") return { ok: false, error: "提示词是空的" };
 
+  // 音频还没有任何模型：别让它掉进下面出片那条路，用视频模型出一段无声 mp4 更迷惑。
+  if (params.kind === "audio") {
+    return { ok: false, error: "还没接音频生成模型：先在画布上用出图或出片", elapsedMs: Date.now() - started };
+  }
+
+  // 图片是一次请求就回来的同步接口，和下面那条「提交 job → 轮询 → 下载」不是一回事，
+  // 所以直接分出去：这里只管出片，出图见 `studio-generate-image.ts`。
+  if (params.kind === "image") {
+    return studioGenerateImage(
+      workspace,
+      {
+        prompt,
+        ...(params.model === undefined ? {} : { model: params.model }),
+        ...(params.resolution === undefined ? {} : { resolution: params.resolution }),
+        ...(params.aspectRatio === undefined ? {} : { aspectRatio: params.aspectRatio }),
+        ...(params.refs === undefined ? {} : { refs: params.refs }),
+        ...(params.filename === undefined ? {} : { filename: params.filename }),
+      },
+      env,
+      fetchImpl,
+      signal,
+    );
+  }
+
   const target = resolveTarget(workspace, params.filename);
   if ("error" in target) return { ok: false, error: target.error };
 
@@ -165,7 +203,10 @@ export async function studioGenerate(
   if (isMlxModel(params.model, env)) {
     const refs = await readRefImages(workspace, params.refs);
     if ("error" in refs) return { ok: false, error: refs.error, elapsedMs: Date.now() - started };
-    return generateMlxVideo(
+    // 本地模型只回一次、而且要先算完：别用 `fetch`（默认 5 分钟收不到响应头就断）。
+    const http = fetchImpl === fetch ? mlxFetch : (fetchImpl as unknown as MlxHttp);
+    // 超长时长在这里自动拆段续拍，装载得下时它内部就是直那一刻（不多花时间）。
+    return generateMlxVideoSegmented(
       {
         prompt,
         model: params.model ?? "",
@@ -174,11 +215,12 @@ export async function studioGenerate(
         ...(params.aspectRatio ? { aspectRatio: params.aspectRatio } : {}),
         ...(refs.urls.length > 0 ? { refs: refs.urls } : {}),
         ...(params.refMode ? { refMode: params.refMode } : {}),
+        ...(typeof params.lastFrame === "string" && params.lastFrame !== "" ? { lastFrame: params.lastFrame } : {}),
         ...(signal !== undefined ? { signal } : {}),
       },
       target,
       env,
-      fetchImpl,
+      http,
       encode,
     );
   }

@@ -6,7 +6,7 @@
 // 预览分两条路：mediaDataUrl 给生成请求用（provider 要 data URL），界面预览走
 // laji-media:// 协议（见 main/studio-media-protocol.ts），大图和视频因此能直接播。
 
-import { copyFile, mkdir, readFile, readdir, stat } from "node:fs/promises";
+import { copyFile, mkdir, readFile, readdir, stat, writeFile } from "node:fs/promises";
 import type { Dirent } from "node:fs";
 import path from "node:path";
 
@@ -62,6 +62,7 @@ export function mediaMimeOf(file: string): string {
 /**
  * 文件对话框的筛选器。image / video / audio 用于「首帧」「参考视频」「配乐」这种
  * 只认一种媒体的入口；image-video 给视频节点用（首帧图和支持参考视频的模型都收），
+ * pack 是「导入 / 更新项目包」这类只该选 zip 的入口，
  * all 追加「全部文件」兜底，剧本这类文本素材也能选。
  */
 export function studioUploadFilters(accept: StudioAccept | undefined): { name: string; extensions: string[] }[] {
@@ -78,6 +79,10 @@ export function studioUploadFilters(accept: StudioAccept | undefined): { name: s
       return [audio];
     case "image-video":
       return [image, video];
+    case "pack":
+      /* macOS 的文件对话框会把不在列表里的文件灰掉：这里要选的是 zip，
+         就别把图片、视频摆在前面。（文件夹不受筛选器限制，照样能选。） */
+      return [{ name: "项目包", extensions: ["zip"] }];
     default:
       return [image, video, audio, text, { name: "全部文件", extensions: ["*"] }];
   }
@@ -89,6 +94,8 @@ export function studioUploadFilters(accept: StudioAccept | undefined): { name: s
  */
 export function acceptsMediaKind(accept: StudioAccept | undefined, kind: StudioMediaKind): boolean {
   if (accept === undefined || accept === "all") return true;
+  /* 项目包先被 isPackSource 截走，走到这里的 zip 也不该被复制成一张附件。 */
+  if (accept === "pack") return false;
   if (accept === "image-video") return kind === "image" || kind === "video";
   return accept === kind;
 }
@@ -98,6 +105,7 @@ const ACCEPT_LABEL: Record<StudioAccept, string> = {
   video: "视频",
   audio: "音频",
   "image-video": "图片或视频",
+  pack: "项目包",
   all: "文件",
 };
 
@@ -109,6 +117,19 @@ function safeName(file: string): string {
     .replace(/^\.+/, "")
     .trim();
   return cleaned === "" ? "upload" : cleaned;
+}
+
+/**
+ * 素材落在哪一层。
+ *
+ * 工作区是所有短剧共用的，不按剧分开的话，两部剧的「封面.png」就是同一个文件。
+ * 传了 dramaDir（名称-id）就再往下沉一层：`素材/最后一班地铁-lq3f9k/…`；
+ * 没传（首页、还没进剧的入口）退回老行为，直接落 `素材/`。
+ */
+function mediaRootRel(dramaDir: string | undefined): string {
+  return dramaDir === undefined || dramaDir.trim() === ""
+    ? MEDIA_DIR
+    : MEDIA_DIR + "/" + safeName(dramaDir);
 }
 
 /** 重名时追加 -2、-3，而不是覆盖用户上一次的参考。 */
@@ -159,8 +180,10 @@ export async function importStudioMedia(
   workspace: string,
   files: readonly string[],
   accept?: StudioAccept,
+  dramaDir?: string,
 ): Promise<{ items: StudioMediaItem[]; failed: { path: string; error: string }[] }> {
-  const dir = path.join(workspace, MEDIA_DIR);
+  const rootRel = mediaRootRel(dramaDir);
+  const dir = path.join(workspace, ...rootRel.split("/"));
   await mkdir(dir, { recursive: true });
   const items: StudioMediaItem[] = [];
   const failed: { path: string; error: string }[] = [];
@@ -180,10 +203,64 @@ export async function importStudioMedia(
       const name = safeName(file);
       const abs = await uniqueTarget(dir, name);
       await copyFile(file, abs);
-      const rel = MEDIA_DIR + "/" + path.basename(abs);
+      const rel = rootRel + "/" + path.basename(abs);
       items.push({ rel, name, kind, bytes: info.size });
     } catch (e) {
       failed.push({ path: file, error: e instanceof Error ? e.message : String(e) });
+    }
+  }
+  return { items, failed };
+}
+
+/** 一次粘贴 / 拖放最多收几个：再多基本是拖错了目录。 */
+const BLOB_MAX_COUNT = 12;
+/** 单个素材的字节上限：再大就只该进资产页，不该被当成参考读进内存。 */
+const BLOB_MAX_BYTES = 200 * 1024 * 1024;
+
+/**
+ * 粘贴、拖放进来的文件：没有磁盘路径，只有字节。
+ *
+ * 和 `importStudioMedia` 走同一个落点（`素材/`），只是写字节而不是复制文件；
+ * 文件名沿用界面给的，重名照样追加 -2，不覆盖上一次的素材。
+ */
+export async function importStudioBlobs(
+  workspace: string,
+  blobs: readonly { name: string; dataBase64: string }[],
+  accept?: StudioAccept,
+  dramaDir?: string,
+): Promise<{ items: StudioMediaItem[]; failed: { path: string; error: string }[] }> {
+  const rootRel = mediaRootRel(dramaDir);
+  const dir = path.join(workspace, ...rootRel.split("/"));
+  await mkdir(dir, { recursive: true });
+  const items: StudioMediaItem[] = [];
+  const failed: { path: string; error: string }[] = [];
+
+  for (const blob of blobs.slice(0, BLOB_MAX_COUNT)) {
+    const rawName = typeof blob?.name === "string" ? blob.name : "";
+    try {
+      const raw = typeof blob?.dataBase64 === "string" ? blob.dataBase64 : "";
+      const body = raw.includes(",") ? raw.slice(raw.indexOf(",") + 1) : raw;
+      const buf = Buffer.from(body, "base64");
+      if (buf.byteLength === 0) {
+        failed.push({ path: rawName, error: "文件是空的" });
+        continue;
+      }
+      if (buf.byteLength > BLOB_MAX_BYTES) {
+        failed.push({ path: rawName, error: "文件太大（单个上限 200MB）" });
+        continue;
+      }
+      const name = safeName(rawName);
+      const kind = mediaKindOf(name);
+      if (!acceptsMediaKind(accept, kind)) {
+        failed.push({ path: rawName, error: "这里只收" + (ACCEPT_LABEL[accept ?? "all"] ?? "图片、视频、音频或文本") });
+        continue;
+      }
+      const abs = await uniqueTarget(dir, name);
+      await writeFile(abs, buf);
+      const base = path.basename(abs);
+      items.push({ rel: rootRel + "/" + base, name: base, kind, bytes: buf.byteLength });
+    } catch (e) {
+      failed.push({ path: rawName, error: e instanceof Error ? e.message : String(e) });
     }
   }
   return { items, failed };
@@ -204,6 +281,7 @@ async function walkAssets(
   relDir: string,
   source: StudioAssetItem["source"],
   out: StudioAssetItem[],
+  opts?: { flat?: boolean },
 ): Promise<void> {
   if (out.length >= ASSET_LIST_LIMIT) return;
   let entries: Dirent[];
@@ -217,6 +295,8 @@ async function walkAssets(
     if (entry.name.startsWith(".")) continue;
     const rel = relDir + "/" + entry.name;
     if (entry.isDirectory()) {
+      /* flat：只看这一层。扫旧根目录时用——再往下走就进了别的剧的目录。 */
+      if (opts?.flat === true) continue;
       await walkAssets(root, rel, source, out);
       continue;
     }
@@ -238,11 +318,19 @@ async function walkAssets(
  * 只认磁盘上的真文件 —— 界面上的历史记录可能被清、工作区可能刚被换过，
  * 按目录扫才是「我到底有什么」的唯一答案。新的排前面。
  */
-export async function listStudioAssets(workspace: string): Promise<StudioAssetItem[]> {
+export async function listStudioAssets(workspace: string, dramaDir?: string): Promise<StudioAssetItem[]> {
   const root = path.resolve(workspace);
   const out: StudioAssetItem[] = [];
-  await walkAssets(root, MEDIA_DIR, "upload", out);
-  await walkAssets(root, OUTPUT_DIR, "output", out);
+  /* 资产页只列当前这一部的东西：别的剧的图不该混进来。没指定剧时照旧扫全库。 */
+  const scope = dramaDir === undefined || dramaDir.trim() === "" ? "" : "/" + safeName(dramaDir);
+  await walkAssets(root, MEDIA_DIR + scope, "upload", out);
+  await walkAssets(root, OUTPUT_DIR + scope, "output", out);
+  if (scope !== "") {
+    /* 按剧分目录之前传的素材平铺在 `素材/` 根上，没有剧归属可查。
+       这一层也列出来，但不能递归：往里走就是别的剧的目录。 */
+    await walkAssets(root, MEDIA_DIR, "upload", out, { flat: true });
+    await walkAssets(root, OUTPUT_DIR, "output", out, { flat: true });
+  }
   out.sort((a, b) => b.mtimeMs - a.mtimeMs);
   return out;
 }
