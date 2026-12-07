@@ -57,8 +57,11 @@
 - 新增一批技能包（前端设计、数据可视化、幻灯片、长文写作、视频脚本、桌面调试等）。
 - 清理旧条目：`wsl-go`、`wsl-scripts`、`test-driven-development` 等不再随包分发。
 
-## 打包
+## 打包与安装
 
 - 版本统一到 2.2.0（`Cargo.toml` workspace 版本、`apps/laji-agent/package.json`）。
-- `electron-builder.yml` 挂 `afterPack` 钩子；mac 段额外收录 `laji-cu`。
-- 未配置正式签名身份时仍是 ad-hoc 签名，**该包不支持自动更新**，需要手动下载覆盖。
+- `electron-builder.yml` 挂 `afterPack` 钩子；mac 段额外收录 `laji-cu`，并用 `identity: "-"` 做完整的 ad-hoc 签名。
+- **没有 Developer ID 证书，也没有公证**，所以首次打开需要手动放行一次：
+  - 右键点 App →「打开」→ 在弹窗里再点「打开」；或
+  - `xattr -dr com.apple.quarantine "/Applications/Laji Agent.app"`
+- 该包未接自动更新源（`NERVE_UPDATE_URL` 是占位），升级请手动下载覆盖。
