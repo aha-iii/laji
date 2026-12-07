@@ -99,7 +99,10 @@ body {
   color: var(--card-fg);
 }
 
-.approval-toast-head {
+/* head / mark 都加了 `.approval-toast-card` 前缀：laji-ui 的 ui-styles.css 里还留着一套
+   同名的旧审批卡样式（20px 的纯蓝方块），它的样式表在本窗里排在我们的后面，
+   同特异性就会把我们这份盖掉，logo 于是退化成那个蓝块。 */
+.approval-toast-card .approval-toast-head {
   display: flex;
   align-items: flex-start;
   gap: 12px;
@@ -107,7 +110,7 @@ body {
 
 /* 应用图标：直接用最新的 logo（assets/agent-corex-logo.svg，自带深底圆角），
    渐变只当图没加载上时的兜底。 */
-.approval-toast-mark {
+.approval-toast-card .approval-toast-mark {
   flex: none;
   width: 44px;
   height: 44px;
