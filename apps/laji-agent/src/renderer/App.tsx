@@ -57,8 +57,8 @@ import { rememberAppInfo, resolveRendererDevMode } from "./dev-mode";
 // TEMPORARY perf probe — remove with docs/流式渲染丝滑化-改动与性能基线埋点.md's checklist.
 import { installPerfProbe, probeCommit, probeHostMessage, probeTimelineSize } from "./perf-probe";
 import { ChatView } from "./components/ChatView";
-import { sessionViewFor, sidebarFor } from "./session-skins";
-import { reloadVisualPlugins } from "./visual-plugins";
+import { sessionViewFor, sidebarFor, skinHostsHomeInSession } from "./session-skins";
+import { reloadVisualPlugins, WEB_EXT_STATUS_EVENT } from "./visual-plugins";
 import { TtyFloatRail } from "./components/terminal/TtyFloatRail";
 import { FloatRail } from "./components/FloatRail";
 import { ndRailStore } from "./components/rail-store";
@@ -87,6 +87,7 @@ import { openPluginEntry } from "./plugin-entries";
 import { publishPluginEvent } from "./plugin-events";
 import { FilePicker } from "./components/FilePicker";
 import { HomeView } from "./components/HomeView";
+import { ErrorBoundary } from "./components/ErrorBoundary";
 import { ComposerFoldersProvider, type ComposerFoldersValue } from "@laji/ui/composer-folders";
 
 const EMPTY_DIRS: readonly string[] = [];
@@ -125,6 +126,8 @@ import { SkinMascotsLayer } from "./components/SkinMascots";
 import { AppChrome } from "./components/AppChrome";
 import { OpenCodeLaunchButton } from "./components/OpenCodeLaunchButton";
 import { Sidebar } from "./components/Sidebar";
+import { Launchpad, clientsFromCards } from "./components/Launchpad";
+import type { LaunchpadClient } from "./components/Launchpad";
 import { isStudioBoundPath, studioBoundPaths, subscribeBinding } from "./studio/binding";
 import { useEditorWindows } from "./hooks/useEditorWindows";
 import { UsageView } from "./components/UsageView";
@@ -197,6 +200,9 @@ export function App() {
    * 失败态没有 version，重试再失败必须能再冒出来一次，否则关掉就等于永久静音。
    */
   const [updateBarDismissedKey, setUpdateBarDismissedKey] = useState<string | null>(null);
+  const [launchpadClients, setLaunchpadClients] = useState<LaunchpadClient[]>([]);
+  /** 磁贴面板开关：入口是侧栏头的产品 logo，没品牌位的皮肤回落内置触发按钮。 */
+  const [launchpadOpen, setLaunchpadOpen] = useState(false);
   const [updaterErrorSeq, setUpdaterErrorSeq] = useState(0);
   const prevUpdaterStateRef = useRef<string | null>(null);
   useEffect(() => {
@@ -407,6 +413,10 @@ export function App() {
           if (event.type === "settings") {
             setSettingsReady(true);
           }
+          // 安装/启用插件的进度推送落定后，刷新 Launchpad 的独立客户端磁贴。
+          if (event.type === "pluginInstall") {
+            loadLaunchpadClients();
+          }
           /* 会话里的文件变更（变更 chip、Write 链接、checkpoint 预览）、
              Git log / push / Commit 的文件预览，一律进「审查变更」弹框 —— 参考 VS Code 多 diff
              编辑器的同一套渲染（逐文件折叠 section），单文件、多文件只是列表长度不同。 */
@@ -550,6 +560,21 @@ export function App() {
     }
     void reloadVisualPlugins();
   }, [skinForPlugins]);
+
+  // Launchpad 磁贴来自已安装启用的独立客户端插件；装/卸/状态变化后重拉一轮。
+  const loadLaunchpadClients = useCallback(() => {
+    invoke("plugins:list", {})
+      .then((list) => setLaunchpadClients(clientsFromCards(list.plugins)))
+      .catch(() => {
+        /* 读不到就维持上一轮磁贴 */
+      });
+  }, []);
+
+  useEffect(() => {
+    loadLaunchpadClients();
+    window.addEventListener(WEB_EXT_STATUS_EVENT, loadLaunchpadClients);
+    return () => window.removeEventListener(WEB_EXT_STATUS_EVENT, loadLaunchpadClients);
+  }, [loadLaunchpadClients]);
 
   // 皮肤包 CSS 注入：包皮肤 = default 骨架 + skin.css 动态覆盖（userData/skins/）。
   // rev（各包目录 mtime 之和）变化 = 有包被重装/删除，重新拉 CSS 或移除注入。
@@ -2201,6 +2226,11 @@ export function App() {
   const sessionLoadError = pane === "error";
   const showSessionLoading = pane === "loading";
   const inSession = pane === "chat";
+  /**
+   * 会话页是否顶上去。造梦（studio）的首页就长在会话页里，所以它没有会话时也算。
+   * `inSession` 仍只表示「真的在一个会话里」，别的地方按旧语义用。
+   */
+  const sessionHosted = inSession || skinHostsHomeInSession(state.settings.workbenchSkin);
   const selectedSession = sessionRuns.find(
     (r) =>
       state.sessionView.sessionRootRunId !== null &&
@@ -2631,6 +2661,7 @@ export function App() {
             onShowUpdateBar={() => setUpdateBarDismissedKey(null)}
             onStudioModel={(modelId) => applyModel(modelId)}
             activeModelId={state.chat.modelId}
+            onOpenLaunchpad={() => setLaunchpadOpen(true)}
           />
         )}
 
@@ -2932,9 +2963,10 @@ export function App() {
                     </button>
                   </div>
                 </div>
-              ) : inSession ? (
+              ) : sessionHosted ? (
                 // TEMPORARY: `<Profiler>` only wraps the chat pane so commit timings cover the timeline.
                 <Profiler id="chat" onRender={probeCommit}>
+                <ErrorBoundary resetKey={state.sessionView.sessionRootRunId ?? "draft"}>
                 <SessionView
                   chat={state.chat}
                   showFloatToolRail={devMode && state.settings.showFloatToolRail}
@@ -3039,6 +3071,7 @@ export function App() {
                     }
                   }}
                 />
+                </ErrorBoundary>
                 </Profiler>
               ) : (
                 <HomeView
@@ -3150,6 +3183,7 @@ export function App() {
                 onResolvePath={resolveArtifactPath}
                 onSaveImage={saveArtifactImage}
                 onLocateRun={locateArtifactRun}
+                onOpenSubagent={openSubagentRun}
                 onOpenPlan={openArtifactPlan}
               />
             )}
@@ -3250,6 +3284,23 @@ export function App() {
         />
 
         {findOpenNonce > 0 && <FindBar key={findOpenNonce} onClose={() => setFindOpenNonce(0)} />}
+
+        {/* 磁贴面板：开关在 App（入口是侧栏头 logo），切到设置页就收起。 */}
+        <Launchpad
+          clients={launchpadClients}
+          open={launchpadOpen && state.route !== "settings"}
+          onOpenChange={setLaunchpadOpen}
+          /* 侧栏没有品牌位可挂（皮肤侧栏或侧栏收起）时，回落内置悬浮触发按钮。 */
+          showTrigger={SkinSidebar !== Sidebar || !state.settings.showSessionNav}
+          onShow={loadLaunchpadClients}
+          onOpenStandalone={(client) =>
+            void invoke("plugins:openStandalone", {
+              id: client.pluginId,
+              standaloneId: client.standaloneId,
+            }).catch((e) => notify("error", e instanceof Error ? e.message : String(e)))
+          }
+          onComingSoon={(feature) => notify("info", t("sidebar.comingSoon", { feature }))}
+        />
 
         {state.route === "settings" && (
           <SettingsDialog

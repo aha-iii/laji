@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useMemo, useState, type DragEvent, type MouseEvent } from "react";
 import { flushSync } from "react-dom";
 
+import { AppLogo } from "@nerve-ext/webview/components/AppLogo";
 import { Icon } from "@nerve-ext/webview/components/Icon";
 import type { ConnectionState } from "@laji/client-core/shared/model";
 
@@ -114,6 +115,8 @@ interface Props {
   onStudioModel?(modelId: string): void;
   /** 当前会话的模型 modelId（造梦AI 皮肤用它在进入/退出时做快照）。 */
   activeModelId?: string;
+  /** 点侧栏头的产品 logo 展开 Launchpad（磁贴面板）。 */
+  onOpenLaunchpad?(): void;
 }
 
 type ContextTarget =
@@ -359,6 +362,18 @@ export function Sidebar(props: Props) {
   return (
     <aside className="nd-sidebar">
       <div className="nd-sidebar-head">
+        {/* 产品 logo 就是 Launchpad 入口：点它展开磁贴面板（与原先右下角那颗按钮同一面板）。 */}
+        {props.onOpenLaunchpad ? (
+          <button
+            type="button"
+            className="nd-brand-logo"
+            title={t("launchpad.aria")}
+            aria-label={t("launchpad.aria")}
+            onClick={props.onOpenLaunchpad}
+          >
+            <AppLogo size={24} />
+          </button>
+        ) : null}
         <span className="nd-sidebar-brand">{t("app.name")}</span>
         {appVersion ? <span className="nd-sidebar-version">V{appVersion}</span> : null}
         {/* 有新版本时挂在版本号后面：整窗唯一「版本 → 新版本」的语义落点，侧栏条被关掉也还在。 */}

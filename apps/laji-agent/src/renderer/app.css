@@ -728,11 +728,47 @@
 }
 
 .nd-sidebar-brand {
-  /* 品牌首字左缘与下方主入口图标列对齐：
-   * .nd-primary-nav 0.71× + .nd-nav-item 0.71× + 1px 透明描边，减去头部已有的 1× 内边距。 */
-  margin-left: calc(var(--laji-font-size, 14px) * 0.42 + 1px);
+  /* 对齐边距已交给左边的 .nd-brand-logo（logo 才是对齐基准），品牌字紧跟其后。 */
+  margin-left: 0;
   font-size: calc(var(--laji-font-size, 14px) * 1.57);
   font-weight: 700;
+}
+
+/* 侧栏头的产品 logo：Launchpad（磁贴面板）入口。左缘与下方主入口图标列对齐，
+ * 这条外边距原本在 .nd-sidebar-brand 上。
+ * 图标 SVG 是 512 见方的 app icon，图形只占中心约 48%×42%（留白是给桌面图标用的），
+ * 按 1:1 渲染会比旁边 22px 的品牌字显小一圈，所以这里把画布裁到按钮尺寸、
+ * 再放大内部图形，字形视觉大小才和文字匹配。 */
+.nd-brand-logo {
+  -webkit-app-region: no-drag;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  width: calc(var(--laji-font-size, 14px) * 1.71); /* 24 */
+  height: calc(var(--laji-font-size, 14px) * 1.71);
+  margin-left: calc(var(--laji-font-size, 14px) * 0.42 + 1px);
+  padding: 0;
+  border: 0;
+  border-radius: calc(var(--laji-font-size, 14px) * 0.36); /* 5 */
+  overflow: hidden;
+  background: none;
+  cursor: pointer;
+  opacity: 0.92;
+  transition: opacity 0.12s ease, transform 0.12s ease;
+}
+
+.nd-brand-logo:hover {
+  opacity: 1;
+  transform: translateY(-1px);
+}
+
+.nd-brand-logo svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  /* 512 画布里的图形只有中心一块，放大后铺满按钮，四边外溢的部分被 overflow 裁掉。 */
+  transform: scale(1.75);
+  transform-origin: center;
 }
 
 .nd-sidebar-version {
@@ -20570,6 +20606,94 @@ button.nd-branch-item:hover {
   letter-spacing: 0.3px;
 }
 
+/* 产物页底部那三块（对话资源 / 子智能体 / 后台任务）：共用一条 24px 紧凑行，
+   标题右侧的「查看更多」只是文字的开关，不再另起一行按钮。 */
+.nd-nc-ctx-more {
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 10.5px;
+  letter-spacing: 0;
+  text-transform: none;
+  cursor: pointer;
+  opacity: 0.7;
+}
+
+.nd-nc-ctx-more:hover {
+  opacity: 1;
+  text-decoration: underline;
+}
+
+.nd-nc-ctx-more:focus-visible {
+  outline: 1px solid var(--nv-accent);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+
+.nd-nc-ctx-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: 24px;
+  margin: 0 -6px;
+  padding: 0 6px;
+  border-radius: 5px;
+  font-size: 11.5px;
+  color: var(--laji-foreground);
+}
+
+.nd-nc-ctx-row[role="button"] {
+  cursor: pointer;
+}
+
+.nd-nc-ctx-row[role="button"]:hover {
+  background: color-mix(in srgb, var(--laji-foreground) 6%, transparent);
+}
+
+.nd-nc-ctx-row[role="button"]:focus-visible {
+  outline: 1px solid var(--nv-accent);
+  outline-offset: -1px;
+}
+
+.nd-nc-ctx-lead {
+  flex: none;
+  opacity: 0.6;
+}
+
+.nd-nc-ctx-row.is-live .nd-nc-ctx-lead {
+  color: var(--nv-accent);
+  opacity: 1;
+}
+
+.nd-nc-ctx-title {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.nd-nc-ctx-meta {
+  flex: none;
+  max-width: 46%;
+  margin-left: auto;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 10.5px;
+  color: var(--nd-muted);
+}
+
+.nd-nc-ctx-empty {
+  margin: 0;
+  padding: 0 0 6px;
+  font-size: 10.5px;
+  color: var(--nd-muted);
+}
+
 /* ══ 会话档：按轮次分组 + 媒体画廊 ══
    「这一轮交了什么」交给分组头回答，「做出来长什么样」交给格子。
    媒体不能再占整行：十几条产物都排成 28px 小缩略，视频和 markdown 就没区别了。 */
@@ -22113,3 +22237,273 @@ button.nd-branch-item:hover {
   line-height: 1.5;
   color: var(--nd-muted);
 }
+
+/* ------------------------------------------------------------------ launchpad */
+
+.lp-fab {
+  position: fixed;
+  right: 26px;
+  bottom: 26px;
+  z-index: 60;
+  width: 54px;
+  height: 54px;
+  display: grid;
+  place-items: center;
+  border: none;
+  border-radius: 17px;
+  color: #fff;
+  background: linear-gradient(135deg, #4f7cff, #8b5cf6);
+  box-shadow: 0 16px 34px rgba(79, 124, 255, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.24);
+  cursor: pointer;
+  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.lp-fab:hover {
+  transform: translateY(-2px) scale(1.04);
+  box-shadow: 0 20px 40px rgba(79, 124, 255, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.24);
+}
+
+.lp-fab:active {
+  transform: scale(0.97);
+}
+
+.lp-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(5, 6, 10, 0.6);
+  backdrop-filter: blur(6px) saturate(140%);
+  -webkit-backdrop-filter: blur(6px) saturate(140%);
+}
+
+.lp-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 18px;
+  width: 720px;
+  max-width: calc(100% - 80px);
+}
+
+.lp-item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 26px 24px;
+  border: none;
+  border-radius: 22px;
+  background: rgba(19, 20, 27, 0.82);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1), 0 20px 44px rgba(5, 6, 10, 0.45);
+  color: #fff;
+  text-align: left;
+  cursor: pointer;
+  opacity: 0;
+  transform: translateY(14px) scale(0.97);
+  animation: lp-in 0.24s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation-delay: calc(var(--lp-i, 0) * 40ms);
+  transition: background 0.18s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.lp-item:hover {
+  background: rgba(28, 30, 40, 0.9);
+  box-shadow: inset 0 0 0 1px rgba(124, 150, 255, 0.32), 0 26px 52px rgba(20, 26, 60, 0.5);
+}
+
+.lp-item.is-active {
+  box-shadow: inset 0 0 0 1px rgba(124, 150, 255, 0.5), 0 22px 46px rgba(79, 124, 255, 0.22);
+}
+
+.lp-item.is-soon {
+  opacity: 0.86;
+}
+
+.lp-item.is-soon:hover {
+  opacity: 1;
+}
+
+.lp-badge {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  letter-spacing: 0.2px;
+  color: rgba(255, 255, 255, 0.72);
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.lp-icon {
+  flex: 0 0 52px;
+  width: 52px;
+  height: 52px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 16px;
+  color: #fff;
+}
+
+.lp-item.g1 .lp-icon {
+  background: linear-gradient(135deg, #4f7cff, #8b5cf6);
+  box-shadow: 0 12px 24px rgba(79, 124, 255, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+
+.lp-item.g2 .lp-icon {
+  background: linear-gradient(135deg, #38bdf8, #4f7cff);
+  box-shadow: 0 12px 24px rgba(56, 189, 248, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+
+.lp-item.g3 .lp-icon {
+  background: linear-gradient(135deg, #8b5cf6, #6366f1);
+  box-shadow: 0 12px 24px rgba(139, 92, 246, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+
+.lp-item.g4 .lp-icon {
+  background: linear-gradient(135deg, #f5a524, #ef5d8a);
+  box-shadow: 0 12px 24px rgba(245, 165, 36, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+
+.lp-text {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.lp-name {
+  font-size: 17px;
+  font-weight: 600;
+  color: #fff;
+  letter-spacing: 0.2px;
+}
+
+.lp-desc {
+  font-style: normal;
+  font-size: 12.5px;
+  color: rgba(255, 255, 255, 0.42);
+}
+
+.lp-caption {
+  position: absolute;
+  left: 50%;
+  bottom: 34px;
+  transform: translateX(-50%);
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.3);
+  letter-spacing: 0.3px;
+}
+
+@keyframes lp-in {
+  from { opacity: 0; transform: translateY(14px) scale(0.97); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@media (max-width: 820px) {
+  .lp-grid { grid-template-columns: repeat(2, 1fr); }
+}
+
+@media (max-width: 560px) {
+  .lp-grid { grid-template-columns: 1fr; }
+}
+
+/* v8 短剧首页精简：右列回显已移除，主区单列；发送钮下沉工具条并改为圆形箭头 */
+.v8-sh-page .v8-sh-main {
+  grid-template-columns: 1fr;
+}
+.v8-sh-page .v8-sh-go {
+  flex: none;
+  display: grid;
+  place-items: center;
+  gap: 0;
+  width: 34px;
+  height: 34px;
+  margin-top: 0;
+  padding: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.12);
+  color: var(--st-fg-2);
+  box-shadow: none;
+}
+.v8-sh-page .v8-sh-go:hover {
+  transform: none;
+  background: var(--st-accent);
+  color: #fff;
+  box-shadow: none;
+}
+.v8-sh-page .v8-sh-go svg {
+  width: 15px;
+  height: 15px;
+}
+/* v8 短剧首页对标即梦：标题列与卡片同宽，模式 Tab 靠左平铺在卡顶 */
+.v8-sh-page .v8-sh-hero {
+  max-width: 1000px;
+}
+.v8-sh-page .v8-sh-top {
+  justify-content: flex-start;
+}
+
+/* ── 首页垂直节奏：整组（标题+输入卡+最近作品）在舞台内垂直居中 ── */
+:root[data-workbench-skin="studio"] .st-stage.st-home.st-stage {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 28px 40px 32px;
+}
+:root[data-workbench-skin="studio"] .st-home-hero.st-home-hero {
+  margin-top: 0;
+  width: min(880px, 100%);
+  margin-left: auto;
+  margin-right: auto;
+}
+:root[data-workbench-skin="studio"] .st-home-hero.st-home-hero h1 {
+  text-align: center;
+}
+:root[data-workbench-skin="studio"] .st-stage.st-home .st-works.st-works {
+  margin-top: 20px;
+}
+
+/* ── 首页模式入口：工具条左端 chip，点开向上弹三态列表 ── */
+:root[data-workbench-skin="studio"] .st-comp-card.is-home.st-comp-card {
+  position: relative;
+  width: min(880px, 100%);
+  margin-left: auto;
+  margin-right: auto;
+  margin-top: 16px;
+  padding: 15px 18px 15px 24px;
+}
+:root[data-workbench-skin="studio"] .st-mode-menu {
+  position: relative;
+  display: inline-flex;
+}
+/* 模式 chip 外观继承基线 st-tool-pill，仅覆盖图标模式色与选中描边 */
+:root[data-workbench-skin="studio"] .st-mode-chip svg {
+  width: 16px;
+  height: 16px;
+  color: var(--md-c, #fff);
+  opacity: 1;
+}
+:root[data-workbench-skin="studio"] .st-mode-chip .st-mode-caret {
+  width: 11px;
+  height: 11px;
+  color: rgba(255, 255, 255, 0.4);
+  transition: transform 0.18s var(--st-ease, ease);
+}
+:root[data-workbench-skin="studio"] .st-mode-chip.is-on .st-mode-caret {
+  transform: rotate(180deg);
+}
+:root[data-workbench-skin="studio"] .st-mode-chip.is-on {
+  color: #fff;
+  background: color-mix(in srgb, var(--md-c, #7c6bff) 22%, rgba(255, 255, 255, 0.06));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--md-c, #7c6bff) 50%, transparent);
+}
+:root[data-workbench-skin="studio"] .st-comp-main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
