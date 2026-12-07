@@ -82,8 +82,9 @@ export const WORKBENCH_SKINS: readonly { id: WorkbenchSkin; pending?: true }[] =
   { id: "terminal" },
   { id: "aurora" },
   { id: "whale-pond" },
-  { id: "paper" },
-  { id: "studio" },
+  // 「创造模式」(studio) 本次发布不上架：条目摘掉后 normalizeWorkbenchSkin 会把
+  // 已选它的用户回落 default。骨架与样式仍编译在包里（BUILTIN_SKIN_IDS 保留 studio），
+  // 日后用声明 skeleton=studio 的皮肤包即可重新启用。
 ];
 
 /**
@@ -572,7 +573,6 @@ const BUILTIN_SKIN_ACCENTS: Readonly<Record<string, readonly string[]>> = {
   aurora: ["sakura", "sky", "mint", "lilac"],
   mystic: ["xuanjin", "zhusha", "ziwei"],
   food: ["tanhuo", "qingci", "lazi"],
-  paper: ["ink", "sepia", "slate"],
 };
 
 /** 某皮肤下的有效配色变体表：已安装皮肤包走 skin.json 声明，内置走上表；无变体（default）返回空。 */
@@ -590,7 +590,6 @@ export function skinAccentChoices(skin: WorkbenchSkin): readonly string[] {
  */
 const BUILTIN_SKIN_THEME: Readonly<Record<string, "dark" | "light">> = {
   "whale-pond": "dark",
-  paper: "light",
 };
 
 /** 内置皮肤强制主题；未声明 / 非内置返回 undefined（= 跟随用户主题）。 */
