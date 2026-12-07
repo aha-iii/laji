@@ -771,6 +771,12 @@
   display: none;
 }
 
+/* 没有底托着，原图的白色笔画在浅色主题下就等于隐形（紫浅蓝几乎看不见）。
+ * 跟文字前景色走：浅色主题成深墨 mark，深色主题成白紫 mark，两边都清楚。 */
+.nd-brand-logo svg path {
+  fill: currentColor;
+}
+
 .nd-brand-logo svg {
   display: block;
   /* 放大靠布局盒子（135%），不要用 transform: scale ——
