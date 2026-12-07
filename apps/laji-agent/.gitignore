@@ -8,3 +8,5 @@ pack/internal-test/default-settings.json
 pack/laji-vscode/
 # Generated from an inline SVG by `npm run icon`.
 build/icon.png
+# 旧 studio 目录备份（软链到插件仓真源后保留，仅本地回滚用）
+src/renderer/studio.bak-plugin-share/

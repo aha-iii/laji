@@ -43,6 +43,11 @@ asarUnpack:
 # only loses the integrated terminal.
 npmRebuild: false
 
+# node-pty's `spawn-helper` arrives as 0644 from npm; without the exec bit posix_spawn
+# fails and the integrated terminal never opens (see scripts/after-pack.cjs). The hook
+# runs before signing on purpose — chmod afterwards would break the signature.
+afterPack: ./scripts/after-pack.cjs
+
 compression: normal
 
 # `laji://open?workspace=<path>` deep links (src/shared/deep-link.ts). The
@@ -170,6 +175,10 @@ mac:
       to: bin/laji
     - from: ../../target/release/liblaji_host.dylib
       to: bin/liblaji_host.dylib
+    # 桌面手（builtin:computer_use）。先跑 scripts/build-computer-use-helper.sh；
+    # 缺文件时 electron-builder 会当场报错，不会打出一个「工具装了但没手」的包。
+    - from: ../../crates/laji-tools/bin/laji-cu
+      to: laji-cu
     - from: ../../packs/skills
       to: packs/skills
     - from: ../../packs/experts

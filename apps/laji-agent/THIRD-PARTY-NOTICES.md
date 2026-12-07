@@ -28,3 +28,14 @@ Regenerate the data module after replacing the theme JSON:
 cd apps/laji-agent
 node scripts/gen-seti-icons.mjs
 ```
+## Agent Skills (anthropics/skills)
+
+Files: `packs/skills/{canvas-design,algorithmic-art,frontend-design,theme-factory,slack-gif-creator,web-artifacts-builder,mcp-builder,claude-api,doc-coauthoring,internal-comms,discernment-nudge,skill-creator}/**`
+
+- Source: https://github.com/anthropics/skills
+- License: Apache-2.0; each pack keeps its upstream `LICENSE.txt`
+- Changes made here: SKILL.md front matter rewritten to the Laji pack shape —
+  `description` translated to Chinese, the original English description preserved
+  verbatim in `description_i18n`; added `pack.json` (category / version metadata).
+  Skill bodies, scripts, references and assets are unmodified upstream copies.
+```
