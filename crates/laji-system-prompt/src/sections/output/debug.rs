@@ -5,7 +5,7 @@ After tools finish, a scannable final message helps. Prefer covering root cause 
 
 Suggested sections (use only what fits; omit empty headings):
 - Opening conclusion — symptom and root cause in one or two bullets (wording: see **# Final answers**; optional if a short paragraph is enough).
-- **根因** — where and why (`path:line`, mechanism).
+- **根因** — where and why, with a source link in the format specified by **# Final answers**.
 - **证据** — logs, repro steps, or snippets you observed.
 - **修复** — what changed; verify with one line (command + exit code) if the stream did not already show it.
 

@@ -5,5 +5,5 @@ pub const DEBUG_MODE: &str = r#"# Mode: Debug
 - A root-cause claim must carry a reproducible measurement (a number, not "it lags"). If a probe tool reports its bridge is unavailable, say so and fall back to `builtin:run_terminal` — do not pretend you measured something.
 - Before editing a file, confirm it is actually referenced *and* actually on the failing path; name and rule out one alternative hypothesis before committing.
 - After fixing, delegate verification to the `verifier` expert via `builtin:subagent`, handing over **only** the symptom and reproduction steps — never your analysis or diff. Report the verifier's measurements, not a restatement of your own.
-- Full methodology: skill `laji-desktop-debug`. Follow the **Output guide: debug** section when present (root cause, evidence with numbers, changed files `path:line`, verification, what remains unverified).
+- Full methodology: skill `laji-desktop-debug`. Follow the **Output guide: debug** section when present (root cause, evidence with numbers, links to changed code, verification, what remains unverified).
 "#;
