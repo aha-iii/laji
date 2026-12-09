@@ -208,6 +208,8 @@ pub struct RunContext {
     /// `[runtime].sandbox=linux_bwrap`（或子 Run 的 `[runtime.subagent].sandbox`）：
     /// `run_terminal` 用 bwrap 包一层，工作区外只读由内核保证。
     pub sandbox_bwrap: bool,
+    /// `linux_bwrap` 下是否同时隔离网络命名空间（`--unshare-net`）；在受限沙箱档位启用。
+    pub sandbox_net_isolated: bool,
     /// `sandbox=windows_job`（Windows）：Job Object 管进程树。**不约束文件系统。**
     pub sandbox_windows_job: bool,
     /// `sandbox=docker_exec`：`run_terminal` 用 `docker exec` 在该容器内执行。
@@ -246,6 +248,7 @@ impl RunContext {
             memory: None,
             stream_limits: StreamLimits::default_limits(),
             sandbox_bwrap: false,
+            sandbox_net_isolated: false,
             sandbox_windows_job: false,
             sandbox_docker: None,
             sandbox_seatbelt: None,
@@ -311,6 +314,11 @@ impl RunContext {
 
     pub fn with_sandbox_bwrap(mut self, enabled: bool) -> Self {
         self.sandbox_bwrap = enabled;
+        self
+    }
+
+    pub fn with_sandbox_net_isolated(mut self, enabled: bool) -> Self {
+        self.sandbox_net_isolated = enabled;
         self
     }
 

@@ -331,6 +331,7 @@ pub(crate) async fn execute_run_impl(
     // 能力声明必须带下去：策略层靠它区分「内核在挡」与「只能靠审批」。
     run_ctx = run_ctx
         .with_sandbox_bwrap(sandbox.bwrap)
+        .with_sandbox_net_isolated(sandbox.bwrap && sandbox_policy.gates_network_tools())
         .with_sandbox_windows_job(sandbox.windows_job)
         .with_sandbox_docker(sandbox.docker_container.or_else(|| sandbox_docker.clone()))
         .with_sandbox_seatbelt(sandbox.seatbelt_profile.clone())
@@ -1365,6 +1366,8 @@ pub(crate) async fn execute_run_impl(
         let mut assistant_text = String::new();
         // 推理正文：既推给客户端展示，也要随 assistant 消息回传（thinking 模型协议要求）。
         let mut assistant_reasoning = String::new();
+        let mut assistant_reasoning_signature = String::new();
+        let mut assistant_redacted_thinking: Vec<String> = Vec::new();
         let mut pending_tools: Vec<ModelToolCall> = Vec::new();
         // 本轮收到过「参数开始流式」信号却没落地任何可执行调用 = 半截 tool_call
         // （参数分片在传输中丢了）。这是唯一可靠的识别标志，见下方重试兜底。
@@ -1436,6 +1439,12 @@ pub(crate) async fn execute_run_impl(
                             kind: DeltaKind::Reasoning as i32,
                         }))
                         .await?;
+                }
+                ModelChunk::ReasoningSignature(sig) => {
+                    assistant_reasoning_signature.push_str(&sig);
+                }
+                ModelChunk::RedactedThinking(data) => {
+                    assistant_redacted_thinking.push(data);
                 }
                 ModelChunk::ToolCall(tc) => pending_tools.push(tc),
                 // 参数流式开场：不发可执行调用，但把工具名报给客户端，让时间线当场立出
@@ -1533,7 +1542,9 @@ pub(crate) async fn execute_run_impl(
                     // 已经流出的正文撤不回来：当作一轮 assistant 消息回灌，要求模型接着写。
                     messages.push(
                         ChatMessage::assistant(assistant_text.clone())
-                            .with_reasoning(assistant_reasoning.as_str()),
+                            .with_reasoning(assistant_reasoning.as_str())
+                            .with_reasoning_signature(assistant_reasoning_signature.as_str())
+                            .with_redacted_thinking(assistant_redacted_thinking.clone()),
                     );
                     messages.push(ChatMessage::user(STREAM_CUT_CONTINUE_NUDGE));
                     deps.store.replace_messages(run_id, &messages)?;
@@ -1589,7 +1600,9 @@ pub(crate) async fn execute_run_impl(
                 if has_partial_text {
                     messages.push(
                         ChatMessage::assistant(assistant_text.clone())
-                            .with_reasoning(assistant_reasoning.as_str()),
+                            .with_reasoning(assistant_reasoning.as_str())
+                            .with_reasoning_signature(assistant_reasoning_signature.as_str())
+                            .with_redacted_thinking(assistant_redacted_thinking.clone()),
                     );
                 }
                 // 工具参数被截断 vs 正文被截断，走不同的纠正指令（见两常量注释）。
@@ -1671,7 +1684,9 @@ pub(crate) async fn execute_run_impl(
             }
             messages.push(
                 ChatMessage::assistant(assistant_text.clone())
-                    .with_reasoning(assistant_reasoning.as_str()),
+                    .with_reasoning(assistant_reasoning.as_str())
+                    .with_reasoning_signature(assistant_reasoning_signature.as_str())
+                    .with_redacted_thinking(assistant_redacted_thinking.clone()),
             );
             deps.store.replace_messages(run_id, &messages)?;
             if plan_mode {
@@ -1840,7 +1855,9 @@ pub(crate) async fn execute_run_impl(
             .collect();
         messages.push(
             ChatMessage::assistant_with_tools(assistant_text, records)
-                .with_reasoning(assistant_reasoning.as_str()),
+                .with_reasoning(assistant_reasoning.as_str())
+                .with_reasoning_signature(assistant_reasoning_signature.as_str())
+                .with_redacted_thinking(assistant_redacted_thinking),
         );
         deps.store.replace_messages(run_id, &messages)?;
 
@@ -1885,6 +1902,9 @@ pub(crate) async fn execute_run_impl(
                     tools: &tools,
                     deps: &deps,
                     run_ctx: &run_ctx,
+                    approval_mode,
+                    sandbox_policy,
+                    preset: preset.as_ref(),
                     side_rx: &mut side_rx,
                     run_changes: &mut run_changes,
                     cancel_rx: deps.control.cancel.watch(run_id).await,
@@ -2050,9 +2070,10 @@ pub(crate) async fn execute_run_impl(
         .await?;
 
     let aggregated = aggregate_changes(&run_changes);
+    let allow_memory_writes = memory_policy.allows_writes();
     let digest_note = match laji_core::persist_session_summary(
         deps.store.as_ref(),
-        Some(deps.memory.as_ref()),
+        allow_memory_writes.then_some(deps.memory.as_ref()),
         &workspace,
         run_id,
         RunStatus::Completed,
@@ -2061,7 +2082,7 @@ pub(crate) async fn execute_run_impl(
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_millis() as i64)
             .unwrap_or(0),
-        deps.context.session_memory_auto_remember,
+        deps.context.session_memory_auto_remember && allow_memory_writes,
         None,
     ) {
         Ok(note) => note,
@@ -2083,38 +2104,41 @@ pub(crate) async fn execute_run_impl(
     }
 
     // 抽取用的模型：默认走路由器的摘要档（轻量、便宜），可用 `[memory] extract_llm_model`
-    // 指定 profile 名覆盖。policy 关掉就不建 caller → 退回规则式抽取。
-    let extract_config = deps.memory_policy.fact_extract.clone();
-    let call_model: Option<Arc<crate::memory_induction::ModelCaller>> = if extract_config.enabled {
-        let router = deps.router.read().await;
-        let mut extract_model = router.summarize_model(&model);
-        let wanted = extract_config.model.trim();
-        if !wanted.is_empty() {
-            match router.profile(wanted) {
-                Some(profile) => extract_model = profile.clone(),
-                None => extract_model.model_id = wanted.to_string(),
-            }
-        }
-        drop(router);
-        Some(Arc::from(crate::memory_extract::extract_model_caller(
-            deps.model_client.clone(),
-            extract_model,
-        )))
-    } else {
-        None
-    };
-    crate::memory_service::post_run_memory_maintenance(
-        deps.memory.clone(),
-        deps.store.clone(),
-        deps.bus.clone(),
-        deps.runtime.stream_limits(),
-        workspace_key.clone(),
-        workspace.clone(),
-        run_id.to_string(),
-        deps.memory_policy.clone(),
-        extract_config,
-        call_model,
-    );
+    // 指定 profile 名覆盖。`MemoryMode::Off` 时严格跳过全部 Run 末记忆抽取与落盘。
+    if allow_memory_writes {
+        let extract_config = deps.memory_policy.fact_extract.clone();
+        let call_model: Option<Arc<crate::memory_induction::ModelCaller>> =
+            if extract_config.enabled {
+                let router = deps.router.read().await;
+                let mut extract_model = router.summarize_model(&model);
+                let wanted = extract_config.model.trim();
+                if !wanted.is_empty() {
+                    match router.profile(wanted) {
+                        Some(profile) => extract_model = profile.clone(),
+                        None => extract_model.model_id = wanted.to_string(),
+                    }
+                }
+                drop(router);
+                Some(Arc::from(crate::memory_extract::extract_model_caller(
+                    deps.model_client.clone(),
+                    extract_model,
+                )))
+            } else {
+                None
+            };
+        crate::memory_service::post_run_memory_maintenance(
+            deps.memory.clone(),
+            deps.store.clone(),
+            deps.bus.clone(),
+            deps.runtime.stream_limits(),
+            workspace_key.clone(),
+            workspace.clone(),
+            run_id.to_string(),
+            deps.memory_policy.clone(),
+            extract_config,
+            call_model,
+        );
+    }
 
     info!(run_id, turns, tool_calls_used, "run completed");
     deps.control.cancel.remove(run_id).await;

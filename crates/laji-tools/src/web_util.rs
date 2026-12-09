@@ -1,6 +1,8 @@
 //! HTTP 抓取与 HTML 简化为文本；含 SSRF 基础防护。
 
+use std::collections::HashMap;
 use std::net::{IpAddr, ToSocketAddrs};
+use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
 use laji_core::{AgentError, AgentResult, WebToolsSection};
@@ -9,13 +11,29 @@ use reqwest::Url;
 
 const DEFAULT_MAX_BYTES: usize = 512 * 1024;
 
+/// 复用带连接池的 `reqwest::Client`（按超时分桶缓存），避免每次 `web_search` / `web_fetch`
+/// 重建 TLS 上下文与连接池。
 pub fn http_client(timeout_ms: u64) -> Client {
-    Client::builder()
-        .timeout(Duration::from_millis(timeout_ms.max(1_000)))
+    static CLIENTS: OnceLock<Mutex<HashMap<u64, Client>>> = OnceLock::new();
+    let ms = timeout_ms.max(1_000);
+    let cache = CLIENTS.get_or_init(|| Mutex::new(HashMap::new()));
+    if let Ok(guard) = cache.lock() {
+        if let Some(existing) = guard.get(&ms) {
+            return existing.clone();
+        }
+    }
+    let client = Client::builder()
+        .timeout(Duration::from_millis(ms))
         .redirect(reqwest::redirect::Policy::limited(5))
-        .user_agent("Laji-Agent/0.1 (+https://github.com/nerve-agent)")
+        .user_agent("Laji-Agent/2.2 (+https://github.com/nerve-agent)")
         .build()
-        .unwrap_or_else(|_| Client::new())
+        .unwrap_or_else(|_| Client::new());
+    if let Ok(mut guard) = cache.lock() {
+        if guard.len() < 16 {
+            guard.insert(ms, client.clone());
+        }
+    }
+    client
 }
 
 pub fn max_response_bytes(cfg: &WebToolsSection) -> usize {
@@ -77,7 +95,12 @@ fn is_private_ip(ip: IpAddr) -> bool {
                 || v4.is_unspecified()
                 || v4.octets()[0] == 169 && v4.octets()[1] == 254
         }
-        IpAddr::V6(v6) => v6.is_loopback() || v6.is_unspecified(),
+        IpAddr::V6(v6) => {
+            let first = v6.segments()[0];
+            let is_ula = (first & 0xfe00) == 0xfc00;
+            let is_link_local = (first & 0xffc0) == 0xfe80;
+            v6.is_loopback() || v6.is_unspecified() || is_ula || is_link_local
+        }
     }
 }
 

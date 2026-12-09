@@ -101,19 +101,20 @@ pub async fn boot_host(opts: BootOptions) -> Result<Booted, BootError> {
         // 审计是 append-only 旁路，这里只按时间删旧行，不做大小滚动。
         log.prune_older_than(config.security.audit_keep_days);
     }
-    let security_slot = Arc::new(SecuritySlot::new(Arc::new(build_security_engine(
+    let security_engine = Arc::new(build_security_engine(
         &config,
         &protection,
         &security_ledger,
         audit.as_ref(),
-    )?)));
+    )?);
+    let security_slot = Arc::new(SecuritySlot::new(security_engine.clone()));
 
     // 「临时放开」跨热重载共享同一个 `Arc`：用户点开 30 分钟后改一次别的设置，
     // 不该把刚放开的窗口悄悄关掉。到期由后台任务收回，不依赖用户的下一次操作。
     let security_relax = Arc::new(crate::security_relax::Relax::new());
     tokio::spawn(security_relax.clone().run());
     let governance = Arc::new(SwappableGovernance::new(Arc::new(
-        build_governance(&config, &protection, &security_ledger)?.with_relax(security_relax.flag()),
+        build_governance(&config, security_engine)?.with_relax(security_relax.flag()),
     )));
     // 单条 MCP 配置非法（端口受限、缺 command 等）只跳过该条，不阻止引擎启动。
     let (mcp_servers, mcp_invalid) = config.mcp.partition_valid();
@@ -298,7 +299,7 @@ pub async fn boot_host(opts: BootOptions) -> Result<Booted, BootError> {
                 .with_guard(Arc::new(SecurityHookGuard::new(security_slot.clone()))),
         ),
         event_subscribers: Arc::new(EventSubscriberRegistry::default()),
-        audit,
+        audit: audit.clone(),
         context_budget: ContextBudget::from_section(&config.context),
         checkpoints,
         context: ContextEngine::new(
@@ -404,6 +405,7 @@ pub async fn boot_host(opts: BootOptions) -> Result<Booted, BootError> {
             &config.context.default_tool_surface,
         ),
         shutdown: shutdown.clone(),
+        audit: audit.clone(),
         security: security_slot,
         security_ledger,
         security_relax,
@@ -457,19 +459,14 @@ pub(crate) fn build_security_engine(
     Ok(engine)
 }
 
-/// `[permissions]` + `[security]` → 完整治理链（安全闸门 → preset → 权限链）。
+/// `[permissions]` + 已挂审计的 `SecurityEngine` → 完整治理链（安全闸门 → preset → 权限链）。
 pub(crate) fn build_governance(
     config: &AgentConfigFile,
-    protection: &Arc<ProtectionRegistry>,
-    ledger: &Arc<dyn Ledger>,
+    security: Arc<laji_security::SecurityEngine>,
 ) -> Result<ChainedGovernanceEngine, BootError> {
-    ChainedGovernanceEngine::from_config(
-        &config.permissions,
-        &config.security,
-        protection.clone(),
-        ledger.clone(),
-    )
-    .map_err(|e| BootError::Msg(e.to_string()))
+    let policy = laji_policy::BuiltinPolicyEngine::from_config(&config.permissions)
+        .map_err(|e| BootError::Msg(e.to_string()))?;
+    Ok(ChainedGovernanceEngine::with_security(policy, security))
 }
 
 /// 按保留期清 `state.db` 历史，后台执行。

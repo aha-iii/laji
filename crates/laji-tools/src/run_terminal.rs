@@ -209,7 +209,12 @@ impl Tool for RunTerminalTool {
 
         let run_ctx = current_run();
         let sandbox_bwrap = run_ctx.as_ref().map(|c| c.sandbox_bwrap).unwrap_or(false);
+        let sandbox_net_isolated = run_ctx
+            .as_ref()
+            .map(|c| c.sandbox_net_isolated)
+            .unwrap_or(false);
         let sandbox_docker = run_ctx.as_ref().and_then(|c| c.sandbox_docker.clone());
+        let sandbox_seatbelt = run_ctx.as_ref().and_then(|c| c.sandbox_seatbelt.clone());
         #[cfg(not(windows))]
         if sandbox_bwrap && !bwrap_available() {
             return Ok(err_output(
@@ -227,7 +232,9 @@ impl Tool for RunTerminalTool {
             self.windows_shell,
             workspace,
             sandbox_bwrap,
+            sandbox_net_isolated,
             sandbox_docker.as_deref(),
+            sandbox_seatbelt.as_deref(),
         );
         cmd.current_dir(&cwd)
             .stdin(Stdio::null())
@@ -672,16 +679,32 @@ fn shell_command(
     _shell: WindowsShell,
     workspace: &Path,
     sandbox_bwrap: bool,
+    sandbox_net_isolated: bool,
     sandbox_docker: Option<&str>,
+    sandbox_seatbelt: Option<&str>,
 ) -> Command {
     if let Some(container) = sandbox_docker {
         return docker_exec_command(container, command);
     }
     if sandbox_bwrap {
-        return bwrap_shell_command(command, workspace);
+        return bwrap_shell_command(command, workspace, sandbox_net_isolated);
+    }
+    if let Some(profile) = sandbox_seatbelt {
+        return seatbelt_shell_command(profile, command);
     }
     let mut cmd = Command::new("sh");
     cmd.arg("-lc").arg(line_buffered_shell(command));
+    cmd
+}
+
+#[cfg(not(windows))]
+fn seatbelt_shell_command(profile: &str, command: &str) -> Command {
+    let mut cmd = Command::new("/usr/bin/sandbox-exec");
+    cmd.arg("-p")
+        .arg(profile)
+        .arg("sh")
+        .arg("-lc")
+        .arg(line_buffered_shell(command));
     cmd
 }
 
@@ -707,7 +730,7 @@ pub(crate) fn bwrap_available() -> bool {
 }
 
 #[cfg(not(windows))]
-fn bwrap_shell_command(command: &str, workspace: &Path) -> Command {
+fn bwrap_shell_command(command: &str, workspace: &Path, unshare_net: bool) -> Command {
     let bwrap = std::process::Command::new("sh")
         .arg("-lc")
         .arg("command -v bwrap")
@@ -724,6 +747,12 @@ fn bwrap_shell_command(command: &str, workspace: &Path) -> Command {
     let ws = workspace.to_string_lossy();
     let inner = line_buffered_shell(command);
     let mut cmd = Command::new(&bwrap);
+    cmd.arg("--die-with-parent")
+        .arg("--unshare-pid")
+        .arg("--unshare-ipc");
+    if unshare_net {
+        cmd.arg("--unshare-net");
+    }
     cmd.arg("--ro-bind")
         .arg("/")
         .arg("/")
@@ -762,7 +791,9 @@ fn shell_command(
     shell: WindowsShell,
     _workspace: &Path,
     _sandbox_bwrap: bool,
+    _sandbox_net_isolated: bool,
     _sandbox_docker: Option<&str>,
+    _sandbox_seatbelt: Option<&str>,
 ) -> Command {
     let mut cmd = match shell {
         WindowsShell::PowerShell => {
@@ -1306,5 +1337,27 @@ mod tests {
             .unwrap();
         assert!(out.ok, "{}", out.output);
         assert!(out.output.contains("sandbox-ok"), "{}", out.output);
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn seatbelt_shell_command_invokes_sandbox_exec_with_profile() {
+        let profile = "(version 1)(deny default)";
+        let cmd = shell_command(
+            "echo hi",
+            WindowsShell::PowerShell,
+            Path::new("/tmp/ws"),
+            false,
+            false,
+            None,
+            Some(profile),
+        );
+        let std_cmd = cmd.as_std();
+        assert_eq!(std_cmd.get_program(), "/usr/bin/sandbox-exec");
+        let args: Vec<&std::ffi::OsStr> = std_cmd.get_args().collect();
+        assert_eq!(args[0], "-p");
+        assert_eq!(args[1], profile);
+        assert_eq!(args[2], "sh");
+        assert_eq!(args[3], "-lc");
     }
 }

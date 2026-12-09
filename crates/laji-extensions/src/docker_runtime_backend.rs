@@ -95,20 +95,22 @@ impl RuntimeBackend for DockerRuntimeBackend {
             .canonicalize()
             .map_err(|e| AgentError::Tool(format!("canonicalize docker mount: {e}")))?;
         let mount = format!("{}:/workspace", host_abs.display());
+        let mut docker_args: Vec<&str> = vec![
+            "run",
+            "-d",
+            "--name",
+            &container,
+            "--cap-drop=ALL",
+            "--security-opt=no-new-privileges:true",
+            "--pids-limit=256",
+            "--memory=2g",
+        ];
+        if spec.egress_allowlist.is_empty() {
+            docker_args.push("--network=none");
+        }
+        docker_args.extend(["-v", &mount, "-w", "/workspace", &self.image, "sleep", "3600"]);
         let output = Command::new("docker")
-            .args([
-                "run",
-                "-d",
-                "--name",
-                &container,
-                "-v",
-                &mount,
-                "-w",
-                "/workspace",
-                &self.image,
-                "sleep",
-                "3600",
-            ])
+            .args(&docker_args)
             .output()
             .await
             .map_err(|e| AgentError::Tool(format!("docker run failed to spawn: {e}")))?;

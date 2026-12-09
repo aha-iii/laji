@@ -8,12 +8,31 @@
 //! 读放行全部——与各家一致的「读宽写严」。
 
 use std::path::Path;
+#[cfg(target_os = "macos")]
+use std::sync::OnceLock;
 
 use laji_core::{IsolationKind, SandboxCapability, SandboxDecision, SandboxMode};
 
 use super::SandboxAdapter;
 
 pub struct MacosSeatbeltAdapter;
+
+#[cfg(target_os = "macos")]
+fn seatbelt_probe_ok() -> bool {
+    static AVAILABLE: OnceLock<bool> = OnceLock::new();
+    *AVAILABLE.get_or_init(|| {
+        std::process::Command::new("/usr/bin/sandbox-exec")
+            .arg("-p")
+            .arg("(version 1)(allow default)")
+            .arg("/usr/bin/true")
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status()
+            .map(|s| s.success())
+            .unwrap_or(false)
+    })
+}
 
 impl SandboxAdapter for MacosSeatbeltAdapter {
     fn id(&self) -> &'static str {
@@ -24,9 +43,17 @@ impl SandboxAdapter for MacosSeatbeltAdapter {
         SandboxMode::MacosSeatbelt
     }
 
-    /// 仅 macOS 可用；其他平台声明不可用，由 registry 降级为「无隔离」。
+    /// 仅 macOS 且本机确实允许 `sandbox-exec` 生效时可用；嵌套沙箱或非 macOS
+    /// 诚实返回 `false`，由 registry 降级为「无隔离」，保证 `ShellScopeGate` 不被误关。
     fn available(&self, _docker_container: Option<&str>) -> bool {
-        cfg!(target_os = "macos")
+        #[cfg(target_os = "macos")]
+        {
+            seatbelt_probe_ok()
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            false
+        }
     }
 
     fn capability(&self) -> SandboxCapability {
@@ -47,16 +74,33 @@ impl SandboxAdapter for MacosSeatbeltAdapter {
 /// `/private/tmp` 与 `/private/var/folders` 是 macOS 上临时文件与编译缓存的真实落点，
 /// 不放行会让 `cargo` / `npm` 之类直接失败——那种失败会被用户当成 harness 的 bug。
 pub fn profile(workspace: &Path) -> String {
-    let ws = seatbelt_escape(&workspace.to_string_lossy());
+    let raw = workspace.to_string_lossy();
+    let ws = seatbelt_escape(&raw);
+    let mut extra_ws = String::new();
+    if let Ok(canon) = workspace.canonicalize() {
+        let canon_str = canon.to_string_lossy();
+        if canon_str != raw {
+            let escaped = seatbelt_escape(&canon_str);
+            extra_ws = format!("\n  (subpath \"{escaped}\")");
+        }
+    }
     format!(
         "(version 1)\n\
          (deny default)\n\
          (allow process-exec*)\n\
          (allow process-fork)\n\
+         (allow process-info* (target same-sandbox))\n\
+         (allow signal (target same-sandbox))\n\
          (allow sysctl-read)\n\
+         (allow mach-lookup)\n\
          (allow file-read*)\n\
+         (allow file-write-data\n\
+         \x20 (literal \"/dev/null\")\n\
+         \x20 (literal \"/dev/zero\")\n\
+         \x20 (literal \"/dev/dtracehelper\")\n\
+         \x20 (literal \"/dev/tty\"))\n\
          (allow file-write*\n\
-         \x20 (subpath \"{ws}\")\n\
+         \x20 (subpath \"{ws}\"){extra_ws}\n\
          \x20 (subpath \"/private/tmp\")\n\
          \x20 (subpath \"/private/var/folders\"))\n\
          (allow network*)\n"

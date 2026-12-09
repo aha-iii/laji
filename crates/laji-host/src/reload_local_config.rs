@@ -43,9 +43,16 @@ pub async fn reload_local_config(
         laji_core::data_dir(),
         &config.security.protected.extra,
     ));
-    let next_engine = build_security_engine(&config, &protection, &state.security_ledger, None)
-        .map_err(|e| Status::invalid_argument(format!("[security]: {}", e)))?;
-    state.security.swap(Arc::new(next_engine));
+    let next_engine = Arc::new(
+        build_security_engine(
+            &config,
+            &protection,
+            &state.security_ledger,
+            state.audit.as_ref(),
+        )
+        .map_err(|e| Status::invalid_argument(format!("[security]: {}", e)))?,
+    );
+    state.security.swap(next_engine.clone());
     // `[runtime]`：审批超时、并发上限与各阶段预算热替换 —— 已在跑的 Run 用自己那份快照，
     // 下一次建 Run 生效（设置页改完不必重启 daemon）。
     state.executor.set_runtime(config.runtime.clone());
@@ -53,7 +60,7 @@ pub async fn reload_local_config(
     // 已在跑的 Run 沿用它自己那份——所以改档位不必重启 daemon，也不会让半途的任务
     // 中途长出/丢掉清单提示。
     state.executor.set_hints(config.hints.clone());
-    let next_governance = build_governance(&config, &protection, &state.security_ledger)
+    let next_governance = build_governance(&config, next_engine)
         .map_err(|e| Status::invalid_argument(format!("[security]/[permissions]: {}", e)))?
         // 复用同一个标志：换芯不该把用户刚点开的「临时放开」关掉。
         .with_relax(state.security_relax.flag());

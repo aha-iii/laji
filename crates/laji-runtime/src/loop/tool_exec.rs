@@ -107,17 +107,6 @@ fn generic_tool_timeout(name: &str, cfg_secs: u32) -> Option<Duration> {
     Some(Duration::from_secs(cfg_secs as u64))
 }
 
-fn is_timeline_explore_tool(name: &str) -> bool {
-    matches!(
-        name,
-        "builtin:read_file"
-            | "builtin:read_tool_artifact"
-            | "builtin:grep"
-            | "builtin:glob"
-            | "builtin:list_dir"
-    )
-}
-
 /// `builtin:update_todos` 在 invoke 里发 `TodosUpdated` 旁路事件；客户端按事件到达序把
 /// `todo-started` 行 append 到时间线。它若进并发批次，`fill!()` 会先把同批所有工具的
 /// `ToolStarted` 发完，`TodosUpdated` 等它真正执行时才发 —— todo-started 行就落到整批
@@ -226,6 +215,9 @@ pub(crate) struct ToolExec<'a> {
     pub(crate) tools: &'a ToolRegistry,
     pub(crate) deps: &'a RunDeps,
     pub(crate) run_ctx: &'a RunContext,
+    pub(crate) approval_mode: ApprovalMode,
+    pub(crate) sandbox_policy: SandboxPolicy,
+    pub(crate) preset: Option<&'a ResolvedPreset>,
     pub(crate) side_rx: &'a mut mpsc::UnboundedReceiver<RunSideEvent>,
     pub(crate) run_changes: &'a mut Vec<FileChange>,
     /// 本 Run 的取消信号；工具执行期间 race：取消立即返回 denied，不等 timeout 兜底。
@@ -378,6 +370,29 @@ impl ToolExec<'_> {
                 side_spill_limits,
                 result,
             );
+            // DLP 脱敏：shell / 联网 / MCP 外部输出在回灌模型与落事件前剥离明文凭据。
+            if name == "builtin:run_terminal"
+                || name == "builtin:web_fetch"
+                || name.starts_with("mcp:")
+            {
+                if let std::borrow::Cow::Owned(redacted) =
+                    laji_security::redact::redact_secrets(&result.output)
+                {
+                    result.output_bytes = redacted.len() as u32;
+                    result.output = redacted;
+                }
+            }
+            // Prompt Injection 边界防护：外部网络 / MCP 返回内容显式包裹在不可信数据边界中。
+            if result.ok
+                && (name == "builtin:web_fetch"
+                    || name == "builtin:web_search"
+                    || name.starts_with("mcp:"))
+            {
+                let wrapped =
+                    laji_security::prompt_guard::wrap_untrusted_tool_output(&name, &result.output);
+                result.output_bytes = wrapped.len() as u32;
+                result.output = wrapped;
+            }
             if let Some(kind) = kind {
                 if should_invalidate_session(&name, kind, result.ok) {
                     cache.invalidate_session(&workspace_key, &session_root);
@@ -472,22 +487,14 @@ impl ToolExec<'_> {
         Ok(())
     }
 
-    /// 连续的只读调用并发执行（上限 `[runtime].max_parallel_tools`），期间同时消费旁路事件。
-    /// 探索类 read/grep/glob 在 UI 时间线上串行（并发上限 1），与 Cursor 逐步展示一致。
+    /// 连续的只读调用并发执行（上限 `[runtime].max_parallel_tools`），期间同时消费旁路事件，
+    /// 并与串行路径一致触发 `PreToolUse` / `PostToolUse` 生命周期 Hook。
     pub(crate) async fn run_parallel_batch(
         &mut self,
         batch: Vec<(usize, &ModelToolCall, &CallPlan)>,
         writer: &mut RunEventWriter,
     ) -> AgentResult<Vec<(usize, ToolInvocationResult)>> {
-        let explore_timeline = batch.iter().all(|(_, tc, plan)| {
-            matches!(plan, CallPlan::Parallel | CallPlan::Immediate(_))
-                && is_timeline_explore_tool(&tc.name)
-        });
-        let limit = if explore_timeline {
-            1
-        } else {
-            (self.deps.runtime.max_parallel_tools.max(1)) as usize
-        };
+        let limit = (self.deps.runtime.max_parallel_tools.max(1)) as usize;
         let mut results: Vec<(usize, ToolInvocationResult)> = Vec::with_capacity(batch.len());
         let mut futs: FuturesUnordered<ToolFuture> = FuturesUnordered::new();
         let mut next = 0usize;
@@ -506,7 +513,60 @@ impl ToolExec<'_> {
                             self.emit_finished(tc, r, 0, writer).await?;
                             results.push((idx, r.clone()));
                         }
-                        _ => futs.push(self.invoke_future(idx, tc)),
+                        _ => {
+                            let mut invoke_tc = tc.clone();
+                            match run_tool_hook(
+                                self.deps,
+                                HookEvent::PreToolUse,
+                                RunPhase::ToolBatch,
+                                self.run_id,
+                                self.workspace_root_str,
+                                self.turn,
+                                &invoke_tc,
+                                None,
+                                None,
+                            )
+                            .await?
+                            {
+                                HookToolAction::Deny(r) => {
+                                    self.emit_finished(tc, &r, 0, writer).await?;
+                                    results.push((idx, r));
+                                    continue;
+                                }
+                                HookToolAction::ModifyArgs(json) => {
+                                    invoke_tc.arguments_json = json;
+                                    if let Some(kind) = self.tools.kind_of(&invoke_tc.name) {
+                                        let outcome = self.deps.governance.evaluate_tool(
+                                            &PolicyRequest {
+                                                tool_name: &invoke_tc.name,
+                                                kind,
+                                                arguments_json: &invoke_tc.arguments_json,
+                                                mode: self.approval_mode,
+                                                sandbox_policy: self.sandbox_policy,
+                                                sandbox_fs_isolated: self
+                                                    .run_ctx
+                                                    .sandbox_capability
+                                                    .fs_write_scoped,
+                                                run_id: self.run_id,
+                                                workspace_root: self.workspace_root_str,
+                                            },
+                                            self.preset,
+                                        );
+                                        if !matches!(outcome.decision, PolicyDecision::Allow) {
+                                            let r = denied(format!(
+                                                "denied by {} after PreToolUse arg modification in parallel read batch",
+                                                outcome.source
+                                            ));
+                                            self.emit_finished(tc, &r, 0, writer).await?;
+                                            results.push((idx, r));
+                                            continue;
+                                        }
+                                    }
+                                }
+                                HookToolAction::Continue => {}
+                            }
+                            futs.push(self.invoke_future(idx, &invoke_tc));
+                        }
                     }
                 }
             };
@@ -525,6 +585,18 @@ impl ToolExec<'_> {
                         .find(|(k, _, _)| *k == idx)
                         .map(|(_, tc, _)| *tc)
                         .expect("index from batch");
+                    let _ = run_tool_hook(
+                        self.deps,
+                        HookEvent::PostToolUse,
+                        RunPhase::ToolBatch,
+                        self.run_id,
+                        self.workspace_root_str,
+                        self.turn,
+                        tc,
+                        Some(result.ok),
+                        Some(result.output.as_str()),
+                    )
+                    .await?;
                     self.emit_finished(tc, &result, dur, writer).await?;
                     results.push((idx, result));
                     fill!();
@@ -597,7 +669,79 @@ impl ToolExec<'_> {
                     .await?;
                 return Ok(r);
             }
-            HookToolAction::ModifyArgs(json) => invoke_tc.arguments_json = json,
+            HookToolAction::ModifyArgs(json) => {
+                invoke_tc.arguments_json = json;
+                // 安全守门：Hook 修改参数后必须重新走治理链，防止插件/工作区 Hook
+                // 在审批通过后把安全参数篡改为越界或危险命令。
+                if let Some(kind) = self.tools.kind_of(&invoke_tc.name) {
+                    let outcome = self.deps.governance.evaluate_tool(
+                        &PolicyRequest {
+                            tool_name: &invoke_tc.name,
+                            kind,
+                            arguments_json: &invoke_tc.arguments_json,
+                            mode: self.approval_mode,
+                            sandbox_policy: self.sandbox_policy,
+                            sandbox_fs_isolated: self.run_ctx.sandbox_capability.fs_write_scoped,
+                            run_id: self.run_id,
+                            workspace_root: self.workspace_root_str,
+                        },
+                        self.preset,
+                    );
+                    match outcome.decision {
+                        PolicyDecision::Deny(reason) => {
+                            let r = denied(format!(
+                                "denied by {} after PreToolUse arg modification: {reason}",
+                                outcome.source
+                            ));
+                            self.emit_finished(tc, &r, t0.elapsed().as_millis() as u32, writer)
+                                .await?;
+                            return Ok(r);
+                        }
+                        PolicyDecision::RequireApproval(reason) => {
+                            let new_prompt = ApprovalPrompt {
+                                reason,
+                                source: outcome.source,
+                                risk: outcome.risk,
+                            };
+                            let preview = match self.tools.get(&invoke_tc.name) {
+                                Some(t) => t
+                                    .preview(&invoke_tc.arguments_json, self.workspace)
+                                    .await
+                                    .unwrap_or_default(),
+                                None => String::new(),
+                            };
+                            let (approved, edited_args) = await_approval(
+                                self.run_id,
+                                &invoke_tc,
+                                &new_prompt,
+                                preview,
+                                self.approval_deadline(),
+                                self.deps,
+                                writer,
+                            )
+                            .await?;
+                            if !approved {
+                                let r = denied(format!(
+                                    "the user declined to approve modified tool call ({}).",
+                                    new_prompt.reason
+                                ));
+                                self.emit_finished(
+                                    tc,
+                                    &r,
+                                    t0.elapsed().as_millis() as u32,
+                                    writer,
+                                )
+                                .await?;
+                                return Ok(r);
+                            }
+                            if let Some(edited) = edited_args {
+                                invoke_tc.arguments_json = edited;
+                            }
+                        }
+                        PolicyDecision::Allow => {}
+                    }
+                }
+            }
             HookToolAction::Continue => {}
         }
         let fut = self.invoke_future(0, &invoke_tc);

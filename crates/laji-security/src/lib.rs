@@ -41,7 +41,9 @@ pub mod gates;
 pub mod hard_deny;
 pub mod ledger;
 pub mod non_file_targets;
+pub mod prompt_guard;
 pub mod protection;
+pub mod redact;
 pub mod rules;
 
 pub use config::{

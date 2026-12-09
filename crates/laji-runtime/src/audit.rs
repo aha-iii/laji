@@ -92,7 +92,8 @@ impl AuditLog {
             }
         }
         if let Some(f) = guard.as_mut() {
-            if let Err(e) = writeln!(f, "{line}") {
+            let safe = laji_security::redact::redact_secrets(line);
+            if let Err(e) = writeln!(f, "{safe}") {
                 warn!(error = %e, "audit write failed");
             }
         }

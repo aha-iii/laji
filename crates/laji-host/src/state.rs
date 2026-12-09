@@ -6,7 +6,7 @@ use std::time::Instant;
 
 use laji_core::{ApprovalMode, ModelSection, ToolSurface};
 use laji_mcp::ServerStatus;
-use laji_runtime::{RunExecutor, SecuritySlot};
+use laji_runtime::{AuditLog, RunExecutor, SecuritySlot};
 use laji_security::ledger::Ledger;
 use tokio::sync::{Notify, RwLock};
 
@@ -21,6 +21,8 @@ pub struct DaemonState {
     pub default_approval_mode: ApprovalMode,
     pub default_tool_surface: ToolSurface,
     pub shutdown: Arc<Notify>,
+    /// 审计日志（启用时）；供配置热重载重建安全引擎时继续挂接 `AuditLogSecuritySink`。
+    pub audit: Option<AuditLog>,
     /// 安全引擎槽：`[security]` 热重载时整体换芯；hook 路径长期持有同一槽位。
     pub security: Arc<SecuritySlot>,
     /// 「临时放开」：置真后治理链把「需要确认」降为放行，`Deny` 不动。
