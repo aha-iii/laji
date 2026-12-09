@@ -61,6 +61,21 @@
 
 </details>
 
+### 结构化会话时间线与变更审查（Timeline & Diff Review）
+
+拒绝刷屏式纯文本日志！Laji 将 Agent 的每一步自动归组折叠为 **结构化时间线**：`Think` 思考折叠、`Explore` 聚合读取/搜索、`Write` 实时增删行统计（`+14 -3`）、`Shell` 终端流式输出与 `Todos` 实时进度条；Run 结束后一键打开 **Side-by-Side Monaco 变更审查面板**，支持跨文件合并 Diff 与 Checkpoint 一键回滚。
+
+| 结构化时间线（Explore 聚合 / Write 行数统计 / 迷你导航条） | 跨文件 Side-by-Side Monaco 变更审查 |
+|---|---|
+| ![结构化会话时间线](docs/assets/timeline-review/02-timeline-explore-write.png) | ![变更审查Monaco Diff](docs/assets/timeline-review/03-diff-review-modal.jpg) |
+
+<details>
+<summary>展开查看 Shell 实时输出与 Todos 任务清单进度卡</summary>
+
+![Shell 实时输出与 Todos 进度](docs/assets/timeline-review/01-timeline-shell-todos.jpg)
+
+</details>
+
 ### 全链路白盒可观测性（Trace · Context · Storage Inspector）
 
 告别黑盒 Agent！内建 **会话详情检查器（概览 · 轨迹 · 上下文 · 存储）**：完整追踪 Root Run 与每一路同步/异步 Subagent 的执行轨迹——从 **查询改写 → 意图识别 → 上下文组装 → 发给模型的原始数据（To Model）→ 模型返回 → 工具调用与本地存储** 逐帧单步可查、可复制、可审计。
