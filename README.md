@@ -106,6 +106,23 @@
 
 </details>
 
+### 创意工坊、桌面宠物与启动动画（Workshop & Desktop Companion）
+
+基于 `laji.plugin.toml` 插件平台打造 **创意工坊（Workshop）**：支持一键安装扩展桌面宠物（小小桌宠、KuroCat、自定义团队吉祥物 `ling`、百态动作角色包）、**伙伴的手（Pet Hands）**、**深海启动动画（Splash Intro）** 与独立桌面应用（如造梦 AI）。桌宠可随 Agent 状态（思考、执行、等待确认、报错、空闲）实时切换动画与气泡提示。
+
+> 🎬 **[点击观看创意工坊与桌面宠物完整演示视频（MP4）](https://github.com/aha-iii/laji/releases/download/v2.2.0/workshop-pet-demo.mp4)**
+
+| 创意工坊插件市场（桌宠 / 角色包 / 启动动画 / 伙伴的手） | 桌宠实时常驻陪伴（随 Agent 状态联动反馈） |
+|---|---|
+| ![创意工坊插件市场](docs/assets/workshop-pet/01-plugin-workshop.jpg) | ![桌宠实时陪伴](docs/assets/workshop-pet/03-pet-companion-live.jpg) |
+
+<details>
+<summary>展开查看桌宠角色包详情与动作预览矩阵（100+ 状态动作）</summary>
+
+![桌宠角色包动作预览](docs/assets/workshop-pet/02-pet-character-actions.jpg)
+
+</details>
+
 ### 2. 高韧性 Rust Agent 运行时（`laji-runtime`）
 - **永不静默卡死**：独立 OS 线程 + DB 双层 Stall Watchdog、`catch_unwind` 异常兜底。
 - **流式断流续写（`stream_cut`）**：网关/网络中途掐断时保留已输出正文与工具调用，在可配置时间窗内指数退避续写或自动切换 Fallback 模型。
