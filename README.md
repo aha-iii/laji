@@ -161,9 +161,37 @@
 | ![终端皮肤](docs/assets/skins/02-terminal-skin.jpg) | ![悠悠 DIY 皮肤](docs/assets/skins/03-yoyo-diy-skin.jpg) |
 
 <details>
-<summary>展开查看默认暗色主题与右上角一键换装面板</summary>
+<summary>展开查看桌面端一键换肤面板（默认暗色）</summary>
 
 ![工作台皮肤一键换装面板](docs/assets/skins/01-skin-switcher.png)
+
+</details>
+
+### 多工作台一键变身 & 造梦 AI（文生图 · 文生视频 · 图生视频 · 视频生视频）
+
+Laji 不止是一个编码工具，更是一个 **可一键变身的多工作台底座**（编码工作台 ↔ 造梦 AI ↔ 游戏制作等独立领域工作台）：
+
+- **节点式无限画布**：支持 **文本 → 图片（文生图）→ 视频（文生视频 / 图生视频）→ 动作控制/转绘（视频生视频）** 可视化串联。
+- **短剧六阶段工业化流水线**：`01 设定 → 02 资产（角色多造型 + 台词声线）→ 03 剧本 → 04 分镜（多版本对比 + 首尾帧）→ 05 批量生成（480P/720P/1080P + 角色一致性 + 镜间接力）→ 06 后期时间线`。
+
+| 多工作台一键变身（编码 / 造梦 AI / 游戏制作） | 节点式无限画布（文生图 → 图生视频 → 视频生视频） |
+|---|---|
+| ![多工作台一键变身](docs/assets/studio/01-workbench-morph-switcher.jpg) | ![节点式无限画布](docs/assets/studio/03-infinite-canvas-pipeline.jpg) |
+
+| 角色造型与台词声线资产库（一致性保障） | 批量出片队列（480P/720P/1080P · 镜间接力） |
+|---|---|
+| ![角色与声线资产库](docs/assets/studio/04-character-voice-assets.jpg) | ![批量出片队列](docs/assets/studio/06-batch-render-queue.jpg) |
+
+<details>
+<summary>展开查看造梦 AI 创作首页、多版本分镜面板与媒体资产库</summary>
+
+| 造梦 AI 创作首页（对话 / 上传剧本 / 转绘 / 画布） | 多版本分镜故事板与成片时间线 |
+|---|---|
+| ![造梦AI创作首页](docs/assets/studio/02-studio-home.jpg) | ![多版本分镜面板](docs/assets/studio/05-storyboard-versions.jpg) |
+
+| 多模态生成资产库（图片 / 视频 / 音频统一管理） |
+|---|
+| ![媒体资产库](docs/assets/studio/07-media-assets-library.jpg) |
 
 </details>
 
