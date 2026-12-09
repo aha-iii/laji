@@ -31,14 +31,18 @@ pub fn memory_section(workspace: &Path, global: Option<&Path>, max_chars: usize)
     }
     let header = "# Memory (facts recorded by earlier runs and the user; verify if in doubt)\n\n";
     let full = format!("{header}{}", parts.join("\n\n"));
-    if full.len() <= max_chars {
+    if full.chars().count() <= max_chars {
         return Some(full);
     }
     let marker = "\n… (memory truncated: context budget; `laji memory show` prints the full file)";
-    let mut cut = max_chars.saturating_sub(marker.len()).max(header.len());
-    while cut > 0 && !full.is_char_boundary(cut) {
-        cut -= 1;
-    }
+    let keep_chars = max_chars
+        .saturating_sub(marker.chars().count())
+        .max(header.chars().count());
+    let cut = full
+        .char_indices()
+        .nth(keep_chars)
+        .map(|(idx, _)| idx)
+        .unwrap_or(full.len());
     Some(format!("{}{marker}", &full[..cut]))
 }
 
@@ -73,5 +77,17 @@ mod tests {
         let tight = memory_section(tmp.path(), Some(&global), 130).unwrap();
         assert!(tight.contains("truncated"));
         assert!(memory_section(tmp.path(), Some(&global), 0).is_none());
+    }
+
+    #[test]
+    fn cjk_budget_counts_chars_not_utf8_bytes() {
+        let tmp = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(tmp.path().join(".laji")).unwrap();
+        // 100 个汉字 = 300 字节；预算 250 字符应完整保留而非按字节误截断。
+        let line = format!("- [2026-12-09] {}\n", "汉".repeat(100));
+        std::fs::write(tmp.path().join(".laji/memory.md"), &line).unwrap();
+        let s = memory_section(tmp.path(), None, 250).unwrap();
+        assert!(!s.contains("truncated"), "should fit in char budget: {s}");
+        assert!(s.contains(&"汉".repeat(100)));
     }
 }

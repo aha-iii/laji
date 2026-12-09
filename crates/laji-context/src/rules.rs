@@ -110,17 +110,19 @@ fn merge_rule_chunks(chunks: Vec<RuleChunk>, max_chars: usize) -> Option<String>
     let mut remaining = max_chars;
     for c in chunks {
         let header = format!("<!-- source: {} -->\n", c.source.display());
-        if remaining <= header.len() + 64 {
+        let header_chars = header.chars().count();
+        if remaining <= header_chars + 64 {
             out.push_str("\n<!-- further rule files omitted: context budget exhausted -->");
             break;
         }
-        remaining -= header.len();
+        remaining -= header_chars;
         out.push_str(&header);
-        if c.content.len() <= remaining {
-            remaining -= c.content.len();
+        let content_chars = c.content.chars().count();
+        if content_chars <= remaining {
+            remaining -= content_chars;
             out.push_str(&c.content);
         } else {
-            let cut = floor_char_boundary(&c.content, remaining);
+            let cut = byte_index_of_char(&c.content, remaining);
             out.push_str(&c.content[..cut]);
             out.push_str("\n<!-- truncated: context budget exhausted -->");
             remaining = 0;
@@ -128,6 +130,13 @@ fn merge_rule_chunks(chunks: Vec<RuleChunk>, max_chars: usize) -> Option<String>
         out.push_str("\n\n");
     }
     Some(out.trim_end().to_string())
+}
+
+fn byte_index_of_char(s: &str, max_chars: usize) -> usize {
+    s.char_indices()
+        .nth(max_chars)
+        .map(|(idx, _)| idx)
+        .unwrap_or(s.len())
 }
 
 /// 拆出 `---\n...\n---` front matter；无 front matter 时 front 为空串。
@@ -148,14 +157,6 @@ fn split_front_matter(raw: &str) -> (&str, &str) {
     let front = &rest[..end];
     let body = &rest[end + 4..];
     (front, body)
-}
-
-fn floor_char_boundary(s: &str, mut i: usize) -> usize {
-    i = i.min(s.len());
-    while i > 0 && !s.is_char_boundary(i) {
-        i -= 1;
-    }
-    i
 }
 
 #[cfg(test)]

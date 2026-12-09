@@ -1580,7 +1580,7 @@ impl Default for ContextSection {
             slim_tool_schema: true,
             prompt_phase_split: true,
             text_only_after_terminal_tool: true,
-            compact_send_tool_schemas: false,
+            compact_send_tool_schemas: true,
             pre_query_maintenance: true,
             pre_query_tool_compress: PreQueryToolCompress::Pressure,
             pre_query_compact_history_tokens: 0,

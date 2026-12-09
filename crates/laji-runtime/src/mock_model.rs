@@ -413,6 +413,9 @@ args = ["{marker_toml}"]
     /// 这条链路断过一次（生产库 1519 次抽取全部 `facts_extracted: 0`），所以用请求本身押住。
     #[tokio::test]
     async fn terminal_fact_extract_asks_the_model_with_its_own_system_prompt() {
+        let mut policy = laji_memory::MemoryPolicy::default();
+        // 单轮测试：修复 `[Context]` 不再被误计为用户消息后，显式把门槛设为 1 覆盖单轮抽取路径。
+        policy.fact_extract.min_user_messages = 1;
         let h = harness_full_with_policy(
             vec![
                 vec![MockStep::Text("记下了：这个仓库用 SQLite 存会话。".into())],
@@ -425,7 +428,7 @@ args = ["{marker_toml}"]
             laji_core::RuntimeSection::default(),
             laji_core::ModelRouter::default(),
             false,
-            laji_memory::MemoryPolicy::default(),
+            policy,
         );
         let run = h
             .exec

@@ -96,7 +96,7 @@ pub fn render(workspace: &Path, open_files: &[String], budget_chars: usize) -> S
         }
         let text = String::from_utf8_lossy(&bytes);
         let skeleton = skeleton(&text, cap);
-        remaining = remaining.saturating_sub(skeleton.len());
+        remaining = remaining.saturating_sub(skeleton.chars().count());
         out.push_str(&format!(
             "## `{f}` ({} lines; skeleton — `LINE|text`)\n{skeleton}\n",
             text.lines().count()
@@ -108,6 +108,7 @@ pub fn render(workspace: &Path, open_files: &[String], budget_chars: usize) -> S
 /// 头部 + 签名行，带行号；总长不超过 `cap`。
 pub fn skeleton(text: &str, cap: usize) -> String {
     let mut out = String::new();
+    let mut out_chars = 0usize;
     let mut sig_count = 0usize;
     let mut last_emitted = 0usize;
     for (i, raw) in text.lines().enumerate() {
@@ -129,11 +130,13 @@ pub fn skeleton(text: &str, cap: usize) -> String {
         } else {
             format!("{n}|{shown}\n")
         };
-        if out.len() + line.len() > cap {
+        let line_chars = line.chars().count();
+        if out_chars + line_chars > cap {
             out.push_str("… (truncated: open-files budget)\n");
             break;
         }
         out.push_str(&line);
+        out_chars += line_chars;
         last_emitted = n;
     }
     out.trim_end().to_string()

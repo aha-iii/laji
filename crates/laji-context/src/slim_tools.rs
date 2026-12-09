@@ -18,6 +18,7 @@ const MAX_SELECTION_DESC_CHARS: usize = 220;
 const SELECTION_BUILTINS: &[&str] = &[
     "builtin:read_file",
     "builtin:read_tool_artifact",
+    "builtin:read_cleared_result",
     "builtin:list_dir",
     "builtin:glob",
     "builtin:grep",

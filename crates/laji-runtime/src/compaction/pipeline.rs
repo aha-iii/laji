@@ -752,9 +752,18 @@ async fn summarize_cache_aware(
     }
     cfg.temperature = Some(0.0);
     let mut req = prefix_messages.to_vec();
-    req.push(ChatMessage::user(format!(
-        "{COMPACTION_DIRECTIVE}\n\nOriginal task:\n{original_task}\n\nTranscript to compress:\n{transcript}"
-    )));
+    // `prefix_messages` 已包含完整的待压缩对话历史时，不再把整段 transcript 再拼一遍
+    // （避免输入 token 翻倍并破坏前缀缓存收益）；仅在无对话前缀（≤ 1 条）时附带 transcript。
+    let directive = if prefix_messages.len() > 1 {
+        format!(
+            "{COMPACTION_DIRECTIVE}\n\nOriginal task:\n{original_task}\n\nCompress the conversation above into the structured summary."
+        )
+    } else {
+        format!(
+            "{COMPACTION_DIRECTIVE}\n\nOriginal task:\n{original_task}\n\nTranscript to compress:\n{transcript}"
+        )
+    };
+    req.push(ChatMessage::user(directive));
     let mut stream = model.chat_stream(&req, tools, &cfg).await?;
     let mut out = String::new();
     let mut usage = None;
@@ -1036,6 +1045,11 @@ mod tests {
         assert!(req.len() > 2, "prefix + directive");
         assert_eq!(req[0].role, Role::System);
         assert!(req
+            .last()
+            .unwrap()
+            .content
+            .contains("Compress the conversation above"));
+        assert!(!req
             .last()
             .unwrap()
             .content

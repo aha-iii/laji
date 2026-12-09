@@ -102,6 +102,16 @@ Answer with JSON only: \
     )
 }
 
+/// 判断 `Role::User` 消息是否为运行时合成的上下文/任务状态/摘要注入（非真实用户发言）。
+fn is_synthetic_user_message(text: &str) -> bool {
+    text.starts_with("[Context]\n")
+        || text == "[Context]"
+        || text.starts_with("[Task state]\n")
+        || text == "[Task state]"
+        || text.starts_with("[Session summary")
+        || text.starts_with("[Conversation summary]")
+}
+
 /// 把对话裁成 prompt 里的 `transcript`，返回 `(文本, 用户消息条数)`。
 ///
 /// 保**尾部**：结论和纠正通常出现在后半段；超长对话丢掉最早的开场白比丢掉结尾好。
@@ -115,6 +125,9 @@ pub fn transcript_of(messages: &[ChatMessage], max_chars: usize) -> (String, usi
         }
         let speaker = match message.role {
             Role::User => {
+                if is_synthetic_user_message(text) {
+                    continue;
+                }
                 user_messages += 1;
                 "用户"
             }
@@ -598,5 +611,20 @@ mod tests {
             .await
             .unwrap();
         assert!(outcome.skipped.unwrap().contains("model error"));
+    }
+
+    #[test]
+    fn transcript_of_skips_synthetic_context_and_task_state_user_messages() {
+        let messages = vec![
+            msg(Role::User, "[Context]\nWorkspace: /repo\nBranch: main"),
+            msg(Role::User, "[Task state]\n- todo 1"),
+            msg(Role::User, "真正的用户消息"),
+            msg(Role::Assistant, "收到"),
+        ];
+        let (transcript, user_count) = transcript_of(&messages, 4000);
+        assert_eq!(user_count, 1);
+        assert!(!transcript.contains("[Context]"));
+        assert!(!transcript.contains("[Task state]"));
+        assert!(transcript.contains("真正的用户消息"));
     }
 }

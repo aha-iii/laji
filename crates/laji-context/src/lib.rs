@@ -268,9 +268,10 @@ pub fn build_prompt_envelope(
     };
     // 伙伴面：**整份**词面由 `laji_system_prompt::companion` 产出，不经过 profile / slot /
     // contributor 组装，也不接受插件 section。它要的是「一只宠物」，不是「某个面 + 一句人设」。
+    let mut companion_now: Option<String> = None;
     let static_text = if companion {
         let persona_text = persona::workspace_persona(workspace);
-        // 「现在」：她要能把「11 月 1 号」换算成摘要里的「3 天前」，否则只能答不知道。
+        // 「现在」放到 dynamic_parts 而非 static_text：避免 `HH:MM` 每分钟变化击穿静态 system prompt 缓存。
         let now_local = {
             use chrono::{Datelike, Local, Timelike};
             let n = Local::now();
@@ -285,11 +286,12 @@ pub fn build_prompt_envelope(
                 n.minute()
             )
         };
+        companion_now = Some(now_local);
         laji_system_prompt::compose_companion(laji_system_prompt::CompanionPromptInput {
             tools,
             persona: persona_text.as_deref(),
             approval_mode: opts.approval_mode,
-            now_local: Some(&now_local),
+            now_local: None,
         })
     } else if let Some(composer) = &opts.system_prompt_composer {
         composer.compose_static(sp_input)
@@ -297,6 +299,9 @@ pub fn build_prompt_envelope(
         compose_static(sp_input)
     };
     static_parts.push(static_text);
+    if let Some(now_local) = companion_now {
+        dynamic_parts.push(format!("# 现在\n{now_local}"));
+    }
 
     if !opts.chat_policy.should_omit_environment(hints) && !companion {
         let env_minimal = opts.injection_mode == ContextInjectionMode::Lazy || chat;
@@ -932,7 +937,7 @@ fn render_snippets_body(snippets: &[Snippet], max_count: usize, cap: usize) -> S
             .enumerate()
             .map(|(i, l)| format!("{}|{l}\n", s.start_line as usize + i))
             .collect();
-        let block_len = header.len() + body.len();
+        let block_len = header.chars().count() + body.chars().count();
         if used + block_len > cap {
             if shown == 0 {
                 out.push_str(&format!(

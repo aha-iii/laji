@@ -270,7 +270,23 @@ pub fn effective_context_window(declared: u32, model_id: &str) -> u32 {
         return declared;
     }
     let id = model_id.to_ascii_lowercase();
-    if id.contains("claude") {
+    if id.contains("gemini-1.5")
+        || id.contains("gemini-2")
+        || id.contains("gemini-3")
+        || id.contains("gemini-4")
+        || id.contains("gpt-4.1")
+    {
+        1_000_000
+    } else if id.contains("gpt-5") {
+        400_000
+    } else if id.contains("claude")
+        || id.starts_with("o1")
+        || id.contains("/o1")
+        || id.starts_with("o3")
+        || id.contains("/o3")
+        || id.starts_with("o4")
+        || id.contains("/o4")
+    {
         200_000
     } else {
         128_000

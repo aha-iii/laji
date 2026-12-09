@@ -66,32 +66,30 @@ pub fn render(workspace: &Path, paths: &[String], file_cap: usize, total_cap: us
             continue;
         }
         let text = String::from_utf8_lossy(&bytes);
+        let text_chars = text.chars().count();
         let cap = file_cap.min(remaining);
-        let (body, truncated) = if text.len() > cap {
-            (&text[..floor_char_boundary(&text, cap)], true)
+        let (body, body_chars, truncated) = if text_chars > cap {
+            let cut = text
+                .char_indices()
+                .nth(cap)
+                .map(|(idx, _)| idx)
+                .unwrap_or(text.len());
+            (&text[..cut], cap, true)
         } else {
-            (&text[..], false)
+            (&text[..], text_chars, false)
         };
-        remaining -= body.len();
+        remaining -= body_chars;
         let lang = resolved.extension().and_then(|e| e.to_str()).unwrap_or("");
         out.push_str(&format!("\n## `{p}`\n```{lang}\n{body}\n```\n"));
         if truncated {
             out.push_str(&format!(
                 "[... truncated at {} of {} chars; use builtin:read_file with offset for the rest ...]\n",
-                body.len(),
-                text.len()
+                body_chars,
+                text_chars
             ));
         }
     }
     out.trim_end().to_string()
-}
-
-fn floor_char_boundary(s: &str, mut i: usize) -> usize {
-    i = i.min(s.len());
-    while i > 0 && !s.is_char_boundary(i) {
-        i -= 1;
-    }
-    i
 }
 
 #[cfg(test)]
