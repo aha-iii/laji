@@ -40,6 +40,7 @@
 - **桌面手（Computer Use）**：macOS 下通过轻量 Swift 辅助进程（`AXUIElement` 无障碍树 + `CGEvent`）直接识别并操作真实桌面应用界面。
 - **自动任务（Scheduled Tasks）**：支持周期（Cron）/ 按间隔 / 单次调度与生效日期窗，可按任务绑定独立工作区、权限档位（如 `Read-only` 只读巡检）与模型，内置研发巡检/安全公告/周报/早报模板，并支持触发日志与完整过程回放。
 - **桌面伴侣（Companion）**：独立浮窗与人格化交互，支持跨会话记忆回忆与日程陪伴。
+- **DIY 工作台皮肤（Workbench Skins）**：支持工作台一键换装与自定义皮肤包，从极客复古终端风（Terminal）到二次元壁纸/配色轮换（Sakura/Milk/Ink）无缝切换。
 
 ---
 
@@ -89,6 +90,21 @@
 | 技能市场（40+ 分类技能，支持自定义来源） | MCP 连接器（在线状态 / 暴露工具 / 日志 / 一键重连） |
 |---|---|
 | ![技能市场](docs/assets/skills-mcp/01-skills-hub.jpg) | ![MCP 连接器](docs/assets/skills-mcp/02-mcp-connectors.png) |
+
+### 工作台皮肤与 DIY 一键换装（Workbench Skins）
+
+工作台支持 **一键换肤、自定义背景图、背景轮换与皮肤插件扩展**——不仅能微调配色，还能整套重塑布局与交互氛围（如极客感拉满的 **Terminal 黑客终端风**、支持 `sakura / milk / ink` 多配色与壁纸轮换的 **悠悠定制皮肤**）。
+
+| 极客终端风皮肤（Terminal Skin，全界面命令行重塑） | 悠悠 DIY 皮肤（多配色 + 自定义壁纸轮换 + 角色陪伴） |
+|---|---|
+| ![终端皮肤](docs/assets/skins/02-terminal-skin.jpg) | ![悠悠 DIY 皮肤](docs/assets/skins/03-yoyo-diy-skin.jpg) |
+
+<details>
+<summary>展开查看默认暗色主题与右上角一键换装面板</summary>
+
+![工作台皮肤一键换装面板](docs/assets/skins/01-skin-switcher.png)
+
+</details>
 
 ### 2. 高韧性 Rust Agent 运行时（`laji-runtime`）
 - **永不静默卡死**：独立 OS 线程 + DB 双层 Stall Watchdog、`catch_unwind` 异常兜底。
