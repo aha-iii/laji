@@ -69,6 +69,21 @@
 |---|
 | ![全链路白盒可观测性](docs/assets/observability/01-session-trace-inspector.jpg) |
 
+### 沙箱隔离与安全治理中心（Security & Sandbox）
+
+提供 **6 大可视化安全面板**（权限与放行、文件与系统保护、脚本与自启、系统操作、网络与外部资源、数据与隐私），内置 **16 条系统目录 + 31 条凭据密钥 + 18 条自启钩子** 保护清单，结合 macOS Seatbelt / Linux `bwrap` / Docker 沙箱、DLP 脱敏与注入边界防护，并支持在对话输入框内随时热切换沙箱档位（工作区读写 / 仅可查看 / 完全权限）。
+
+| 安全中心（权限策略 · 隔离方式 · 放行规则） | 受保护路径清单（系统目录 / 凭据密钥 / 自启钩子） |
+|---|---|
+| ![安全中心权限与隔离](docs/assets/security/01-security-permissions.png) | ![受保护路径清单](docs/assets/security/02-protected-paths.png) |
+
+<details>
+<summary>展开查看对话内一键热切换沙箱权限档位</summary>
+
+![对话内切换沙箱档位](docs/assets/security/03-composer-sandbox-switch.jpg)
+
+</details>
+
 ### 自动任务（Scheduled Tasks）
 
 > 🎬 **[点击观看自动任务完整演示视频（MP4）](https://github.com/aha-iii/laji/releases/download/v2.2.0/scheduled-tasks-demo.mp4)**
