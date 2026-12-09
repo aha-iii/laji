@@ -126,6 +126,13 @@ pub trait SessionStore: Send + Sync {
     /// 非终态的 Run（daemon 重启后需自愈标记为 FAILED）。
     fn list_unfinished_runs(&self) -> AgentResult<Vec<RunRecord>>;
     fn append_event(&self, event: &StoredRunEvent) -> AgentResult<()>;
+    /// 批量追加事件（用于高频 `AssistantDelta` 聚合落盘，单事务减少 SQLite 锁争用）。
+    fn append_events_batch(&self, events: &[StoredRunEvent]) -> AgentResult<()> {
+        for ev in events {
+            self.append_event(ev)?;
+        }
+        Ok(())
+    }
     fn list_events(&self, run_id: &str, after_seq: u64) -> AgentResult<Vec<StoredRunEvent>>;
     /// 分页读取 `event_seq > after_seq` 的历史事件（按 seq 升序，至多 `limit` 条）。
     ///

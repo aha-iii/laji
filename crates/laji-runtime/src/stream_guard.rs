@@ -99,8 +99,26 @@ pub fn prepare_payload(payload: &mut run_event::Payload, limits: &StreamLimits) 
     shrink_to_event_budget(payload, limits, None);
 }
 
+/// 高频小 `AssistantDelta` 快速判定：明显远小于任何字段/事件/gRPC 上限时直接放行，
+/// 省去每次 token delta 的多次 JSON 序列化与 proto `encoded_len` 计算。
+fn is_small_safe_delta(event: &ProtoRunEvent, limits: &StreamLimits) -> bool {
+    let Some(run_event::Payload::AssistantDelta(d)) = event.payload.as_ref() else {
+        return false;
+    };
+    let len = d.text_delta.len();
+    // JSON 转义最坏膨胀 6 倍（全控制字符），保守要求 len * 6 + 256 仍远低于所有上限。
+    let conservative = len.saturating_mul(6).saturating_add(256);
+    len <= limits.max_string_field_bytes
+        && conservative <= limits.max_event_bytes
+        && conservative <= grpc_max_payload_bytes()
+        && conservative <= stream_send_cap_bytes()
+}
+
 /// 对完整 `RunEvent` 做 emit / StreamRun 发送前守卫（含 protobuf 线长硬顶）。
 pub fn prepare_proto_run_event(event: &mut ProtoRunEvent, limits: &StreamLimits) {
+    if is_small_safe_delta(event, limits) {
+        return;
+    }
     if let Some(mut payload) = event.payload.take() {
         clip_payload(&mut payload, limits);
         shrink_to_event_budget(
@@ -121,6 +139,9 @@ pub fn prepare_proto_run_event(event: &mut ProtoRunEvent, limits: &StreamLimits)
 
 /// StreamRun 发送前的最后一道硬闸：保证 protobuf 线长低于客户端 gRPC 16MiB 上限。
 pub fn clamp_proto_run_event_for_send(event: &mut ProtoRunEvent, limits: &StreamLimits) {
+    if is_small_safe_delta(event, limits) {
+        return;
+    }
     prepare_proto_run_event(event, limits);
     let cap = stream_send_cap_bytes();
     if event.encoded_len() <= cap {

@@ -148,9 +148,10 @@ impl SqliteStore {
             std::fs::create_dir_all(parent).map_err(|e| AgentError::Store(e.to_string()))?;
         }
         let conn = Connection::open(path).map_err(|e| AgentError::Store(e.to_string()))?;
-        // WAL：daemon 写、CLI 未来直读时互不阻塞；busy_timeout 防止瞬时锁冲突直接报错。
+        // WAL + synchronous=NORMAL：SQLite WAL 模式官方推荐组合，进程崩溃安全且避免每条
+        // AssistantDelta 触发一次 fsync；busy_timeout 防止瞬时锁冲突直接报错。
         conn.execute_batch(
-            "PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000; PRAGMA foreign_keys=ON;",
+            "PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA busy_timeout=5000; PRAGMA foreign_keys=ON;",
         )
         .map_err(|e| AgentError::Store(e.to_string()))?;
         // 打开时把上一轮残留的 WAL 并回主库（TRUNCATE，不是被动检查点）。
@@ -857,17 +858,47 @@ impl SessionStore for SqliteStore {
 
     fn append_event(&self, event: &StoredRunEvent) -> AgentResult<()> {
         let conn = self.lock()?;
-        conn.execute(
-            "INSERT INTO run_events (run_id, event_seq, timestamp_ms, payload_json) VALUES (?1, ?2, ?3, ?4)",
-            params![
-                event.run_id,
-                event.event_seq as i64,
-                event.timestamp_ms,
-                event.payload_json,
-            ],
-        )
+        let mut stmt = conn
+            .prepare_cached(
+                "INSERT INTO run_events (run_id, event_seq, timestamp_ms, payload_json) VALUES (?1, ?2, ?3, ?4)",
+            )
+            .map_err(store_err)?;
+        stmt.execute(params![
+            event.run_id,
+            event.event_seq as i64,
+            event.timestamp_ms,
+            event.payload_json,
+        ])
         .map_err(store_err)?;
         Ok(())
+    }
+
+    fn append_events_batch(&self, events: &[StoredRunEvent]) -> AgentResult<()> {
+        if events.is_empty() {
+            return Ok(());
+        }
+        if events.len() == 1 {
+            return self.append_event(&events[0]);
+        }
+        let mut conn = self.lock()?;
+        let tx = conn.transaction().map_err(store_err)?;
+        {
+            let mut stmt = tx
+                .prepare_cached(
+                    "INSERT INTO run_events (run_id, event_seq, timestamp_ms, payload_json) VALUES (?1, ?2, ?3, ?4)",
+                )
+                .map_err(store_err)?;
+            for event in events {
+                stmt.execute(params![
+                    event.run_id,
+                    event.event_seq as i64,
+                    event.timestamp_ms,
+                    event.payload_json,
+                ])
+                .map_err(store_err)?;
+            }
+        }
+        tx.commit().map_err(store_err)
     }
 
     fn list_events(&self, run_id: &str, after_seq: u64) -> AgentResult<Vec<StoredRunEvent>> {
@@ -944,20 +975,33 @@ impl SessionStore for SqliteStore {
     }
 
     fn replace_messages(&self, run_id: &str, messages: &[ChatMessage]) -> AgentResult<()> {
+        // 先在锁外完成 JSON 序列化，避免长会话持全局 SQLite Mutex 做 CPU 序列化。
+        let encoded: Vec<(&'static str, String)> = messages
+            .iter()
+            .map(|msg| Ok((role_str(&msg.role), serde_json::to_string(msg).map_err(store_err)?)))
+            .collect::<AgentResult<_>>()?;
         let mut conn = self.lock()?;
         let tx = conn.transaction().map_err(store_err)?;
-        tx.execute(
-            "DELETE FROM run_messages WHERE run_id = ?1",
-            params![run_id],
-        )
-        .map_err(store_err)?;
-        for (idx, msg) in messages.iter().enumerate() {
-            let json = serde_json::to_string(msg).map_err(store_err)?;
-            tx.execute(
-                "INSERT INTO run_messages (run_id, msg_index, role, content_json) VALUES (?1, ?2, ?3, ?4)",
-                params![run_id, idx as i64, role_str(&msg.role), json],
-            )
-            .map_err(store_err)?;
+        {
+            let mut del = tx
+                .prepare_cached("DELETE FROM run_messages WHERE run_id = ?1 AND msg_index >= ?2")
+                .map_err(store_err)?;
+            del.execute(params![run_id, encoded.len() as i64])
+                .map_err(store_err)?;
+            let mut upsert = tx
+                .prepare_cached(
+                    "INSERT INTO run_messages (run_id, msg_index, role, content_json) \
+                     VALUES (?1, ?2, ?3, ?4) \
+                     ON CONFLICT(run_id, msg_index) DO UPDATE \
+                     SET role = excluded.role, content_json = excluded.content_json \
+                     WHERE role != excluded.role OR content_json != excluded.content_json",
+                )
+                .map_err(store_err)?;
+            for (idx, (role, json)) in encoded.iter().enumerate() {
+                upsert
+                    .execute(params![run_id, idx as i64, *role, json])
+                    .map_err(store_err)?;
+            }
         }
         tx.commit().map_err(store_err)
     }

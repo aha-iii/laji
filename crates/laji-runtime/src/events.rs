@@ -25,9 +25,7 @@ use serde_json::json;
 use tokio::sync::{broadcast, RwLock};
 
 use crate::audit::AuditLog;
-use crate::stream_guard::{
-    clamp_proto_run_event_for_send, prepare_payload, prepare_proto_run_event,
-};
+use crate::stream_guard::clamp_proto_run_event_for_send;
 
 pub type EventSender = broadcast::Sender<ProtoRunEvent>;
 
@@ -60,6 +58,10 @@ impl EventBus {
     }
 }
 
+/// `AssistantDelta` 批量落盘阈值：既大幅减少 SQLite 锁与事务次数，又保证断电/回放延迟 ≤ 150ms。
+const DELTA_BATCH_MAX_EVENTS: usize = 32;
+const DELTA_BATCH_MAX_AGE: std::time::Duration = std::time::Duration::from_millis(150);
+
 /// 追加 event 到 store 并 broadcast；`event_seq` 单调递增。
 ///
 /// 一个 Run 只能存在一个写入器；通过 [`RunEventWriter::open`] 从 store 续号，
@@ -73,6 +75,9 @@ pub struct RunEventWriter {
     stream_limits: StreamLimits,
     /// emit 成功后异步 fan-out；插件只读，不能改 seq。
     subscribers: Option<Arc<EventSubscriberRegistry>>,
+    /// 待批量写入 SQLite 的高频 `AssistantDelta`；非 delta 事件、阈值或 Drop 时统一落盘。
+    pending_deltas: Vec<StoredRunEvent>,
+    pending_since: Option<std::time::Instant>,
 }
 
 impl RunEventWriter {
@@ -105,7 +110,19 @@ impl RunEventWriter {
             seq,
             stream_limits,
             subscribers,
+            pending_deltas: Vec::new(),
+            pending_since: None,
         })
+    }
+
+    /// 强制把缓冲中的 `AssistantDelta` 批量落盘到 SQLite。
+    pub fn flush(&mut self) -> AgentResult<()> {
+        if self.pending_deltas.is_empty() {
+            return Ok(());
+        }
+        let batch = std::mem::take(&mut self.pending_deltas);
+        self.pending_since = None;
+        self.store.append_events_batch(&batch)
     }
 
     fn now_ms() -> i64 {
@@ -115,10 +132,9 @@ impl RunEventWriter {
             .unwrap_or(0)
     }
 
-    pub async fn emit(&mut self, mut payload: run_event::Payload) -> AgentResult<u64> {
+    pub async fn emit(&mut self, payload: run_event::Payload) -> AgentResult<u64> {
         // 事件 = 进度：刷新假死看门狗的心跳（内部节流，快速路径只碰原子量）。
         crate::watchdog::touch(&self.run_id);
-        prepare_payload(&mut payload, &self.stream_limits);
         self.seq += 1;
         let mut event = ProtoRunEvent {
             run_id: self.run_id.clone(),
@@ -126,14 +142,32 @@ impl RunEventWriter {
             timestamp_ms: Self::now_ms(),
             payload: Some(payload),
         };
-        prepare_proto_run_event(&mut event, &self.stream_limits);
+        // 单次守卫（含字段裁剪、事件字节预算与 gRPC 16MiB 线长硬顶），避免对每个 token
+        // 重复跑 3 遍序列化与克隆。
         clamp_proto_run_event_for_send(&mut event, &self.stream_limits);
-        self.store.append_event(&StoredRunEvent {
+        let is_delta = matches!(event.payload, Some(run_event::Payload::AssistantDelta(_)));
+        let stored = StoredRunEvent {
             run_id: self.run_id.clone(),
             event_seq: self.seq,
             timestamp_ms: event.timestamp_ms,
             payload_json: proto_payload_to_json(&event),
-        })?;
+        };
+        if is_delta {
+            if self.pending_deltas.is_empty() {
+                self.pending_since = Some(std::time::Instant::now());
+            }
+            self.pending_deltas.push(stored);
+            let age_exceeded = self
+                .pending_since
+                .is_some_and(|t| t.elapsed() >= DELTA_BATCH_MAX_AGE);
+            if self.pending_deltas.len() >= DELTA_BATCH_MAX_EVENTS || age_exceeded {
+                self.flush()?;
+            }
+        } else {
+            // 非 delta 事件先冲刷已缓冲的 delta，保持 DB 内 event_seq 严格单调与即时可见。
+            self.flush()?;
+            self.store.append_event(&stored)?;
+        }
         if let Some(a) = &self.audit {
             a.record(&event);
         }
@@ -159,6 +193,12 @@ impl RunEventWriter {
         }))
         .await?;
         Ok(())
+    }
+}
+
+impl Drop for RunEventWriter {
+    fn drop(&mut self) {
+        let _ = self.flush();
     }
 }
 
