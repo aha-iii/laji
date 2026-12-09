@@ -38,7 +38,24 @@
 - **编码与工程化**：内置 4 级模糊匹配 `apply_patch`、多文件原子 `edit_files` 事务、集成 Monaco 文件/Diff 审查面板与原生终端；所有文件改动自动生成可反悔 Checkpoint。
 - **造梦 AI（Studio）**：专为长视频与 AI 短剧打造的创作工作流——分集/分镜管理、角色与场景资产绑定、参考声线槽（Ref2VA）、本地 MLX 视频生成与显存预算自动分段、RIFE/超分后处理与成片时间线拼接。
 - **桌面手（Computer Use）**：macOS 下通过轻量 Swift 辅助进程（`AXUIElement` 无障碍树 + `CGEvent`）直接识别并操作真实桌面应用界面。
+- **自动任务（Scheduled Tasks）**：支持周期（Cron）/ 按间隔 / 单次调度与生效日期窗，可按任务绑定独立工作区、权限档位（如 `Read-only` 只读巡检）与模型，内置研发巡检/安全公告/周报/早报模板，并支持触发日志与完整过程回放。
 - **桌面伴侣（Companion）**：独立浮窗与人格化交互，支持跨会话记忆回忆与日程陪伴。
+
+---
+
+## 功能实景与演示
+
+### 自动任务（Scheduled Tasks）
+
+> 🎬 **[点击观看自动任务完整演示视频（MP4）](https://github.com/aha-iii/laji/releases/download/v2.2.0/scheduled-tasks-demo.mp4)**
+
+| 新建自动任务（工作区 / 只读权限 / Cron 调度） | 任务管理与高频内置模板 |
+|---|---|
+| ![新建自动任务](docs/assets/scheduled-tasks/01-create-task.png) | ![自动任务列表与模板](docs/assets/scheduled-tasks/02-task-list-templates.png) |
+
+| 触发日志与状态追踪 | 完整过程回放（Think / 工具调用 / Token 统计） |
+|---|---|
+| ![任务日志](docs/assets/scheduled-tasks/03-task-logs.png) | ![任务回放详情](docs/assets/scheduled-tasks/04-task-replay.png) |
 
 ### 2. 高韧性 Rust Agent 运行时（`laji-runtime`）
 - **永不静默卡死**：独立 OS 线程 + DB 双层 Stall Watchdog、`catch_unwind` 异常兜底。
