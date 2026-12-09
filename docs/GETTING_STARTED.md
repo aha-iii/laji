@@ -1,7 +1,7 @@
 # 安装与调试指南
 
 从零把 daemon 与 CLI 跑起来，以及跑不起来时按顺序看哪里。桌面客户端见
-`apps/laji-agent/README.md`、`apps/desktop/README.md`。
+[apps/laji-agent/README.md](../apps/laji-agent/README.md)。
 
 ## 前置条件
 

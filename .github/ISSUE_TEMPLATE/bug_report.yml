@@ -1,0 +1,26 @@
+name: Bug Report
+description: 报告 Bug 或异常行为
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: 问题描述
+      description: 清晰描述发生了什么，以及你期望的行为是什么。
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: 复现步骤
+      description: 命令、配置片段（请务必脱敏 API Key）或操作步骤。
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: 运行环境
+      placeholder: "例如: macOS 15 arm64 / Ubuntu 24.04 / Windows 11, Rust 1.92.0"
+    validations:
+      required: true

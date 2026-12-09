@@ -68,8 +68,7 @@ ACL 控制，不校验 token。
 | 扩展 | `laji-plugin` | `laji.plugin.toml` manifest 解析与本地插件目录 |
 | 扩展聚合 | `laji-extensions` | `ExtensionRegistry`：把插件钩子聚合给 runtime |
 | 专家 | `laji-expert` | 专家能力包：persona + tools + MCP + skills 的解析 |
-| 存储 | `laji-store` | `SessionStore` 的 SQLite 实现，唯一持有 DDL（迁移从 `migrations/` 嵌入） |
-| 索引 | `laji-index` | tree-sitter 分块 + BM25 + 符号表 + 可选向量，写 `index.db` |
+| 存储 | `laji-store` | `SessionStore` 的 SQLite 实现（WAL + `synchronous=NORMAL`），唯一持有 DDL（迁移从 `migrations/` 嵌入） |
 | 评测 | `laji-eval` | 进程内跑 fixture，聚合通过率 / token / 耗时 |
 | 集成 | `laji-mens0` | 与 mens0 的进程内适配 |
 
@@ -117,8 +116,7 @@ DeepSeek / Qwen / Groq / Gemini / Ollama / vLLM 走同一适配器，差异由 `
 
 ## 安全与审批
 
-`laji-security` 与 `laji-policy` 是两层：前者判断动作本身危不危险（保护区、硬拒、供应链、
-出网），后者按审批模式与配置规则决定放行、需审批还是拒绝。`laji-policy` 的决策顺序：
+`laji-security` 与 `laji-policy` 是两层：前者包含 8 级安全闸门（保护区、硬拒、供应链、出网、删除预算等）、DLP 秘钥脱敏与外部内容 Prompt Injection 边界防护；后者按审批模式与配置规则决定放行、需审批还是拒绝。`laji-policy` 的决策顺序：
 
 1. 硬 denylist（明显破坏性的 shell 模式），任何模式都拒绝，配置不可解除；
 2. 配置 `deny` 规则；

@@ -12,7 +12,7 @@
 // `PolicyGate.check(...)` 与档位门控属性；helper 的 opWrite（focus/activate、
 // via=cursor、keyboard_policy=activate）与 taskcore 的 BadgeOverlay.show() 在接入点
 // 各加一行 `PolicyGate.check(...)` / `guard FocusPolicy.shared.canShowBadge` 即可，
-// 具体位置见 docs/cu-round2.part-B.md 第 4 节。
+// 具体位置见 docs/internal/computer-use/cu-round2.part-B.md 第 4 节。
 
 import Foundation
 import AppKit

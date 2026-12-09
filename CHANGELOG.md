@@ -1,0 +1,49 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+## [Unreleased]
+
+### Security
+- Wired macOS `/usr/bin/sandbox-exec` execution in `run_terminal` with real Seatbelt availability probing (`macos_seatbelt.rs`).
+- Re-evaluate `ChainedGovernanceEngine` after `PreToolUse` `ModifyArgs` hooks and fire `PreToolUse`/`PostToolUse` on parallel read batches.
+- Wired `AuditLogSecuritySink` onto the primary governance engine across boot and config hot-reload.
+- Added zero-dependency DLP secret redaction (`laji-security::redact`) for audit logs and `run_terminal`/`web_fetch`/`mcp:*` outputs.
+- Added `<untrusted_external_content>` boundary & prompt-injection detection (`laji-security::prompt_guard`).
+- Hardened Linux `bwrap` (`--unshare-pid`, `--unshare-ipc`, `--die-with-parent`, conditional `--unshare-net`) and Docker subagent containers (`--cap-drop=ALL`, `no-new-privileges`, `pids/memory` limits, default `--network=none`).
+- Blocked IPv6 ULA (`fc00::/7`) and link-local (`fe80::/10`) addresses in `web_fetch` SSRF validation.
+
+### Performance & Context
+- Added rolling `cache_control: ephemeral` history breakpoint and full extended thinking (`signature_delta` / `redacted_thinking`) round-trip for Anthropic Messages API.
+- Added `max_completion_tokens` and `prompt_cache_key` support for OpenAI reasoning models.
+- Enabled SQLite `PRAGMA synchronous=NORMAL`, batched `AssistantDelta` persistence (`32` events / `150ms`), lock-free JSON serialization in `replace_messages`, and O(1) small-delta fast path in `stream_guard`.
+- Fixed UTF-8 byte vs. Unicode char budget truncation across context renderers (`rules`, `attachments`, `memory`, `open_files`, `snippets`).
+- Fixed `MemoryMode::Off` post-run write leaks and filtered synthetic `[Context]`/`[Task state]` messages in `memory_extract`.
+- Enabled parallel I/O for explore read batches and pooled `reqwest::Client` instances for web tools.
+
+### Engineering & CI
+- Added `.github/workflows/ci.yml` for automated Rust and TypeScript checks on push/PR.
+- Fixed `scripts/check-crate-deps.sh` to ignore `[dev-dependencies]`.
+- Canonicalized workspace roots in `resolve_in_workspace` for macOS symlinked temp directories.
+- Removed deprecated `crates/laji-index` from workspace members and pruned unused crate dependencies.
+- Reorganized repository documentation (`README.md`, `CONTRIBUTING.md`, `SECURITY.md`, `CHANGELOG.md`, `docs/GETTING_STARTED.md`).
+
+---
+
+## [2.2.0] - 2026-12-07
+
+### Added
+- **Studio Creative Mode**: Integrated `studio-generate` (MLX video + image generation), budget-aware segment splitting, keyframe/concat/reframe post-processing, and `studio-media` protocol into `apps/laji-agent`.
+- **Stream Cut Recovery**: Mid-stream SSE cut detection (`stream_cut:`) with per-run retry budget (`stream_cut_window_secs`) and fallback escalation.
+- **Desktop Computer Use**: Added `builtin:computer_use` (`laji-cu` macOS Accessibility/CGEvent helper).
+- **Skill Packs & UI**: Added frontend-design, data-visualization, slide-deck, storyboard-video skills, and session context panel.
+
+### Fixed
+- Fixed `node-pty` `spawn-helper` executable bit in `after-pack.cjs`.
+- Unified approval toast styling and `buildApprovalHarnessModel` across windows.
+
+---
+
+## [2.1.2] - 2026-12-02
+
+- Initial public source release: Rust daemon (`laji-host`), CLI (`laji`), Electron desktop clients, `laji-eval` deterministic replay harness, `mens0` embedded memory, and MCP client (`stdio` + Streamable HTTP).
