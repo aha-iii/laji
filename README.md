@@ -82,6 +82,14 @@
 
 </details>
 
+### 技能市场与 MCP 连接器（Skills Hub & MCP Connectors）
+
+内置 **40+ 精选技能包**（覆盖开发调试、文档表格、数据可视化、前端设计、多媒体处理等，支持自定义技能源与一键安装）以及可视化 **MCP 连接器管理面板**（支持 MCP `2025-03-26`、`stdio` / Streamable HTTP、OAuth 2.1 PKCE 鉴权、工具在线状态、日志查看与一键重连）。
+
+| 技能市场（40+ 分类技能，支持自定义来源） | MCP 连接器（在线状态 / 暴露工具 / 日志 / 一键重连） |
+|---|---|
+| ![技能市场](docs/assets/skills-mcp/01-skills-hub.jpg) | ![MCP 连接器](docs/assets/skills-mcp/02-mcp-connectors.png) |
+
 ### 2. 高韧性 Rust Agent 运行时（`laji-runtime`）
 - **永不静默卡死**：独立 OS 线程 + DB 双层 Stall Watchdog、`catch_unwind` 异常兜底。
 - **流式断流续写（`stream_cut`）**：网关/网络中途掐断时保留已输出正文与工具调用，在可配置时间窗内指数退避续写或自动切换 Fallback 模型。
