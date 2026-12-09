@@ -1,8 +1,10 @@
 <div align="center">
 
+<img src="docs/assets/logo.png" width="96" alt="Laji Agent Logo" />
+
 # Laji Agent
 
-**本地优先（Local-First）的下一代 AI 编码与多模态 Agent 桌面工作台**  
+**下一代全能型 AI 编码与多模态 Agent 桌面工作台**  
 Rust 高性能内核 · 图谱长记忆 · 多智能体协同 · 全链路白盒可观测 · 沙箱安全 · 多工作台一键变身
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
