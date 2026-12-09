@@ -1,46 +1,58 @@
+<div align="center">
+
 # Laji Agent
+
+**本地优先（Local-First）的全能型 AI Agent 桌面工作台**  
+编码开发 · 造梦 AI 短剧/视频创作 · 桌面操控（Computer Use）· 图谱长记忆 · 开放插件生态
 
 [![CI](https://github.com/aha-iii/laji/actions/workflows/ci.yml/badge.svg)](https://github.com/aha-iii/laji/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Rust](https://img.shields.io/badge/Rust-1.92%2B-orange.svg)](rust-toolchain.toml)
 
-**Laji** 是一个本地优先（Local-First）的开源 AI 编码与桌面 Agent 平台：由一个高性能 **Rust Daemon（`laji-host`）** 统一承载 Agent 循环、工具执行、沙箱治理、图谱记忆与状态持久化，CLI（`laji`）与桌面端（`Laji Agent`）通过私有 gRPC / C-ABI 与之通信。
+</div>
 
 ---
 
-## 核心特性
+![Laji Agent — 造梦 AI 短剧工作室预览](docs/assets/studio-preview.jpg)
 
-- **高韧性 Rust Agent 运行时**：流式 `stream_cut` 断流续写、双层假死 Watchdog、5 种隔离模式（`Handoff` / `Fork` / `Worktree` / `ForkWorktree` / `Docker`）的同步与后台 Subagent、Turn 边界策略热切换。
-- **可审计图谱记忆（`mens0`）**：内嵌 SQLite 语义 + 情景双路记忆、CJK 分词与 2-hop 实体图谱召回、90 天衰减再巩固、Run 结束自动事实抽取与写入门控。
-- **多模型自由路由与 Prompt Cache 优化**：原生支持 Anthropic Messages（含历史滚动 `cache_control` 断点与 Extended Thinking 签名回传）及 OpenAI 兼容协议（OpenAI / DeepSeek / Qwen / Gemini / Ollama / vLLM），支持多 Profile 与按阶段路由、自动 Fallback。
-- **纵深安全与 OS 级沙箱**：
-  - 8 级安全闸门（硬拒绝、自我保护、受保护路径、Shell 作用域、供应链、系统操作、出网、删除预算）+ Human-in-the-loop Diff 预览审批；
-  - Linux `bwrap`（`--die-with-parent` / `--unshare-pid` / `--unshare-ipc` / 条件 `--unshare-net`）、macOS `sandbox-exec`（Seatbelt）、Docker 容器加固隔离；
-  - 零依赖 **DLP 秘钥脱敏**（工具输出与审计日志）+ 外部网络/MCP **Prompt Injection 边界隔离** + SSRF 防护。
-- **事务编辑与可反悔 Checkpoint**：4 级模糊匹配 `apply_patch`、多文件原子 `edit_files` 事务、SHA-256 内容寻址 Checkpoint 与带 undo 的一键回滚。
-- **完备扩展生态**：MCP `2025-03-26`（stdio + Streamable HTTP + OAuth 2.1 PKCE + 热更新）、`laji.plugin.toml` 插件清单、外部脚本 Hooks、26+ 专家包与 40+ 技能包。
-- **确定性回放评测（`laji-eval`）**：进程内复用真实 `RunExecutor`，支持零 API 成本指纹校验回放与 p50 Token 回归门禁。
+大多数开源 Agent 只停留在「终端问答 + 改文件」，而 **Laji** 把 **高性能 Rust 内核（`laji-host`）** 与 **全功能桌面工作台（`Laji Agent`）** 合为一体：既能像一线 Coding Agent 一样做多文件事务重构、Subagent 并行拆解与沙箱终端执行，也能直接在工作台里完成 **造梦 AI 六阶段短剧出片**、**macOS 真实界面接管（Computer Use）** 与 **跨会话图谱记忆沉淀**。
 
 ---
 
-## 架构概览
+## 为什么选择 Laji？
 
-```text
-  CLI (apps/laji)        Desktop App (apps/laji-agent)
-         \                          /
-          +---- gRPC / C-ABI ------+
-                       |
-              laji-host (Rust Daemon)
-   +-------------------+-------------------+
-   |                   |                   |
-laji-runtime      laji-context        laji-security / policy
-(Loop/Subagent)   (L0-L4/Compaction)  (8 Gates / Sandbox / DLP)
-   |                   |                   |
-laji-model        laji-mens0          laji-tools / edit / mcp
-(Anthropic/OAI)   (Graph Memory)      (PatchSet / Checkpoint / MCP)
-```
+| 维度 | 传统 Coding CLI | **Laji Agent** |
+|---|---|---|
+| **产品形态** | 单一终端对话 | **Desktop 工作台 + CLI + 嵌入式代码面板 + 造梦创作室 + 桌面伴侣** |
+| **多模态创作** | 无或仅文本生图 | **造梦 AI（Studio）**：设定 → 资产 → 剧本 → 分镜 → 生成 → 后期 6 阶段闭环、角色卡/声线槽一致性、3D 导演台、本地 MLX 显存预算分段出片 |
+| **记忆系统** | 静态 `MEMORY.md` 拼接 | **内嵌 `mens0` 图谱记忆**：语义 + 情景双路 SQLite 存储、CJK 分词 + 2-hop 实体图谱召回、90 天衰减再巩固、Run 末自动抽取 |
+| **模型自由度** | 常强绑定单一厂商 | **完全模型中立**：Anthropic（含历史 Prompt Cache 与 Thinking 签名回传）、OpenAI、DeepSeek、Qwen、Gemini、Ollama / vLLM 自由切换与按阶段路由 |
+| **生态扩展** | 仅项目级配置或单一工具协议 | **14 类插件贡献位 + 26+ 专家团队 + 40+ 技能包 + MCP（`2025-03-26` + OAuth 2.1 PKCE）** |
+| **可观测与评测** | 黑盒执行 | **事件溯源 + SHA-256 事务 Checkpoint 一键反悔 + `laji-eval` 零成本确定性回放门禁** |
 
-详细分层、进程边界与 Run 生命周期见 [架构文档](docs/ARCHITECTURE.md)。
+---
+
+## 核心能力亮点
+
+### 1. 不止于编码的全能工作台
+- **编码与工程化**：内置 4 级模糊匹配 `apply_patch`、多文件原子 `edit_files` 事务、集成 Monaco 文件/Diff 审查面板与原生终端；所有文件改动自动生成可反悔 Checkpoint。
+- **造梦 AI（Studio）**：专为长视频与 AI 短剧打造的创作工作流——分集/分镜管理、角色与场景资产绑定、参考声线槽（Ref2VA）、本地 MLX 视频生成与显存预算自动分段、RIFE/超分后处理与成片时间线拼接。
+- **桌面手（Computer Use）**：macOS 下通过轻量 Swift 辅助进程（`AXUIElement` 无障碍树 + `CGEvent`）直接识别并操作真实桌面应用界面。
+- **桌面伴侣（Companion）**：独立浮窗与人格化交互，支持跨会话记忆回忆与日程陪伴。
+
+### 2. 高韧性 Rust Agent 运行时（`laji-runtime`）
+- **永不静默卡死**：独立 OS 线程 + DB 双层 Stall Watchdog、`catch_unwind` 异常兜底。
+- **流式断流续写（`stream_cut`）**：网关/网络中途掐断时保留已输出正文与工具调用，在可配置时间窗内指数退避续写或自动切换 Fallback 模型。
+- **灵活 Subagent 编排**：支持同步、异步后台（Detached）与运行时 Steer 纠偏，提供 `Handoff` / `Fork` / `Git Worktree` / `Docker` 5 种隔离模式。
+
+### 3. 真正会“记住”的图谱记忆（`mens0`）
+- 告别手动维护长篇提示词：默认内嵌 `mens0` 引擎，自动记录工程决策、偏好与情景摘要；
+- 召回时结合关键词、稀疏哈希与 2-hop 实体关系图，3 秒超时自动降级至高置信度置顶记忆，并同步导出人可读的 `.laji/memory.md`。
+
+### 4. 纵深安全与企业级边界
+- **8 级安全闸门（`laji-security`）**：出厂硬拒清单、Agent 自身防篡改、系统/凭据路径保护、Shell 作用域、供应链安装检测、提权拦截、外发与删除预算控制。
+- **OS 级隔离**：macOS `/usr/bin/sandbox-exec`（Seatbelt）、Linux `bwrap`（`--die-with-parent` / `--unshare-pid` / `--unshare-ipc` / 条件 `--unshare-net`）、Docker 容器最小权限隔离。
+- **DLP 脱敏 + 注入防护**：工具输出与审计日志自动剥离明文 API Key / Bearer Token / 私钥；外部网页与 MCP 返回内容强制包裹 `<untrusted_external_content>` 数据边界并检测 Prompt Injection。
 
 ---
 
@@ -50,64 +62,75 @@ laji-model        laji-mens0          laji-tools / edit / mcp
 
 - **Rust**：`1.92.0`（仓库根目录 [rust-toolchain.toml](rust-toolchain.toml) 已固定）
 - **protoc**：`protobuf-compiler`（构建 `laji-protocol` 所需）
-- **Node.js**：`>= 20.18`（仅构建 Electron 桌面端时需要；纯 CLI / daemon 无需 Node）
-- **ripgrep (`rg`)**：可选，推荐安装以加速 `builtin:grep`
+- **Node.js**：`>= 20.18`（仅构建 Electron 桌面端时需要；纯 CLI / Daemon 无需 Node）
+- **ripgrep (`rg`)**：可选，推荐安装以加速仓库全文检索
 
-### 1. 构建并运行 CLI + Daemon
+### 方式 A：运行 CLI + Daemon
 
 ```bash
+# 1. 编译 Rust CLI 与 Daemon
 cargo build --release -p laji -p laji-host
 
-export LAJI_API_KEY=sk-...        # 或 OPENAI_API_KEY / ANTHROPIC_API_KEY（不落盘）
+# 2. 配置模型 Key（仅从环境变量读取，不落盘）
+export LAJI_API_KEY=sk-...        # 或 OPENAI_API_KEY / ANTHROPIC_API_KEY
+
+# 3. 启动 Daemon 并执行任务
 ./target/release/laji daemon start
-./target/release/laji ping
+./target/release/laji run "总结这个仓库的核心架构" --workspace /path/to/repo
 
-# 单次任务（默认 ask 模式：写文件/执行命令前在终端确认）
-./target/release/laji run "summarize this repository" --workspace /path/to/repo
-
-# 自动放行 / 只读 / Plan 模式
-./target/release/laji run "fix the failing test" -y
-./target/release/laji run "explain the build pipeline" --read-only
-./target/release/laji run "refactor config loader" --plan
-
-# 交互式多轮 REPL
+# 常用模式：自动放行(-y) / 只读(--read-only) / 先出计划再执行(--plan) / 多轮对话(chat)
+./target/release/laji run "修复失败的单测" -y
+./target/release/laji run "重构配置加载模块" --plan
 ./target/release/laji chat --workspace /path/to/repo
 ```
 
-### 2. 常用管理命令
-
-```bash
-./target/release/laji tools                              # 查看 builtin 与 MCP 工具状态
-./target/release/laji runs list --limit 10               # 查看历史 Run
-./target/release/laji checkpoints list <run_id>          # 查看文件快照
-./target/release/laji checkpoints restore <checkpoint_id># 回滚改动（自动建 undo 快照）
-./target/release/laji memory show|edit|clear             # 查看/编辑项目记忆
-./target/release/laji daemon stop
-```
-
-### 3. 构建桌面端（可选）
+### 方式 B：构建并启动桌面端（Laji Agent + 造梦 AI）
 
 ```bash
 npm ci
-cd apps/laji-agent && npm run build
+cd apps/laji-agent
+npm run build
+npm start
 ```
 
-更多配置样例（多 Profile 路由、MCP Server、审批规则、上下文预算）与排障手册见 [安装与调试指南](docs/GETTING_STARTED.md) 与 [config/](config/)。
+### 常用管理与回滚命令
+
+```bash
+./target/release/laji tools                               # 查看内置工具与 MCP 在线状态
+./target/release/laji runs list --limit 10                # 查看历史 Run 与用量
+./target/release/laji checkpoints list <run_id>           # 查看文件修改快照
+./target/release/laji checkpoints restore <checkpoint_id> # 一键回滚改动（自动建 undo 快照）
+./target/release/laji memory show|edit|clear              # 查看/编辑项目记忆
+./target/release/laji daemon stop
+```
 
 ---
 
-## 测试与验证
+## 架构概览
+
+```text
+  CLI (apps/laji)        Desktop App (apps/laji-agent: 工作台 · 造梦AI · 伴侣)
+         \                                      /
+          +---------- 私有 gRPC / C-ABI --------+
+                             |
+                   laji-host (Rust Daemon)
+   +-------------------------+-------------------------+
+   |                         |                         |
+laji-runtime            laji-context              laji-security / policy
+(Loop/Subagent/Watchdog)(L0-L4/Compaction)        (8 Gates / Sandbox / DLP)
+   |                         |                         |
+laji-model              laji-mens0                laji-tools / edit / mcp
+(Anthropic/OAI/Cache)   (Graph Memory)            (PatchSet / Checkpoint / MCP)
+```
+
+---
+
+## 测试与确定性评测
 
 ```bash
-# Crate 依赖方向检查
-bash scripts/check-crate-deps.sh
-
-# Rust 工作区测试与静态检查
-cargo fmt --all -- --check
-cargo clippy --workspace --all-targets -- -D warnings
-cargo test --workspace
-
-# TypeScript 客户端测试
+bash scripts/check-crate-deps.sh                                         # Crate 依赖方向检查
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace                                                   # Rust 全量单测与集成测试
 (cd packages/laji-client-core && npm run typecheck && npm run lint && npm test)
 (cd apps/laji-agent && npm run typecheck && npm test)
 ```
@@ -116,10 +139,10 @@ cargo test --workspace
 
 ## 文档导航
 
-- [架构设计](docs/ARCHITECTURE.md) — 进程边界、Crate 分层、上下文与治理链路
-- [安装与调试指南](docs/GETTING_STARTED.md) — 首次运行、端点/数据目录、平台传输层与排障对照表
-- [安全策略](SECURITY.md) — 漏洞上报通道、沙箱边界与安全模型
-- [贡献指南](CONTRIBUTING.md) — 开发流程、代码规范与 PR 检查清单
+- [架构设计](docs/ARCHITECTURE.md) — 进程边界、Crate 分层、上下文分层与治理链路
+- [安装与调试指南](docs/GETTING_STARTED.md) — 首次配置、端点/数据目录、平台传输层与排障手册
+- [安全策略](SECURITY.md) — 纵深防御模型、OS 沙箱边界与漏洞上报通道
+- [贡献指南](CONTRIBUTING.md) — 开发环境、架构约束与 PR 检查清单
 - [更新日志](CHANGELOG.md) — 版本演进与变更记录
 
 ---
