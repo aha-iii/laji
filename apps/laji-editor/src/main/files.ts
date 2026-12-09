@@ -25,7 +25,7 @@ export const FILE_READ_MAX_BYTES = 2 * 1024 * 1024;
 /** Upper bound per pasted / dropped attachment written to `.laji/paste/`. */
 export const PASTE_MAX_BYTES = 15 * 1024 * 1024;
 /** Attachment thumbnail / in-app preview cap. */
-export const PREVIEW_MAX_BYTES = 4 * 1024 * 1024;
+export const PREVIEW_MAX_BYTES = 12 * 1024 * 1024;
 const PASTE_REL_DIR = ".laji/paste";
 const BINARY_PROBE_BYTES = 8 * 1024;
 

@@ -35,8 +35,11 @@ export const FILE_READ_MAX_BYTES = 2 * 1024 * 1024;
 export const PASTE_MAX_BYTES = 15 * 1024 * 1024;
 /** 分块上送的粘贴上限：字节不进 IPC，只逐块写盘，只为了挡住误粘的整盘文件。 */
 export const PASTE_UPLOAD_MAX_BYTES = 2 * 1024 * 1024 * 1024;
-/** Attachment thumbnail / in-app preview cap. */
-export const PREVIEW_MAX_BYTES = 4 * 1024 * 1024;
+/** Attachment thumbnail / in-app preview cap.
+ *
+ * 12 MiB 而不是 4 MiB：Media Plane 现在会把超预算图降采样后送模型，但发送前用户要看的是
+ * 磁盘上的原图（截图常见 4–8 MB）。4 MiB 只够挡住早先的字节门槛，够不着现在的原图。 */
+export const PREVIEW_MAX_BYTES = 12 * 1024 * 1024;
 const PASTE_REL_DIR = ".laji/paste";
 /** 会话只读引用目录的状态文件（相对工作区）。 */
 const REFERENCE_DIRS_REL = ".laji/reference-dirs.json";
