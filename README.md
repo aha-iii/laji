@@ -61,6 +61,14 @@
 
 </details>
 
+### 全链路白盒可观测性（Trace · Context · Storage Inspector）
+
+告别黑盒 Agent！内建 **会话详情检查器（概览 · 轨迹 · 上下文 · 存储）**：完整追踪 Root Run 与每一路同步/异步 Subagent 的执行轨迹——从 **查询改写 → 意图识别 → 上下文组装 → 发给模型的原始数据（To Model）→ 模型返回 → 工具调用与本地存储** 逐帧单步可查、可复制、可审计。
+
+| 全链路轨迹时间轴 + Root / Subagent 切换 + 单步数据透视 |
+|---|
+| ![全链路白盒可观测性](docs/assets/observability/01-session-trace-inspector.jpg) |
+
 ### 自动任务（Scheduled Tasks）
 
 > 🎬 **[点击观看自动任务完整演示视频（MP4）](https://github.com/aha-iii/laji/releases/download/v2.2.0/scheduled-tasks-demo.mp4)**
