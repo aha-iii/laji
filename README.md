@@ -46,6 +46,21 @@
 
 ## 功能实景与演示
 
+### 编码工作台：文件管理 · 集成终端 · Git 版本管理（IDE Workbench）
+
+右侧工具条一键拉出 **文件目录树 + Monaco 代码编辑器**、**多标签原生集成终端（`zsh` / `bash` / `PowerShell`）** 与 **完整 Git 版本管理**（变更文件 Diff、修正上次提交、提交并推送、本地/远程分支图谱与冲突处理），无需离开工作台即可完成「AI 编码 → 审查 Diff → 终端验证 → Git 提交」全闭环。
+
+| 文件目录树 + Monaco 编辑器 + Git 变更面板 | 多标签集成终端 + 一键提交并推送 |
+|---|---|
+| ![文件管理与Monaco编辑器](docs/assets/workbench/01-files-monaco-git.jpg) | ![集成终端与Git提交](docs/assets/workbench/02-integrated-terminal-commit.jpg) |
+
+<details>
+<summary>展开查看 Git 分支图谱与提交历史面板</summary>
+
+![Git 分支图谱与提交历史](docs/assets/workbench/03-git-graph-branches.jpg)
+
+</details>
+
 ### 自动任务（Scheduled Tasks）
 
 > 🎬 **[点击观看自动任务完整演示视频（MP4）](https://github.com/aha-iii/laji/releases/download/v2.2.0/scheduled-tasks-demo.mp4)**
