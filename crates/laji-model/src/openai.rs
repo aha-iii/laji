@@ -231,11 +231,31 @@ pub async fn stream(
             json!("auto")
         };
     }
+    let is_openai_reasoning =
+        config.supports_reasoning && reasoning_wire_for(&base) == ReasoningWire::OpenAi;
     if let Some(max_tokens) = adapter.request_max_tokens(config.max_output_tokens) {
-        body["max_tokens"] = json!(max_tokens);
+        if is_openai_reasoning {
+            body["max_completion_tokens"] = json!(max_tokens);
+        } else {
+            body["max_tokens"] = json!(max_tokens);
+        }
     }
-    if let Some(t) = config.temperature {
-        body["temperature"] = json!(t);
+    if !is_openai_reasoning {
+        if let Some(t) = config.temperature {
+            body["temperature"] = json!(t);
+        }
+    }
+    if base.to_ascii_lowercase().contains("api.openai.com") {
+        if let Some(sys) = messages.first().filter(|m| m.role == Role::System) {
+            use sha2::{Digest, Sha256};
+            let mut h = Sha256::new();
+            h.update(config.model_id.as_bytes());
+            h.update(b":");
+            h.update(sys.content.as_bytes());
+            let digest = h.finalize();
+            let hex: String = digest.iter().take(12).map(|b| format!("{b:02x}")).collect();
+            body["prompt_cache_key"] = json!(format!("laji-{hex}"));
+        }
     }
     apply_reasoning_wire(&mut body, config);
     // 估算用：无 usage 的网关按请求体字符数折算输入 token。
@@ -921,6 +941,8 @@ data: [DONE]
             tool_calls: None,
             tool_call_id: None,
             reasoning_content: None,
+            reasoning_signature: None,
+            redacted_thinking: Vec::new(),
         };
         let obj = chat_message_to_openai_json(&m, &WireNames::default(), false);
         assert_eq!(obj["role"], "user");
@@ -977,6 +999,8 @@ data: [DONE]
             .iter()
             .map(|c| match c {
                 ModelChunk::ReasoningDelta(_) => "reasoning",
+                ModelChunk::ReasoningSignature(_) => "signature",
+                ModelChunk::RedactedThinking(_) => "redacted_thinking",
                 ModelChunk::TextDelta(_) => "text",
                 ModelChunk::ToolCall(_) => "tool",
                 ModelChunk::ToolCallStreaming { .. } => "tool_streaming",
@@ -1282,6 +1306,8 @@ data: [DONE]
             .iter()
             .map(|c| match c {
                 ModelChunk::ReasoningDelta(_) => "reasoning",
+                ModelChunk::ReasoningSignature(_) => "signature",
+                ModelChunk::RedactedThinking(_) => "redacted_thinking",
                 ModelChunk::TextDelta(_) => "text",
                 ModelChunk::ToolCallStreaming { .. } => "tool_streaming",
                 ModelChunk::ToolCall(_) => "tool",

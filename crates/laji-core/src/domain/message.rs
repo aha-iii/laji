@@ -66,6 +66,13 @@ pub struct ChatMessage {
     /// 不参与 compaction 的正文计量（`content` 才是对话正文）。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reasoning_content: Option<String>,
+    /// Anthropic extended thinking 块的加密签名；与 `reasoning_content` 成对原样回传，
+    /// 否则多轮 `tool_use` 触发 400。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reasoning_signature: Option<String>,
+    /// Anthropic `redacted_thinking` 块的不透明载荷；多轮 `tool_use` 必须原样回传。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub redacted_thinking: Vec<String>,
 }
 
 impl ChatMessage {
@@ -77,6 +84,8 @@ impl ChatMessage {
             tool_calls: None,
             tool_call_id: None,
             reasoning_content: None,
+            reasoning_signature: None,
+            redacted_thinking: Vec::new(),
         }
     }
 
@@ -88,6 +97,8 @@ impl ChatMessage {
             tool_calls: None,
             tool_call_id: None,
             reasoning_content: None,
+            reasoning_signature: None,
+            redacted_thinking: Vec::new(),
         }
     }
 
@@ -100,6 +111,8 @@ impl ChatMessage {
             tool_calls: None,
             tool_call_id: None,
             reasoning_content: None,
+            reasoning_signature: None,
+            redacted_thinking: Vec::new(),
         }
     }
 
@@ -112,6 +125,8 @@ impl ChatMessage {
             tool_calls: None,
             tool_call_id: None,
             reasoning_content: None,
+            reasoning_signature: None,
+            redacted_thinking: Vec::new(),
         }
     }
 
@@ -124,6 +139,8 @@ impl ChatMessage {
             tool_calls: Some(tools),
             tool_call_id: None,
             reasoning_content: None,
+            reasoning_signature: None,
+            redacted_thinking: Vec::new(),
         }
     }
 
@@ -135,6 +152,8 @@ impl ChatMessage {
             tool_calls: None,
             tool_call_id: Some(tool_call_id.into()),
             reasoning_content: None,
+            reasoning_signature: None,
+            redacted_thinking: Vec::new(),
         }
     }
 
@@ -144,6 +163,21 @@ impl ChatMessage {
         if !text.trim().is_empty() {
             self.reasoning_content = Some(text);
         }
+        self
+    }
+
+    /// 附加 Anthropic extended thinking 签名（多轮 `tool_use` 协议回传用）。
+    pub fn with_reasoning_signature(mut self, signature: impl Into<String>) -> Self {
+        let sig = signature.into();
+        if !sig.trim().is_empty() {
+            self.reasoning_signature = Some(sig);
+        }
+        self
+    }
+
+    /// 附加 Anthropic `redacted_thinking` 块（多轮 `tool_use` 协议回传用）。
+    pub fn with_redacted_thinking(mut self, redacted: Vec<String>) -> Self {
+        self.redacted_thinking = redacted.into_iter().filter(|s| !s.is_empty()).collect();
         self
     }
 

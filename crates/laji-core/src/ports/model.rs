@@ -40,8 +40,11 @@ pub struct ModelToolCall {
 pub enum ModelChunk {
     TextDelta(String),
     /// 模型的推理 / 思考正文（Anthropic `thinking`、OpenAI 兼容 `reasoning_content`）。
-    /// 只用于展示：Loop 不把它写进对话历史，也不回灌给模型。
     ReasoningDelta(String),
+    /// Anthropic extended thinking 块的 `signature_delta`（多轮 `tool_use` 必须回传）。
+    ReasoningSignature(String),
+    /// Anthropic `redacted_thinking` 块的不透明载荷（多轮 `tool_use` 必须回传）。
+    RedactedThinking(String),
     ToolCall(ModelToolCall),
     /// 模型开始落工具调用参数：第一个工具分片已到，参数 JSON 还没生成完。
     ///

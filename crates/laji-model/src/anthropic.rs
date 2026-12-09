@@ -59,7 +59,8 @@ pub async fn stream(
     let url = format!("{base}/v1/messages");
 
     let names = wire_names_for_config(config, tools);
-    let (static_system, dynamic_system, anthropic_messages) = convert_messages(messages, &names);
+    let (static_system, dynamic_system, mut anthropic_messages) = convert_messages(messages, &names);
+    attach_history_cache_breakpoint(&mut anthropic_messages);
 
     let mut tool_specs: Vec<serde_json::Value> = tools
         .iter()
@@ -75,9 +76,10 @@ pub async fn stream(
         last["cache_control"] = json!({ "type": "ephemeral" });
     }
 
+    let max_tokens = request_max_tokens(config);
     let mut body = json!({
         "model": config.model_id,
-        "max_tokens": request_max_tokens(config),
+        "max_tokens": max_tokens,
         "messages": anthropic_messages,
         "stream": true,
     });
@@ -101,7 +103,7 @@ pub async fn stream(
     if !tool_specs.is_empty() {
         body["tools"] = json!(tool_specs);
     }
-    if let Some(budget) = thinking_budget(config) {
+    if let Some(budget) = effective_thinking_budget(config, max_tokens) {
         body["thinking"] = json!({ "type": "enabled", "budget_tokens": budget });
     } else if let Some(t) = config.temperature {
         body["temperature"] = json!(t);
@@ -166,10 +168,54 @@ pub async fn stream(
     Ok(Box::pin(ReceiverStream::new(rx)))
 }
 
+/// Anthropic extended thinking 最低 budget_tokens。
+const MIN_THINKING_BUDGET: u32 = 1024;
+
 /// thinking 预算：仅 `supports_reasoning` 的 profile 且预算 > 0。
 fn thinking_budget(config: &ModelConfig) -> Option<u32> {
     (config.supports_reasoning && config.reasoning_budget_tokens > 0)
         .then_some(config.reasoning_budget_tokens)
+}
+
+/// 在 `max_tokens` 已受模型输出天花板限制后，确保 `budget_tokens < max_tokens`
+/// 且不低于 Anthropic 最小预算（1024），避免输出上限被 clamp 后触发 400。
+fn effective_thinking_budget(config: &ModelConfig, max_tokens: u32) -> Option<u32> {
+    let budget = thinking_budget(config)?;
+    let clamped = budget.min(max_tokens.saturating_sub(MIN_THINKING_BUDGET));
+    (clamped >= MIN_THINKING_BUDGET).then_some(clamped)
+}
+
+/// 给 `messages` 末尾消息挂上滚动 `cache_control: ephemeral` 断点（连同 `system[0]` 与最后一个
+/// `tool` 共占 3/4 个断点），让多轮对话的历史前缀进入 Anthropic prompt cache。
+fn attach_history_cache_breakpoint(anthropic_messages: &mut [serde_json::Value]) {
+    let Some(last) = anthropic_messages.last_mut() else {
+        return;
+    };
+    let Some(content) = last.get_mut("content") else {
+        return;
+    };
+    match content {
+        serde_json::Value::String(s) => {
+            if !s.is_empty() {
+                let text = std::mem::take(s);
+                *content = json!([{
+                    "type": "text",
+                    "text": text,
+                    "cache_control": { "type": "ephemeral" }
+                }]);
+            }
+        }
+        serde_json::Value::Array(blocks) => {
+            // 优先挂在最后一个非 thinking/redacted_thinking 块（Anthropic 不允许给 thinking 块打断点）。
+            if let Some(block) = blocks.iter_mut().rev().find(|b| {
+                let ty = b.get("type").and_then(|v| v.as_str()).unwrap_or("");
+                ty != "thinking" && ty != "redacted_thinking"
+            }) {
+                block["cache_control"] = json!({ "type": "ephemeral" });
+            }
+        }
+        _ => {}
+    }
 }
 
 /// `max_tokens`：Run 预算或默认值；开启 thinking 时必须严格大于 budget_tokens。
@@ -255,6 +301,10 @@ impl SseParser {
                             self.names.internal(&cb.name.unwrap_or_default()),
                             String::new(),
                         ));
+                    } else if cb.block_type == "redacted_thinking" {
+                        if let Some(data) = cb.data.filter(|d| !d.is_empty()) {
+                            step.chunks.push(Ok(ModelChunk::RedactedThinking(data)));
+                        }
                     }
                 }
             }
@@ -269,6 +319,11 @@ impl SseParser {
                     if let Some(thinking) = delta.thinking {
                         if !thinking.is_empty() {
                             step.chunks.push(Ok(ModelChunk::ReasoningDelta(thinking)));
+                        }
+                    }
+                    if let Some(sig) = delta.signature {
+                        if !sig.is_empty() {
+                            step.chunks.push(Ok(ModelChunk::ReasoningSignature(sig)));
                         }
                     }
                     if let Some(partial) = delta.partial_json {
@@ -386,6 +441,26 @@ fn convert_messages(
             Role::Assistant => {
                 flush_tools(&mut pending_tool_results, &mut out);
                 let mut blocks: Vec<serde_json::Value> = Vec::new();
+                // Anthropic extended thinking：必须原样在 text/tool_use 之前回传 thinking(+signature)
+                // 与 redacted_thinking 块，否则多轮 tool_use 会报 400。
+                if let (Some(thinking), Some(sig)) = (
+                    m.reasoning_content.as_deref().filter(|s| !s.is_empty()),
+                    m.reasoning_signature.as_deref().filter(|s| !s.is_empty()),
+                ) {
+                    blocks.push(json!({
+                        "type": "thinking",
+                        "thinking": thinking,
+                        "signature": sig,
+                    }));
+                }
+                for redacted in &m.redacted_thinking {
+                    if !redacted.is_empty() {
+                        blocks.push(json!({
+                            "type": "redacted_thinking",
+                            "data": redacted,
+                        }));
+                    }
+                }
                 if !m.content.trim().is_empty() {
                     blocks.push(json!({ "type": "text", "text": m.content }));
                 }
@@ -436,8 +511,10 @@ struct AnthropicError {
 #[derive(Debug, Deserialize)]
 struct AnthropicDelta {
     text: Option<String>,
-    /// `thinking_delta` 的正文；`signature_delta` 没有此字段，自然被忽略。
+    /// `thinking_delta` 的正文。
     thinking: Option<String>,
+    /// `signature_delta` 的校验签名（随 `thinking` 块原样回传）。
+    signature: Option<String>,
     partial_json: Option<String>,
     /// `message_delta` 携带的停止原因：`end_turn` / `tool_use` / `max_tokens` 等。
     #[serde(default)]
@@ -450,6 +527,8 @@ struct ContentBlock {
     block_type: String,
     id: Option<String>,
     name: Option<String>,
+    /// `redacted_thinking` 块的不透明载荷。
+    data: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -567,7 +646,7 @@ data: {"type":"message_stop"}
 "#;
 
     #[test]
-    fn thinking_blocks_become_reasoning_deltas_and_signatures_are_dropped() {
+    fn thinking_blocks_become_reasoning_deltas_and_preserve_signatures() {
         let tools = vec![laji_core::ToolDefinition {
             name: "builtin:read_file".into(),
             description: String::new(),
@@ -579,6 +658,8 @@ data: {"type":"message_stop"}
             .iter()
             .map(|c| match c {
                 ModelChunk::ReasoningDelta(_) => "reasoning",
+                ModelChunk::ReasoningSignature(_) => "signature",
+                ModelChunk::RedactedThinking(_) => "redacted_thinking",
                 ModelChunk::TextDelta(_) => "text",
                 ModelChunk::ToolCallStreaming { .. } => "tool_streaming",
                 ModelChunk::ToolCall(_) => "tool",
@@ -588,12 +669,21 @@ data: {"type":"message_stop"}
             .collect();
         assert_eq!(
             kinds,
-            vec!["reasoning", "reasoning", "text", "tool_streaming", "tool", "done"]
+            vec![
+                "reasoning",
+                "reasoning",
+                "signature",
+                "text",
+                "tool_streaming",
+                "tool",
+                "done"
+            ]
         );
         assert!(matches!(&chunks[0], ModelChunk::ReasoningDelta(r) if r == "First, "));
+        assert!(matches!(&chunks[2], ModelChunk::ReasoningSignature(s) if s == "EqQBCgIYAhIM"));
         // `tool_use` 块开始（参数还在落）就要有信号，不能等到块结束的完整调用。
-        assert!(matches!(chunks[3], ModelChunk::ToolCallStreaming { .. }));
-        match &chunks[4] {
+        assert!(matches!(chunks[4], ModelChunk::ToolCallStreaming { .. }));
+        match &chunks[5] {
             ModelChunk::ToolCall(tc) => {
                 assert_eq!(tc.id, "toolu_1");
                 assert_eq!(tc.name, "builtin:read_file");
@@ -609,6 +699,46 @@ data: {"type":"message_stop"}
             }
             other => panic!("unexpected {other:?}"),
         }
+    }
+
+    #[test]
+    fn history_cache_breakpoint_and_thinking_echo() {
+        let msgs = vec![
+            ChatMessage::system("sys"),
+            ChatMessage::user("hi"),
+            ChatMessage::assistant_with_tools(
+                "checking",
+                vec![ToolCallRecord {
+                    id: "t1".into(),
+                    name: "builtin:read_file".into(),
+                    arguments_json: r#"{"path":"a.rs"}"#.into(),
+                }],
+            )
+            .with_reasoning("need to read a.rs")
+            .with_reasoning_signature("sig-123")
+            .with_redacted_thinking(vec!["opaque-blob".into()]),
+            ChatMessage::tool_result("t1", "fn main() {}"),
+        ];
+        let (_, _, mut out) = convert_messages(&msgs, &WireNames::default());
+        assert_eq!(out[1]["content"][0]["type"], "thinking");
+        assert_eq!(out[1]["content"][0]["signature"], "sig-123");
+        assert_eq!(out[1]["content"][1]["type"], "redacted_thinking");
+        assert_eq!(out[1]["content"][1]["data"], "opaque-blob");
+        assert_eq!(out[1]["content"][2]["type"], "text");
+        attach_history_cache_breakpoint(&mut out);
+        assert_eq!(
+            out.last().unwrap()["content"][0]["cache_control"]["type"],
+            "ephemeral"
+        );
+    }
+
+    #[test]
+    fn effective_thinking_budget_clamps_below_max_tokens() {
+        let mut cfg = ModelConfig::direct("anthropic", "claude-sonnet-4-5", "");
+        cfg.supports_reasoning = true;
+        cfg.reasoning_budget_tokens = 10_000;
+        assert_eq!(effective_thinking_budget(&cfg, 8192), Some(7168));
+        assert_eq!(effective_thinking_budget(&cfg, 1500), None);
     }
 
     #[test]

@@ -420,8 +420,10 @@ impl RecordingStream {
             self.first_chunk_at = Some(Instant::now());
         }
         let rc = match c {
-            // 分片信号只影响 UI 收口时序，不进回放记录（保持既有录制格式与旧文件兼容）。
-            Ok(ModelChunk::ToolCallStreaming { .. }) => return,
+            // 分片信号与 thinking 加密签名不进回放记录（保持既有录制格式与旧文件兼容）。
+            Ok(ModelChunk::ToolCallStreaming { .. })
+            | Ok(ModelChunk::ReasoningSignature(_))
+            | Ok(ModelChunk::RedactedThinking(_)) => return,
             Ok(ModelChunk::TextDelta(t)) => RecordedChunk::Text { text: t.clone() },
             Ok(ModelChunk::ReasoningDelta(t)) => RecordedChunk::Reasoning { text: t.clone() },
             Ok(ModelChunk::ToolCall(tc)) => RecordedChunk::ToolCall {

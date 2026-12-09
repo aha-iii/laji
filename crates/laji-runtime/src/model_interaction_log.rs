@@ -239,6 +239,9 @@ fn chunk_to_snapshot(item: &AgentResult<ModelChunk>) -> ResponseChunkSnapshot {
     match item {
         Ok(ModelChunk::TextDelta(t)) => ResponseChunkSnapshot::Text { text: t.clone() },
         Ok(ModelChunk::ReasoningDelta(t)) => ResponseChunkSnapshot::Reasoning { text: t.clone() },
+        Ok(ModelChunk::ReasoningSignature(_)) | Ok(ModelChunk::RedactedThinking(_)) => {
+            ResponseChunkSnapshot::ToolCallStreaming
+        }
         Ok(ModelChunk::ToolCall(tc)) => ResponseChunkSnapshot::ToolCall {
             id: tc.id.clone(),
             name: tc.name.clone(),
@@ -407,6 +410,8 @@ mod tests {
                             tool_calls: None,
                             tool_call_id: None,
                             reasoning_content: None,
+                            reasoning_signature: None,
+                            redacted_thinking: Vec::new(),
                         }],
                         &[],
                         &cfg,
