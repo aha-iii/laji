@@ -53,5 +53,5 @@ pub use probe::{
     dims_from_base64_prefix, dims_from_bytes, estimate_vision_tokens, image_tokens_in,
     tokens_for_image, FALLBACK_IMAGE_TOKENS,
 };
-pub use resolver::{materialize_resolved, resolve_image_file};
+pub use resolver::{materialize_resolved, resolve_image_file, resolve_image_file_fitted};
 pub use video::{extract_frames, frames_dir_for, FrameExtractConfig};

@@ -6,7 +6,7 @@ use laji_core::{
     AgentResult, ChatMessage, MediaBundle, MediaHint, MediaLimits, MediaSource, ModelConfig,
     ToolMediaOutcome, VisionFallbackMode,
 };
-use laji_media::{resolve_image_file, resolve_run_media, RunMediaInput};
+use laji_media::{resolve_image_file_fitted, resolve_run_media, RunMediaInput};
 use laji_protocol::v1::run_event::Payload;
 use laji_protocol::v1::{MediaAttached, MediaRejected};
 
@@ -49,15 +49,16 @@ pub async fn emit_resolved_media_paths(
     limits: &MediaLimits,
 ) -> AgentResult<()> {
     for (path, mime, source) in items {
-        match resolve_image_file(workspace, path, mime, limits) {
+        match resolve_image_file_fitted(workspace, path, mime, limits) {
             Ok(img) => {
                 // attach 时落元数据（尺寸/字节/sha）：压缩降级到 caption 档时，
                 // 占位符才有「原图多大 + 画面里有什么」可写，而不是只剩一行路径。
-                let _ = laji_media::record_attach_metadata(workspace, path, &img.bytes, mime);
+                // 记录的是**实际送出**的字节（超限图是降采样后的版本），与事件里的 bytes 对齐。
+                let _ = laji_media::record_attach_metadata(workspace, path, &img.bytes, &img.mime_type);
                 writer
                     .emit(Payload::MediaAttached(MediaAttached {
                         path: path.clone(),
-                        mime_type: mime.clone(),
+                        mime_type: img.mime_type.clone(),
                         source: source.clone(),
                         bytes: img.bytes.len() as u32,
                     }))

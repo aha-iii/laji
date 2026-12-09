@@ -14,7 +14,7 @@ use crate::classifier::classify_path;
 use crate::fallback::apply_vision_fallback;
 use crate::mime::{is_video_extension, is_video_mime, mime_from_path};
 use crate::path_detect::detect_existing_image_paths;
-use crate::resolver::{resolve_image_file, resolved_to_part};
+use crate::resolver::{resolve_image_file_fitted, resolved_to_part};
 use crate::video::{extract_frames, frames_dir_for, FrameExtractConfig};
 
 /// Run 级 media 输入（由 laji-context 从 `ContextHints` 组装）。
@@ -150,7 +150,8 @@ pub fn resolve_run_media(
 
     let mut candidates: Vec<(String, ContentPart, u64)> = Vec::new();
     for (path, mime, _source) in image_queue {
-        match resolve_image_file(workspace, &path, &mime, limits) {
+        // 超限图先降采样再判字节：直接拒掉等于把“自己压图”丢回给用户。
+        match resolve_image_file_fitted(workspace, &path, &mime, limits) {
             Ok(img) => {
                 let bytes = img.bytes.len() as u64;
                 candidates.push((path, resolved_to_part(&img), bytes));
@@ -243,7 +244,7 @@ pub fn materialize_images(
             ContentPart::Image {
                 mime_type,
                 source: ImageSource::WorkspacePath { path },
-            } => match resolve_image_file(workspace, path, mime_type, limits) {
+            } => match resolve_image_file_fitted(workspace, path, mime_type, limits) {
                 Ok(img) => Some(crate::resolver::materialize_resolved(&img)),
                 Err(_) => None,
             },

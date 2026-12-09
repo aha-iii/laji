@@ -11,7 +11,7 @@ use laji_core::{
 };
 use laji_media::{
     classify_path, detect_existing_image_paths, materialize_resolved, mime_from_path,
-    resolve_image_file, strip_detected_image_paths,
+    resolve_image_file_fitted, strip_detected_image_paths,
 };
 
 const CAPTION_SYSTEM: &str = "Describe this image briefly for a software engineering assistant. \
@@ -102,7 +102,8 @@ pub async fn caption_images_for_fallback(
 
     let mut lines = Vec::with_capacity(images.len());
     for (path, mime) in images {
-        let img = resolve_image_file(workspace, path, mime, &limits)
+        // 同样走“超限先降采样”：caption 模型也要吞得下这张图。
+        let img = resolve_image_file_fitted(workspace, path, mime, &limits)
             .map_err(|(_, detail)| AgentError::Model(format!("{path}: {detail}")))?;
         let part = materialize_resolved(&img);
         let messages = vec![
