@@ -10,7 +10,6 @@ members = [
     "crates/laji-context",
     "crates/laji-system-prompt",
     "crates/laji-intent",
-    "crates/laji-index",
     "crates/laji-rag",
     "crates/laji-model",
     "crates/laji-planner",
@@ -47,7 +46,6 @@ laji-edit = { path = "crates/laji-edit" }
 laji-context = { path = "crates/laji-context" }
 laji-system-prompt = { path = "crates/laji-system-prompt" }
 laji-intent = { path = "crates/laji-intent" }
-laji-index = { path = "crates/laji-index" }
 laji-rag = { path = "crates/laji-rag" }
 laji-model = { path = "crates/laji-model" }
 laji-planner = { path = "crates/laji-planner" }

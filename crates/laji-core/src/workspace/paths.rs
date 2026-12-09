@@ -288,8 +288,10 @@ pub fn resolve_in_workspace(workspace: &Path, user_path: &str) -> AgentResult<Pa
         canonical.push(seg);
     }
 
-    // workspace 可能带 `\\?\` 前缀（来自 canonicalize 的旧调用方）或不带；统一后再比较。
-    let workspace = simplify_verbatim(workspace.to_path_buf());
+    // workspace 可能带 `\\?\` 前缀或经 symlink 指向真实路径（如 macOS `/var/folders` →
+    // `/private/var/folders`、`/tmp` → `/private/tmp`）；统一 canonicalize 后再比较。
+    let workspace = canonicalize_simplified(workspace)
+        .unwrap_or_else(|_| simplify_verbatim(workspace.to_path_buf()));
     if !is_within(&canonical, &workspace) {
         return Err(AgentError::PathEscape(format!(
             "path outside workspace: {user_path}"

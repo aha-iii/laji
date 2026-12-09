@@ -19,7 +19,6 @@ laji-rag = { workspace = true }
 laji-memory = { workspace = true }
 laji-extensions = { workspace = true }
 laji-plugin = { workspace = true }
-laji-orchestration = { workspace = true }
 laji-subagent = { workspace = true }
 laji-expert = { workspace = true }
 laji-planner = { workspace = true }
