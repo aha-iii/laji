@@ -57,6 +57,27 @@
 |---|---|
 | ![任务日志](docs/assets/scheduled-tasks/03-task-logs.png) | ![任务回放详情](docs/assets/scheduled-tasks/04-task-replay.png) |
 
+### 智能体与多角色专家团（Experts & Subagents）
+
+内置 **19+ 专业智能体** 与 **6 大多智能体协作专家团**（软件开发、产品设计、AICoding 架构、财经研究、游戏工作室、日常办公）。每个专家团自带 **主理人 SOP 编排、成员角色卡、随包技能（Skills）与交付门禁脚本**，对话中一键挂载即可触发子智能体（Subagent）并行拆解、实时流式监控与委托详情追溯。
+
+| 专家团市场（开发 / 架构 / 产品 / 投研 / 游戏 / 办公） | 对话中一键挂载专家团、技能与 MCP 连接器 |
+|---|---|
+| ![专家团市场](docs/assets/subagents/01-expert-teams-hub.png) | ![一键挂载专家团](docs/assets/subagents/04-composer-mount-team.png) |
+
+| 多智能体协同现场（Todos 拆解 + Subagent 调度） | 委派子任务详情抽屉（完整约束 + 实时执行流） |
+|---|---|
+| ![多智能体协同现场](docs/assets/subagents/05-subagent-live-collab.png) | ![委派子任务详情](docs/assets/subagents/06-subagent-task-detail.jpg) |
+
+<details>
+<summary>展开查看专家团 SOP 与成员配置详情（软件开发团队 / 产品设计团队）</summary>
+
+| 软件开发团队（交付总监 / PM / 架构师 / 工程师 / QA + 交付门禁脚本） | 产品设计团队（产品总监 / PM / 用研 / UX / UI + 设计评审脚本） |
+|---|---|
+| ![软件开发团队](docs/assets/subagents/02-dev-team-sop.jpg) | ![产品设计团队](docs/assets/subagents/03-product-team-sop.jpg) |
+
+</details>
+
 ### 2. 高韧性 Rust Agent 运行时（`laji-runtime`）
 - **永不静默卡死**：独立 OS 线程 + DB 双层 Stall Watchdog、`catch_unwind` 异常兜底。
 - **流式断流续写（`stream_cut`）**：网关/网络中途掐断时保留已输出正文与工具调用，在可配置时间窗内指数退避续写或自动切换 Fallback 模型。
