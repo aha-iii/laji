@@ -69,6 +69,10 @@
 |---|---|
 | ![多智能体协同现场](docs/assets/subagents/05-subagent-live-collab.png) | ![委派子任务详情](docs/assets/subagents/06-subagent-task-detail.jpg) |
 
+| 同步 Subagent · 异步后台 Subagent · 专家角色同轮三路并发调度与汇总 |
+|---|
+| ![同步与异步子智能体并发调度](docs/assets/subagents/07-sync-async-expert-subagents.png) |
+
 <details>
 <summary>展开查看专家团 SOP 与成员配置详情（软件开发团队 / 产品设计团队）</summary>
 
