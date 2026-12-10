@@ -1,11 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { MarkdownFileLinksContext } from "@laji/markdown-render";
 
 import type { ParallelQueueItem, PlanChoice, SendOptions } from "@laji/client-core/shared/messages";
 import type { EditorContext, ModelOption, PlanItem, QuestionsItem, RunView, UiMode, UiToolSurface } from "@laji/client-core/shared/model";
 import type { UiMemoryPolicy, UiSandboxScope } from "@laji/client-core/shared/run-policy";
 import { DAEMON_DEFAULT_MODEL_ID, AUTO_MODEL_ID } from "@laji/client-core/shared/model";
-import { composePrompt, composeReferenceFolders, extractMentionPaths, mentionAtCursor, partitionAttachmentPaths, stripMentions } from "@laji/client-core/shared/prompt";
+import { composePrompt, composeReferenceFolders, extractMentionPaths, mentionAtCursor, partitionAttachmentPaths, stripAttachmentMentions, stripMentions } from "@laji/client-core/shared/prompt";
 import {
   composerBusyBehavior,
   composerSessionWentIdle,
@@ -21,15 +22,15 @@ import {
   claimPrefillPrompt,
   readComposerAttachments,
   readComposerDraft,
+  workspaceDraftScope,
   writeComposerAttachments,
   writeComposerDraft,
 } from "../composer-drafts";
-import { escapeHtml } from "../code-highlight";
 import { useComposerFolders } from "../composer-folders";
 import { selectionRange } from "../format";
 import { blobFromUrl } from "../image-actions";
 import { useT } from "../i18n";
-import { dataTransferFiles, dataTransferHasFiles, defaultPasteName, htmlDataImageUrls, htmlToPlainText, imageDataUrlFromElement, stripImageAltLines } from "../paste-attach";
+import { buildAttachmentClipboard, dataTransferFiles, dataTransferHasFiles, defaultPasteName, htmlDataImageUrls, htmlToPlainText, imageDataUrlFromElement, pastedWorkspaceAttachmentPaths, readAttachmentClipboard, stripImageAltLines, workspaceAttachmentPath } from "../paste-attach";
 import type { PickedFile } from "../state";
 import { useMentionSearch, useMentionSelection } from "../useMentionSearch";
 import { ComposerActivityPills } from "./ComposerActivityPills";
@@ -73,7 +74,7 @@ interface Props {
   connectionStatus?: "connected" | "connecting" | "starting" | "disconnected" | null;
   picking: boolean;
   pickedFile: PickedFile | null;
-  promptSeed?: { id: number; text: string; mediaPaths?: string[] } | null;
+  promptSeed?: { id: number; text: string; mediaPaths?: string[]; attachmentPaths?: string[] } | null;
   /**
    * 外部预填（桌宠 deep link 等）：只写输入框、不自动发送。与 `promptSeed` 分开，
    * 因为两边的 id 序列不同（seed 用时间戳，这里用单调序号），混用会互相把对方领掉。
@@ -104,6 +105,8 @@ interface Props {
    * 缺省沿用 `sessionId`，已有会话的行为不变。
    */
   draftScope?: string | null;
+  /** Workspace containing the staged attachment paths. */
+  workspaceRoot?: string | null;
   reviewCount?: number;
   workingCount?: number;
   runningRuns?: RunView[];
@@ -230,6 +233,7 @@ export function Composer({
   activeRunId = null,
   sessionId = null,
   draftScope,
+  workspaceRoot,
   reviewCount = 0,
   workingCount = 0,
   runningRuns = [],
@@ -315,6 +319,9 @@ export function Composer({
   const [text, setText] = useState(() => readComposerDraft(draftKey));
   const [cursor, setCursor] = useState(0);
   const [attachmentPaths, setAttachmentPaths] = useState<string[]>(() => readComposerAttachments(draftKey));
+  const checkFileLinks = useContext(MarkdownFileLinksContext);
+  const currentWorkspace = useRef(workspaceRoot);
+  currentWorkspace.current = workspaceRoot;
   const [selectedSkills, setSelectedSkills] = useState<string[]>([]);
   const [selectedConnectors, setSelectedConnectors] = useState<string[]>([]);
   const [selectedExperts, setSelectedExperts] = useState<string[]>([]);
@@ -465,13 +472,10 @@ export function Composer({
   useEffect(() => {
     if (!promptSeed || promptSeed.id === appliedSeed.current) return;
     appliedSeed.current = promptSeed.id;
-    const paths = extractMentionPaths(promptSeed.text);
-    // 编辑/重试回填：图片附件不进 prompt 文本（走 mediaPaths），一并还原到附件栏。
-    for (const p of promptSeed.mediaPaths ?? []) {
-      if (!paths.includes(p)) paths.push(p);
-    }
-    setAttachmentPaths(paths);
-    setText(stripMentions(promptSeed.text));
+    const references = promptSeed.attachmentPaths ?? [];
+    const body = stripAttachmentMentions(promptSeed.text, references);
+    setAttachmentPaths([...new Set([...references, ...extractMentionPaths(body), ...(promptSeed.mediaPaths ?? [])])]);
+    setText(stripMentions(body));
     ref.current?.focus();
   }, [promptSeed]);
 
@@ -674,13 +678,14 @@ export function Composer({
 
   /** 在光标处插入粘贴回来的正文，并把光标停在插入内容之后（受控 textarea 需要显式设回）。 */
   const insertPastedText = useCallback(
-    (insert: string) => {
+    (insert: string, start?: number, end?: number) => {
       if (insert === "") return;
       const el = ref.current;
-      const at = el ? el.selectionStart : text.length;
+      const at = start ?? el?.selectionStart ?? text.length;
+      const after = end ?? el?.selectionEnd ?? at;
       const caret = at + insert.length;
       pendingCursor.current = caret;
-      onTextChange(`${text.slice(0, at)}${insert}${text.slice(at)}`, caret);
+      onTextChange(`${text.slice(0, at)}${insert}${text.slice(after)}`, caret);
     },
     [onTextChange, text],
   );
@@ -711,8 +716,20 @@ export function Composer({
 
   const onPaste = useCallback(
     (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
-      if (!onPasteAttach) return;
+      if (inputBlocked) return;
       const html = e.clipboardData.getData("text/html");
+      const plain = e.clipboardData.getData("text/plain");
+      const copied = readAttachmentClipboard(html);
+      if (copied && workspaceRoot && copied.scope === workspaceDraftScope(workspaceRoot)) {
+        const paths = copied.paths.flatMap((path) => workspaceAttachmentPath(path, workspaceRoot) ?? []);
+        if (paths.length > 0 && paths.length === copied.paths.length) {
+          e.preventDefault();
+          insertPastedText(copied.body);
+          addAttachmentPaths(paths);
+          return;
+        }
+      }
+      if (!onPasteAttach) return;
       const inlineImages = htmlDataImageUrls(html);
       if (inlineImages.length > 0) {
         // 本应用「复制整轮提问」写出的负载：图片挂在 `text/html` 上。混合写入会挤掉
@@ -721,7 +738,7 @@ export function Composer({
         // 纯文本视图里还可能带着图片的 `alt`（文件名）行，粘贴前筛掉。
         e.preventDefault();
         insertPastedText(
-          stripImageAltLines(e.clipboardData.getData("text/plain"), html) || htmlToPlainText(html),
+          stripImageAltLines(plain, html) || htmlToPlainText(html),
         );
         void attachInlineImages(inlineImages);
         return;
@@ -732,7 +749,23 @@ export function Composer({
         // data URL。这时默认粘贴会把每张图的文件名（`alt` 或地址最后一段）当成独立一行插进来，
         // 那些 `xxx.png` 是引擎侧认的图片路径——于是变成一串「附件未纳入本轮」。
         // 只删名字对得上的整行，其余正文照常粘贴。
-        const plain = e.clipboardData.getData("text/plain");
+        if (!copied && workspaceRoot && checkFileLinks) {
+          const paths = pastedWorkspaceAttachmentPaths(plain, workspaceRoot);
+          if (paths.length > 0) {
+            e.preventDefault();
+            const key = draftKeyRef.current;
+            const { selectionStart, selectionEnd } = e.currentTarget;
+            refocusAfterAttach.current = document.activeElement === ref.current;
+            setPasteBusy(true);
+            void checkFileLinks(paths).catch(() => []).then((links) => {
+              if (!ref.current || draftKeyRef.current !== key || currentWorkspace.current !== workspaceRoot) return;
+              const verified = new Set(links.map(({ absolutePath }) => workspaceAttachmentPath(absolutePath, workspaceRoot)));
+              if (paths.every((path) => verified.has(path))) addAttachmentPaths(paths);
+              else insertPastedText(plain, selectionStart, selectionEnd);
+            }).finally(() => setPasteBusy(false));
+            return;
+          }
+        }
         const cleaned = stripImageAltLines(plain, html);
         if (cleaned !== plain) {
           e.preventDefault();
@@ -742,56 +775,34 @@ export function Composer({
       }
       // 剪贴板同时带文本时不能吞掉默认粘贴：复制一整轮提问会同时写入文本与图片，
       // 无条件 preventDefault 只留下附件，文本被丢掉（表现为「粘贴出来只有图片」）。
-      if (!e.clipboardData.getData("text/plain")) e.preventDefault();
+      if (!plain) e.preventDefault();
       void attachTransferFiles(files, "paste");
     },
-    [attachInlineImages, attachTransferFiles, insertPastedText, onPasteAttach],
+    [addAttachmentPaths, attachInlineImages, attachTransferFiles, checkFileLinks, inputBlocked, insertPastedText, onPasteAttach, workspaceRoot],
   );
 
   /**
-   * 复制要能把图片一起带走。图片卡片渲染在 `textarea` 之外，所以 Ctrl/Cmd+A 只选中正文；
-   * 而手拖跨卡片时浏览器只把 `<img alt>` 的文件名当纯文本写进剪贴板（粘出来多一行
-   * `image-5.png`）。两种情况都自己写一遍负载：正文 + 图片的 data URL，
-   * 与「复制整轮提问」的格式一致，粘贴端 `htmlDataImageUrls` 直接还原。
-   * 图片取自当前渲染的缩略图，不依赖任何预热缓存——只要卡片显示着就一定带得上。
+   * textarea 的全选不包含外面的附件卡片。全选复制整份草稿时主动带上附件，
+   * 选区在卡片上则只复制选中的附件。
    */
   const onCopy = useCallback(
     (e: React.ClipboardEvent<HTMLDivElement>) => {
-      const imagesEl = e.currentTarget.querySelector<HTMLElement>(".composer-inline-images");
-      const cards = imagesEl === null ? [] : Array.from(imagesEl.querySelectorAll<HTMLElement>(".inline-image-card"));
-      if (cards.length === 0) return;
+      if (attachmentPaths.length === 0) return;
+      const cards = Array.from(e.currentTarget.querySelectorAll<HTMLElement>("[data-attachment-path]"));
       const el = ref.current;
       const allTextSelected =
-        el !== null && el.selectionStart === 0 && el.selectionEnd === el.value.length;
+        el !== null && e.target === el && el.selectionStart === 0 && el.selectionEnd === el.value.length;
       const sel = window.getSelection();
-      const selectionReachesImages =
-        imagesEl !== null &&
-        sel !== null &&
-        !sel.isCollapsed &&
-        [sel.anchorNode, sel.focusNode].some((node) => node !== null && imagesEl.contains(node));
-      if (!allTextSelected && !selectionReachesImages) return;
-      // 拖选只盖住部分卡片时只带被选中的图；全选或拿不准就带全部。
-      const picked =
-        allTextSelected || sel === null || sel.isCollapsed
-          ? cards
-          : cards.filter((card) => sel.containsNode(card, true));
-      const urls: string[] = [];
-      for (const card of picked.length > 0 ? picked : cards) {
-        const url = imageDataUrlFromElement(card.querySelector("img"));
-        if (url !== null) urls.push(url);
-      }
-      // 即使缩略图还没解码完（urls 为空）也要接管：否则浏览器的默认复制会把
-      // `<img alt>` 里的文件名当正文写进去。
-      const selectedText = el === null ? "" : el.value.slice(el.selectionStart, el.selectionEnd);
-      const body = selectedText === "" ? "" : `<p>${escapeHtml(selectedText).replace(/\n/g, "<br>")}</p>`;
-      e.clipboardData.setData("text/plain", selectedText);
-      e.clipboardData.setData(
-        "text/html",
-        `${body}${urls.map((url) => `<img src="${url}">`).join("")}`,
-      );
+      const picked = allTextSelected ? cards : cards.filter((card) => sel && !sel.isCollapsed && sel.containsNode(card, true));
+      const paths = allTextSelected ? attachmentPaths : picked.flatMap((card) => card.dataset.attachmentPath ?? []);
+      if (paths.length === 0) return;
+      const urls = picked.flatMap((card) => imageDataUrlFromElement(card.querySelector("img")) ?? []);
+      const payload = buildAttachmentClipboard(allTextSelected ? el.value : "", paths, urls, workspaceRoot);
+      e.clipboardData.setData("text/plain", payload.text);
+      e.clipboardData.setData("text/html", payload.html);
       e.preventDefault();
     },
-    [],
+    [attachmentPaths, workspaceRoot],
   );
 
   /**

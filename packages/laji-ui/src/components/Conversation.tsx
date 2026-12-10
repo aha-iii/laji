@@ -22,7 +22,7 @@ import { summarizeArgs, toolDisplayLabel } from "@laji/client-core/shared/args";
 import { formatDateTime, formatDuration, formatRunStart, formatTokens, formatTokensExact, selectionRange, shortId } from "../format";
 import { isBrowserOpenablePath } from "../browser-openable";
 import { setFilePathMenuHandlers } from "./FilePathMenuBus";
-import { escapeHtml } from "../code-highlight";
+import { buildAttachmentClipboard } from "../paste-attach";
 import { blobFromUrl } from "../image-actions";
 import { FilePathContextMenu } from "./FilePathContextMenu";
 import { useI18n } from "../i18n";
@@ -169,6 +169,8 @@ export interface ConversationProps {
   deferredRunIds?: ReadonlySet<string>;
   conversation: ConversationState;
   workspaceName: string;
+  /** Workspace for the file references carried in a copied prompt. */
+  workspaceRoot?: string | null;
   daemonBlocked: boolean;
   /** Daemon link is being re-established; show inline status in active runs. */
   reconnecting?: boolean;
@@ -223,7 +225,7 @@ export interface ConversationProps {
   /** Desktop: jump to model / API key settings. */
   onOpenSettings?(): void;
   /** Put prompt in composer (`edit`) or resend immediately (`retry`). */
-  onReusePrompt?(payload: { text: string; mode?: string; modelId?: string; mediaPaths?: string[]; action: "edit" | "retry" }): void;
+  onReusePrompt?(payload: { text: string; mode?: string; modelId?: string; mediaPaths?: string[]; attachmentPaths?: string[]; action: "edit" | "retry" }): void;
   /** Resume budget pause or resubscribe after stream interruption. */
   onContinueWorking?(runId: string, followUpText?: string, mediaPaths?: string[]): void;
   /**
@@ -435,46 +437,42 @@ const NO_SCROLL_ROOT = { current: null } as RefObject<HTMLElement | null>;
 const HISTORY_PENDING_HINT_MS = 2_000;
 
 /**
- * 复制这轮提问：按「文本 + 全部图片」一次写入剪贴板。
- * 系统剪贴板的图片槽位一次只放得下一张（`ClipboardItem` 的 `image/*`），所以整组图片挂在
- * `text/html` 上；图片槽位放第一张，给只认图片的目标（IM / 文档编辑器）直接粘图用。
- * 本应用输入框粘贴时按 `text/html` 还原全部图片，与「编辑」回填同一组附件路径。
- * 混合写入会挤掉 `text/plain` 视图，正文也在 HTML 里留一份，粘贴端才拿得回来。
- * 返回是否写入成功；被拒（非安全上下文 / 用户拒绝）时由调用方静默处理。
+ * 复制整轮提问时保留全部附件引用。HTML 携带 Laji 的附件信息和图片，
+ * 文本与第一张图片分别写入标准剪贴板槽，供其他应用使用。
  */
 async function writePromptToClipboard(
   text: string,
-  imagePaths: readonly string[],
+  paths: readonly string[],
+  workspaceRoot?: string | null,
   loadMedia?: (path: string) => Promise<string | null>,
 ): Promise<boolean> {
   const clipboard = navigator.clipboard;
   if (!clipboard) return false;
   const dataUrls = loadMedia
-    ? (await Promise.all(imagePaths.map((p) => loadMedia(p).catch(() => null)))).filter(
+    ? (await Promise.all(paths.filter(isImagePath).map((p) => loadMedia(p).catch(() => null)))).filter(
         (url): url is string => typeof url === "string" && url !== "",
       )
     : [];
+  const payload = buildAttachmentClipboard(text, paths, dataUrls, workspaceRoot);
   const first = dataUrls[0];
-  if (first !== undefined && clipboard.write && typeof ClipboardItem !== "undefined") {
+  if (paths.length > 0 && clipboard.write && typeof ClipboardItem !== "undefined") {
+    const types: Record<string, Blob> = {
+      "text/plain": new Blob([payload.text], { type: "text/plain" }),
+      "text/html": new Blob([payload.html], { type: "text/html" }),
+    };
+    if (first !== undefined) {
+      const blob = await blobFromUrl(first).catch(() => null);
+      if (blob?.type.startsWith("image/")) types[blob.type] = blob;
+    }
     try {
-      const blob = await blobFromUrl(first);
-      const type = blob.type.startsWith("image/") ? blob.type : "image/png";
-      const body = text === "" ? "" : `<p>${escapeHtml(text).replace(/\n/g, "<br>")}</p>`;
-      const html = `${body}${dataUrls.map((url) => `<img src="${url}">`).join("")}`;
-      await clipboard.write([
-        new ClipboardItem({
-          "text/plain": new Blob([text], { type: "text/plain" }),
-          "text/html": new Blob([html], { type: "text/html" }),
-          [type]: blob,
-        }),
-      ]);
+      await clipboard.write([new ClipboardItem(types)]);
       return true;
     } catch {
       /* 宿主不支持混合写入时退回纯文本 */
     }
   }
   try {
-    await clipboard.writeText(text);
+    await clipboard.writeText(payload.text);
     return true;
   } catch {
     return false;
@@ -578,6 +576,7 @@ export function resolveAttachmentPreviewLoader(
 
 export function RunBlock({
   run,
+  workspaceRoot,
   reconnecting = false,
   engineStarting = false,
   hideUserPrompt = false,
@@ -804,12 +803,10 @@ export function RunBlock({
   const displayPrompt = silentResumePrompt
     ? ""
     : stripAttachmentMentions(refFolders.body.trim(), attachmentPaths);
-  /** 复制这轮提问：静默续跑时空文本回落到 `run.prompt`；带图片附件时连图片一起进剪贴板；
-   *  失败不打断阅读。 */
   const copyPrompt = () => {
-    const text = displayPrompt !== "" ? displayPrompt : run.prompt;
-    if (text.trim() === "" && imagePaths.length === 0) return;
-    void writePromptToClipboard(text, imagePaths, loadMedia).then((ok) => {
+    const text = displayPrompt || (attachmentPaths.length === 0 ? run.prompt : "");
+    if (!text.trim() && attachmentPaths.length === 0) return;
+    void writePromptToClipboard(text, attachmentPaths, workspaceRoot, loadMedia).then((ok) => {
       if (!ok) return;
       setCopiedPrompt(true);
       window.setTimeout(() => setCopiedPrompt(false), 1200);
@@ -1038,7 +1035,7 @@ export function RunBlock({
               className="user-msg-action"
               data-tip={t("run.editPrompt")}
               aria-label={t("run.editPrompt")}
-              onClick={() => onReusePrompt!({ text: stripReferenceFolders(run.prompt), mode: run.mode ?? undefined, modelId: run.modelId ?? undefined, mediaPaths: imagePaths.length > 0 ? imagePaths : undefined, action: "edit" })}
+              onClick={() => onReusePrompt!({ text: stripReferenceFolders(run.prompt), mode: run.mode ?? undefined, modelId: run.modelId ?? undefined, mediaPaths: imagePaths.length > 0 ? imagePaths : undefined, attachmentPaths, action: "edit" })}
             >
               <Icon name="pencil" size={16} />
             </button>
@@ -1626,7 +1623,16 @@ function RunFooter({
   // auto 档：用户选的是「智能路由」，不展示实际落到的 profile（否则会读成「auto-deepseek… (auto)」）。
   // profile 前缀兼容旧会话：早先的 auto 档把 `auto-…` 直接写进了 modelId。
   const isAuto = run.modelId === AUTO_MODEL_ID || profile.startsWith("auto-");
-  const modelLine = isAuto ? AUTO_MODEL_ID : profile !== "" ? profile : (modelLabel ?? run.modelId ?? "");
+  // 显示名（models 里的 label，如「OpenCode Go / deepseek-v4-flash」）优先；原始 profile id 只做
+  // 兜底与悬停提示——它是内部路由名，读者不关心。
+  const modelDisplay = (modelLabel ?? "").trim();
+  const modelLine = isAuto
+    ? AUTO_MODEL_ID
+    : modelDisplay !== ""
+      ? modelDisplay
+      : profile !== ""
+        ? profile
+        : (run.modelId ?? "");
   const answerText = (() => {
     for (let i = run.items.length - 1; i >= 0; i -= 1) {
       const item = run.items[i];
@@ -1683,13 +1689,13 @@ function RunFooter({
         {onToggleCollapse ? (
           <button
             type="button"
-            className="run-work-collapse"
+            className="run-work-act run-work-collapse"
             aria-expanded={!collapsed}
+            aria-label={collapsed ? t("runWorkBar.expand") : t("runWorkBar.collapse")}
             title={collapsed ? t("runWorkBar.expand.title") : t("runWorkBar.collapse.title")}
             onClick={onToggleCollapse}
           >
             <Icon name="chevron" size={14} />
-            {collapsed ? t("runWorkBar.expand") : t("runWorkBar.collapse")}
           </button>
         ) : null}
         {collapsed && onContinuePaused ? (
@@ -1778,7 +1784,7 @@ function RunFooter({
             onClick={onOpenArtifacts}
           >
             <Icon name="artifacts" size={12} />
-            {showDelivered ? t("artifacts.title") : t("artifacts.changesTitle")}
+            {t(showDelivered ? "artifacts.title" : "files.changed")}
             <span className="run-work-artifacts-count">{showDelivered ? artifactCount : fileCount}</span>
           </button>
         ) : null}
@@ -1825,12 +1831,12 @@ function RunFooter({
             {(m && (m.inputTokens > 0 || m.outputTokens > 0 || m.cacheReadTokens > 0)) ? (
               <span className="run-work-meta-sep" aria-hidden="true" />
             ) : null}
-            <span className="run-work-profile">
+            <span
+              className="run-work-profile"
+              title={!isAuto && profile !== "" && profile !== modelLine ? profile : undefined}
+            >
               <Icon name="event" size={12} />
               <b>{modelLine}</b>
-              {!isAuto && modelLabel !== undefined && modelLabel !== "" && modelLabel !== modelLine ? (
-                <span>({modelLabel})</span>
-              ) : null}
             </span>
           </>
         ) : null}

@@ -81,6 +81,7 @@ export function InlineImageCard({ path, loadPreview, onOpen, onRemove, variant =
   return (
     <div
       className={`inline-image-card inline-image-card-${variant}`}
+      data-attachment-path={path}
       style={{ width: THUMB_MAX_W, maxWidth: `min(${THUMB_MAX_W}px, 100%)` }}
       {...hover.triggerProps}
     >

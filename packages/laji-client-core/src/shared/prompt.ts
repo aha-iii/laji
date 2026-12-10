@@ -103,6 +103,7 @@ export function stripAttachmentMentions(input: string, paths: readonly string[])
   const known = new Set(paths);
   const kept: string[] = [];
   for (const line of input.split(/\r?\n/)) {
+    if (known.has(line.trim().replace(/^@/, ""))) continue;
     // `composePrompt` 把附件 mention 单独放在最后一段，一行可能挂多个路径。
     const tokens = line.trim().split(/\s+/).filter((token) => token !== "");
     if (tokens.length > 0 && tokens.every((token) => known.has(token.replace(/^@/, "")))) continue;

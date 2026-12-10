@@ -1,3 +1,7 @@
+import { isImagePath } from "@laji/client-core/shared/prompt";
+import { escapeHtml } from "./code-highlight";
+import { workspaceDraftScope } from "./composer-drafts";
+
 /**
  * 拖动过程中能否接收文件。
  *
@@ -149,4 +153,68 @@ export function defaultPasteName(mimeType: string, index: number): string {
     return `paste-${ts}${suffix}.${ext}`;
   }
   return `paste-${ts}${suffix}.bin`;
+}
+interface AttachmentClipboard {
+  scope: string;
+  body: string;
+  paths: string[];
+}
+
+/** Convert an absolute path inside this workspace, or an existing relative reference. */
+export function workspaceAttachmentPath(path: string, workspaceRoot: string): string | null {
+  const root = workspaceRoot.trim().replace(/\\/g, "/").replace(/\/+$/, "");
+  if (!workspaceRoot.trim()) return null;
+  let relative = path.replace(/\\/g, "/");
+  if (/^(?:\/|[a-z]:)/i.test(relative)) {
+    const windows = /^(?:[a-z]:|\/\/)/i.test(root);
+    const prefix = `${root}/`;
+    const inside = windows ? relative.toLowerCase().startsWith(prefix.toLowerCase()) : relative.startsWith(prefix);
+    if (!inside) return null;
+    relative = relative.slice(prefix.length);
+  }
+  relative = relative.replace(/^(?:\.\/)+/, "");
+  if (/[:\x00-\x1f]/.test(relative) || relative.split("/").some((part) => !part || part === "." || part === "..")) return null;
+  return relative;
+}
+
+/** Keep readable text for other apps and workspace-bound attachment references for Laji. */
+export function buildAttachmentClipboard(
+  body: string,
+  paths: readonly string[],
+  imageUrls: readonly string[],
+  workspaceRoot?: string | null,
+): { text: string; html: string } {
+  const listed = paths.filter((path) => imageUrls.length === 0 || !isImagePath(path));
+  const text = [body, listed.join("\n")].filter(Boolean).join("\n\n");
+  const content = text ? `<p>${escapeHtml(text).replace(/\n/g, "<br>")}</p>` : "";
+  const images = imageUrls.map((url) => `<img src="${escapeHtml(url)}">`).join("");
+  const references = workspaceRoot ? paths.flatMap((path) => workspaceAttachmentPath(path, workspaceRoot) ?? []) : [];
+  if (!workspaceRoot || references.length === 0) return { text, html: content + images };
+  const payload = encodeURIComponent(JSON.stringify({ scope: workspaceDraftScope(workspaceRoot), body, paths: references }));
+  return { text, html: `<div data-laji-attachments="${payload}">${content}${images}</div>` };
+}
+
+export function readAttachmentClipboard(html: string): AttachmentClipboard | null {
+  const encoded = html.match(/\bdata-laji-attachments\s*=\s*["']([^"']+)["']/i)?.[1];
+  if (!encoded) return null;
+  try {
+    const payload = JSON.parse(decodeURIComponent(encoded)) as AttachmentClipboard | null;
+    return payload && typeof payload.scope === "string" && typeof payload.body === "string" &&
+      Array.isArray(payload.paths) && payload.paths.every((path) => typeof path === "string") ? payload : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Older copies carry only paths. Limit detection to a paste made entirely of file paths. */
+export function pastedWorkspaceAttachmentPaths(text: string, workspaceRoot: string): string[] {
+  const paths: string[] = [];
+  for (const line of text.split(/\r?\n/)) {
+    const path = line.trim();
+    if (!path) continue;
+    const relative = workspaceAttachmentPath(path, workspaceRoot);
+    if (!relative || (!relative.startsWith(".laji/paste/") && !/^(?:[a-z]:[\\/]|\/|\\\\)/i.test(path))) return [];
+    paths.push(relative);
+  }
+  return [...new Set(paths)];
 }

@@ -30,6 +30,7 @@ describe("webview → host messages", () => {
       { type: "openDiff", toolName: "builtin:write_file", argumentsJson: "{}", preview: "", callId: "c2" },
       { type: "openFile", path: "src/a.ts" },
       { type: "openFile", path: "src/b.ts", line: 80, endLine: 159 },
+      { type: "openFile", path: "src/Demo.java", line: 149, endLine: 153, openMode: "file" },
       { type: "openRunReview", runId: "r1", checkpointId: "cp-1", paths: ["src/a.ts", "src/b.ts"] },
       { type: "restoreCheckpoint", runId: "r1", checkpointId: "cp-1" },
       { type: "restartDaemon" },

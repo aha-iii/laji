@@ -204,6 +204,7 @@ export function HomeView(props: Props) {
             editor={props.editor}
             parentRunId={props.parentRunId}
             draftScope={props.workspace ? workspaceDraftScope(props.workspace.path) : null}
+            workspaceRoot={props.workspace?.path}
             disabled={props.disabled || props.workspace === null}
             connected={props.connected}
             connectionStatus={props.connectionStatus}

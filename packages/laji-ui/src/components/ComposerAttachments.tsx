@@ -70,7 +70,7 @@ function FileAttachmentChip({
     load: isImagePath(path) && loadPreview ? () => loadPreview(path) : undefined,
   });
   return (
-    <div className="composer-attach-chip">
+    <div className="composer-attach-chip" data-attachment-path={path}>
       <button type="button" className="composer-attach-open" title={path} onClick={onOpen} {...hover.triggerProps}>
         <FileTypeBadge path={path} />
         <span className="composer-attach-name">{basename(path)}</span>
