@@ -56,6 +56,17 @@ impl AgentSession for SessionServiceImpl {
         let workspace = validate_workspace_root(&req.workspace_root)
             .map_err(|e| Status::invalid_argument(e.to_string()))?;
 
+        // `.laji/` 是本机运行数据，整个目录不入库。每次开跑都幂等补一份自忽略，
+        // 这样早就在里面跑过的老工作区也能在这一轮被补上。失败只记日志：
+        // 少一份忽略配置不该让这一轮跑不起来。
+        if let Err(err) = laji_core::workspace::ensure_workspace_laji(&workspace) {
+            tracing::warn!(
+                workspace = %workspace.display(),
+                error = %err,
+                ".laji/.gitignore unavailable; workspace runtime data may be committed"
+            );
+        }
+
         let budget_proto = normalize_budget(req.budget);
         let budget = RunBudget {
             max_tool_calls: budget_proto.max_tool_calls,

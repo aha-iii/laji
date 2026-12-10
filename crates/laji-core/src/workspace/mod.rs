@@ -3,6 +3,6 @@
 mod paths;
 
 pub use paths::{
-    path_escapes_workspace, relative_to_workspace, resolve_in_workspace, resolve_read_path,
-    validate_workspace_root, workspace_key,
+    ensure_workspace_laji, path_escapes_workspace, relative_to_workspace, resolve_in_workspace,
+    resolve_read_path, validate_workspace_root, workspace_key, LAJI_DIR,
 };

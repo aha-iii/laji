@@ -403,6 +403,32 @@ pub(crate) fn resolve_in_roots(
     workspace_result
 }
 
+/// 工作区内的运行数据目录名（会话、粘贴件、截图、工具输出、规则、技能）。
+pub const LAJI_DIR: &str = ".laji";
+
+/// 写在 `.laji/.gitignore` 里的内容：忽略目录内的一切。
+const LAJI_SELF_IGNORE: &str = "*\n";
+
+/// 确保 `{workspace}/.laji/` 存在且**整个目录不入库**，返回该目录。
+///
+/// 目录里是本机运行数据，进版本库只会污染别人的 diff；而用户在哪个仓库里开 Laji
+/// 是随机的，不能指望他们的 `.gitignore` 里有这条。所以放一份只含 `*` 的
+/// `.laji/.gitignore`：目录内容全被忽略时 git 视其为空目录——不出未跟踪行，
+/// `git add .` 也不收。这条规则跟目录走，不依赖工作区此刻是不是 git 仓库
+/// （用户之后 `git init` 同样生效），也不碰任何受版本控制的文件。
+///
+/// 幂等：只在文件缺失时创建。已存在则一律不覆盖——里面若有用户自己加的例外
+/// （比如故意放行 `rules/`），那是他们的配置。
+pub fn ensure_workspace_laji(root: &Path) -> std::io::Result<PathBuf> {
+    let dir = root.join(LAJI_DIR);
+    std::fs::create_dir_all(&dir)?;
+    let ignore = dir.join(".gitignore");
+    if !ignore.exists() {
+        std::fs::write(&ignore, LAJI_SELF_IGNORE)?;
+    }
+    Ok(dir)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -410,6 +436,32 @@ mod tests {
     /// 测试用 workspace：与 daemon 一样经 `validate_workspace_root`（Windows 上不带 `\\?\` 前缀）。
     fn test_workspace(tmp: &tempfile::TempDir) -> PathBuf {
         validate_workspace_root(&tmp.path().to_string_lossy()).unwrap()
+    }
+
+    /// `.laji/` 所有内容都不入库：目录里放一份只含 `*` 的 `.gitignore`。
+    /// 这条规则跟目录走，不靠工作区此刻是不是 git 仓库。
+    #[test]
+    fn ensure_workspace_laji_writes_self_ignore() {
+        let tmp = tempfile::tempdir().unwrap();
+        let ws = test_workspace(&tmp);
+        let dir = ensure_workspace_laji(&ws).unwrap();
+        assert_eq!(dir, ws.join(LAJI_DIR));
+        assert_eq!(
+            std::fs::read_to_string(dir.join(".gitignore")).unwrap(),
+            "*\n"
+        );
+    }
+
+    /// 幂等且不覆盖用户配置：已有 `.gitignore`（哪怕只写了例外）原样保留。
+    #[test]
+    fn ensure_workspace_laji_keeps_existing_gitignore() {
+        let tmp = tempfile::tempdir().unwrap();
+        let ws = test_workspace(&tmp);
+        let dir = ensure_workspace_laji(&ws).unwrap();
+        let ignore = dir.join(".gitignore");
+        std::fs::write(&ignore, "*\n!rules/\n").unwrap();
+        ensure_workspace_laji(&ws).unwrap();
+        assert_eq!(std::fs::read_to_string(&ignore).unwrap(), "*\n!rules/\n");
     }
 
     /// 词法边界判据是安全域与权限链共用的 SSOT。判据纯词法、不分平台，因此 Windows
