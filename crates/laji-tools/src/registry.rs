@@ -1,7 +1,9 @@
 use std::path::Path;
 use std::sync::{Arc, RwLock};
 
-use laji_core::{AgentError, AgentResult, Tool, ToolDefinition, ToolInvocationResult, ToolKind};
+use laji_core::{
+    AgentError, AgentResult, Tool, ToolDefinition, ToolInvocationResult, ToolKind, ToolPattern,
+};
 
 /// 通用 `intent` 参数：模型给这次调用写一句动作短语，UI 拿它当时间线步骤行的标题。
 ///
@@ -246,16 +248,20 @@ impl ToolRegistry {
         )
     }
 
-    /// 与 allowlist 求交：仅保留 `names` 中出现的工具（基于当前 registry 副本）。
+    /// 与 allowlist 求交：仅保留 `names` 中命中的工具（基于当前 registry 副本）。
+    ///
+    /// 条目走 [`ToolPattern`]，与 `[[capabilities.presets]]` 的 `tools_allow` 同一套语法：
+    /// `builtin:read_*`、`mcp:*`、`mcp:github:*` 都能命中。专家清单里的短名
+    /// （`read_file`）已由 `laji_expert` 归一化成 `builtin:read_file`。
     pub fn intersect_tool_names(&self, names: &[String]) -> Self {
         if names.is_empty() {
             return ToolRegistry::empty();
         }
-        let allowed: std::collections::HashSet<&str> = names.iter().map(|s| s.as_str()).collect();
+        let allowed: Vec<ToolPattern> = names.iter().map(|s| ToolPattern::new(s)).collect();
         Self::from_vec(
             self.read()
                 .into_iter()
-                .filter(|t| allowed.contains(t.name()))
+                .filter(|t| allowed.iter().any(|p| p.matches(t.name())))
                 .collect(),
         )
     }
@@ -814,6 +820,27 @@ mod tests {
         let filtered = reg.filter_by_preset(&preset);
         assert!(filtered.get("builtin:read_file").is_some());
         assert!(filtered.get("builtin:write_file").is_none());
+    }
+
+    #[test]
+    fn intersect_tool_names_accepts_patterns() {
+        let mut reg = ToolRegistry::builtin();
+        reg.register(Arc::new(NamedTool("mcp:recloud-platform:search_entities")));
+        reg.register(Arc::new(NamedTool("mcp:pet-hands:look")));
+        // 专家清单的 `mcp:*` + 短名（已归一化为 `builtin:*`）必须能同时命中。
+        let kept = reg.intersect_tool_names(&[
+            "mcp:*".to_string(),
+            "builtin:read_file".to_string(),
+        ]);
+        assert!(kept.get("builtin:read_file").is_some());
+        assert!(kept.get("builtin:write_file").is_none());
+        assert!(kept.get("mcp:recloud-platform:search_entities").is_some());
+        assert!(kept.get("mcp:pet-hands:look").is_some());
+        assert_eq!(kept.definitions().len(), 3);
+        // 单 server 前缀通配只放它自己的命名空间。
+        let only_recloud = reg.intersect_tool_names(&["mcp:recloud-platform:*".to_string()]);
+        assert!(only_recloud.get("mcp:recloud-platform:search_entities").is_some());
+        assert!(only_recloud.get("mcp:pet-hands:look").is_none());
     }
 
     #[test]
