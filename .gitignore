@@ -47,3 +47,7 @@ crates/laji-tools/bin/
 # 旧 studio 目录备份（软链到插件仓真源后保留，仅本地回滚用）
 **/studio.bak-plugin-share/
 apps/zaomeng/dist/
+
+# --- 本地构建产物（vscode fork 分发件，勿入库） ---
+vendor/VSCode-win32-x64/
+vendor/dist/

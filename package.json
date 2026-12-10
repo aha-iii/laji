@@ -42,7 +42,8 @@
     "apps/desktop",
     "apps/laji-agent",
     "apps/laji-editor",
-    "apps/zaomeng"
+    "apps/zaomeng",
+    "apps/vscode-extension"
   ],
   "devDependencies": {
     "concurrently": "^10.0.5"

@@ -1,0 +1,19 @@
+{
+  "nameShort": "Laji Code",
+  "nameLong": "Laji Code",
+  "applicationName": "laji",
+  "dataFolderName": ".laji",
+  "serverDataFolderName": ".laji-server",
+  "win32MutexName": "laji",
+  "win32DirName": "Laji Code",
+  "win32NameVersion": "Laji Code",
+  "win32RegValueName": "Laji Code",
+  "win32AppUserModelId": "Nerve.LajiCode",
+  "win32ShellNameShort": "Laji &Code",
+  "darwinBundleIdentifier": "com.nerve.laji",
+  "linuxIconName": "laji",
+  "urlProtocol": "laji-agent",
+  "extensionAllowedProposedApi": [
+    "nerve.laji-vscode"
+  ]
+}

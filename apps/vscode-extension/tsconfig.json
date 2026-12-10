@@ -1,0 +1,36 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "Node16",
+    "moduleResolution": "Node16",
+    "lib": ["ES2022"],
+    "types": ["node", "vscode"],
+    "strict": true,
+    "noImplicitOverride": true,
+    "noUncheckedIndexedAccess": true,
+    "noFallthroughCasesInSwitch": true,
+    "esModuleInterop": true,
+    "resolveJsonModule": true,
+    "skipLibCheck": true,
+    "sourceMap": true,
+    "noEmit": true,
+    // No `rootDir`: the program includes the shared client-core sources from
+    // `packages/laji-client-core` and nothing is emitted from here.
+    "baseUrl": ".",
+    // The shared client core is a workspace package bundled from source; the
+    // mapping keeps type resolution independent of the npm link layout.
+    "paths": {
+      "@laji/client-core/*": ["../../packages/laji-client-core/src/*"],
+      "@laji/agent-shared/*": ["../laji-agent/src/shared/*"],
+      "@laji/agent-main/*": ["../laji-agent/src/main/*"],
+      // 与 esbuild.mjs 的 alias 表一一对应：这两条缺了，tsc 走 Node16 exports
+      // 解析不到 @laji/ui 的子路径（exports 是 "./*": "./src/*"，无扩展名）。
+      "@laji/ui": ["../../packages/laji-ui/src/index.ts"],
+      "@laji/ui/*": ["../../packages/laji-ui/src/*"],
+      "@laji/bridge-client/agent": ["../../packages/laji-bridge-client/src/agent-link"],
+      "@laji/bridge-client/*": ["../../packages/laji-bridge-client/src/*"]
+    }
+  },
+  "include": ["src/**/*.ts"],
+  "exclude": ["node_modules", "dist", "webview"]
+}

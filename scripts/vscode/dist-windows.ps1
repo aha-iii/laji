@@ -104,7 +104,7 @@ foreach ($name in @("laji.exe", "laji_host.dll", "libc++.dll", "libunwind.dll"))
 # ---------------------------------------------------------------- 2. fork + extension
 Step "ensure built-in laji extension + product branding"
 Invoke-Checked "ensure-builtin-extension" {
-    & (Join-Path $scriptDir "ensure-builtin-extension.ps1")
+    & (Join-Path $scriptDir "ensure-builtin-extension.ps1") -SkipProductMerge
 }
 
 $extJs = Join-Path $repoRoot "apps\vscode-extension\dist\extension.js"
@@ -257,7 +257,8 @@ if (-not $SkipInternalTest) {
 
         # Credentials are the one thing a clean bundle still takes from this machine: the two
         # default profiles resolve their key from the environment, and the extension injects
-        # these from this file. Everything else in the source files is dropped.        $bundleKeys = Join-Path $packDir "local-api-keys.json"
+        # these from this file. Everything else in the source files is dropped.
+        $bundleKeys = Join-Path $packDir "local-api-keys.json"
         $keyDoc = [ordered]@{}
         foreach ($src in @(
             (Join-Path $agentDir "pack\internal-test\local-api-keys.json"),

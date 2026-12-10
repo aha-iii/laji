@@ -1,0 +1,14 @@
+.vscode/**
+.gitignore
+**/*.map
+src/**
+webview/**
+test/**
+node_modules/**
+esbuild.mjs
+eslint.config.mjs
+vitest.config.mts
+tsconfig.json
+*.vsix
+**/.DS_Store
+scripts/**

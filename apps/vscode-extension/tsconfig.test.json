@@ -1,0 +1,9 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    // 测试直接 import 包内的 .tsx 组件，所以这条只在测试 program 里需要。
+    "jsx": "react-jsx",
+    "lib": ["ES2022", "DOM"]
+  },
+  "include": ["test/**/*.ts", "src/**/*.ts"]
+}

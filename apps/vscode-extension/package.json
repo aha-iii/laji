@@ -1,0 +1,354 @@
+{
+  "name": "laji-vscode",
+  "displayName": "Laji",
+  "description": "Chat, tool approvals and diff review for the Laji local engine.",
+  "version": "0.1.0",
+  "publisher": "nerve",
+  "license": "SEE LICENSE IN ../../../LICENSE",
+  "private": true,
+  "engines": {
+    "vscode": "^1.85.0",
+    "node": ">=20"
+  },
+  "categories": [
+    "AI",
+    "Programming Languages",
+    "Other"
+  ],
+  "keywords": [
+    "nerve",
+    "agent",
+    "ai",
+    "chat",
+    "grpc"
+  ],
+  "main": "./dist/extension.js",
+  "extensionKind": [
+    "ui",
+    "workspace"
+  ],
+  "activationEvents": [
+    "onStartupFinished",
+    "onView:nerve.chat"
+  ],
+  "contributes": {
+    "viewsContainers": {
+      "secondarySidebar": [
+        {
+          "id": "nerve",
+          "title": "Laji",
+          "icon": "media/laji.svg"
+        }
+      ]
+    },
+    "views": {
+      "nerve": [
+        {
+          "type": "webview",
+          "id": "nerve.chat",
+          "name": "Laji",
+          "contextualTitle": "Laji",
+          "icon": "media/laji.svg",
+          "visibility": "visible"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "nerve.openChat",
+        "title": "Open Laji Workspace",
+        "category": "Nerve",
+        "icon": "$(comment-discussion)"
+      },
+      {
+        "command": "nerve.openSettings",
+        "title": "Laji 设置",
+        "category": "Nerve",
+        "icon": "$(settings-gear)"
+      },
+      {
+        "command": "nerve.openAgentWindow",
+        "title": "在 Agent 中打开",
+        "category": "Nerve",
+        "icon": "$(home)"
+      },
+      {
+        "command": "nerve.openAgentWindowNew",
+        "title": "在新窗口打开 Agent",
+        "category": "Nerve",
+        "icon": "$(add)"
+      },
+      {
+        "command": "nerve.newSession",
+        "title": "New Session",
+        "category": "Nerve",
+        "icon": "$(add)"
+      },
+      {
+        "command": "nerve.showHistory",
+        "title": "Run History",
+        "category": "Nerve",
+        "icon": "$(history)"
+      },
+      {
+        "command": "nerve.cancelRun",
+        "title": "Cancel Current Run",
+        "category": "Nerve",
+        "icon": "$(debug-stop)"
+      },
+      {
+        "command": "nerve.restartDaemon",
+        "title": "Restart Daemon",
+        "category": "Nerve",
+        "icon": "$(debug-restart)"
+      },
+      {
+        "command": "nerve.showTools",
+        "title": "Show Tools",
+        "category": "Nerve",
+        "icon": "$(tools)"
+      },
+      {
+        "command": "nerve.showOutput",
+        "title": "Show Output Log",
+        "category": "Nerve"
+      },
+      {
+        "command": "nerve.showUsage",
+        "title": "Show Usage",
+        "category": "Nerve",
+        "icon": "$(graph)"
+      },
+      {
+        "command": "nerve.reconnect",
+        "title": "Reconnect to Daemon",
+        "category": "Nerve",
+        "icon": "$(plug)"
+      },
+      {
+        "command": "nerve.rebuildIndex",
+        "title": "Rebuild Code Index",
+        "category": "Nerve",
+        "icon": "$(database)"
+      },
+      {
+        "command": "nerve.refreshIndexStatus",
+        "title": "Refresh Code Index Status",
+        "category": "Nerve"
+      },
+      {
+        "command": "nerve.inlineEdit",
+        "title": "Inline Edit Selection",
+        "category": "Nerve",
+        "icon": "$(edit)"
+      },
+      {
+        "command": "nerve.toggleFloatToolRail",
+        "title": "Toggle Floating Tools",
+        "category": "Nerve",
+        "icon": "$(layout-sidebar-right)"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "nerve.openSettings",
+          "when": "view == nerve.chat",
+          "group": "navigation@1"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "nerve.openAgentWindow",
+          "when": "resourceScheme == file && workspaceFolderCount != 0",
+          "group": "navigation@99"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "nerve.cancelRun",
+          "when": "nerve.runActive"
+        },
+        {
+          "command": "nerve.openAgentWindow",
+          "when": "workspaceFolderCount != 0"
+        }
+      ]
+    },
+    "keybindings": [
+      {
+        "key": "ctrl+shift+l",
+        "command": "-editor.action.selectHighlights"
+      },
+      {
+        "command": "nerve.openChat",
+        "key": "ctrl+shift+l",
+        "mac": "cmd+shift+l"
+      },
+      {
+        "command": "nerve.openChat",
+        "key": "ctrl+alt+n",
+        "mac": "cmd+alt+n"
+      },
+      {
+        "command": "nerve.inlineEdit",
+        "key": "ctrl+k",
+        "mac": "cmd+k",
+        "when": "editorTextFocus && editorHasSelection"
+      },
+      {
+        "command": "nerve.openAgentWindow",
+        "key": "ctrl+shift+a",
+        "mac": "cmd+shift+a",
+        "when": "workspaceFolderCount != 0"
+      }
+    ],
+    "configurationDefaults": {
+      "chat.commandCenter.enabled": false,
+      "workbench.secondarySideBar.defaultVisibility": "visibleInWorkspace",
+      "workbench.startupEditor": "none",
+      "workbench.preferredDarkColorTheme": "Default Dark Modern",
+      "workbench.preferredLightColorTheme": "Default Light Modern"
+    },
+    "configuration": {
+      "title": "Laji",
+      "properties": {
+        "nerve.agent.openChatOnStartup": {
+          "type": "boolean",
+          "default": true,
+          "description": "When a folder workspace opens, show the Laji Workspace agent panel in the Secondary Side Bar.",
+          "scope": "application"
+        },
+        "nerve.agent.daemonPath": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "Path to the `laji` CLI used to start the engine when it is not running (`laji daemon start`). Empty = look up `laji` on `PATH`, then in `<workspace>/target/release` and `<workspace>/Nerve-agent/target/release`.",
+          "scope": "machine"
+        },
+        "nerve.agent.endpointFile": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "Override the daemon endpoint file (`daemon.endpoint`, written by the engine after binding; contains transport kind, address and, for TCP, the bearer token). Empty = `$XDG_RUNTIME_DIR/laji/daemon.endpoint`, otherwise `<data dir>/run/daemon.endpoint` where the data dir is `$LAJI_DATA_DIR`, `%LOCALAPPDATA%\\laji` (Windows) or `~/.local/share/laji`.",
+          "scope": "machine"
+        },
+        "nerve.agent.socketPath": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "Legacy: Unix socket used only when no endpoint file exists (daemons predating `daemon.endpoint`). Empty = `$XDG_RUNTIME_DIR/laji/daemon.sock`, otherwise `<data dir>/run/daemon.sock`.",
+          "scope": "machine"
+        },
+        "nerve.agent.autoStartDaemon": {
+          "type": "boolean",
+          "default": false,
+          "markdownDescription": "Deprecated for product builds. Laji Code **does not** start the engine; open **Laji Agent** first (Harness-in-process design). Dev escape hatch: set env `LAJI_ALLOW_ENGINE_SPAWN=1` and enable this.",
+          "scope": "machine"
+        },
+        "nerve.agent.defaultApprovalMode": {
+          "type": "string",
+          "enum": [
+            "ask",
+            "auto",
+            "plan",
+            "debug",
+            "readonly"
+          ],
+          "enumDescriptions": [
+            "Ask before every write / execute tool call that is not allow-listed (APPROVAL_MODE_ASK).",
+            "Approve everything except the daemon hard deny list (APPROVAL_MODE_AUTO).",
+            "Investigate with read-only tools, propose a plan for you to approve / edit / reject, then execute it in a follow-up run (APPROVAL_MODE_PLAN).",
+            "Debug workflow: read + terminal auto; writes need approval (APPROVAL_MODE_DEBUG).",
+            "Read-only tools only; the model cannot write or run commands (APPROVAL_MODE_READ_ONLY). Shown as \"Read-only\" in the composer."
+          ],
+          "default": "ask",
+          "description": "Mode preselected in the chat composer for new sessions.",
+          "scope": "resource"
+        },
+        "nerve.agent.model.presets": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "markdownDescription": "Additional models offered in the composer picker, as `provider/model_id` (e.g. `openai_compatible/gpt-4o-mini`, `anthropic/claude-sonnet-4-5`). The daemon default and `nerve.agent.model.*` are always listed; presets sharing `nerve.agent.model.provider` reuse `nerve.agent.model.baseUrl`.",
+          "scope": "resource"
+        },
+        "nerve.agent.model.provider": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "Model provider passed in `CreateRun.model.provider` (`openai_compatible` | `anthropic`). Empty = daemon `config.toml [model].provider`.",
+          "scope": "resource"
+        },
+        "nerve.agent.model.id": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "Model id passed in `CreateRun.model.model_id`. Empty = daemon `config.toml [model].model_id`.",
+          "scope": "resource"
+        },
+        "nerve.agent.model.baseUrl": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "Provider base URL passed in `CreateRun.model.base_url`. Empty = daemon default.",
+          "scope": "resource"
+        },
+        "nerve.agent.includeOpenFiles": {
+          "type": "boolean",
+          "default": false,
+          "description": "Send the paths of currently open editor tabs (inside the workspace) as ContextHints.open_files. Off by default: opening a tab does not put it into the prompt.",
+          "scope": "resource"
+        },
+        "nerve.agent.historyLimit": {
+          "type": "number",
+          "default": 100,
+          "minimum": 1,
+          "maximum": 200,
+          "description": "Sessions requested per workspace via ListRuns for the sidebar list.",
+          "scope": "resource"
+        },
+        "nerve.agent.tabCompletion": {
+          "type": "boolean",
+          "default": true,
+          "description": "Ghost-text tab completion via the daemon Complete RPC (FIM prefix/suffix).",
+          "scope": "resource"
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "node esbuild.mjs --production",
+    "watch": "node esbuild.mjs --watch",
+    "typecheck": "node scripts/typecheck.mjs",
+    "typecheck:test": "node scripts/typecheck.mjs --with-tests",
+    "typecheck:raw": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p webview/tsconfig.json",
+    "lint": "eslint src webview/src test",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "//package": "--no-dependencies: esbuild bundles every dependency (including @laji/client-core) into dist/extension.js.",
+    "package": "npm run build && vsce package --no-dependencies --allow-missing-repository --skip-license",
+    "vscode:prepublish": "npm run build"
+  },
+  "devDependencies": {
+    "@grpc/grpc-js": "^1.12.0",
+    "@grpc/proto-loader": "^0.7.13",
+    "@laji/client-core": "file:../../packages/laji-client-core",
+    "@laji/ui": "file:../../packages/laji-ui",
+    "@rollup/rollup-win32-x64-msvc": "^4.63.1",
+    "@types/node": "^20.14.0",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@types/vscode": "^1.85.0",
+    "@vscode/vsce": "^3.2.0",
+    "dompurify": "^3.2.0",
+    "esbuild": "^0.24.0",
+    "eslint": "^9.14.0",
+    "highlight.js": "^11.10.0",
+    "marked": "^15.0.0",
+    "mermaid": "^11.17.2",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "react-zoom-pan-pinch": "^3.7.0",
+    "rollup": "^4.63.4",
+    "typescript": "^5.6.0",
+    "typescript-eslint": "^8.14.0",
+    "vitest": "^2.1.0"
+  }
+}
