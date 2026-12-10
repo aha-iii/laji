@@ -5,7 +5,11 @@ import { copyImageFromUrl } from "../image-actions";
 import { useI18n } from "../i18n";
 import type { RunArtifact, RunFile } from "../run-artifacts";
 import {
+  artifactBadge,
+  artifactMediaOf,
+  artifactOwnerRunId,
   artifactSectionOf,
+  foldSubagentRuns,
   groupSessionArtifacts,
   keepLiveArtifacts,
   matchArtifactFilter,
@@ -258,13 +262,19 @@ export function SessionArtifactsPanel({
 
   const ledgerRuns = useMemo(
     () =>
-      runs.map((r) => ({
-        runId: r.runId,
-        items: r.items,
-        changes: r.changes?.files ?? [],
-        prompt: r.prompt,
-        createdAtMs: r.createdAtMs,
-      })),
+      // 子智能体的 run 先折回发起它的那一轮：它的写盘调用就在自己的 items 里，不折就既不在
+      // 「这一轮」、也不是一条对话分组 —— 屏幕上说写好了，右栏说没有，两边都没错，就是看不到。
+      foldSubagentRuns(
+        runs.map((r) => ({
+          runId: r.runId,
+          parentRunId: r.parentRunId,
+          subagent: r.subagent,
+          items: r.items,
+          changes: r.changes?.files ?? [],
+          prompt: r.prompt,
+          createdAtMs: r.createdAtMs,
+        })),
+      ),
     [runs],
   );
 
@@ -280,20 +290,26 @@ export function SessionArtifactsPanel({
   /** 最后一轮把某个东西删了就不再算产物：面板回答「现在还有什么」，一个点开就失败的文件不如不列。 */
   const sessionArtifacts = useMemo(() => groups.flatMap((g) => g.artifacts), [groups]);
   const sessionFiles = useMemo(
-    () => mergeSessionFiles(runs.map((r) => ({ runId: r.runId, items: r.items, changes: r.changes?.files ?? [] }))),
-    [runs],
+    () => mergeSessionFiles(ledgerRuns.map((r) => ({ runId: r.runId, items: r.items, changes: r.changes ?? [] }))),
+    [ledgerRuns],
   );
-  const turn = currentRun ?? runs[runs.length - 1] ?? null;
+  /** 视图落在子智能体那一轮时，产物算到发起它的那一轮上。 */
+  const turn = useMemo(() => {
+    const target = currentRun ?? runs[runs.length - 1] ?? null;
+    if (!target) return null;
+    const owner = artifactOwnerRunId(runs, target.runId);
+    return ledgerRuns.find((r) => r.runId === owner) ?? null;
+  }, [currentRun, runs, ledgerRuns]);
   // 底部那三块是会话级的：资源、委派出去的子智能体、后台还在跑的任务。
   const resources = useMemo(() => collectSessionResources(runs), [runs]);
   const subagents = useMemo(() => collectSessionSubagents(runs), [runs]);
   const backgroundTasks = useMemo(() => collectSessionBackgroundTasks(runs), [runs]);
   const runArtifacts = useMemo<RunArtifact[]>(
-    () => (turn ? keepLiveArtifacts(resolveRunArtifacts(turn.items, turn.runId, turn.changes?.files ?? []), ledgerRuns) : []),
+    () => (turn ? keepLiveArtifacts(resolveRunArtifacts([...turn.items], turn.runId, turn.changes ?? []), ledgerRuns) : []),
     [turn, ledgerRuns],
   );
   const runFiles = useMemo<RunFile[]>(
-    () => (turn ? resolveRunFiles(turn.items, turn.runId, turn.changes?.files ?? []) : []),
+    () => (turn ? resolveRunFiles([...turn.items], turn.runId, turn.changes ?? []) : []),
     [turn],
   );
 
@@ -1081,7 +1097,17 @@ export function SessionArtifactsPanel({
             resources={resources}
             subagents={subagents}
             background={backgroundTasks}
+            mediaSrc={mediaSrc}
             onOpenFile={onOpenFile}
+            onPreviewResource={(resource) =>
+              onPreviewArtifact?.({
+                id: `res:${resource.path}`,
+                badge: artifactBadge(resource.path),
+                name: resource.name,
+                path: resource.path,
+                media: artifactMediaOf(resource.path),
+              })
+            }
             onOpenSubagent={onOpenSubagent}
             onLocateRun={onLocateRun}
           />

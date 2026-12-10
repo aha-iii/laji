@@ -8,7 +8,13 @@
 import { describe, expect, it } from "vitest";
 
 import type { PlanItem, RunItem } from "@laji/client-core/shared/model";
-import { artifactBadge, resolveRunArtifacts, resolveRunFiles } from "@laji/ui/run-artifacts";
+import {
+  artifactBadge,
+  artifactOwnerRunId,
+  foldSubagentRuns,
+  resolveRunArtifacts,
+  resolveRunFiles,
+} from "@laji/ui/run-artifacts";
 
 const CALL_ID = "plan-call-1";
 
@@ -144,5 +150,77 @@ describe("run artifacts", () => {
       ["edited.ts", "modified"],
       ["gone.ts", "deleted"],
     ]);
+  });
+});
+
+// 子智能体的写盘调用记在它自己的 run 上：屏幕上的时间线写着「design.md 已写好」，右栅却
+// 说「这一轮没有产物」——因为「这一轮」只看父 run 的 items。下面钉住的是折叠后的归属。
+function writeItem(path: string, callId: string): RunItem {
+  return {
+    kind: "tool",
+    id: `t-${callId}`,
+    callId,
+    toolName: "builtin:write_file",
+    argumentsJson: JSON.stringify({ path }),
+    state: "ok",
+    output: "written",
+    outputBytes: 7,
+    durationMs: 1,
+    startedAtMs: 0,
+  };
+}
+
+describe("subagent run subtree", () => {
+  const turn = {
+    runId: "turn-1",
+    parentRunId: null,
+    items: [writeItem(".specify/tasks/REQ-1/README.md", "parent-write")],
+    changes: [],
+    prompt: "帮我做一下这个需求",
+    createdAtMs: 1,
+  };
+  const child = {
+    runId: "child-1",
+    parentRunId: "turn-1",
+    subagent: true,
+    items: [writeItem(".specify/tasks/REQ-1/design.md", "child-write")],
+    changes: [],
+    prompt: "任务：把设计文档落盘",
+    createdAtMs: 2,
+  };
+
+  it("折进发起它的那一轮，子智能体的写盘才进得了「这一轮」", () => {
+    const folded = foldSubagentRuns([turn, child]);
+
+    expect(folded.map((run) => run.runId)).toEqual(["turn-1"]);
+    expect(resolveRunArtifacts([...folded[0]!.items]).map((a) => a.path)).toEqual([
+      ".specify/tasks/REQ-1/README.md",
+      ".specify/tasks/REQ-1/design.md",
+    ]);
+  });
+
+  it("递归折嵌套子 run，后写的排后面（同路径时后写的胜出）", () => {
+    const grandchild = {
+      runId: "grand-1",
+      parentRunId: "child-1",
+      subagent: true,
+      items: [writeItem(".specify/tasks/REQ-1/README.md", "grand-write")],
+      changes: [],
+      createdAtMs: 3,
+    };
+
+    const folded = foldSubagentRuns([turn, child, grandchild]);
+
+    expect(folded).toHaveLength(1);
+    expect(folded[0]!.items.map((item) => (item as { callId: string }).callId)).toEqual([
+      "parent-write",
+      "child-write",
+      "grand-write",
+    ]);
+    expect(artifactOwnerRunId([turn, child, grandchild], "grand-1")).toBe("turn-1");
+  });
+
+  it("没有子 run 时原样返回，不动人", () => {
+    expect(foldSubagentRuns([turn])).toEqual([turn]);
   });
 });

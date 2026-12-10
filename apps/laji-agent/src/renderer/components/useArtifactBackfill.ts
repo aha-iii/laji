@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 
 import type { RunView } from "@laji/client-core/shared/model";
 
-import { pendingReplayRunIds } from "../artifacts-backfill";
+import { missingSubagentRunIds, pendingReplayRunIds } from "../artifacts-backfill";
 import { post } from "../bridge";
 
 /**
@@ -39,7 +39,7 @@ export function useArtifactBackfill(active: boolean, runs: readonly RunView[] | 
 
   useEffect(() => {
     if (!active || runs === undefined || runs.length === 0) return;
-    const ids = pendingReplayRunIds(runs).filter((id) => {
+    const ids = [...pendingReplayRunIds(runs), ...missingSubagentRunIds(runs)].filter((id) => {
       const sent = requested.current.get(id) ?? 0;
       return sent < MAX_REQUESTS_PER_RUN;
     });

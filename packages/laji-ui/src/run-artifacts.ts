@@ -715,3 +715,76 @@ export function groupSessionArtifacts(
   }
   return groups;
 }
+
+/** 账本只需要这几项：run 的身份、它的行、文件变更。 */
+export interface LedgerRun {
+  runId: string;
+  parentRunId?: string | null;
+  /** 子智能体跑出来的 run：它有自己的 items，但不是「一轮对话」。 */
+  subagent?: boolean;
+  items: readonly RunItem[];
+  changes?: readonly FileChange[];
+  prompt?: string;
+  createdAtMs?: number;
+}
+
+/**
+ * 产物归到哪一轮。子智能体的 run 沿 `parentRunId` 往上走，直到碰上真正的对话轮次。
+ */
+export function artifactOwnerRunId(
+  runs: readonly { runId: string; parentRunId?: string | null; subagent?: boolean }[],
+  runId: string,
+): string {
+  const byId = new Map(runs.map((r) => [r.runId, r]));
+  const seen = new Set<string>();
+  let current = byId.get(runId);
+  if (!current) return runId;
+  while (current.subagent && current.parentRunId && !seen.has(current.runId)) {
+    seen.add(current.runId);
+    const parent = byId.get(current.parentRunId);
+    if (!parent) break;
+    current = parent;
+  }
+  return current.runId;
+}
+
+/**
+ * 把子智能体的 run 按 `parentRunId` 递归折回发起它的那一轮。
+ *
+ * 子 run 的写盘调用记在它自己的 items 上：不折的话，屏幕上写着「design.md 已写好」，右栏
+ * 却说「这一轮没有产物」——因为「这一轮」只看父 run 的 items，而分组又会拿子任务正文给它们
+ * 单开一组。折叠之后，一轮的结果就是它自己和子树里所有 run 的结果之和。
+ *
+ * items 按「自己在前、后代在后」拼：`resolveRunArtifacts` 同路径后者胜，于是在子智能体交回
+ * 之后父 run 再重写同一个文件时，父写的那份成为最终产物。
+ */
+export function foldSubagentRuns<T extends LedgerRun>(runs: readonly T[]): T[] {
+  if (!runs.some((run) => run.subagent)) return [...runs];
+
+  /** 深度优先的后代（同层按 runs 的原始顺序），`seen` 防环。 */
+  const descendants = (runId: string, seen: Set<string>): T[] => {
+    const out: T[] = [];
+    for (const run of runs) {
+      if (run.parentRunId !== runId || !run.subagent || seen.has(run.runId)) continue;
+      seen.add(run.runId);
+      out.push(run, ...descendants(run.runId, seen));
+    }
+    return out;
+  };
+
+  const out: T[] = [];
+  for (const run of runs) {
+    if (run.subagent) continue;
+    const subtree = descendants(run.runId, new Set([run.runId]));
+    if (subtree.length === 0) {
+      out.push(run);
+      continue;
+    }
+    out.push({
+      ...run,
+      items: [...run.items, ...subtree.flatMap((child) => [...child.items])],
+      changes: [...(run.changes ?? []), ...subtree.flatMap((child) => [...(child.changes ?? [])])],
+    });
+  }
+  return out;
+}

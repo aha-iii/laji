@@ -20686,6 +20686,21 @@ button.nd-branch-item:hover {
   opacity: 0.6;
 }
 
+/* 图片资源画缩略图：一行文件名认不出是哪张截图，缩出来的小图一眼就能认。 */
+.nd-nc-ctx-row.has-thumb {
+  height: 34px;
+}
+
+.nd-nc-ctx-thumb {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 4px;
+  object-fit: cover;
+  border: 1px solid color-mix(in srgb, var(--laji-foreground) 12%, transparent);
+  background: color-mix(in srgb, var(--laji-foreground) 4%, transparent);
+}
+
 .nd-nc-ctx-row.is-live .nd-nc-ctx-lead {
   color: var(--nv-accent);
   opacity: 1;

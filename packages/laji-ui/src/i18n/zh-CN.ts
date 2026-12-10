@@ -1067,6 +1067,7 @@ export const zhCN: Partial<Record<MessageKey, string>> = {
   "artifacts.ctx.collapse": "收起",
   "artifacts.ctx.running": "运行中",
   "artifacts.ctx.idle": "已结束",
+  "artifacts.ctx.locate": "点一下在时间线上定位",
 
   "subagent.title": "子 agent",
   "subagent.explore": "explore",

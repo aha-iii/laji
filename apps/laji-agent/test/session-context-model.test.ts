@@ -166,6 +166,25 @@ describe("collectSessionBackgroundTasks", () => {
     ]);
     expect(tasks).toHaveLength(0);
   });
+
+  it("非 shell 工具的输出里带这句话也不算后台任务", () => {
+    // 读源码/搜源码时自己会把这句话原文打出来，只看输出字面串会把它们误当后台在跑。
+    const read = shellTool("unused", "SHELL_BACKGROUND_MARK = \"(moved to background\"");
+    const tasks = collectSessionBackgroundTasks([
+      run("r1", "completed", [{ ...read, toolName: "builtin:read_file" }]),
+      run("r2", "completed", [{ ...read, toolName: "builtin:grep" }]),
+    ]);
+    expect(tasks).toHaveLength(0);
+  });
+
+  it("命令为空时不列：一行说不到点子上的后台任务只是噪声", () => {
+    const tasks = collectSessionBackgroundTasks([
+      run("r1", "executing", [
+        { ...shellTool("  ", "(moved to background; the command keeps running)\n") },
+      ]),
+    ]);
+    expect(tasks).toHaveLength(0);
+  });
 });
 
 describe("subagentTitleOf", () => {

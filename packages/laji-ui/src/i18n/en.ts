@@ -1082,6 +1082,7 @@ export const en = {
   "artifacts.ctx.collapse": "Collapse",
   "artifacts.ctx.running": "Running",
   "artifacts.ctx.idle": "Finished",
+  "artifacts.ctx.locate": "Click to locate it on the timeline",
 
   "subagent.title": "sub-agent",
   "subagent.explore": "explore",

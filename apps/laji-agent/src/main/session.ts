@@ -2106,6 +2106,9 @@ export class DesktopSessionController {
     const run = normalizeConversationState(this.conversationForRun(runId).conversation).runs.find(
       (r) => r.runId === runId,
     );
+    // 子智能体的 run 不一定还在会话里（历史会话只播种了对话轮次）：先收养，否则回放回来的
+    // 事件没有可落的行，产物账本就永远看不到这一轮里的写盘调用。
+    if (!run) void this.adoptOrphanRun(runId);
     // 不在延迟表里 = 这一轮的行早就发给了渲染端（或是本面板自己跑出来的），重放全量只会被它的
     // 幂等闸门逐条丢掉；延迟表里的一律重读，`initialFlushMode` 会让终态轮次按回放节奏一次成帧。
     //

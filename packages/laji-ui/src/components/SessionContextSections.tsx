@@ -3,6 +3,7 @@ import { useState, type ReactNode } from "react";
 import type { RunStatus } from "@laji/client-core/shared/events";
 
 import { useT } from "../i18n";
+import { artifactMediaOf } from "../run-artifacts";
 import type { SessionBackgroundTask, SessionResource, SessionSubagent } from "../session-context-model";
 import { Icon } from "./Icon";
 
@@ -13,7 +14,11 @@ interface Props {
   resources: readonly SessionResource[];
   subagents: readonly SessionSubagent[];
   background: readonly SessionBackgroundTask[];
+  /** 图片资源画缩略图用：和媒体产物同一条寻址（工作区相对路径 → 可加载 URL）。 */
+  mediaSrc?(rel: string): string;
   onOpenFile?(path: string): void;
+  /** 图片资源点一下先预览，不把人直接带进编辑器 —— 跟媒体产物卡一致。 */
+  onPreviewResource?(resource: SessionResource): void;
   onOpenSubagent?(childRunId: string): void;
   onLocateRun?(runId: string): void;
 }
@@ -32,18 +37,18 @@ function subagentKindLabel(kind: string, t: ReturnType<typeof useT>): string {
 function ContextGroup({
   title,
   count,
-  emptyText,
   rows,
 }: {
   title: string;
   count: number;
-  emptyText: string;
   rows: ReactNode[];
 }) {
   const t = useT();
   const [expanded, setExpanded] = useState(false);
   const overflow = rows.length > PREVIEW_LIMIT;
   const visible = expanded || !overflow ? rows : rows.slice(0, PREVIEW_LIMIT);
+  // 空块不占位：标题 + 「0」 + 一句空话只是噪声，读者要看的是下面真正有的东西。
+  if (rows.length === 0) return null;
   return (
     <section className="nd-nc-group nd-nc-ctx-group">
       <h4 className="nd-nc-group-label">
@@ -60,7 +65,7 @@ function ContextGroup({
           </button>
         ) : null}
       </h4>
-      {rows.length === 0 ? <p className="nd-nc-ctx-empty">{emptyText}</p> : visible}
+      {visible}
     </section>
   );
 }
@@ -70,7 +75,9 @@ export function SessionContextSections({
   resources,
   subagents,
   background,
+  mediaSrc,
   onOpenFile,
+  onPreviewResource,
   onOpenSubagent,
   onLocateRun,
 }: Props) {
@@ -79,25 +86,37 @@ export function SessionContextSections({
   // 三块都空时不占地方：新会话的面板还是只回答「这一轮交了什么」。
   if (resources.length === 0 && subagents.length === 0 && background.length === 0) return null;
 
-  const resourceRows = resources.map((resource) => (
-    <div
-      key={`r:${resource.path}`}
-      className="nd-nc-ctx-row"
-      role="button"
-      tabIndex={0}
-      title={resource.path}
-      onClick={() => onOpenFile?.(resource.path)}
-      onKeyDown={(e) => {
-        if (e.key !== "Enter" && e.key !== " ") return;
-        e.preventDefault();
-        onOpenFile?.(resource.path);
-      }}
-    >
-      <Icon name="file" size={13} className="nd-nc-ctx-lead" />
-      <span className="nd-nc-ctx-title">{resource.name}</span>
-      {resource.dir ? <span className="nd-nc-ctx-meta">{resource.dir}</span> : null}
-    </div>
-  ));
+  const resourceRows = resources.map((resource) => {
+    // 截图/粘贴进来的图占绝大多数：一行文件名认不出是哪张，直接把缩略图放出来。
+    const src = artifactMediaOf(resource.path) === "image" ? mediaSrc?.(resource.path) : undefined;
+    const open = (): void => {
+      if (src && onPreviewResource) onPreviewResource(resource);
+      else onOpenFile?.(resource.path);
+    };
+    return (
+      <div
+        key={`r:${resource.path}`}
+        className={`nd-nc-ctx-row${src ? " has-thumb" : ""}`}
+        role="button"
+        tabIndex={0}
+        title={resource.path}
+        onClick={open}
+        onKeyDown={(e) => {
+          if (e.key !== "Enter" && e.key !== " ") return;
+          e.preventDefault();
+          open();
+        }}
+      >
+        {src ? (
+          <img className="nd-nc-ctx-thumb" src={src} alt="" loading="lazy" />
+        ) : (
+          <Icon name="file" size={13} className="nd-nc-ctx-lead" />
+        )}
+        <span className="nd-nc-ctx-title">{resource.name}</span>
+        {resource.dir ? <span className="nd-nc-ctx-meta">{resource.dir}</span> : null}
+      </div>
+    );
+  });
 
   const subagentRows = subagents.map((row) => {
     const meta = `${subagentKindLabel(row.kind, t)} · ${statusLabel(row.status, t)}`;
@@ -111,7 +130,7 @@ export function SessionContextSections({
         className={`nd-nc-ctx-row${row.live ? " is-live" : ""}`}
         role="button"
         tabIndex={0}
-        title={meta}
+        title={`${meta} · ${t("artifacts.ctx.locate")}`}
         onClick={open}
         onKeyDown={(e) => {
           if (e.key !== "Enter" && e.key !== " ") return;
@@ -132,7 +151,7 @@ export function SessionContextSections({
       className={`nd-nc-ctx-row${row.live ? " is-live" : ""}`}
       role={onLocateRun ? "button" : undefined}
       tabIndex={onLocateRun ? 0 : undefined}
-      title={row.detail || row.title}
+      title={`${row.detail || row.title} · ${t("artifacts.ctx.locate")}`}
       onClick={onLocateRun ? () => onLocateRun(row.runId) : undefined}
       onKeyDown={
         onLocateRun
@@ -154,24 +173,9 @@ export function SessionContextSections({
 
   return (
     <>
-      <ContextGroup
-        title={t("artifacts.resources.title")}
-        count={resources.length}
-        emptyText={t("artifacts.resources.empty")}
-        rows={resourceRows}
-      />
-      <ContextGroup
-        title={t("artifacts.subagents.title")}
-        count={subagents.length}
-        emptyText={t("artifacts.subagents.empty")}
-        rows={subagentRows}
-      />
-      <ContextGroup
-        title={t("artifacts.background.title")}
-        count={background.length}
-        emptyText={t("artifacts.background.empty")}
-        rows={backgroundRows}
-      />
+      <ContextGroup title={t("artifacts.resources.title")} count={resources.length} rows={resourceRows} />
+      <ContextGroup title={t("artifacts.subagents.title")} count={subagents.length} rows={subagentRows} />
+      <ContextGroup title={t("artifacts.background.title")} count={background.length} rows={backgroundRows} />
     </>
   );
 }

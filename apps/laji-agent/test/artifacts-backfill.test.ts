@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { RunView } from "@laji/client-core/shared/model";
 
-import { pendingReplayRunIds } from "../src/renderer/artifacts-backfill";
+import { missingSubagentRunIds, pendingReplayRunIds } from "../src/renderer/artifacts-backfill";
 
 function run(patch: Partial<RunView>): RunView {
   return {
@@ -40,5 +40,28 @@ describe("pendingReplayRunIds", () => {
       run({ runId: "d", status: "cancelled" }),
     ]);
     expect(ids).toEqual(["a", "c", "d"]);
+  });
+});
+
+// 子智能体的 run 是另一条 runId，历史会话只播种了对话轮次：不叫它，子智能体写的文件
+// 永远不会进产物账本。
+describe("missingSubagentRunIds", () => {
+  const subagentItem = (childRunId: string) =>
+    ({ kind: "subagent", id: `s:${childRunId}`, childRunId }) as unknown as RunView["items"][number];
+
+  it("父轮次提过但列表里没有的子 run 要回放", () => {
+    const ids = missingSubagentRunIds([
+      run({ runId: "turn-1", items: [subagentItem("child-1"), subagentItem("child-2")] }),
+      run({ runId: "child-2", items: [{ seq: 1 }] as unknown as RunView["items"] }),
+    ]);
+    expect(ids).toEqual(["child-1"]);
+  });
+
+  it("同一个子 run 被提过两次也只回放一次", () => {
+    const ids = missingSubagentRunIds([
+      run({ runId: "turn-1", items: [subagentItem("child-1")] }),
+      run({ runId: "turn-2", items: [subagentItem("child-1")] }),
+    ]);
+    expect(ids).toEqual(["child-1"]);
   });
 });

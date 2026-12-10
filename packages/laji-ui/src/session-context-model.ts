@@ -1,5 +1,6 @@
 import type { RunView, SubagentItem, ToolItem } from "@laji/client-core/shared/model";
 import { isTerminalStatus, type RunStatus } from "@laji/client-core/shared/events";
+import { toolCategory } from "@laji/client-core/shared/args";
 import { partitionExplicitPathsForDisplay } from "@laji/client-core/shared/prompt";
 import { subagentSpawnExecutionMode } from "@laji/client-core/shared/subagent-spawn";
 
@@ -131,13 +132,19 @@ export function collectSessionBackgroundTasks(runs: readonly RunView[]): Session
   for (const run of runs) {
     // 转后台的命令跟 run 的生死无关：run 收尾了进程照样在跑，所以这里不看 run 状态。
     for (const item of run.items ?? []) {
-      if (item.kind !== "tool" || !item.output.includes(SHELL_BACKGROUND_MARK)) continue;
+      if (item.kind !== "tool") continue;
+      // 标记只是输出里的一个字面串：读到这段源码（或 grep 这个字面量）时，同一条输出也会带上它，
+      // 于是「后台任务」里冒出一个 builtin:read_file。能转后台的只有终端命令。
+      if (toolCategory(item.toolName) !== "shell") continue;
+      if (!item.output.includes(SHELL_BACKGROUND_MARK)) continue;
       const command = shellCommandOf(item);
+      // 拿不到命令就不占一行：光一个工具名既说不清在跑什么，也指不到哪去。
+      if (!command) continue;
       shells.push({
         key: `bg:${run.runId}:${item.id}`,
         kind: "shell",
         runId: run.runId,
-        title: subagentTitleOf(command || item.toolName),
+        title: subagentTitleOf(command),
         detail: command,
         live: !isTerminalStatus(run.status),
       });
