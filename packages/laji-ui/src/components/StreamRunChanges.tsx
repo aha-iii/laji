@@ -162,7 +162,7 @@ export function StreamRunChanges({
       onOpenRunReview(runId, checkpointId, paths, "dialog");
       return;
     }
-    onOpenFile(paths[0]!);
+    onOpenFile(paths[0]!, undefined, undefined, "diff");
   };
 
   const undoRestore = (e: MouseEvent) => {

@@ -255,6 +255,7 @@ function DishBlock({ run, index, props, expandedIds, toggle }: {
   const live = isLive(run);
   const verdict = RUN_VERDICT[run.status] ?? { stick: run.status, cls: "is-mid" };
   const openPath = props.onOpenFile ? (p: string) => props.onOpenFile(p) : undefined;
+  const openChangedPath = (path: string) => props.onOpenFile(path, undefined, undefined, "diff");
 
   return (
     <div className="fd-dish">
@@ -376,7 +377,7 @@ function DishBlock({ run, index, props, expandedIds, toggle }: {
                 }))}
                 expandedIds={expandedIds}
                 toggle={toggle}
-                onOpenPath={openPath}
+                onOpenPath={openChangedPath}
               />
             );
           }
@@ -400,7 +401,7 @@ function DishBlock({ run, index, props, expandedIds, toggle }: {
           }))}
           expandedIds={expandedIds}
           toggle={toggle}
-          onOpenPath={openPath}
+          onOpenPath={openChangedPath}
         />
       ) : null}
 

@@ -63,7 +63,7 @@ export function FilesChangedCard({ files, checkpointId, summary, canRestore, sho
             onClick={(e) => {
               e.stopPropagation();
               const first = files.find((f) => f.kind !== "deleted");
-              if (first) onOpenFile(first.path);
+              if (first) onOpenFile(first.path, undefined, undefined, "diff");
             }}
           >
             {t("stream.reviewChanges")}
@@ -96,7 +96,7 @@ export function FilesChangedCard({ files, checkpointId, summary, canRestore, sho
                   <button
                     className="file-chip file-chip-diff"
                     title={t("files.viewDiff.title")}
-                    onClick={() => onOpenFile(f.path)}
+                    onClick={() => onOpenFile(f.path, undefined, undefined, "diff")}
                   >
                     <Icon name="file" size={11} /> {f.path}
                     <span className="file-diff-label">{t("files.viewDiff")}</span>

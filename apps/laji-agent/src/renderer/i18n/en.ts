@@ -2,6 +2,14 @@ import type { MessageKey } from "./zh-CN";
 
 export const en: Record<MessageKey, string> = {
   "app.name": "Laji",
+  "webPreview.title": "Web preview",
+  "webPreview.back": "Back",
+  "webPreview.forward": "Forward",
+  "webPreview.reload": "Reload",
+  "webPreview.external": "Open in external browser",
+  "webPreview.close": "Close web preview",
+  "webPreview.loading": "Loading page…",
+  "webPreview.failed": "Couldn't load this page",
   "menu.file": "File",
   "menu.file.openFolder": "Open Folder…",
   "menu.view": "View",
@@ -490,6 +498,7 @@ export const en: Record<MessageKey, string> = {
   "editor.showSource": "Show source",
   "editor.binary": "Binary files are not previewed.",
   "editor.imageUnavailable": "Image preview unavailable (missing file or exceeds size limit).",
+  "editor.htmlUnavailable": "HTML preview unavailable. Select Source to view the file.",
   "editor.imageZoomIn": "Zoom in",
   "editor.imageZoomOut": "Zoom out",
   "editor.imageActualSize": "Actual size (100%)",

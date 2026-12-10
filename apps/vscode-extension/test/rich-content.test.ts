@@ -850,13 +850,13 @@ describe("linkify-paths", () => {
 
   it("keeps the line reference of inline code and shortens only the path", () => {
     expect(linkifyFilePaths("改 `packages/laji-ui/src/i18n/zh-CN.ts:521-539`")).toBe(
-      "改 [packages/laji-ui/src/i18n/zh-CN.ts:521-539](md-file:packages%2Flaji-ui%2Fsrc%2Fi18n%2Fzh-CN.ts#L521-L539 \"packages/laji-ui/src/i18n/zh-CN.ts\")",
+      "改 [packages/laji-ui/src/i18n/zh-CN.ts](md-file:packages%2Flaji-ui%2Fsrc%2Fi18n%2Fzh-CN.ts#L521-L539)",
     );
   });
 
   it("attaches a single line reference from prose", () => {
     expect(linkifyFilePaths("看 packages/laji-ui/src/components/ToolCard.tsx:48 就行")).toBe(
-      "看 [packages/laji-ui/src/components/ToolCard.tsx:48](md-file:packages%2Flaji-ui%2Fsrc%2Fcomponents%2FToolCard.tsx#L48 \"packages/laji-ui/src/components/ToolCard.tsx\") 就行",
+      "看 [packages/laji-ui/src/components/ToolCard.tsx](md-file:packages%2Flaji-ui%2Fsrc%2Fcomponents%2FToolCard.tsx#L48) 就行",
     );
   });
 

@@ -110,7 +110,7 @@ export function ChatView(props: Props) {
     deferredRunIds: chat.historyDeferredRunIds,
     onReachTop,
   });
-  const [promptSeed, setPromptSeed] = useState<{ id: number; text: string; mediaPaths?: string[] } | null>(null);
+  const [promptSeed, setPromptSeed] = useState<{ id: number; text: string; mediaPaths?: string[]; attachmentPaths?: string[] } | null>(null);
 
   // `current` feeds the RunStatusBar (which hides replay rows itself) and the composer's
   // run-active state. Use the session-scoped lookup for the composer half: a replayed /
@@ -387,10 +387,10 @@ export function ChatView(props: Props) {
   }, [chat.conversation, props.selectedSessionRootRunId]);
 
   const onReusePrompt = useCallback(
-    (payload: { text: string; mode?: string; modelId?: string; mediaPaths?: string[]; action: "edit" | "retry" }) => {
+    (payload: { text: string; mode?: string; modelId?: string; mediaPaths?: string[]; attachmentPaths?: string[]; action: "edit" | "retry" }) => {
       if (payload.action === "edit") {
         // 编辑重发走 promptSeed 重挂 Composer，保留附件与模式状态。
-        setPromptSeed({ id: Date.now(), text: payload.text, mediaPaths: payload.mediaPaths });
+        setPromptSeed({ id: Date.now(), text: payload.text, mediaPaths: payload.mediaPaths, attachmentPaths: payload.attachmentPaths });
         return;
       }
       if (payload.mode) props.onModeChange(payload.mode as UiMode);
@@ -453,6 +453,7 @@ export function ChatView(props: Props) {
             deferredRunIds={chat.historyDeferredRunIds}
             sessionRootPrompt={props.selectedSessionPrompt ?? null}
             workspaceName={chat.config?.workspaceName ?? ""}
+            workspaceRoot={chat.config?.workspaceRoot}
             models={chat.config?.models ?? []}
             daemonBlocked={daemonBlocked}
             reconnecting={reconnecting}
@@ -539,6 +540,7 @@ export function ChatView(props: Props) {
         pickedFile={props.pickedFile}
         activeRunId={currentSession?.runId ?? null}
         sessionId={props.selectedSessionRootRunId ?? chat.conversation.runs[0]?.runId ?? null}
+        workspaceRoot={chat.config?.workspaceRoot}
         reviewCount={reviewCount}
         workingCount={workingCount}
         runningRuns={multitask.running}

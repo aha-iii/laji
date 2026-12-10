@@ -30,7 +30,7 @@ export const initialEditorState: EditorState = {
 
 export type EditorAction =
   | { type: "workspace"; state: WorkspaceState }
-  | { type: "openFile"; path: string; line?: number }
+  | { type: "openFile"; path: string; line?: number; endLine?: number }
   | { type: "activateDoc"; id: string }
   | { type: "closeDoc"; id: string }
   | { type: "setSidebarView"; view: ActivityView }
@@ -65,12 +65,12 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
           ...state,
           activeDocId: existing.id,
           docs: state.docs.map((d) =>
-            d.id === existing.id ? { ...d, line: action.line, revealSeq: (d.revealSeq ?? 0) + 1 } : d,
+            d.id === existing.id ? { ...d, line: action.line, endLine: action.endLine, revealSeq: (d.revealSeq ?? 0) + 1 } : d,
           ),
         };
       }
       docSeq += 1;
-      const doc: OpenDoc = { id: `doc-${docSeq}`, kind: "file", path: action.path, line: action.line };
+      const doc: OpenDoc = { id: `doc-${docSeq}`, kind: "file", path: action.path, line: action.line, endLine: action.endLine };
       return { ...state, docs: [...state.docs, doc], activeDocId: doc.id };
     }
     case "activateDoc":

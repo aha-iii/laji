@@ -186,9 +186,9 @@ export function RunDetailModal({
                 closeModal();
                 onOpenDiff(toolName, argumentsJson, preview, callId);
               }}
-              onOpenFile={(path) => {
+              onOpenFile={(path, line, endLine, openMode) => {
                 closeModal();
-                onOpenFile(path);
+                onOpenFile(path, line, endLine, openMode);
               }}
               onOpenRunReview={
                 onOpenRunReview

@@ -39,7 +39,7 @@ export function EditorApp() {
       document.documentElement.dataset.platform = b.platform;
       off = onDesktopEvent((ev: DesktopEvent) => {
         if (ev.type === "workspace") dispatch({ type: "workspace", state: ev.state });
-        if (ev.type === "openFile") dispatch({ type: "openFile", path: ev.path, line: ev.line });
+        if (ev.type === "openFile") dispatch({ type: "openFile", path: ev.path, line: ev.line, endLine: ev.endLine });
         if (ev.type === "settings") setSettings(ev.settings);
         if (ev.type === "systemTheme") setSystemDark(ev.dark);
       });
@@ -131,7 +131,7 @@ export function EditorApp() {
       workspacePath={workspace.path}
       workspaceName={spaceLabel(i18n.t, workspace)}
       settings={resolvedSettings}
-      onOpenFile={(path) => dispatch({ type: "openFile", path })}
+      onOpenFile={(path, line, endLine) => dispatch({ type: "openFile", path, line, endLine })}
       onError={notify}
       onOpenAgent={() => void focusAgent()}
       onPatchSettings={(patch) => void patchSettings(patch)}

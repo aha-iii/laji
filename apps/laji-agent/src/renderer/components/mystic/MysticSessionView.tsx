@@ -270,7 +270,8 @@ function GuBlock({ run, index, props, expandedIds, toggle }: {
 }) {
   const live = isLive(run);
   const verdict = RUN_VERDICT[run.status] ?? { stick: run.status, cls: "is-mid" };
-  const openPath = props.onOpenFile ? (p: string) => props.onOpenFile(p) : undefined;
+  const openPath = props.onOpenFile;
+  const openChangedPath = (path: string) => openPath(path, undefined, undefined, "diff");
 
   /* 批曰/卦象 markdown 内的文件引用（a.md-file-link）：右键弹文件菜单（左键打开走 onOpenFile） */
   const mdFileMenu = (e: ReactMouseEvent) => {
@@ -406,7 +407,7 @@ function GuBlock({ run, index, props, expandedIds, toggle }: {
                 }))}
                 expandedIds={expandedIds}
                 toggle={toggle}
-                onOpenPath={openPath}
+                onOpenPath={openChangedPath}
               />
             );
           }
@@ -430,7 +431,7 @@ function GuBlock({ run, index, props, expandedIds, toggle }: {
           }))}
           expandedIds={expandedIds}
           toggle={toggle}
-          onOpenPath={openPath}
+          onOpenPath={openChangedPath}
         />
       ) : null}
 
@@ -568,6 +569,7 @@ export function MysticSessionView(props: SessionViewProps) {
         disabled={chat.sending}
         activeRunId={activeSessionRuns(chat.conversation).at(-1)?.runId ?? null}
         sessionId={props.selectedSessionRootRunId ?? chat.conversation.runs[0]?.runId ?? null}
+        workspaceRoot={chat.config?.workspaceRoot}
         runningRuns={multitask.running}
         mainRunId={multitask.mainRunId}
         parallelQueue={multitask.parallelQueue}

@@ -9,6 +9,7 @@ import { Markdown } from "@nerve-ext/webview/components/Markdown";
 
 import type { EditorContext } from "@laji/client-core/shared/model";
 import type { FileContent } from "../../shared/desktop-messages";
+import { HTML_FILE_PREVIEW_CONTENT, isHtmlFilePath, prototypePreviewUrl } from "../../shared/prototype-preview-path";
 import { isImagePath } from "@laji/client-core/shared/prompt";
 import { FILE_READ_LIMIT_LABEL } from "../constants";
 import { invoke } from "../bridge";
@@ -126,6 +127,7 @@ export function FilesTab({
       ) : (
         <TextFileDocument
           path={active.path}
+          workspacePath={workspacePath}
           line={active.line}
           endLine={active.endLine}
           revealSeq={active.revealSeq}
@@ -143,6 +145,7 @@ export function FilesTab({
 
 function TextFileDocument({
   path,
+  workspacePath,
   line,
   endLine,
   revealSeq,
@@ -154,6 +157,7 @@ function TextFileDocument({
   onOpenFile,
 }: {
   path: string;
+  workspacePath: string;
   line?: number;
   endLine?: number;
   revealSeq?: number;
@@ -171,17 +175,11 @@ function TextFileDocument({
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const savedContentRef = useRef("");
-  /* Markdown 打开即读（渲染预览），源码只是另一种视图；跳到指定行的调用方
-     （聊天里的文件链接、搜索结果）仍然直接落在源码上。 */
-  const [mdView, setMdView] = useState<"preview" | "source">("preview");
+  const [view, setView] = useState<"preview" | "source">(() => line ? "source" : "preview");
 
   useEffect(() => {
-    setMdView("preview");
-  }, [path]);
-
-  useEffect(() => {
-    if (line !== undefined && line > 0) setMdView("source");
-  }, [line, endLine, revealSeq]);
+    setView(line ? "source" : "preview");
+  }, [path, line, endLine, revealSeq]);
 
   useEffect(() => {
     let cancelled = false;
@@ -242,13 +240,14 @@ function TextFileDocument({
   if (content.binary) return <BinaryFileFallback />;
 
   const editable = !content.truncated;
-  /* 截断的文件不渲染预览：半份文档看起来像全文。 */
-  const previewable = MARKDOWN_PATH.test(path) && editable;
-  const previewing = previewable && mdView === "preview";
+  const html = isHtmlFilePath(path);
+  // A saved HTML preview can load the full file even when the editor read was truncated.
+  const previewable = html || (MARKDOWN_PATH.test(path) && editable);
+  const previewing = previewable && view === "preview";
 
   return (
     <>
-      {content.truncated ? <FileTruncatedBanner /> : null}
+      {content.truncated && !previewing ? <FileTruncatedBanner /> : null}
       {previewable ? (
         <div className="nd-doc-toolbar">
           <span className="nd-doc-mode">
@@ -260,14 +259,21 @@ function TextFileDocument({
             type="button"
             className="nd-doc-mode-btn"
             title={previewing ? t("editor.showSource") : t("editor.showPreview")}
-            onClick={() => setMdView(previewing ? "source" : "preview")}
+            onClick={() => setView(previewing ? "source" : "preview")}
           >
             <Icon name={previewing ? "code" : "eye"} size={12} />
             {previewing ? t("editor.source") : t("editor.preview")}
           </button>
         </div>
       ) : null}
-      {previewing ? (
+      {previewing && html ? (
+        <HtmlFilePreview
+          key={`${workspacePath}\0${content.path}\0${dirty}`}
+          workspacePath={workspacePath}
+          path={content.path}
+          draft={dirty ? currentValue : undefined}
+        />
+      ) : previewing ? (
         <div className="nd-md-preview">
           <Markdown text={currentValue} streaming={false} onOpenFile={onOpenFile} />
         </div>
@@ -277,8 +283,8 @@ function TextFileDocument({
           path={path}
           content={currentValue}
           theme={theme}
-          line={previewable ? undefined : line}
-          endLine={previewable ? undefined : endLine}
+          line={line}
+          endLine={endLine}
           revealSeq={revealSeq}
           tabCompletion={tabCompletion}
           editable={editable}
@@ -288,6 +294,41 @@ function TextFileDocument({
         />
       )}
     </>
+  );
+}
+
+function HtmlFilePreview({ workspacePath, path, draft }: { workspacePath: string; path: string; draft?: string }) {
+  const t = useT();
+  const [url, setUrl] = useState<string | null>();
+  const sentDraft = useRef(false);
+  const view = draft === undefined ? "file" : "draft";
+
+  useEffect(() => {
+    let active = true;
+    void prototypePreviewUrl(workspacePath, path, view).then(async (url) => {
+      const response = await fetch(url, { method: "HEAD" });
+      return response.ok ? url : null;
+    }).catch(() => null).then((url) => {
+      if (active) setUrl(url);
+    });
+    return () => { active = false; };
+  }, [workspacePath, path, view]);
+
+  if (url === undefined) return <div className="nd-panel-empty">{t("sidebar.tasks.loading")}</div>;
+  if (url === null) return <div className="nd-panel-empty">{t("editor.htmlUnavailable")}</div>;
+  return (
+    <iframe
+      className="nd-html-preview"
+      title={path}
+      src={url}
+      sandbox="allow-scripts"
+      referrerPolicy="no-referrer"
+      onLoad={(event) => {
+        if (draft === undefined || sentDraft.current) return;
+        sentDraft.current = true;
+        event.currentTarget.contentWindow?.postMessage({ type: HTML_FILE_PREVIEW_CONTENT, html: draft }, "*");
+      }}
+    />
   );
 }
 

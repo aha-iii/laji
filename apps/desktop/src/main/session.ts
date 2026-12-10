@@ -2248,7 +2248,7 @@ export class DesktopSessionController {
     if (!root) return;
     const resolved = await resolveReadablePath(root, rel);
     const openPath = resolved?.rel ?? rel;
-    const changed = this.changedFileCheckpoint(openPath);
+    const changed = line === undefined ? this.changedFileCheckpoint(openPath) : null;
     if (changed) {
       const opened = await this.openChangedFileDiff(root, openPath, changed.checkpointId, changed.runId);
       if (opened) return;

@@ -1,4 +1,4 @@
-import type { RichContentBlock, LoadMediaFn } from "../types";
+import type { RichContentBlock, LoadMediaFn, RichContentRenderProps } from "../types";
 import type { RichContentRegistry } from "../registry";
 
 interface Props {
@@ -6,7 +6,7 @@ interface Props {
   registry: RichContentRegistry;
   loadMedia?: LoadMediaFn;
   onOpenExternal?: (url: string) => void;
-  onOpenFile?: (path: string, line?: number, endLine?: number) => void;
+  onOpenFile?: RichContentRenderProps["onOpenFile"];
   onCodeContextMenu?: (e: { language: string; text: string; x: number; y: number }) => void;
   streaming?: boolean;
 }

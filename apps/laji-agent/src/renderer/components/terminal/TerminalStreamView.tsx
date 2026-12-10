@@ -591,8 +591,7 @@ function RunBlock({ run, index, props, expandedIds, toggle, liveHiddenIds, toggl
   onToggleFold(): void;
 }) {
   const live = run.status === "executing" || run.status === "awaiting";
-  // 文件行左键打开（右键菜单走 FilePathMenuBus，由 TerminalSessionView 注册动作）
-  const openPath = props.onOpenFile ? (p: string) => props.onOpenFile(p) : undefined;
+  const openChangedPath = (path: string) => props.onOpenFile(path, undefined, undefined, "diff");
   // 用户行附件：默认皮肤的 user-msg 渲染 InlineImageCard + UserFileChip，终端皮肤此前只画
   // run.prompt，粘贴图/拖入文件在时间线上不可见。同一份 run.explicitPaths 在这里补齐：
   // 图片有预览加载器 → 缩略图；否则退化成 chip 与文件一起列路径。
@@ -798,7 +797,7 @@ function RunBlock({ run, index, props, expandedIds, toggle, liveHiddenIds, toggl
             }))}
             expanded={expandedIds.has(it.id)}
             onToggle={() => toggle(it.id)}
-            onOpenPath={openPath}
+            onOpenPath={openChangedPath}
           />,
         );
         break;
@@ -968,7 +967,7 @@ function RunBlock({ run, index, props, expandedIds, toggle, liveHiddenIds, toggl
           }))}
           expanded={expandedIds.has(`${run.runId}-changes`)}
           onToggle={() => toggle(`${run.runId}-changes`)}
-          onOpenPath={openPath}
+          onOpenPath={openChangedPath}
         />
       ) : null}
       {!live && (hasTok || wall > 0) ? (

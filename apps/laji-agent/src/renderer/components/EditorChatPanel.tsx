@@ -8,7 +8,7 @@ interface Props {
   workspacePath: string | null;
   workspaceName: string | null;
   settings: DesktopSettings;
-  onOpenFile(path: string): void;
+  onOpenFile(path: string, line?: number, endLine?: number): void;
   onError(message: string): void;
   onOpenAgent(): void;
   onPatchSettings(patch: Partial<DesktopSettings>): void;

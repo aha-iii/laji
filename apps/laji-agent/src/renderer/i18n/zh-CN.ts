@@ -3,6 +3,14 @@
 
 export const zhCN = {
   "app.name": "Laji",
+  "webPreview.title": "网页预览",
+  "webPreview.back": "后退",
+  "webPreview.forward": "前进",
+  "webPreview.reload": "重新加载",
+  "webPreview.external": "在外部浏览器中打开",
+  "webPreview.close": "关闭网页预览",
+  "webPreview.loading": "正在加载网页…",
+  "webPreview.failed": "无法加载此网页",
   "menu.file": "文件",
   "menu.file.openFolder": "打开文件夹…",
   "menu.view": "视图",
@@ -489,6 +497,7 @@ export const zhCN = {
   "editor.showSource": "查看源码并编辑",
   "editor.binary": "二进制文件不预览。",
   "editor.imageUnavailable": "无法预览图片（文件不存在或超过大小限制）。",
+  "editor.htmlUnavailable": "无法预览 HTML，可以切换查看源码。",
   "editor.imageZoomIn": "放大",
   "editor.imageZoomOut": "缩小",
   "editor.imageActualSize": "实际大小（100%）",

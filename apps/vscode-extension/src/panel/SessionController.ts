@@ -3437,7 +3437,7 @@ export class SessionController implements vscode.Disposable {
       this.notice("error", `refusing to open a path outside the workspace: ${rel}`);
       return;
     }
-    const changed = this.changedFileCheckpoint(rel);
+    const changed = line === undefined ? this.changedFileCheckpoint(rel) : null;
     // 图片进不了文本编辑器：`openTextDocument` 会抛 "file is binary or uses an
     // unsupported text encoding"（用户看到的就是那句报错）。`vscode.open` 把
     // 非文本文档交给 VS Code 自己的图片预览，缩放/适配窗口与编辑器内一致。
