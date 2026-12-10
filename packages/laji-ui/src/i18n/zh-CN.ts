@@ -1026,6 +1026,8 @@ export const zhCN: Partial<Record<MessageKey, string>> = {
   "artifacts.preview.unavailable": "这种文件暂时不能就地预览，在产物卡上右键「打开」看",
   "artifacts.preview.binary": "二进制文件，没有可显示的文本",
   "artifacts.preview.truncated": "内容过长，只显示前面一部分",
+  "artifacts.preview.zoomHint": "滚轮缩放，放大后拖动平移，双击复位",
+  "artifacts.preview.zoomReset": "恢复到刚好装满",
   "artifacts.collapse": "收起",
   "artifacts.open": "打开",
   "artifacts.info": "查看简介",

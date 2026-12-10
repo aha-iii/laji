@@ -1,6 +1,22 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
 
 import { useT } from "../i18n";
+import {
+  MIN_ZOOM,
+  RESET_VIEW,
+  clampImageView,
+  zoomByFactor,
+  zoomToView,
+  type ImageView,
+  type StageSize,
+} from "../image-zoom";
 
 import { Markdown } from "./Markdown";
 
@@ -123,6 +139,11 @@ const DEFAULT_H = 560;
 const MIN_W = 420;
 const MIN_H = 280;
 
+/** 滚轮一格缩多少：指数缩放，快慢在不同倍率下手感一致。 */
+const ZOOM_RATE = 0.0016;
+/** 双击放大到多少：能看清截屏里的小字，又不至于一下跳得找不着北。 */
+const DOUBLE_CLICK_ZOOM = 2.5;
+
 export function previewKindOf(name: string): PreviewKind {
   const dot = name.lastIndexOf(".");
   if (dot <= 0) return TEXT_NAMES.has(name.toLowerCase()) ? "text" : "other";
@@ -177,6 +198,98 @@ export function ArtifactPreviewDialog({
   const [size, setSize] = useState<{ w: number; h: number } | null>(null);
   const cardRef = useRef<HTMLDivElement>(null);
   const resizing = useRef<{ x: number; y: number; w: number; h: number } | null>(null);
+
+  /** 图片的缩放/平移。合成一个 state：倍率与偏移各自更新会闪出一帧错位。 */
+  const [view, setView] = useState<ImageView>(RESET_VIEW);
+  const stageRef = useRef<HTMLDivElement>(null);
+  const imgRef = useRef<HTMLImageElement>(null);
+  const panning = useRef<{ x: number; y: number; vx: number; vy: number } | null>(null);
+
+  // 换一张图就回到「刚好装进去」，不能带着上一张的倍率看下一张。
+  useEffect(() => {
+    setView(RESET_VIEW);
+  }, [item.path]);
+
+  /** 舞台 + 图的实际尺寸：平移上限要按图算——图本来比舞台小时不该有可拖量。 */
+  const stageBox = (): StageSize | null => {
+    const el = stageRef.current;
+    if (!el) return null;
+    const rect = el.getBoundingClientRect();
+    return {
+      width: rect.width,
+      height: rect.height,
+      imageWidth: imgRef.current?.offsetWidth,
+      imageHeight: imgRef.current?.offsetHeight,
+    };
+  };
+
+  /** 滚轮缩放以指针为锚点：指针下那一点不动，人才知道自己在放大哪一块。
+   *  直接用原生监听：React 的 onWheel 是 passive 的，preventDefault 会被忽略，
+   *  页面接着滚、预览层也跟着滑。 */
+  useEffect(() => {
+    if (kind !== "image" || !src) return;
+    const el = stageRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      // 触控板的横滑不算缩放，留给浏览器。
+      if (!e.ctrlKey && Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+      e.preventDefault();
+      const rect = el.getBoundingClientRect();
+      const px = e.clientX - (rect.left + rect.width / 2);
+      const py = e.clientY - (rect.top + rect.height / 2);
+      const box = stageBox();
+      if (!box) return;
+      setView((prev) =>
+        zoomByFactor(
+          prev,
+          Math.exp(-e.deltaY * ZOOM_RATE),
+          { x: px, y: py },
+          box,
+        ),
+      );
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, [kind, src, item.path]);
+
+  const onStageDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (view.z <= MIN_ZOOM + 0.001) return;
+    e.preventDefault();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    panning.current = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y };
+  };
+
+  const onStageMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const start = panning.current;
+    if (!start) return;
+    setView((prev) =>
+      clampImageView(
+        { z: prev.z, x: start.vx + (e.clientX - start.x), y: start.vy + (e.clientY - start.y) },
+        stageBox(),
+      ),
+    );
+  };
+
+  const onStageUp = (e: ReactPointerEvent<HTMLDivElement>) => {
+    panning.current = null;
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+  };
+
+  /** 双击：放大到 2.5× 看细节，再双击回到整张 —— 比找百分比数字快。 */
+  const onStageDouble = (e: ReactMouseEvent<HTMLDivElement>) => {
+    if (view.z > MIN_ZOOM + 0.001) {
+      setView(RESET_VIEW);
+      return;
+    }
+    const rect = stageRef.current?.getBoundingClientRect();
+    const box = stageBox();
+    if (!rect || !box) return;
+    const px = e.clientX - (rect.left + rect.width / 2);
+    const py = e.clientY - (rect.top + rect.height / 2);
+    setView(zoomToView(RESET_VIEW, DOUBLE_CLICK_ZOOM, { x: px, y: py }, box));
+  };
 
   /** 缩小：每次小 15%，到底就停。全屏时点它就是「退出全屏并小一档」，
    *  和窗口标题栏的最小化一样，不猜他要多小。 */
@@ -248,7 +361,28 @@ export function ArtifactPreviewDialog({
 
   const body = (() => {
     if (kind === "image") {
-      return src ? <img className="nd-pv-image" src={src} alt={item.name} /> : <Fallback />;
+      if (!src) return <Fallback />;
+      return (
+        <div
+          ref={stageRef}
+          className={`nd-pv-stage${view.z > MIN_ZOOM + 0.001 ? " is-zoomed" : ""}`}
+          title={t("artifacts.preview.zoomHint")}
+          onPointerDown={onStageDown}
+          onPointerMove={onStageMove}
+          onPointerUp={onStageUp}
+          onPointerCancel={onStageUp}
+          onDoubleClick={onStageDouble}
+        >
+          <img
+            ref={imgRef}
+            className="nd-pv-image"
+            src={src}
+            alt={item.name}
+            draggable={false}
+            style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.z})` }}
+          />
+        </div>
+      );
     }
     if (kind === "video") {
       return src ? (
@@ -320,6 +454,16 @@ export function ArtifactPreviewDialog({
             {item.path}
           </span>
           <div className="nd-pv-acts">
+            {kind === "image" && view.z > MIN_ZOOM + 0.001 ? (
+              <button
+                type="button"
+                className="nd-pv-zoom"
+                title={t("artifacts.preview.zoomReset")}
+                onClick={() => setView(RESET_VIEW)}
+              >
+                {Math.round(view.z * 100)}%
+              </button>
+            ) : null}
             <button
               type="button"
               className="nd-pv-icon"
@@ -372,7 +516,7 @@ export function ArtifactPreviewDialog({
             </button>
           </div>
         </header>
-        <div className="nd-pv-body">{body}</div>
+        <div className={`nd-pv-body${kind === "image" && src ? " has-stage" : ""}`}>{body}</div>
         {/* 缩放握把：自绘而不是 CSS `resize`——正文是可滚动区，用原生会把拖拽抢走。 */}
         {maximized ? null : (
           <div

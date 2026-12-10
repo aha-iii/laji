@@ -1040,6 +1040,8 @@ export const en = {
   "artifacts.preview.inEditor": "Open in editor",
   "artifacts.preview.unavailable": "This file can't be previewed here — right-click the artifact card to open it",
   "artifacts.preview.binary": "Binary file with no text to show",
+  "artifacts.preview.zoomHint": "Scroll to zoom, drag to pan, double-click to reset",
+  "artifacts.preview.zoomReset": "Fit to window",
   "artifacts.preview.truncated": "Showing the beginning only — the file is longer",
   "artifacts.collapse": "Collapse",
   "artifacts.open": "Open",
