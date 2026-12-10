@@ -1,6 +1,8 @@
 // Ctrl/Cmd+A selects the focused field or the text block under the caret.
 // The Edit menu must not call webContents.selectAll(), which selects the whole window.
 
+import { syncSelectionHold } from "@laji/ui/selection-hold";
+
 const LOCAL_BLOCK = [
   "pre",
   ".rc-code-body",
@@ -68,6 +70,7 @@ function selectNodeContents(el: Element): void {
   if (!sel) return;
   sel.removeAllRanges();
   sel.addRange(range);
+  syncSelectionHold();
 }
 
 function elementFromSelection(doc: Document): Element | null {

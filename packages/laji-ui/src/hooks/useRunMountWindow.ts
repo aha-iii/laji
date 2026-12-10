@@ -13,6 +13,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } fro
 
 import type { ConversationRenderMode } from "@laji/client-core/shared/conversation-prefs";
 
+import { isSelectionHeld, subscribeSelectionHold } from "../selection-hold";
+
 export type { ConversationRenderMode };
 
 /** 行的视口坐标（`getBoundingClientRect` 的 top/bottom，相对视口而不是滚动内容）。 */
@@ -235,7 +237,8 @@ export function useRunMountWindow(options: UseRunMountWindowOptions): RunMountWi
         viewport,
         rows,
         terminalRunIds,
-        pinned: pinnedRef.current,
+        // Keep the native selection's nodes mounted while the reader drags across turns.
+        pinned: isSelectionHeld() ? new Set([...pinnedRef.current, ...mountedRef.current]) : pinnedRef.current,
         cachedHeights: heightsRef.current,
         previouslyMounted: mountedRef.current,
         lookaheadPx,
@@ -250,10 +253,12 @@ export function useRunMountWindow(options: UseRunMountWindowOptions): RunMountWi
     };
     root.addEventListener("scroll", schedule, { passive: true });
     window.addEventListener("resize", schedule);
+    const unsubscribeSelection = subscribeSelectionHold(schedule);
     return () => {
       if (frame !== 0) cancelAnimationFrame(frame);
       root.removeEventListener("scroll", schedule);
       window.removeEventListener("resize", schedule);
+      unsubscribeSelection();
     };
   }, [mode, scrollRoot, runIds, terminalRunIds, pinned, lookaheadPx]);
 

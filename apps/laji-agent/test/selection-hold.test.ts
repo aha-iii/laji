@@ -74,7 +74,7 @@ function installDom() {
     },
     addEventListener: add,
     removeEventListener: (type: string, fn: Listener) => bus.get(type)?.delete(fn),
-    querySelectorAll: (selector: string) => (selector === ".md-chunk-streaming" ? live : []),
+    querySelectorAll: (selector: string) => (selector.includes(".md-streaming") ? live : []),
   };
 
   Object.assign(globalThis, { window: win, document: doc });
@@ -135,10 +135,12 @@ describe("selection-hold", () => {
 
     env.pointerDown(fakeEl(true));
     expect(hold.isSelectionHeld()).toBe(true);
+    expect(hold.isStreamingSelectionHeld()).toBe(true);
     expect(env.classes.has(hold.SELECTION_HOLD_CLASS)).toBe(true);
 
     env.pointerUp();
     expect(hold.isSelectionHeld()).toBe(false);
+    expect(hold.isStreamingSelectionHeld()).toBe(false);
     expect(env.classes.has(hold.SELECTION_HOLD_CLASS)).toBe(false);
   });
 
@@ -156,17 +158,32 @@ describe("selection-hold", () => {
     env.select(row, true);
     env.pointerUp();
     expect(hold.isSelectionHeld()).toBe(true);
+    expect(hold.isStreamingSelectionHeld()).toBe(true);
 
     // 点了别处、选区消失，流式更新才放回来。
     env.collapseSelection();
     expect(hold.isSelectionHeld()).toBe(false);
   });
 
-  it("只选中历史正文时不冻结：新内容照常刷新", async () => {
+  it("只选中历史正文时保留选区，新内容照常刷新", async () => {
     const hold = await load();
     env.select(fakeEl(true), false);
     env.pointerUp();
+    expect(hold.isSelectionHeld()).toBe(true);
+    expect(hold.isStreamingSelectionHeld()).toBe(false);
+    expect(env.classes.has(hold.SELECTION_HOLD_CLASS)).toBe(true);
+    env.collapseSelection();
     expect(hold.isSelectionHeld()).toBe(false);
+  });
+
+  it("从流式正文反向拖回历史正文后，仅解除正文冻结", async () => {
+    const hold = await load();
+    const row = fakeEl(true);
+    env.select(row, true);
+    expect(hold.isStreamingSelectionHeld()).toBe(true);
+    env.select(row, false);
+    expect(hold.isSelectionHeld()).toBe(true);
+    expect(hold.isStreamingSelectionHeld()).toBe(false);
   });
 
   it("端点节点已被移除的残留选区不会永久冻住正文", async () => {

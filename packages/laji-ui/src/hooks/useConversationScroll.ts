@@ -219,7 +219,7 @@ export function useConversationScroll(
     const seen = anchor.current;
     anchor.current = null;
     const reading = userPulledAway.current && !stickToBottom.current;
-    if (seen && reading && seen.el.isConnected) {
+    if (seen && reading && seen.el.isConnected && !isSelectionHeld()) {
       const drift = seen.el.getBoundingClientRect().top - seen.y;
       // Positive drift means rows were inserted above it; a negative one is our own pin write, which
       // the follow path already owns.

@@ -5,6 +5,8 @@ import { isTerminalStatus } from "@laji/client-core/shared/events";
 import type { ConversationState } from "@laji/client-core/shared/model";
 import { normalizeConversationState } from "@laji/client-core/shared/reducer";
 
+import { isSelectionHeld } from "../selection-hold";
+
 /**
  * 让**正在跑的这一轮**「落在视口顶部」。
  *
@@ -109,7 +111,7 @@ export function useRunTailSpace(
      * 免得把在最后一屏内上滚的读者每帧拽回底部。
      */
     const shouldLand = atBottom || (wrote && own === 0 && distanceBefore <= space + 1);
-    if (space <= 0 || !shouldLand) return;
+    if (space <= 0 || !shouldLand || isSelectionHeld()) return;
     // 读者盯着尾部，所以现在（补过一记贴底之后）量到的就是行首的残差：把它归零，并把残差记成
     // 固定偏差，下一次直接用公式算对，不会每帧写两回。
     root.scrollTop = root.scrollHeight;

@@ -1,12 +1,12 @@
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useMemo, useRef } from "react";
 
-import type { LoadMediaFn, RenderProfile } from "@laji/markdown-contract";
+import type { LoadMediaFn, MarkdownViewProps, RenderProfile } from "@laji/markdown-contract";
 import { MarkdownLabelsProvider } from "@laji/markdown-render";
 
 import { useT } from "../i18n";
 import { markdownLabelsFromT } from "../markdown-labels";
 import { useMarkdownRenderer } from "../markdown-provider";
-import { useSelectionHold } from "../selection-hold";
+import { useStreamingSelectionHold } from "../selection-hold";
 
 export { renderMarkdownHtml as renderMarkdown } from "@laji/markdown-render";
 
@@ -16,7 +16,7 @@ interface Props {
   streaming?: boolean;
   loadMedia?: LoadMediaFn;
   onOpenExternal?: (url: string) => void;
-  onOpenFile?: (path: string, line?: number, endLine?: number) => void;
+  onOpenFile?: MarkdownViewProps["onOpenFile"];
   onCodeContextMenu?: (e: { language: string; text: string; x: number; y: number }) => void;
 }
 
@@ -32,35 +32,25 @@ function MarkdownBase({
   const t = useT();
   const renderer = useMarkdownRenderer();
   const labels = useMemo(() => markdownLabelsFromT(t), [t]);
-  const wasStreaming = useRef(streaming);
-  const [finalizeGen, setFinalizeGen] = useState(0);
-  useEffect(() => {
-    if (wasStreaming.current && !streaming) {
-      setFinalizeGen((g) => g + 1);
-    }
-    wasStreaming.current = streaming;
-  }, [streaming]);
-
-  // 读者正在时间线上选字：正文停在上一批，别动 DOM。每次 delta 都是整块 innerHTML 替换，
-  // 端点文本节点一换，浏览器就把选区连同正在进行的拖拽一起丢掉（见 selection-hold）。
-  const held = useSelectionHold(streaming === true);
-  const frozenText = useRef(text);
-  if (!held) frozenText.current = text;
-  const renderedText = held && streaming ? frozenText.current : text;
+  // 收尾也会重建 DOM，所以保留已显示的正文和流式状态，直到用户清掉选区。
+  const rendered = useRef({ text, profile, streaming });
+  const canStream = streaming || rendered.current.streaming;
+  const held = useStreamingSelectionHold(canStream);
+  if (!canStream || !held) rendered.current = { text, profile, streaming };
+  const { text: renderedText, profile: renderedProfile, streaming: renderedStreaming } = rendered.current;
 
   const document = useMemo(
-    () => renderer.prepare(renderedText, { profile, streaming }),
-    [renderer, renderedText, profile, streaming, finalizeGen],
+    () => renderer.prepare(renderedText, { profile: renderedProfile, streaming: renderedStreaming }),
+    [renderer, renderedText, renderedProfile, renderedStreaming],
   );
 
   // While streaming the view instance must stay stable: RichMarkdown reconciles segments by
   // stable block ids, so a key derived from text.length remounts the whole subtree on every
   // delta batch (~25/s), discarding all segment-level reuse and rebuilding code blocks / media
-  // mid-stream. The stream:→final: switch (plus finalizeGen) still forces exactly one fresh
-  // mount when the answer finalizes.
-  const viewKey = streaming
-    ? `stream:${profile}`
-    : `final:${profile}:${finalizeGen}:${text.length}`;
+  // mid-stream. The stream:→final: switch gives the finalized answer one fresh mount.
+  const viewKey = renderedStreaming
+    ? `stream:${renderedProfile}`
+    : `final:${renderedProfile}:${renderedText.length}`;
 
   const openExternal =
     onOpenExternal ??
@@ -73,7 +63,7 @@ function MarkdownBase({
       <View
         key={viewKey}
         document={document}
-        streaming={streaming}
+        streaming={renderedStreaming}
         loadMedia={loadMedia}
         onOpenExternal={openExternal}
         onOpenFile={onOpenFile}
