@@ -1206,7 +1206,7 @@ dependencies = [
 
 [[package]]
 name = "laji"
-version = "2.2.0"
+version = "2.2.1"
 dependencies = [
  "clap",
  "hyper",
@@ -1228,7 +1228,7 @@ dependencies = [
 
 [[package]]
 name = "laji-context"
-version = "2.2.0"
+version = "2.2.1"
 dependencies = [
  "chrono",
  "ignore",
@@ -1243,7 +1243,7 @@ dependencies = [
 
 [[package]]
 name = "laji-core"
-version = "2.2.0"
+version = "2.2.1"
 dependencies = [
  "async-trait",
  "futures",
@@ -1264,7 +1264,7 @@ dependencies = [
 
 [[package]]
 name = "laji-edit"
-version = "2.2.0"
+version = "2.2.1"
 dependencies = [
  "laji-core",
  "serde",
@@ -1277,7 +1277,7 @@ dependencies = [
 
 [[package]]
 name = "laji-eval"
-version = "2.2.0"
+version = "2.2.1"
 dependencies = [
  "async-trait",
  "futures",
@@ -1305,7 +1305,7 @@ dependencies = [
 
 [[package]]
 name = "laji-eval-cli"
-version = "2.2.0"
+version = "2.2.1"
 dependencies = [
  "clap",
  "laji-core",
@@ -1319,14 +1319,14 @@ dependencies = [
 
 [[package]]
 name = "laji-expert"
-version = "2.2.0"
+version = "2.2.1"
 dependencies = [
  "laji-core",
 ]
 
 [[package]]
 name = "laji-extensions"
-version = "2.2.0"
+version = "2.2.1"
 dependencies = [
  "async-trait",
  "laji-core",
@@ -1339,7 +1339,7 @@ dependencies = [
 
 [[package]]
 name = "laji-host"
-version = "2.2.0"
+version = "2.2.1"
 dependencies = [
  "async-trait",
  "futures",
@@ -1376,7 +1376,7 @@ dependencies = [
 
 [[package]]
 name = "laji-intent"
-version = "2.2.0"
+version = "2.2.1"
 dependencies = [
  "async-trait",
  "futures",
@@ -1390,7 +1390,7 @@ dependencies = [
 
 [[package]]
 name = "laji-mcp"
-version = "2.2.0"
+version = "2.2.1"
 dependencies = [
  "async-trait",
  "axum",
@@ -1413,7 +1413,7 @@ dependencies = [
 
 [[package]]
 name = "laji-media"
-version = "2.2.0"
+version = "2.2.1"
 dependencies = [
  "async-trait",
  "base64",
@@ -1429,7 +1429,7 @@ dependencies = [
 
 [[package]]
 name = "laji-memory"
-version = "2.2.0"
+version = "2.2.1"
 dependencies = [
  "laji-core",
  "serde",
@@ -1440,7 +1440,7 @@ dependencies = [
 
 [[package]]
 name = "laji-mens0"
-version = "2.2.0"
+version = "2.2.1"
 dependencies = [
  "chrono",
  "laji-core",
@@ -1457,7 +1457,7 @@ dependencies = [
 
 [[package]]
 name = "laji-model"
-version = "2.2.0"
+version = "2.2.1"
 dependencies = [
  "async-trait",
  "futures",
@@ -1473,7 +1473,7 @@ dependencies = [
 
 [[package]]
 name = "laji-orchestration"
-version = "2.2.0"
+version = "2.2.1"
 dependencies = [
  "laji-core",
  "serde",
@@ -1483,7 +1483,7 @@ dependencies = [
 
 [[package]]
 name = "laji-planner"
-version = "2.2.0"
+version = "2.2.1"
 dependencies = [
  "async-trait",
  "laji-core",
@@ -1492,7 +1492,7 @@ dependencies = [
 
 [[package]]
 name = "laji-plugin"
-version = "2.2.0"
+version = "2.2.1"
 dependencies = [
  "laji-core",
  "serde",
@@ -1504,7 +1504,7 @@ dependencies = [
 
 [[package]]
 name = "laji-policy"
-version = "2.2.0"
+version = "2.2.1"
 dependencies = [
  "laji-core",
  "laji-security",
@@ -1514,7 +1514,7 @@ dependencies = [
 
 [[package]]
 name = "laji-protocol"
-version = "2.2.0"
+version = "2.2.1"
 dependencies = [
  "prost",
  "prost-types",
@@ -1525,7 +1525,7 @@ dependencies = [
 
 [[package]]
 name = "laji-rag"
-version = "2.2.0"
+version = "2.2.1"
 dependencies = [
  "async-trait",
  "laji-context",
@@ -1543,7 +1543,7 @@ dependencies = [
 
 [[package]]
 name = "laji-runtime"
-version = "2.2.0"
+version = "2.2.1"
 dependencies = [
  "async-trait",
  "base64",
@@ -1580,7 +1580,7 @@ dependencies = [
 
 [[package]]
 name = "laji-security"
-version = "2.2.0"
+version = "2.2.1"
 dependencies = [
  "laji-core",
  "serde",
@@ -1592,7 +1592,7 @@ dependencies = [
 
 [[package]]
 name = "laji-store"
-version = "2.2.0"
+version = "2.2.1"
 dependencies = [
  "chrono",
  "laji-core",
@@ -1607,7 +1607,7 @@ dependencies = [
 
 [[package]]
 name = "laji-subagent"
-version = "2.2.0"
+version = "2.2.1"
 dependencies = [
  "laji-core",
  "laji-orchestration",
@@ -1618,7 +1618,7 @@ dependencies = [
 
 [[package]]
 name = "laji-system-prompt"
-version = "2.2.0"
+version = "2.2.1"
 dependencies = [
  "laji-core",
  "serde",
@@ -1630,7 +1630,7 @@ dependencies = [
 
 [[package]]
 name = "laji-tools"
-version = "2.2.0"
+version = "2.2.1"
 dependencies = [
  "async-trait",
  "base64",

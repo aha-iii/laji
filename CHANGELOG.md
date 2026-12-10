@@ -4,6 +4,28 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+---
+
+## [2.2.1] - 2026-12-10
+
+### Added
+- VS Code extension that hosts the desktop panels inside the editor.
+- Markdown opens as a rendered preview, with a one-click switch back to source.
+- `prototype` fenced blocks render an interactive HTML prototype inside the conversation.
+- Image preview supports wheel zoom, drag panning and double-click reset.
+- Sub-agent artifacts are folded into the turn that spawned them.
+- File references in final answers resolve to clickable links for the current session; web links and HTML files open in an in-window preview.
+- Opening a file accepts a diff mode and a line range.
+- Copying an answer, or a whole turn, keeps its attachment references.
+- The model picker on a fresh install reuses the models already present on the machine.
+- Tool allowlists accept wildcard patterns (`mcp:*`), so expert manifests can list a whole server.
+
+### Fixed
+- Streaming output no longer reorders the text selection while it grows.
+- `redact` scans the byte prefix directly, so CJK and emoji output no longer panics.
+- Attachment preview limit raised from 4 MiB to 12 MiB; oversized images are downsampled instead of rejected.
+- Workspace boot idempotently adds `.laji/` to `.gitignore`, keeping run data out of the repository.
+
 ### Security
 - Wired macOS `/usr/bin/sandbox-exec` execution in `run_terminal` with real Seatbelt availability probing (`macos_seatbelt.rs`).
 - Re-evaluate `ChainedGovernanceEngine` after `PreToolUse` `ModifyArgs` hooks and fire `PreToolUse`/`PostToolUse` on parallel read batches.
