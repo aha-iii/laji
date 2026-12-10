@@ -527,7 +527,7 @@ export function StudioV8Home(props: V8HomeProps) {
                     }
                     const r = e.currentTarget.getBoundingClientRect();
                     setMenu({ id: p.id, x: Math.min(r.left, window.innerWidth - 150), y: r.bottom + 6 });
-                    setConfirmDel(null);
+                    setDelAsk(null);
                   }}
                 >
                   <svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden="true">

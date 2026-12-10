@@ -16,6 +16,7 @@
     "isolatedModules": true,
     "baseUrl": ".",
     "paths": {
+      "@laji/ui/*": ["../../packages/laji-ui/src/*"],
       "@laji/client-core/*": ["../../packages/laji-client-core/src/*"],
       "@laji/vs-tree/*": ["../../packages/vs-tree/src/*"],
       "@nerve-ext/webview/*": ["../vscode-extension/webview/src/*"],

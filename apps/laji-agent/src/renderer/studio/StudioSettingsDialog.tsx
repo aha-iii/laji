@@ -9,11 +9,14 @@ import { Fragment, useCallback, useEffect, useState } from "react";
 
 import { PROVIDER_PRESETS, providerPreset, type ProviderPresetId, type WireProvider } from "../../shared/providers";
 import {
+  DEFAULT_VIDEO_OPTIMIZE,
+  VIDEO_OPTIMIZE_CHOICES,
   WORKBENCH_KINDS,
   WORKBENCH_KIND_LABELS,
   newWorkbenchModelId,
   type WorkbenchKind,
   type WorkbenchModelsFile,
+  type WorkbenchVideoOptimize,
 } from "../../shared/workbench-models";
 import { invoke } from "../bridge";
 import { providerBrand } from "../components/provider-brand";
@@ -47,8 +50,10 @@ const CARD_PRESETS = [
   ...PROVIDER_PRESETS.filter((p) => p.id === "custom"),
 ];
 
-export function StudioSettingsDialog({ specId, specName, onClose, onSelected }: Props) {
+export function StudioSettingsDialog({ specId: _specId, specName, onClose, onSelected }: Props) {
   const [wb, setWb] = useState<WorkbenchModelsFile>(EMPTY_WB);
+  /** 清单没读回来之前不能存：会把整份模型池覆盖成空的。 */
+  const [loaded, setLoaded] = useState(false);
   const [step, setStep] = useState<Step | null>(null);
   /** 这次要在加的是哪类模型；向导入口第一步选它，决定后面走哪条表单。 */
   const [kind, setKind] = useState<WorkbenchKind>("text");
@@ -68,6 +73,8 @@ export function StudioSettingsDialog({ specId, specName, onClose, onSelected }: 
 
   const preset = providerPreset(presetId);
   const custom = presetId === "custom";
+  /** 旧配置文件里没有这一块，先给默认值，界面不出现空下拉。 */
+  const optimize = wb.video ?? DEFAULT_VIDEO_OPTIMIZE;
 
   // 40 多家厂商一屏放不下，按 id / 名称过滤。
   const needle = query.trim().toLowerCase();
@@ -79,7 +86,10 @@ export function StudioSettingsDialog({ specId, specName, onClose, onSelected }: 
     let alive = true;
     void invoke("studio:wbModels", {})
       .then((next) => {
-        if (alive) setWb(next);
+        if (alive) {
+          setWb(next);
+          setLoaded(true);
+        }
       })
       .catch((e: unknown) => {
         if (alive) setError(message(e));
@@ -114,6 +124,20 @@ export function StudioSettingsDialog({ specId, specName, onClose, onSelected }: 
     },
     [],
   );
+
+  /**
+   * 视频优化改一项就存一次：就四个下拉，不值得再给一块「保存」按钮。
+   * 它只影响本地出片，不影响任何模型条目。
+   */
+  const setOptimize = async (patch: Partial<WorkbenchVideoOptimize>) => {
+    setError("");
+    setNote("");
+    await saveWb({
+      models: wb.models,
+      selected: wb.selected,
+      video: { ...(wb.video ?? DEFAULT_VIDEO_OPTIMIZE), ...patch },
+    });
+  };
 
   const pick = async (id: string) => {
     const target = wb.models.find((m) => m.id === id);
@@ -328,6 +352,83 @@ export function StudioSettingsDialog({ specId, specName, onClose, onSelected }: 
               >
                 + 添加模型
               </button>
+            </div>
+            <div className="st-optimize">
+              <p className="st-model-group">视频优化</p>
+              <p className="st-modal-note">
+                只影响本地出片。采样档是最慢的一段：480P 28 秒/步、720P 95 秒/步。
+              </p>
+              <label className="st-field">
+                <span>采样档</span>
+                <select
+                  className="st-input"
+                  value={optimize.sampleRes}
+                  disabled={!loaded}
+                  onChange={(e) => {
+                    void setOptimize({ sampleRes: e.target.value as WorkbenchVideoOptimize["sampleRes"] });
+                  }}
+                >
+                  {VIDEO_OPTIMIZE_CHOICES.sampleRes.map((c) => (
+                    <option key={c.value} value={c.value}>
+                      {c.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="st-field">
+                <span>交付档</span>
+                <select
+                  className="st-input"
+                  value={optimize.deliverRes}
+                  disabled={!loaded}
+                  onChange={(e) => {
+                    void setOptimize({ deliverRes: e.target.value as WorkbenchVideoOptimize["deliverRes"] });
+                  }}
+                >
+                  {VIDEO_OPTIMIZE_CHOICES.deliverRes.map((c) => (
+                    <option key={c.value} value={c.value}>
+                      {c.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="st-field">
+                <span>补帧</span>
+                <select
+                  className="st-input"
+                  value={String(optimize.fpsMultiplier)}
+                  disabled={!loaded}
+                  onChange={(e) => {
+                    void setOptimize({ fpsMultiplier: e.target.value === "1" ? 1 : 2 });
+                  }}
+                >
+                  {VIDEO_OPTIMIZE_CHOICES.fpsMultiplier.map((c) => (
+                    <option key={c.value} value={String(c.value)}>
+                      {c.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="st-field">
+                <span>放大方式</span>
+                <select
+                  className="st-input"
+                  value={optimize.upscale}
+                  disabled={!loaded}
+                  onChange={(e) => {
+                    void setOptimize({ upscale: e.target.value as WorkbenchVideoOptimize["upscale"] });
+                  }}
+                >
+                  {VIDEO_OPTIMIZE_CHOICES.upscale.map((c) => (
+                    <option key={c.value} value={c.value}>
+                      {c.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <p className="st-modal-note">
+                实测把 1920×832 交给 RealESRGAN 只比 lanczos 锐 1%，代价是 220 秒/镜——想快就选 lanczos。
+              </p>
             </div>
             {error !== "" ? <p className="st-modal-err">{error}</p> : null}
             {note !== "" ? <p className="st-modal-note">{note}</p> : null}

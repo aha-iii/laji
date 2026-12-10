@@ -1956,6 +1956,8 @@ export interface DesktopInvokeMap {
   "studio:concat": {
     params: {
       parts?: string[];
+      /** 每镜的配音（工作区相对），和 parts 下标对齐；空串表示这一镜没人说话。 */
+      dubs?: string[];
       filename?: string;
       /** 成片画布：跟生成时的分辨率/画幅一致，镜头尺寸不齐时按它补齐 */
       resolution?: string;
@@ -1970,6 +1972,11 @@ export interface DesktopInvokeMap {
       note?: string;
       error?: string;
     };
+  };
+  /** 一句台词合成一次，落成 `配音/<name>.flac`，路径直接进 `studio:concat` 的 dubs。 */
+  "studio:tts": {
+    params: { text: string; voiceRel: string; name?: string; emoText?: string; unloadModel?: boolean };
+    result: { ok: boolean; relPath?: string; error?: string };
   };
   /**
    * 生成队列的当下快照：排在前面的还有几个、当前跑到哪、还剩多久。
@@ -2349,7 +2356,8 @@ const SCHEMAS: Record<InvokeMethod, Schema> = {
     dramaDir: "string?",
   },
   "studio:cancel": { jobId: "string" },
-  "studio:concat": { parts: "array?", filename: "string?", resolution: "string?", aspectRatio: "string?" },
+  "studio:concat": { parts: "array?", dubs: "array?", filename: "string?", resolution: "string?", aspectRatio: "string?" },
+  "studio:tts": { text: "string", voiceRel: "string", name: "string?", emoText: "string?", unloadModel: "boolean?" },
   "studio:active": {},
   "studio:results": {},
   "studio:reframe": {

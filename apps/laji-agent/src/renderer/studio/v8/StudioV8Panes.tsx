@@ -14,7 +14,8 @@ import { buildOutline, castSheetOf, checkScript, optimizeScript, scriptBody, spl
 import { saveCastSheet } from "./castSheetStore";
 import { V8SplitPreview } from "./StudioV8SplitPreview";
 import { V8ConfirmModal } from "./StudioV8Modals";
-import { studioQueueSnapshot, setStudioQueuePaused, cancelStudioGenerate, pickStudioUpload, studioConcat, studioTts, importProjectPack, importStudioFiles, studioChatText } from "../../studio-bridge";
+import { studioQueueSnapshot, setStudioQueuePaused, cancelStudioGenerate, pickStudioUpload, studioConcat, importProjectPack, importStudioFiles, studioChatText } from "../../studio-bridge";
+import { ensureShotDub, episodeTag as episodeTagOf, voiceOf } from "./shot-dub";
 import { usePasteIn } from "./usePasteIn";
 import { studioMediaUrl } from "../../../shared/studio-media-path";
 import { shotSec } from "../format";
@@ -2503,50 +2504,31 @@ export function PostPane(p: Common) {
     }
     setJoin({ busy: true });
 
-    /** 角色卡里按名字找卡；旁白/画外音也得先建一张卡才能出声。 */
-    const roleOf = (name: string) =>
-      (p.assets.role ?? []).find((r) => r.name.trim() !== "" && r.name.trim() === name.trim());
-    /** 这一镜谁在说：`who` 优先，其次是台词前缀「张三：」。 */
-    const speakerOf = (s: DramaShot): string => {
-      const who = (s.who ?? "").trim();
-      if (who !== "") return who;
-      const head = (s.line ?? "").match(/^\s*([^：:\n]{1,6})[：:]/u);
-      if (head !== null) return head[1]!.trim();
-      const hit = (p.assets.role ?? []).find(
-        (r) => r.name.trim() !== "" && (s.line ?? "").includes(r.name.trim()),
-      );
-      return hit?.name.trim() ?? "";
-    };
-
+    /** 谁在说、有没有声线，都用 shot-dub 那一套：预览和出片不能两套判断。 */
+    const epTag = episodeTagOf(p.episodeName, p.episodePageId);
     const dubs: string[] = [];
     let dubbed = 0;
-    let noVoice = 0;
-    const epTag = (p.episodeName || p.episodePageId).replace(/[^\w\u4e00-\u9fa5-]+/gu, "-");
+    /** 没配上声线的镜号：只报个总数看不出是哪几镜，用户就没法去补角色卡。 */
+    const noVoice: number[] = [];
     for (const s of ordered) {
       const text = (s.line ?? "").trim();
       if (text === "") {
         dubs.push("");
         continue;
       }
-      const voiceRel = (roleOf(speakerOf(s))?.voice?.rel ?? "").trim();
-      if (voiceRel === "") {
+      if (voiceOf(s, p.assets.role ?? []) === "") {
         dubs.push("");
-        noVoice += 1;
+        noVoice.push(s.no);
         continue;
       }
       p.say(`第 ${s.no} 镜配音：${text.slice(0, 14)}${text.length > 14 ? "…" : ""}`);
-      const made = await studioTts({
-        text,
-        voiceRel,
-        name: `${epTag}-${String(s.no).padStart(2, "0")}`,
-        unloadModel: false,
-      });
-      if (made.ok) {
-        dubs.push(made.relPath ?? "");
+      const made = await ensureShotDub({ projectId: p.projectId, epTag, shot: s, cards: p.assets.role ?? [] });
+      if (made !== "") {
+        dubs.push(made);
         dubbed += 1;
       } else {
         dubs.push("");
-        p.say(`第 ${s.no} 镜配音没成：${made.error ?? "未知原因"}`);
+        p.say(`第 ${s.no} 镜配音没成：合成失败`);
       }
     }
 
@@ -2568,7 +2550,7 @@ export function PostPane(p: Common) {
       `${out.note ?? "成片已拼好"}：${out.relPath ?? ""}` +
         `${skipped > 0 ? `（${skipped} 镜没出片，已跳过）` : ""}` +
         `${dubbed > 0 ? `，${dubbed} 镜对白已混入` : ""}` +
-        `${noVoice > 0 ? `，${noVoice} 镜没配音（那几镜的角色还没选声线）` : ""}`,
+        `${noVoice.length > 0 ? `，${noVoice.length} 镜没配音（第 ${noVoice.join("、")} 镜的说话人还没建角色卡或没选声线）` : ""}`,
     );
   };
 

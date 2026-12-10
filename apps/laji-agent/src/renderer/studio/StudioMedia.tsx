@@ -108,9 +108,15 @@ export function ResultPreview(props: { rel: string; className?: string; bare?: b
   );
 }
 
-/** 放大预览：图片看大图，视频/音频直接播；Esc 或点背景关闭。 */
-export function MediaLightbox(props: { rel: string; onClose: () => void }) {
+/**
+ * 放大预览：图片看大图，视频/音频直接播；Esc 或点背景关闭。
+ *
+ * 带 `dubRel` 时画面静音、换成这条配音：镜片自带的音轨是模型音画同出的副产物，
+ * 留着它只会盖住台词。
+ */
+export function MediaLightbox(props: { rel: string; onClose: () => void; dubRel?: string }) {
   const { rel, onClose } = props;
+  const dubRel = props.dubRel === undefined || props.dubRel === "" ? undefined : props.dubRel;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
@@ -125,11 +131,15 @@ export function MediaLightbox(props: { rel: string; onClose: () => void }) {
     <div className="st-lightbox" role="dialog" aria-label={name} onPointerDown={onClose}>
       <div className="st-lightbox-box" onPointerDown={(e) => e.stopPropagation()}>
         {kind === "image" ? <img src={src} alt={name} /> : null}
-        {kind === "video" ? <video src={src} controls autoPlay /> : null}
+        {kind === "video" ? <video src={src} controls autoPlay muted={dubRel !== undefined} /> : null}
         {kind === "audio" ? <audio src={src} controls autoPlay /> : null}
         {kind === "text" ? <p className="st-lightbox-none">这个文件没法预览</p> : null}
+        {dubRel === undefined ? null : <audio src={studioMediaUrl(dubRel)} controls autoPlay style={{ width: "100%" }} />}
         <footer className="st-lightbox-foot">
-          <span className="st-lightbox-name">{name}</span>
+          <span className="st-lightbox-name">
+            {name}
+            {dubRel === undefined ? "" : "（画面已静音，声音走下方合成配音）"}
+          </span>
           <button type="button" className="st-lightbox-x" onClick={onClose} title="关闭">
             <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
               <path d="M4 4l8 8M12 4l-8 8" />

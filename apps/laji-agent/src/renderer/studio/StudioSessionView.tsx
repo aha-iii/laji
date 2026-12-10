@@ -110,6 +110,7 @@ import type { StudioDrama } from "./store";
 import { modelLabel } from "./studio-models";
 import { pickStudioUpload, importStudioFiles, importProjectPackFiles, studioGenerate, cancelStudioGenerate, studioActiveJobs, studioJobResults, drawStudioKeyframes, setStudioDramaScope } from "../studio-bridge";
 import { dramaDirOf } from "../../shared/drama-dir";
+import { shotSec } from "./format";
 import { onDesktopEvent } from "../bridge";
 import { createPortal } from "react-dom";
 
@@ -1713,9 +1714,11 @@ export function StudioSessionView(props: SessionViewProps) {
     );
     if (twin !== undefined) {
       // 已经在跑了：把界面拉到那一版上，不再多排一单。
+      // stay=true（分镜屏单镜）时界面上什么都不会变，所以要把「没提交」回给调用方，
+      // 否则用户看到的就是「点了没反应」。
       if (opts?.stay !== true) openJob(twin.id);
       lastSubmit.current = { key: submitKey, at: Date.now() };
-      return twin.id;
+      return opts?.stay === true ? undefined : twin.id;
     }
     if (lastSubmit.current.key === submitKey && Date.now() - lastSubmit.current.at < RESUBMIT_GUARD_MS) {
       return undefined;
@@ -1870,6 +1873,18 @@ export function StudioSessionView(props: SessionViewProps) {
     return Math.min(5, Math.ceil(n / 4 + 0.8));
   };
 
+  /**
+   * 这一单出多长：镜头自己写的 `dur` 和台词念得完的长度取大者，再钳到 H3 的 124 帧。
+   *
+   * 以前只在台词比全局时长更长时才覆盖，于是 2 秒的空镜也按全局 5 秒满帧出片——
+   * 每镜都跑满 124 帧，慢一倍多，动作还被摊在 5.2 秒里显得拖沓。
+   */
+  const secsOfShot = (shot: { dur?: unknown; line?: string } | undefined): number => {
+    if (shot === undefined) return durationSec;
+    const secs = Math.max(shotSec(shot.dur), speechSecOf(shot.line));
+    return secs > 0 ? Math.min(5, secs) : durationSec;
+  };
+
   const v8BatchGenerate = async (
     items: readonly { id: string; prompt: string; refs?: readonly string[]; pageId?: string }[],
     opts?: { keyframes?: boolean; relay?: boolean },
@@ -1932,9 +1947,8 @@ export function StudioSessionView(props: SessionViewProps) {
       /* 只有同一条链上、且上一镜真的交出去了，才接力；链头自己起幅。 */
       const relayFrom = relay && key === chainKey && lastJobId !== undefined ? lastJobId : undefined;
       /* 台词念不完就把这一单的时长抬到够念：全局那个 5 秒是给空镜的，不适用于有长对白的镜。 */
-      const lineSec = speechSecOf(shot?.line);
       pending.push(
-        runDirectGenerate(it.prompt, lineSec > durationSec ? { secs: lineSec } : undefined, {
+        runDirectGenerate(it.prompt, { secs: secsOfShot(shot) }, {
           stay: true,
           shotId: it.id,
           pageId: pid,
@@ -2680,8 +2694,7 @@ export function StudioSessionView(props: SessionViewProps) {
               onResolutionChange={(r) => setResolution(r)}
               onGenerate={(prompt, shotId, refs) => {
                 const sh = shotId === undefined ? undefined : pageShots.find((s) => s.id === shotId);
-                const lineSec = speechSecOf(sh?.line);
-                void runDirectGenerate(prompt, lineSec > durationSec ? { secs: lineSec } : undefined, {
+                return runDirectGenerate(prompt, { secs: secsOfShot(sh) }, {
                   stay: true,
                   keepDraft: true,
                   ...(shotId === undefined ? {} : { shotId }),
@@ -2693,6 +2706,9 @@ export function StudioSessionView(props: SessionViewProps) {
                           ? {}
                           : { refMode: "首帧", firstFrame: sh.firstRel }),
                       }),
+                  /* 这一镜挂了尾帧就得送：以前只有批量那条路带 lastFrame，
+                     单镜出片时挂好的尾帧直接被丢掉，看起来就像首尾帧没用起来。 */
+                  ...(sh?.lastRel === undefined ? {} : { lastFrame: sh.lastRel }),
                 });
               }}
               onReframeRerun={(shotId, frameRel) => {

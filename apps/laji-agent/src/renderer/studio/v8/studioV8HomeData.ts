@@ -150,8 +150,8 @@ export const V8_RESOLUTIONS: readonly { key: string; label: string }[] = [
 ];
 
 export const V8_FPS: readonly { key: number; label: string }[] = [
-  { key: 24, label: "24 fps 电影感" },
-  { key: 30, label: "30 fps 流畅" },
+  { key: 24, label: "24 fps 原生" },
+  { key: 48, label: "48 fps 补帧" },
 ];
 
 export const V8_EPISODE_COUNTS: readonly number[] = [10, 20, 40, 60, 80];
@@ -256,7 +256,8 @@ export const V8_DEFAULT_SPEC: V8Spec = {
   genres: ["逆袭打脸", "都市日常"],
   ratio: "9:16",
   res: "1080P",
-  fps: 30,
+  /* H3 的模型时间轴是 24fps，帧网格和音频都按它排；写 30 只会让成片变速。 */
+  fps: 24,
   episodes: 20,
   episodeSec: 90,
   market: "中国",

@@ -25,6 +25,8 @@ import { castDescOf } from "./castSheetStore";
 import { briefTail, shotSec } from "../format";
 import { studioMediaUrl, mediaKindOfRel } from "../../../shared/studio-media-path";
 import { MediaLightbox, VideoThumb } from "../StudioMedia";
+import { episodeTag, useShotDubs } from "./shot-dub";
+import { jobsOf } from "../store";
 import { pickStudioUpload } from "../../studio-bridge";
 
 export type V8Step = "setup" | "script" | "assets" | "shots" | "gen" | "post";
@@ -283,7 +285,7 @@ export type V8WorkbenchProps = {
    * `refs` 是这一镜出场人物的定妆图（工作区相对路径），顺序与提示词里的编号一致。
    * 不给就是老行为：只用画面上挂的参考。
    */
-  onGenerate: (prompt: string, shotId?: string, refs?: readonly string[]) => void;
+  onGenerate: (prompt: string, shotId?: string, refs?: readonly string[]) => void | string | undefined | Promise<string | undefined>;
   onCanvasChange?: (patch: { ratio?: string; resolution?: string; fps?: number }) => void;
   onBack: () => void;
 };
@@ -374,6 +376,7 @@ function readAssetBoard(raw: string): AssetBoard {
 export function StudioV8Workbench(props: V8WorkbenchProps) {
   const [step, setStep] = useState<V8Step>("setup");
   const [activeShotId, setActiveShotId] = useState<string | null>(null);
+  const boardRef = useRef<HTMLElement | null>(null);
   const [draftShotLine, setDraftShotLine] = useState("");
   const [modal, setModal] = useState<V8SpecModalKey | null>(null);
   /** 检查器里点缩略图就开这一层。 */
@@ -851,6 +854,30 @@ export function StudioV8Workbench(props: V8WorkbenchProps) {
   const cast = useMemo(() => castNames(props.scriptText), [props.scriptText]);
 
   /**
+   * 单镜配音：有台词、已成片的镜先在后台合好，放大预览时叠在画面上。
+   * 出片拼接复用同一份，不再重新跑一遍 TTS。
+   */
+  const shotDubs = useShotDubs({
+    projectId: props.projectId,
+    epTag: episodeTag(epName, props.episodePageId),
+    shots: props.shots,
+    cards: assets.role,
+  });
+  /** 缩略图可能是这一镜的旧版本，配音跟着镜走，不跟着版本走。 */
+  const dubByRel = useMemo(() => {
+    const m: Record<string, string> = {};
+    for (const s of props.shots) {
+      const d = shotDubs[s.id];
+      if (d === undefined) continue;
+      if (s.relPath !== undefined && s.relPath !== "") m[s.relPath] = d;
+      for (const v of s.variants ?? []) {
+        if (v.relPath !== undefined && v.relPath !== "") m[v.relPath] = d;
+      }
+    }
+    return m;
+  }, [props.shots, shotDubs]);
+
+  /**
    * 本镜参考：这一镜真会进生成的那几张脸，和 `refsFor` 同一套判断。
    * 以前固定列前两张，看着像“这镜带了这几个人”，实际发出去的是另一样。
    */
@@ -864,6 +891,20 @@ export function StudioV8Workbench(props: V8WorkbenchProps) {
   useEffect(() => {
     if (activeShotId === null && props.shots.length > 0) setActiveShotId(props.shots[0]!.id);
   }, [activeShotId, props.shots]);
+
+  /*
+   * 点底部时间线换镜时，右栏跟着换，中间这列却留在原处：选中的那一镜在视口外，
+   * 看着就像「点了没反应」。选中镜一变就把它的卡片拉进视野（已经在视野里则不动）。
+   */
+  useEffect(() => {
+    if (activeShotId === null) return;
+    const host = boardRef.current;
+    if (host === null) return;
+    const card = Array.from(host.querySelectorAll<HTMLElement>("[data-shot-id]")).find(
+      (el) => el.dataset.shotId === activeShotId,
+    );
+    card?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" });
+  }, [activeShotId, boardView]);
 
   /**
    * 本镜提示的框跟着内容长：固定三行时，两三句的提示只能滚着读。
@@ -1069,7 +1110,7 @@ export function StudioV8Workbench(props: V8WorkbenchProps) {
               </button>
             </aside>
 
-            <main className="v8-st-board">
+            <main className="v8-st-board" ref={boardRef}>
               <div className="v8-board-head">
                 <div>
                   <h2>{props.episodeTitle}</h2>
@@ -1105,6 +1146,7 @@ export function StudioV8Workbench(props: V8WorkbenchProps) {
                       type="button"
                       key={s.id}
                       className={`v8-shot-row${activeShot?.id === s.id ? " is-active" : ""}`}
+                      data-shot-id={s.id}
                       onClick={() => setActiveShotId(s.id)}
                       onContextMenu={(e) => openShotMenu(e, s.id)}
                     >
@@ -1141,6 +1183,7 @@ export function StudioV8Workbench(props: V8WorkbenchProps) {
                     type="button"
                     key={s.id}
                     className={`v8-shot${activeShot?.id === s.id ? " is-active" : ""}${s.state === "fail" ? " is-fail" : ""}`}
+                    data-shot-id={s.id}
                     onClick={() => setActiveShotId(s.id)}
                     onContextMenu={(e) => openShotMenu(e, s.id)}
                   >
@@ -1417,19 +1460,38 @@ export function StudioV8Workbench(props: V8WorkbenchProps) {
 
                   <span className="v8-ins-label">首尾帧</span>
                   <div className="v8-ins-frames">
-                    <div
-                      className="v8-ins-frame"
-                      style={
-                        activeShot.relPath === undefined || shotIsVideo(activeShot.relPath)
-                          ? undefined
-                          : { backgroundImage: `url(${studioMediaUrl(activeShot.relPath)})` }
-                      }
-                    >
-                      {/* 成片是 mp4 时不能当背景图：浏览器不解码，格子就是空的 */}
-                      {activeShot.relPath !== undefined && shotIsVideo(activeShot.relPath) ? (
-                        <VideoThumb className="v8-ins-frame-v" src={studioMediaUrl(activeShot.relPath)} />
-                      ) : null}
-                    </div>
+                    {/* 这格是「首帧」，不是本镜成片：以前拿 relPath 当背景，没出片就空着，
+                        挂了首帧也看不见，所以看起来像首尾帧根本没接上。 */}
+                    {activeShot.firstRel === undefined || activeShot.firstRel === "" ? (
+                      <button
+                        type="button"
+                        className="v8-ins-frame is-empty"
+                        title="挂一张首帧：出片时从这一帧开始，不走随机起幅"
+                        onClick={() => {
+                          void (async () => {
+                            const picked = await pickStudioUpload("image");
+                            const item = picked.items[0];
+                            if (picked.canceled || item === undefined) return;
+                            props.onShotUpdate(activeShot.id, { firstRel: item.rel });
+                            say("首帧已挂上这一镜，出片从这一帧开始");
+                          })();
+                        }}
+                      >
+                        ＋ 首帧
+                      </button>
+                    ) : (
+                      <div
+                        className="v8-ins-frame is-zoom"
+                        role="button"
+                        tabIndex={0}
+                        title="这一镜的首帧（点一下看大图）"
+                        style={{ backgroundImage: `url(${studioMediaUrl(activeShot.firstRel)})` }}
+                        onClick={() => setZoom(activeShot.firstRel ?? "")}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" || e.key === " ") setZoom(activeShot.firstRel ?? "");
+                        }}
+                      />
+                    )}
                     {activeShot.lastRel === undefined ? (
                       <button
                         type="button"
@@ -1575,11 +1637,42 @@ export function StudioV8Workbench(props: V8WorkbenchProps) {
                           say(activeShot.runQueued === true ? "已取消排队" : "已停止这一镜");
                           return;
                         }
-                        void props.onGenerate(
-                          withGlobal(activeShot.brief, firstOffset(activeShot.firstRel), activeShot.line, activeShot),
-                          activeShot.id,
-                          refsFor(activeShot),
-                        );
+                        /* 点了就得有动静：要么真的排上单，要么把「为什么没排」说出来。
+                           以前这一路失败/被去重都是静默 return，看着就像按钮坏了。
+                           同步抛错也要接住，否则控制台之外一片安静，还是像点了没反应。 */
+                        say("正在提交…");
+                        try {
+                          void Promise.resolve(
+                            props.onGenerate(
+                              withGlobal(activeShot.brief, firstOffset(activeShot.firstRel), activeShot.line, activeShot),
+                              activeShot.id,
+                              refsFor(activeShot),
+                            ),
+                          )
+                            .then((jobId) => {
+                              if (jobId === undefined) {
+                                say("没提交上：这一镜已经有一单在跑/排着队，或刚点过（3 秒内重复点击会被忽略）");
+                                return;
+                              }
+                              /* 提交只是排上队，真正成不成得看这单自己的结果：
+                                 之前一律说「已提交」，失败也被盖成听起来成功了。 */
+                              const job = jobsOf().find((j) => j.id === jobId);
+                              if (job?.status === "failed") {
+                                say(`没出成：${job.error ?? "生成失败"}`);
+                              } else if (job?.status === "canceled") {
+                                say("已停止这一镜");
+                              } else if (job?.status === "done") {
+                                say("出片完成，可去下一镜");
+                              } else {
+                                say("已提交出片，排在队列后面");
+                              }
+                            })
+                            .catch((e: unknown) => {
+                              say(`重新生成没提交上：${e instanceof Error ? e.message : String(e)}`);
+                            });
+                        } catch (e) {
+                          say(`重新生成没提交上：${e instanceof Error ? e.message : String(e)}`);
+                        }
                       }}
                     >
                       {activeShot.state === "run"
@@ -1833,7 +1926,9 @@ export function StudioV8Workbench(props: V8WorkbenchProps) {
           onClose={() => setModal(null)}
         />
       ) : null}
-      {zoom === null ? null : <MediaLightbox rel={zoom} onClose={() => setZoom(null)} />}
+      {zoom === null ? null : (
+        <MediaLightbox rel={zoom} dubRel={dubByRel[zoom]} onClose={() => setZoom(null)} />
+      )}
       {castPop ? (
         <div
           className="v8-castpop"
@@ -1924,7 +2019,7 @@ function StepPane(props: {
    * `refs` 是这一镜出场人物的定妆图（工作区相对路径），顺序与提示词里的编号一致。
    * 不给就是老行为：只用画面上挂的参考。
    */
-  onGenerate: (prompt: string, shotId?: string, refs?: readonly string[]) => void;
+  onGenerate: (prompt: string, shotId?: string, refs?: readonly string[]) => void | string | undefined | Promise<string | undefined>;
   onSplitShots: (text: string, picked?: readonly ShotSeed[]) => number;
   onShotAdd: (seed?: V8ShotPatch) => void;
   onShotUpdate: (id: string, patch: V8ShotPatch) => void;

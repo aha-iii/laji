@@ -218,7 +218,7 @@ export function V8CanvasModal(
   return (
     <Frame
       title="画布"
-      hint="出片比例、分辨率与帧率，后期按这个剪"
+      hint="出片比例、分辨率与帧率。H3 生成恒 24fps，选 48 由后处理补帧，后期按这个剪"
       width={620}
       tip="改画布会让已排的镜头重新构图，但不清空已出的片"
       okText="用这个画布"

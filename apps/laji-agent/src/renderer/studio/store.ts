@@ -86,7 +86,7 @@ export interface StudioState {
   resolution?: string;
   /** 创作设置：帧率（24 / 30）。短剧设置里选了就得真的发下去。 */
   fps?: number;
-  /** 创作设置：出片档位。草稿 4 步、定稿 8 步，采样分辨率两档都是 480P。 */
+  /** 创作设置：出片档位。草稿 4 步、定稿 8 步；采样分辨率不跟档位，由「视频优化」单独决定。 */
   quality?: "draft" | "final";
   /** 创作设置：参考怎么用（全能参考 / 首帧 / 尾帧 / 风格参考）。 */
   refMode?: string;
@@ -927,10 +927,12 @@ export type ShotState = "empty" | "run" | "ready" | "done" | "fail";
 
 export function shotState(shot: StudioShot, s: StudioState = state): ShotState {
   const takes = takesOf(shot, s);
+  /* 先在跑的那一单优先：重新生成时 pick 还指着上一版，
+     先看 pick 就会让卡片一直停在「已完成」，看着像按钮没点动。 */
+  if (takes.some((j) => j.status === "running")) return "run";
   if (shot.pick !== undefined) {
     return jobOf(shot.pick, s)?.status === "done" ? "done" : "fail";
   }
-  if (takes.some((j) => j.status === "running")) return "run";
   if (takes.some((j) => j.status === "done")) return "ready";
   if (takes.length > 0) return "fail";
   return "empty";
@@ -1485,10 +1487,10 @@ export function setResolution(resolution: string): void {
   commit({ ...state, resolution });
 }
 
-/** 帧率：没选过按 30，和短剧设置的默认值一致。 */
+/** 帧率：没选过按 24。H3 的时间轴就是 24fps，写 30 会让成片变速、音轨跟着快。 */
 export function fpsOf(s: StudioState = state): number {
   const v = s.fps;
-  return typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 30;
+  return typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 24;
 }
 
 export function setFps(fps: number): void {
@@ -1498,7 +1500,7 @@ export function setFps(fps: number): void {
 /**
  * 出片档位：草稿还是定稿。
  *
- * 采样分辨率两档都压到 480P 再超分，真正拉开耗时的是步数，所以档位管的就是步数。
+ * 采样分辨率由「设置 → 视频优化」统一决定（不跟着档位变），所以档位管的就是步数。
  */
 export type GenerateQuality = "draft" | "final";
 
@@ -1511,7 +1513,7 @@ export function setQuality(quality: GenerateQuality): void {
   commit({ ...state, quality });
 }
 
-/** 这一档跑几步：主进程那边 8 是上限，超了会被夹回去。 */
+/** 这一档跑几步：主进程上限是 `COMFY_STEPS_MAX`（20），超了会被夹回去。 */
 export function stepsOfQuality(s: StudioState = state): number {
   return qualityOf(s) === "final" ? 8 : 4;
 }

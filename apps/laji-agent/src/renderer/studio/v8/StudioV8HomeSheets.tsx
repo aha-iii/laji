@@ -285,7 +285,7 @@ export function V8CanvasSheet(props: SheetProps) {
           ))}
         </div>
         <div className="v8-stm-note">
-          采样恒按 480P 跑再超分到这里选的分辨率，所以改分辨率只改出片尺寸，不改构图。草稿 / 定稿在「设定」屏里选。
+          这里选的是交付分辨率；采样档在「设置 → 视频优化」里定（默认 720P），改分辨率只改出片尺寸，不改构图。草稿 / 定稿在「设定」屏里选。
         </div>
       </div>
       <SheetFoot
