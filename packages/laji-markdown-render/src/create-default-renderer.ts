@@ -6,7 +6,7 @@ import { prepareMarkdownDocument } from "./prepare-document";
 
 const CAPABILITIES: RenderCapabilities = {
   version: "laji-markdown-v1",
-  blockKinds: ["code", "citation", "flow", "mermaid", "image", "webpage", "video"],
+  blockKinds: ["code", "citation", "flow", "mermaid", "image", "webpage", "video", "prototype"],
   streaming: { incremental: false, previewMermaid: false },
 };
 

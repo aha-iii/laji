@@ -1369,6 +1369,7 @@ export const en = {
   "rc.image.localUnavailable": "Local file preview unavailable: {path}",
   "rc.video.failed": "Cannot load video: {src}",
   "rc.webpage.blocked": "This site cannot be embedded. Open it externally.",
+  "rc.prototype.unavailable": "Prototype preview unavailable.",
 } as const;
 
 export type MessageKey = keyof typeof en;

@@ -1,4 +1,6 @@
 import path from "node:path";
+import { mkdtemp, rm, rmdir, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 
 import { describe, expect, it, vi } from "vitest";
 
@@ -29,16 +31,17 @@ vi.mock("electron", () => ({
 
 const { handleStudioMediaProtocol, STUDIO_MEDIA_SCHEME_REGISTRATION } = await import("../src/main/studio-media-protocol");
 const { studioMediaUrl } = await import("../src/shared/studio-media-path");
+const { prototypePreviewUrl } = await import("../src/shared/prototype-preview-path");
 
 const WORKSPACE = path.resolve("/tmp/laji-proto-ws");
 
-function handlerFor(workspace: string | null): (reqUrl: string) => Promise<Response> {
+function handlerFor(workspace: string | null): (reqUrl: string, method?: string) => Promise<Response> {
   handled.length = 0;
   handleStudioMediaProtocol(() => workspace);
   const first = handled[0];
   if (first === undefined) throw new Error("protocol.handle was not called");
   expect(first.scheme).toBe("laji-media");
-  return (reqUrl: string) => first.handler(new Request(reqUrl));
+  return (reqUrl: string, method = "GET") => first.handler(new Request(reqUrl, { method }));
 }
 
 describe("laji-media protocol", () => {
@@ -68,5 +71,29 @@ describe("laji-media protocol", () => {
   it("rejects a foreign host", async () => {
     const res = await handlerFor(WORKSPACE)("laji-media://elsewhere/a.png");
     expect(res.status).toBe(403);
+  });
+
+  it("serves scoped HTML with the prototype policy and rejects other files or workspaces", async () => {
+    const workspace = await mkdtemp(path.join(tmpdir(), "laji-prototype-"));
+    const file = "输入栏.html";
+    try {
+      await writeFile(path.join(workspace, file), "<button>切换</button>");
+      const request = handlerFor(workspace);
+      const url = await prototypePreviewUrl(workspace, file);
+      expect((await request(url, "HEAD")).status).toBe(200);
+      const res = await request(url);
+      expect(res.status).toBe(200);
+      expect(res.headers.get("content-type")).toBe("text/html; charset=utf-8");
+      const csp = res.headers.get("content-security-policy");
+      expect(csp).toContain("sandbox allow-scripts");
+      expect(csp).toContain("default-src 'none'");
+      expect(csp).not.toContain("allow-same-origin");
+      expect((await request(await prototypePreviewUrl(workspace, "missing.html"))).status).toBe(404);
+      expect((await request(await prototypePreviewUrl(workspace, "data.json"))).status).toBe(403);
+      expect((await request(await prototypePreviewUrl(WORKSPACE, file))).status).toBe(403);
+    } finally {
+      await rm(path.join(workspace, file), { force: true });
+      await rmdir(workspace);
+    }
   });
 });

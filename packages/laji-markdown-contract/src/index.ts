@@ -10,6 +10,7 @@ export type {
   MarkdownViewProps,
   MermaidRichBlock,
   PrepareOptions,
+  PrototypeRichBlock,
   RenderCapabilities,
   RenderProfile,
   RichContentBlock,

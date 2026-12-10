@@ -2081,6 +2081,16 @@
   font-size: 12px;
 }
 
+.rc-prototype-frame {
+  height: clamp(300px, 52vh, 480px);
+  margin-block: 0.65em;
+  background: var(--nv-bg);
+}
+
+.rc-prototype-status {
+  font-size: 12px;
+}
+
 .rc-link-btn {
   color: var(--nv-link);
   text-align: left;

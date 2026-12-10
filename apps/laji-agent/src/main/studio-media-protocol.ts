@@ -8,10 +8,62 @@
 
 import { net, protocol } from "electron";
 import type { CustomScheme } from "electron";
+import { realpath, stat } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 import path from "node:path";
 
+import { PROTOTYPE_PREVIEW_HOST, prototypeWorkspaceScope } from "../shared/prototype-preview-path";
 import { STUDIO_MEDIA_HOST, STUDIO_MEDIA_SCHEME, relFromMediaUrl } from "../shared/studio-media-path";
+import { PREVIEW_MAX_BYTES, resolveInside } from "./files";
+
+export const PROTOTYPE_PREVIEW_CSP = [
+  "default-src 'none'",
+  "sandbox allow-scripts",
+  "script-src 'unsafe-inline'",
+  "style-src 'unsafe-inline'",
+  "img-src data:",
+  "font-src data:",
+  "base-uri 'none'",
+  "form-action 'none'",
+].join("; ");
+
+async function servePrototype(
+  request: Request,
+  workspaceOf: () => string | null,
+  workspace: string,
+  rel: string,
+  scope: string | null,
+): Promise<Response> {
+  if (request.method !== "HEAD" && request.method !== "GET") return new Response(null, { status: 405 });
+  if (!/\.html?$/i.test(rel) || scope !== await prototypeWorkspaceScope(workspace)) {
+    return new Response(null, { status: 403 });
+  }
+  const abs = resolveInside(workspace, rel);
+  if (!abs) return new Response(null, { status: 403 });
+
+  try {
+    const [root, file] = await Promise.all([realpath(workspace), realpath(abs)]);
+    if (!resolveInside(root, file)) return new Response(null, { status: 403 });
+    const info = await stat(file);
+    if (!info.isFile()) return new Response(null, { status: 404 });
+    if (info.size > PREVIEW_MAX_BYTES) return new Response(null, { status: 413 });
+    if (workspaceOf() !== workspace) return new Response(null, { status: 409 });
+
+    const headers = {
+      "content-type": "text/html; charset=utf-8",
+      "content-security-policy": PROTOTYPE_PREVIEW_CSP,
+      "cache-control": "no-store",
+      "x-content-type-options": "nosniff",
+    };
+    if (request.method === "HEAD") {
+      return new Response(null, { headers: { ...headers, "access-control-allow-origin": "*" } });
+    }
+    const response = await net.fetch(pathToFileURL(file).toString());
+    return new Response(response.body, { status: response.status, headers });
+  } catch {
+    return new Response(null, { status: 404 });
+  }
+}
 
 /**
  * Declared by `index.ts` together with the plugin scheme: a second
@@ -35,11 +87,16 @@ export function handleStudioMediaProtocol(workspaceOf: () => string | null): voi
     } catch {
       return new Response("bad url", { status: 400 });
     }
-    if (url.hostname !== STUDIO_MEDIA_HOST) return new Response("forbidden", { status: 403 });
+    if (url.hostname !== STUDIO_MEDIA_HOST && url.host !== PROTOTYPE_PREVIEW_HOST) {
+      return new Response("forbidden", { status: 403 });
+    }
     const workspace = workspaceOf();
     if (workspace === null || workspace === "") return new Response("no workspace", { status: 409 });
     const rel = relFromMediaUrl(url.pathname);
     if (rel === null) return new Response("forbidden", { status: 403 });
+    if (url.host === PROTOTYPE_PREVIEW_HOST) {
+      return servePrototype(request, workspaceOf, workspace, rel, url.searchParams.get("workspace"));
+    }
     const root = path.resolve(workspace);
     const abs = path.resolve(root, rel);
     if (abs !== root && !abs.startsWith(root + path.sep)) return new Response("forbidden", { status: 403 });

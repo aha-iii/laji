@@ -3,6 +3,7 @@ export { prepareMarkdownDocument } from "./prepare-document";
 export { DefaultMarkdownView } from "./DefaultMarkdownView";
 export { MarkdownLabelsProvider, useMarkdownLabels, defaultMarkdownLabels } from "./labels-context";
 export type { MarkdownLabels } from "./labels-context";
+export { PrototypePreviewContext } from "./prototype-preview";
 
 export { RichContentRegistry } from "./legacy/registry";
 export { createDefaultRegistry, defaultRichContentRegistry } from "./legacy/default-registry";

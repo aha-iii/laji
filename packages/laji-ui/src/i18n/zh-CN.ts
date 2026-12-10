@@ -1348,4 +1348,5 @@ export const zhCN: Partial<Record<MessageKey, string>> = {
   "rc.image.localUnavailable": "无法预览本地文件：{path}",
   "rc.video.failed": "无法加载视频：{src}",
   "rc.webpage.blocked": "该页面无法内嵌预览，请在外部浏览器打开。",
+  "rc.prototype.unavailable": "无法预览原型。",
 };

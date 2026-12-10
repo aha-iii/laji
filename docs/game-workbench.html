@@ -1,0 +1,1226 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>轨道 · 游戏工作台</title>
+<style>
+:root {
+  color-scheme:dark;
+  --bg:#101217;
+  --panel:#171a21;
+  --surface:#1d2029;
+  --line:#2a2e39;
+  --text:#eef0f6;
+  --muted:#a0a8b9;
+  --lime:#d0fa85;
+  --purple:#a38bf0;
+  font:14px/1.5 'Segoe UI','Microsoft YaHei',sans-serif;
+}
+* {
+  box-sizing:border-box;
+}
+body {
+  margin:0;
+  background:var(--bg);
+  color:var(--text);
+}
+button,input,select {
+  font:inherit;
+}
+button {
+  cursor:pointer;
+  color:inherit;
+  border:1px solid transparent;
+  background:transparent;
+  border-radius:7px;
+  padding:7px 10px;
+  white-space:nowrap;
+}
+button:hover:not(:disabled) {
+  background:#272d39;
+}
+button:disabled {
+  opacity:.42;
+  cursor:default;
+}
+button:focus-visible,input:focus-visible,select:focus-visible {
+  outline:2px solid var(--lime);
+  outline-offset:2px;
+}
+button.primary {
+  background:var(--lime);
+  color:#192212;
+  font-weight:750;
+}
+button.primary:hover:not(:disabled) {
+  background:#e1ffad;
+}
+.outline {
+  border-color:var(--line);
+}
+.muted,small {
+  color:var(--muted);
+}
+.mono {
+  font:11px/1.5 Consolas,monospace;
+  letter-spacing:.065em;
+}
+.cluster {
+  display:flex;
+  align-items:center;
+  gap:8px;
+}
+.top {
+  height:66px;
+  padding:0 24px;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  border-bottom:1px solid var(--line);
+  gap:12px;
+  background:#15171e;
+}
+.brand {
+  font-weight:750;
+  font-size:15px;
+  white-space:nowrap;
+}
+.brand-logo {
+  width:29px;
+  height:29px;
+  border-radius:9px;
+  background:var(--lime);
+  color:#1a2412;
+  display:grid;
+  place-items:center;
+  margin-right:3px;
+}
+.brand-logo svg {
+  width:22px;
+}
+.divider {
+  height:24px;
+  width:1px;
+  background:var(--line);
+  margin:0 8px;
+}
+.project {
+  color:#c3cad8;
+  white-space:nowrap;
+}
+.top-actions {
+  flex-wrap:wrap;
+  justify-content:end;
+}
+.intro {
+  display:flex;
+  align-items:end;
+  justify-content:space-between;
+  gap:16px;
+  padding:22px 26px 23px;
+}
+.intro h1 {
+  margin:0 0 3px;
+  font-size:29px;
+  letter-spacing:-.045em;
+}
+.intro p {
+  margin:0;
+}
+.intro-right {
+  display:flex;
+  align-items:center;
+  gap:12px;
+}
+.status-dot {
+  display:inline-block;
+  width:7px;
+  height:7px;
+  border-radius:50%;
+  background:var(--lime);
+  margin-right:6px;
+}
+.workspace {
+  margin:0 24px;
+  border:1px solid var(--line);
+  border-radius:12px;
+  overflow:hidden;
+  display:grid;
+  grid-template-columns:198px minmax(0,1fr) 232px;
+  background:var(--panel);
+}
+.sidebar {
+  min-width:0;
+  border-right:1px solid var(--line);
+}
+.inspector {
+  min-width:0;
+  border-left:1px solid var(--line);
+}
+.bar {
+  height:45px;
+  border-bottom:1px solid var(--line);
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+  padding:0 13px;
+  font-size:12px;
+  font-weight:700;
+}
+.bar .mono {
+  font-weight:400;
+}
+.tree {
+  padding:12px 9px;
+}
+.root {
+  padding:5px 7px 10px;
+  color:#d2d7e2;
+  font-size:12px;
+}
+.node {
+  display:flex;
+  align-items:center;
+  gap:8px;
+  text-align:left;
+  width:100%;
+  padding:8px 7px;
+  font-size:12px;
+  margin:2px 0;
+}
+.node .mono {
+  margin-left:auto;
+  color:var(--muted);
+}
+.node.active {
+  background:#292840;
+  color:#e3d8ff;
+}
+.node-icon {
+  color:var(--purple);
+  width:16px;
+  text-align:center;
+}
+.sidebar-note {
+  margin:12px 10px;
+  padding:10px;
+  border-top:1px solid var(--line);
+  font-size:11px;
+  color:var(--muted);
+}
+.stage {
+  min-width:0;
+  background:#12151d;
+}
+.tabs {
+  display:flex;
+  gap:4px;
+  align-items:center;
+}
+.tab {
+  height:44px;
+  border-radius:0;
+  color:var(--muted);
+  border-bottom:2px solid transparent;
+  font-weight:650;
+}
+.tab[aria-selected=true] {
+  color:var(--lime);
+  border-bottom-color:var(--lime);
+}
+.viewport {
+  padding:13px 17px 0;
+}
+.viewport-bar {
+  margin-bottom:10px;
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  gap:8px;
+  flex-wrap:wrap;
+  font-size:11px;
+  color:var(--muted);
+}
+.viewport-tools {
+  display:flex;
+  gap:5px;
+}
+.viewport-tools button {
+  padding:3px 8px;
+  border:1px solid var(--line);
+}
+.viewport-tools button[aria-pressed=true],.asset[aria-pressed=true] {
+  border-color:#79934f;
+  background:#263128;
+  color:var(--lime);
+}
+.frame {
+  border:1px solid #30364a;
+  border-radius:8px;
+  background:#101421;
+  overflow:hidden;
+  position:relative;
+  width:min(100%, 790px);
+  margin:auto;
+}
+canvas {
+  display:block;
+  width:100%;
+  height:auto;
+  image-rendering:pixelated;
+}
+#sceneCanvas {
+  cursor:crosshair;
+}
+.canvas-foot {
+  width:min(100%, 790px);
+  margin:auto;
+  min-height:32px;
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  gap:8px;
+  color:var(--muted);
+  font-size:11px;
+}
+.inspector-body {
+  padding:14px;
+}
+.object-title {
+  display:flex;
+  align-items:center;
+  gap:10px;
+  margin-bottom:17px;
+}
+.object-title h2 {
+  font-size:15px;
+  margin:0;
+}
+.object-title small {
+  font-size:11px;
+}
+.object-icon {
+  width:37px;
+  height:37px;
+  border:1px solid #3e3755;
+  border-radius:8px;
+  display:grid;
+  place-items:center;
+  background:#29243a;
+  color:#c5adff;
+  font-size:19px;
+}
+.field-label {
+  display:block;
+  color:var(--muted);
+  font-size:11px;
+  margin:10px 0 5px;
+}
+.field {
+  display:block;
+  width:100%;
+  color:var(--text);
+  background:#11141c;
+  border:1px solid var(--line);
+  border-radius:6px;
+  padding:6px 8px;
+  min-width:0;
+}
+.coords {
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:8px;
+}
+.object-actions {
+  margin-top:15px;
+  display:flex;
+  flex-wrap:wrap;
+  gap:6px;
+}
+.object-actions button {
+  padding:5px 8px;
+  font-size:11px;
+}
+.inspector-tip {
+  margin-top:16px;
+  border-top:1px solid var(--line);
+  padding-top:11px;
+  font-size:11px;
+  color:var(--muted);
+}
+.dock {
+  grid-column:1/-1;
+  border-top:1px solid var(--line);
+  min-width:0;
+}
+.dock .bar {
+  justify-content:flex-start;
+}
+.dock-note {
+  margin-left:auto;
+  color:var(--muted);
+  font-weight:400;
+}
+.assets {
+  display:grid;
+  grid-template-columns:repeat(6,minmax(0,1fr));
+  gap:8px;
+  padding:11px 13px;
+}
+.asset {
+  text-align:left;
+  min-width:0;
+  background:var(--surface);
+  border:1px solid var(--line);
+  display:flex;
+  align-items:center;
+  gap:9px;
+  padding:7px 8px;
+  font-size:12px;
+  white-space:normal;
+}
+.asset small {
+  display:block;
+  font-size:10px;
+}
+.asset canvas {
+  width:34px;
+  height:34px;
+  flex:none;
+  background:#111621;
+  border-radius:5px;
+}
+.logs {
+  margin:0;
+  padding:11px 25px 11px 37px;
+  height:76px;
+  overflow:auto;
+  color:#b8c3d9;
+  font:12px/1.6 Consolas,'Microsoft YaHei',monospace;
+}
+.footer {
+  margin:10px 25px 16px;
+  display:flex;
+  justify-content:space-between;
+  gap:10px;
+  color:var(--muted);
+  font-size:11px;
+}
+.pane {
+  padding:22px 18px;
+}
+.pane h2 {
+  margin:0 0 5px;
+  font-size:19px;
+}
+.pane p {
+  margin:0 0 16px;
+}
+.rule {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) 18px minmax(0,1fr);
+  align-items:center;
+  gap:8px;
+  border:1px solid var(--line);
+  background:var(--panel);
+  border-radius:8px;
+  padding:12px;
+  margin-top:8px;
+}
+.rule small {
+  display:block;
+}
+.rule select {
+  margin:3px 0;
+}
+.rule-arrow {
+  color:var(--lime);
+  text-align:center;
+}
+.build-action {
+  display:block;
+  width:100%;
+  margin:8px 0;
+  padding:12px;
+  text-align:left;
+  white-space:normal;
+}
+.build-action strong {
+  display:block;
+}
+.build-action small {
+  display:block;
+}
+.checklist {
+  padding-left:20px;
+  color:var(--muted);
+}
+.checklist .passing {
+  color:var(--lime);
+}
+.checklist .warning {
+  color:#f5c38a;
+}
+dialog {
+  width:min(850px,calc(100% - 30px));
+  max-height:90vh;
+  overflow:auto;
+  padding:0;
+  border:1px solid #3b4150;
+  border-radius:12px;
+  background:var(--panel);
+  color:var(--text);
+}
+dialog::backdrop {
+  background:#080a10c9;
+}
+dialog header {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  padding:10px 15px;
+  border-bottom:1px solid var(--line);
+}
+dialog h2 {
+  margin:0;
+  font-size:16px;
+}
+.dialog-body {
+  padding:17px;
+}
+.dialog-body h3 {
+  margin:19px 0 4px;
+}
+.dialog-body p {
+  margin:0 0 10px;
+}
+.dialog-body a {
+  color:var(--lime);
+}
+.dialog-body article {
+  border-bottom:1px solid var(--line);
+  padding-bottom:12px;
+}
+.play-footer {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+  flex-wrap:wrap;
+  margin-top:11px;
+}
+.dpad {
+  display:flex;
+  gap:4px;
+}
+.dpad button {
+  border-color:var(--line);
+  padding:4px 9px;
+}
+[hidden] {
+  display:none!important;
+}
+@media(min-width:1500px) {
+  .workspace,.intro,.footer {
+    max-width:1490px;
+    margin-left:auto;
+    margin-right:auto;
+  }
+}
+@media(max-width:1050px) {
+  .workspace {
+    grid-template-columns:155px minmax(0,1fr) 185px;
+  }
+  .asset canvas {
+    width:26px;
+    height:26px;
+  }
+  .asset {
+    gap:5px;
+  }
+}
+@media(max-width:780px) {
+  .top {
+    height:auto;
+    min-height:58px;
+    padding:8px 12px;
+  }
+  .project,.divider,.top-save,.intro-right,.dock-note {
+    display:none;
+  }
+  .workspace {
+    margin:0 10px;
+    grid-template-columns:1fr 1fr;
+  }
+  .stage {
+    grid-column:1/-1;
+    grid-row:1;
+  }
+  .sidebar {
+    border-right:1px solid var(--line);
+  }
+  .inspector {
+    border-left:0;
+  }
+  .intro {
+    padding:13px 12px;
+  }
+  .intro h1 {
+    font-size:24px;
+  }
+  .viewport {
+    padding:9px 8px 0;
+  }
+  .assets {
+    grid-template-columns:repeat(3,minmax(0,1fr));
+  }
+  .footer {
+    margin:9px 12px;
+  }
+  .canvas-foot span:last-child {
+    display:none;
+  }
+}
+#tree {
+  max-height:390px;
+  overflow:auto;
+}
+.node span:nth-child(2) {
+  min-width:0;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+.node .mono,.node-icon,.object-icon {
+  flex-shrink:0;
+}
+.object-title h2 {
+  overflow-wrap:anywhere;
+}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="cluster"><span class="brand-logo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="3"/><ellipse cx="12" cy="12" rx="10" ry="5" transform="rotate(-38 12 12)"/></svg></span><span class="brand">轨道 / 游戏工作台</span><span class="divider"></span><span class="project">雾谷信号</span></div>
+  <div class="cluster top-actions"><button class="outline" id="references">竞品参考</button><button class="outline top-save" id="save">保存</button><button class="primary" id="play">▶ 试玩</button></div>
+</header>
+<section class="intro"><div><h1>雾谷信号</h1><p class="muted">编辑一张地牢地图，收集晶体，打开出口。</p></div><div class="intro-right mono"><span id="saveStatus" aria-live="polite"><i class="status-dot"></i>示例工程</span><span class="divider"></span><span>2D / WEB</span></div></section>
+<main class="workspace">
+  <aside class="sidebar" aria-label="场景对象"><div class="bar"><span>场景对象</span><span id="nodeCount" class="mono muted"></span></div><div class="tree"><div class="root">⌄ &nbsp; 雾谷入口</div><div id="tree"></div></div><p class="sidebar-note">在地图中选择对象，或从下方启用画笔后点击格子。</p></aside>
+  <section class="stage" aria-label="场景工作区">
+    <div class="bar"><div class="tabs" role="tablist" aria-label="工作区"><button class="tab" id="tab-scene" data-tab="scene" role="tab" aria-controls="scene" aria-selected="true">场景</button><button class="tab" id="tab-rules" data-tab="rules" role="tab" aria-controls="rules" aria-selected="false">玩法规则</button><button class="tab" id="tab-build" data-tab="build" role="tab" aria-controls="build" aria-selected="false">构建与导出</button></div><span class="mono muted">LEVEL_01</span></div>
+    <div class="viewport" id="scene" role="tabpanel" aria-labelledby="tab-scene">
+      <div class="viewport-bar"><span>雾谷入口 <span class="mono">/ 20 × 12</span></span><div class="viewport-tools"><button id="selectTool" aria-pressed="true">选择</button><button id="grid" aria-pressed="true">网格</button><button id="undo" disabled>撤销</button></div></div>
+      <div class="frame"><canvas id="sceneCanvas" width="640" height="384" aria-label="关卡地图。可通过场景对象和属性面板编辑坐标。"></canvas></div>
+      <div class="canvas-foot"><span id="canvasHint" aria-live="polite">点击对象查看属性</span><span class="mono">X / Y 从 0 开始</span></div>
+    </div>
+    <div class="pane" id="rules" role="tabpanel" aria-labelledby="tab-rules" hidden>
+      <h2>玩法规则</h2><p class="muted">规则修改会应用于下一次试玩和网页导出。</p>
+      <div class="rule"><div><small>条件</small>玩家接触晶体</div><div class="rule-arrow">→</div><label><small>动作</small>收集晶体</label></div>
+      <div class="rule"><div><small>条件</small>玩家接触尖刺</div><div class="rule-arrow">→</div><label><small>动作</small><select class="field" id="hazardRule"><option value="restart">重开本局</option><option value="ignore">继续前进</option></select></label></div>
+      <div class="rule"><div><small>条件</small>玩家到达出口</div><div class="rule-arrow">→</div><label><small>动作</small><select class="field" id="exitRule"><option value="all">集齐晶体后通关</option><option value="none">直接通关</option></select></label></div>
+    </div>
+    <div class="pane" id="build" role="tabpanel" aria-labelledby="tab-build" hidden>
+      <h2>构建与导出</h2><p class="muted">导出游戏供别人试玩，或留存工程继续编辑。</p>
+      <ul id="checks" class="checklist" aria-live="polite"></ul>
+      <button class="outline build-action" id="exportGame"><strong>下载网页游戏</strong><small>单个 HTML 文件 · 双击运行 · 可上传到静态站点</small></button>
+      <div class="cluster"><button class="outline" id="exportProject">下载工程 JSON</button><button class="outline" id="importProject">打开工程 JSON</button><input id="projectFile" type="file" accept=".json,application/json" hidden></div>
+    </div>
+  </section>
+  <aside class="inspector" aria-label="属性"><div class="bar">属性</div><div id="inspector" class="inspector-body"></div></aside>
+  <section class="dock" aria-label="素材与日志"><div class="bar"><div class="tabs" role="tablist" aria-label="底部面板"><button class="tab" id="tab-assets" data-tab="assets" role="tab" aria-controls="assets" aria-selected="true">素材库</button><button class="tab" id="tab-logs" data-tab="logs" role="tab" aria-controls="logs" aria-selected="false">运行日志</button></div><span class="dock-note">内置素材 · 点击启用画笔</span></div><div class="assets" id="assets" role="tabpanel" aria-labelledby="tab-assets"></div><ul class="logs" id="logs" aria-live="polite" role="tabpanel" aria-labelledby="tab-logs" hidden></ul></section>
+</main>
+<footer class="footer"><span id="feedback" role="status">方向键 / WASD 移动 · R 重开试玩</span><span class="mono">ORBIT WORKBENCH</span></footer>
+<dialog id="playDialog" aria-labelledby="playTitle"><header><h2 id="playTitle">试玩 · 雾谷信号</h2><form method="dialog"><button class="outline">结束试玩</button></form></header><div class="dialog-body"><div class="frame"><canvas id="playCanvas" width="640" height="384" aria-label="游戏地图"></canvas></div><div class="play-footer"><span id="playStatus" aria-live="polite"></span><div class="cluster"><div class="dpad" id="playPad"></div><button class="outline" id="restart">重开</button></div></div></div></dialog>
+<dialog id="referenceDialog" aria-labelledby="referenceTitle"><header><h2 id="referenceTitle">游戏制作工具对比</h2><form method="dialog"><button class="outline">关闭</button></form></header><div class="dialog-body">
+  <article><h3>Unity · 商业引擎</h3><p>层级与 Inspector 连接场景对象及其组件。可在编辑器内运行游戏，再用 Build Profiles 管理目标平台和构建配置。适合需要 C# 和组件生态的 2D、3D 项目。</p><a href="https://learn.unity.com/tutorial/set-up-the-unity-editor?version=6.2" target="_blank" rel="noopener">界面图解</a> · <a href="https://docs.unity.com/en-us/engine/6000.0/manual/building-and-publishing/build-settings/build-profiles" target="_blank" rel="noopener">Build Profiles</a></article>
+  <article><h3>Unreal Engine · 商业引擎</h3><p>用视口、Outliner、Details 和 Content Browser 组织关卡与资产。Blueprint 节点可编排玩法，并能与 C++ 配合。打包流程可生成目标平台的独立应用。</p><a href="https://dev.epicgames.com/documentation/unreal-engine/unreal-editor-interface" target="_blank" rel="noopener">编辑器</a> · <a href="https://dev.epicgames.com/documentation/unreal-engine/overview-of-blueprints-visual-scripting-in-unreal-engine" target="_blank" rel="noopener">Blueprint</a> · <a href="https://dev.epicgames.com/documentation/unreal-engine/packaging-your-project" target="_blank" rel="noopener">打包</a></article>
+  <article><h3>Godot · 开源引擎</h3><p>通过节点组成场景，场景可复用。编辑器把 2D、3D、脚本、运行和调试放在同一个窗口，通过导出预设和模板构建可分发项目。</p><a href="https://github.com/godotengine/godot" target="_blank" rel="noopener">源码</a> · <a href="https://docs.godotengine.org/en/stable/getting_started/introduction/first_look_at_the_editor.html" target="_blank" rel="noopener">编辑器</a> · <a href="https://docs.godotengine.org/en/stable/tutorials/export/exporting_projects.html" target="_blank" rel="noopener">导出</a></article>
+  <article><h3>GDevelop · 开源编辑器与引擎</h3><p>在场景中放对象，用条件和动作写规则，配合行为快速试做玩法。可在编辑过程中预览游戏，也可发布到 gd.games 让玩家直接在浏览器里玩。</p><a href="https://github.com/4ian/GDevelop" target="_blank" rel="noopener">源码</a> · <a href="https://wiki.gdevelop.io/gdevelop5/interface/events-editor/" target="_blank" rel="noopener">事件表</a> · <a href="https://wiki.gdevelop.io/gdevelop5/publishing/web/" target="_blank" rel="noopener">网页发布</a></article>
+  <h3>做到哪一步</h3><p><strong>本原型</strong> · 单张 2D 方格地图、内置素材、可配置规则、局内事件日志、独立网页与可重开的工程文件。</p><p><strong>产品第一版</strong> · 把多个关卡、外部素材和可组合的事件表接入同一条试玩与导出流程。</p><p><strong>正式交付阶段</strong> · 接入成熟引擎或平台构建链，覆盖设备测试、性能分析、签名和分发。联机与多人协作各自需要独立的运行和版本管理能力。</p>
+</div></dialog>
+<script>
+'use strict';
+
+const WIDTH = 20;
+const HEIGHT = 12;
+const STORAGE = 'orbit-game-workbench-v1';
+const ASSETS = {
+  floor: { label: '地板', icon: '▧', hint: '可通行地形' },
+  wall: { label: '岩墙', icon: '▰', hint: '阻挡移动' },
+  player: { label: '出生点', icon: '◉', hint: '唯一玩家起点' },
+  gem: { label: '晶体', icon: '◆', hint: '可收集道具' },
+  spike: { label: '尖刺', icon: '▲', hint: '触发陷阱规则' },
+  exit: { label: '出口', icon: '◈', hint: '触发结算规则' },
+};
+const MOVES = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1], a: [-1, 0], d: [1, 0], w: [0, -1], s: [0, 1] };
+const $ = (id) => document.getElementById(id);
+const within = (x, y) => x >= 0 && x < WIDTH && y >= 0 && y < HEIGHT;
+
+function sample() {
+  const rows = [
+    '####################',
+    '######......########',
+    '###.........###....#',
+    '#.......##.........#',
+    '#.....####...##....#',
+    '#.....#............#',
+    '#.........##.....###',
+    '###......###......##',
+    '###........#......##',
+    '####...#..........##',
+    '####...####....#####',
+    '####################',
+  ];
+  return {
+    version: 1,
+    tiles: rows.map((row) => [...row]),
+    objects: [
+      { id: 1, type: 'player', name: '旅人出生点', x: 2, y: 5 },
+      { id: 2, type: 'gem', name: '北侧晶体', x: 7, y: 2 },
+      { id: 3, type: 'gem', name: '深处晶体', x: 14, y: 9 },
+      { id: 4, type: 'spike', name: '通道尖刺', x: 12, y: 5 },
+      { id: 5, type: 'spike', name: '南侧尖刺', x: 9, y: 8 },
+      { id: 6, type: 'exit', name: '信号门', x: 17, y: 3 },
+    ],
+    rules: { hazard: 'restart', exit: 'all' },
+  };
+}
+
+function validProject(data) {
+  if (data?.version !== 1 || !Array.isArray(data.tiles) || data.tiles.length !== HEIGHT || !Array.isArray(data.objects)) return false;
+  if (!data.tiles.every((row) => Array.isArray(row) && row.length === WIDTH && row.every((tile) => tile === '#' || tile === '.'))) return false;
+  if (!['restart', 'ignore'].includes(data.rules?.hazard) || !['all', 'none'].includes(data.rules?.exit)) return false;
+  const ids = new Set();
+  const positions = new Set();
+  const uniqueTypes = new Set();
+  for (const object of data.objects) {
+    if (!object || !['player', 'gem', 'spike', 'exit'].includes(object.type)) return false;
+    const { id, type, name, x, y } = object;
+    if (!Number.isSafeInteger(id) || id < 1 || id > 1_000_000 || ids.has(id) || typeof name !== 'string' || !name.trim() || name.length > 40) return false;
+    if (!Number.isInteger(x) || !Number.isInteger(y) || !within(x, y) || data.tiles[y][x] !== '.' || positions.has(y * WIDTH + x)) return false;
+    if (['player', 'exit'].includes(type) && uniqueTypes.has(type)) return false;
+    ids.add(id);
+    positions.add(y * WIDTH + x);
+    uniqueTypes.add(type);
+  }
+  return true;
+}
+
+function load() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORAGE));
+    if (validProject(saved)) return saved;
+  } catch { /* The project can still be downloaded as JSON. */ }
+  return null;
+}
+
+const savedProject = load();
+let project = savedProject ?? sample();
+let selected = project.objects[0]?.id;
+let tool = 'select';
+let showGrid = true;
+let runtime;
+const undoStack = [];
+
+function paintSprite(ctx, type, x, y) {
+  const rect = (color, left, top, w, h) => { ctx.fillStyle = color; ctx.fillRect(x + left, y + top, w, h); };
+  const shape = (color, points) => {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    points.forEach(([left, top], i) => i ? ctx.lineTo(x + left, y + top) : ctx.moveTo(x + left, y + top));
+    ctx.closePath();
+    ctx.fill();
+  };
+  if (type === 'floor' || type === 'wall') {
+    rect(type === 'floor' ? '#26364a' : '#3a4b68', 3, 5, 26, 21);
+    rect(type === 'floor' ? '#43546c' : '#6a7893', 3, 5, 26, 3);
+    rect('#141e31', 3, 24, 26, 3);
+    rect('#1a2538', 9, 13, 19, 2);
+    return;
+  }
+  rect('#151d30', 5, 25, 22, 4);
+  if (type === 'player') {
+    rect('#b9acc6', 8, 20, 16, 5); rect('#8a81b7', 9, 24, 5, 4); rect('#8a81b7', 19, 24, 5, 4);
+    rect('#e4e4fb', 9, 9, 14, 13); rect('#f8f4ff', 12, 6, 8, 4); rect('#bcabd9', 21, 11, 4, 9);
+    rect('#273b56', 11, 12, 12, 5); rect('#a8ffff', 17, 13, 5, 2); rect('#f4b981', 7, 20, 6, 3);
+  } else if (type === 'gem') {
+    rect('#304450', 6, 8, 20, 18);
+    shape('#41bfb0', [[16, 4], [24, 12], [21, 23], [15, 27], [9, 20], [8, 12]]);
+    shape('#c1fff1', [[16, 4], [20, 13], [15, 24], [12, 14]]);
+    rect('#86e6d6', 25, 5, 2, 2); rect('#86e6d6', 5, 22, 2, 2);
+  } else if (type === 'spike') {
+    rect('#503547', 4, 22, 25, 5);
+    for (const [left, height] of [[5, 9], [12, 16], [20, 11]]) {
+      shape('#f3889f', [[left, 23], [left + 4, 23 - height], [left + 8, 23]]);
+      rect('#ffbac2', left + 3, 25 - height, 2, 4);
+    }
+  } else if (type === 'exit') {
+    rect('#3e3564', 5, 8, 22, 20); rect('#594887', 8, 5, 16, 21); rect('#a08ae3', 10, 3, 12, 3);
+    rect('#a98cff', 8, 8, 3, 17); rect('#a98cff', 22, 8, 3, 17); rect('#202141', 12, 10, 9, 15);
+    rect('#7362ad', 14, 13, 5, 12); rect('#d4b4ff', 16, 15, 2, 6); rect('#8d75ca', 8, 26, 17, 2);
+  }
+}
+
+function draw(canvas, data, options = {}) {
+  const ctx = canvas.getContext('2d');
+  const tileSize = 32;
+  const rect = (color, x, y, w, h) => { ctx.fillStyle = color; ctx.fillRect(x, y, w, h); };
+  const noise = (x, y) => (x * 1237 + y * 937 + x * y * 293) % 101;
+  const floor = ['#222b3d', '#243044', '#273247', '#28364a', '#2b394d'];
+  const rocks = ['#121a2a', '#162034', '#18243a', '#1c2940'];
+  data.tiles.forEach((row, y) => row.forEach((tile, x) => {
+    const px = x * tileSize;
+    const py = y * tileSize;
+    const n = noise(x, y);
+    if (tile === '.') {
+      rect(floor[n % floor.length], px, py, tileSize, tileSize);
+      rect('#33435a', px + 4 + n % 10, py + 6 + n % 9, 4 + n % 5, 2);
+      rect('#1d2638', px + 14 + n % 12, py + 19 + n % 8, 4, 2);
+      if (data.tiles[y - 1]?.[x] !== '.') rect('#172234', px, py, tileSize, 5);
+      if (row[x - 1] !== '.') rect('#34425a', px, py, 3, tileSize);
+      if (n > 76) { rect('#3b6262', px + 17, py + 20, 6, 3); rect('#5b7974', px + 20, py + 17, 2, 2); }
+    } else {
+      rect(rocks[n % rocks.length], px, py, tileSize, tileSize);
+      rect('#1e2a42', px + 2, py + 4 + n % 8, 16 + n % 9, 2);
+      rect('#111a2b', px + 9, py + 15 + n % 10, 20, 3);
+      if (data.tiles[y + 1]?.[x] === '.') {
+        rect('#354461', px, py + 14, tileSize, 7);
+        rect('#465673', px, py + 14, tileSize, 2);
+        rect('#28374f', px, py + 21, tileSize, 8);
+        rect('#172134', px, py + 29, tileSize, 3);
+        rect('#1e2c44', px + 7 + n % 14, py + 20, 2, 9);
+      }
+      if (n > 93) { rect('#60628c', px + 14, py + 12, 3, 3); rect('#394971', px + 11, py + 16, 2, 2); }
+    }
+    if (options.grid) {
+      rect('#8194bd1e', px, py, tileSize, 1);
+      rect('#8194bd1e', px, py, 1, tileSize);
+    }
+  }));
+  data.objects.forEach((object) => {
+    if (options.actor && (object.type === 'player' || options.gems.has(object.id))) return;
+    const x = object.x * tileSize;
+    const y = object.y * tileSize;
+    paintSprite(ctx, object.type, x, y);
+    if (object.id === options.selected) {
+      ctx.strokeStyle = '#d9a8ff';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(x + 1, y + 1, 30, 30);
+      rect('#e8b8ff', x + 28, y, 4, 4);
+    }
+  });
+  if (options.actor) paintSprite(ctx, 'player', options.actor.x * tileSize, options.actor.y * tileSize);
+}
+
+function createGame(data, canvas, status, onEvent) {
+  const start = data.objects.find((object) => object.type === 'player');
+  const total = data.objects.filter((object) => object.type === 'gem').length;
+  const target = data.rules.exit === 'all' ? `集齐 ${total} 枚晶体后前往出口` : '前往出口';
+  let actor, gems, won;
+  function render(message) {
+    status.textContent = `${gems.size} / ${total} 晶体 · ${message}`;
+    draw(canvas, data, { actor, gems });
+  }
+  function reset() {
+    actor = { x: start.x, y: start.y };
+    gems = new Set();
+    won = false;
+    onEvent('玩家从出生点进入关卡。');
+    render(target);
+  }
+  function move(dx, dy) {
+    if (won) return;
+    const x = actor.x + dx;
+    const y = actor.y + dy;
+    if (!within(x, y) || data.tiles[y][x] === '#') return;
+    actor = { x, y };
+    const hit = data.objects.find((object) => object.x === x && object.y === y);
+    if (hit?.type === 'gem' && !gems.has(hit.id)) {
+      gems.add(hit.id);
+      onEvent(`收集 ${hit.name}（${gems.size}/${total}）。`);
+    }
+    if (hit?.type === 'spike' && data.rules.hazard === 'restart') {
+      onEvent(`触发 ${hit.name}，本局已重开。`);
+      reset();
+      render('踩到尖刺，已回到出生点');
+      return;
+    }
+    if (hit?.type === 'exit') {
+      won = data.rules.exit === 'none' || gems.size === total;
+      const message = won ? '通关！按 R 或点击「重开」再玩一局' : '出口未开启，继续寻找晶体';
+      onEvent(message);
+      render(message);
+      return;
+    }
+    render(target);
+  }
+  reset();
+  return { move, reset };
+}
+
+function bindGameControls(keyTarget, pad, restart, getGame) {
+  const arrows = { ArrowUp: '↑', ArrowLeft: '←', ArrowDown: '↓', ArrowRight: '→' };
+  const labels = { ArrowUp: '向上', ArrowLeft: '向左', ArrowDown: '向下', ArrowRight: '向右' };
+  Object.entries(arrows).forEach(([key, symbol]) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = symbol;
+    button.setAttribute('aria-label', labels[key]);
+    button.onclick = () => getGame()?.move(...MOVES[key]);
+    pad.append(button);
+  });
+  restart.onclick = () => getGame()?.reset();
+  keyTarget.addEventListener('keydown', (event) => {
+    const game = getGame();
+    if (!game || event.ctrlKey || event.altKey || event.metaKey) return;
+    const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+    if (Object.hasOwn(MOVES, key)) { event.preventDefault(); game.move(...MOVES[key]); }
+    if (key === 'r') { event.preventDefault(); game.reset(); }
+  });
+}
+
+function report(message) { $('feedback').textContent = message; }
+
+function log(message) {
+  const line = document.createElement('li');
+  line.textContent = `${new Date().toLocaleTimeString('zh-CN', { hour12: false })}  ${message}`;
+  $('logs').append(line);
+  if ($('logs').children.length > 100) $('logs').firstElementChild.remove();
+  $('logs').scrollTop = $('logs').scrollHeight;
+}
+
+function snapshot() {
+  undoStack.push({ project: structuredClone(project), selected });
+  if (undoStack.length > 40) undoStack.shift();
+}
+
+function setSaveStatus(message) {
+  const marker = document.createElement('i');
+  marker.className = 'status-dot';
+  $('saveStatus').replaceChildren(marker, message);
+}
+
+function save(announce = false) {
+  try {
+    localStorage.setItem(STORAGE, JSON.stringify(project));
+    setSaveStatus('已保存到浏览器');
+    if (announce) report('当前工程已保存到浏览器。');
+  } catch {
+    setSaveStatus('浏览器保存不可用');
+    report('浏览器保存不可用，可在「构建与导出」下载工程 JSON。');
+  }
+}
+
+function change(message) {
+  report(message);
+  log(message);
+  save();
+  refresh();
+}
+
+function element(tag, className, content) {
+  const item = document.createElement(tag);
+  if (className) item.className = className;
+  if (content !== undefined) item.textContent = content;
+  return item;
+}
+
+function selectObject(id) {
+  selected = id;
+  tool = 'select';
+  refresh();
+}
+
+function at(x, y) { return project.objects.find((object) => object.x === x && object.y === y); }
+
+function place(x, y) {
+  const existing = at(x, y);
+  if (tool === 'select') { selectObject(existing?.id); return; }
+  if (tool === 'floor' || tool === 'wall') {
+    const tile = tool === 'wall' ? '#' : '.';
+    if (tile === '#' && existing) { report('先移动或移除这个格子里的对象。'); return; }
+    if (project.tiles[y][x] === tile) return;
+    snapshot();
+    project.tiles[y][x] = tile;
+    change(`已放置${ASSETS[tool].label}（${x}, ${y}）。`);
+    return;
+  }
+  if (existing || project.tiles[y][x] === '#') { report('请选择空地板格。'); return; }
+  snapshot();
+  const unique = tool === 'player' || tool === 'exit';
+  const previous = unique && project.objects.find((object) => object.type === tool);
+  if (previous) {
+    Object.assign(previous, { x, y });
+    selected = previous.id;
+  } else {
+    let id = 1;
+    while (project.objects.some((object) => object.id === id)) id++;
+    project.objects.push({ id, type: tool, name: ASSETS[tool].label, x, y });
+    selected = id;
+  }
+  change(`${ASSETS[tool].label}已放置在（${x}, ${y}）。`);
+}
+
+function renderTree() {
+  $('nodeCount').textContent = `${project.objects.length} 个`;
+  $('tree').replaceChildren(...project.objects.map((object) => {
+    const active = object.id === selected;
+    const row = element('button', active ? 'node active' : 'node');
+    row.setAttribute('aria-pressed', active);
+    const icon = element('span', 'node-icon', ASSETS[object.type].icon);
+    icon.setAttribute('aria-hidden', 'true');
+    row.append(icon, element('span', '', object.name), element('span', 'mono', `${object.x},${object.y}`));
+    row.onclick = () => { selectObject(object.id); $('tree').querySelector('.active')?.focus(); };
+    return row;
+  }));
+}
+
+function renderInspector() {
+  const object = project.objects.find((item) => item.id === selected);
+  const panel = $('inspector');
+  if (!object) { panel.replaceChildren(element('p', 'muted', '选择一个场景对象查看和修改属性。')); return; }
+  const spec = ASSETS[object.type];
+  const title = element('div', 'object-title');
+  const heading = element('div');
+  heading.append(element('h2', '', object.name), element('small', '', spec.label));
+  title.append(element('span', 'object-icon', spec.icon), heading);
+  const form = element('form');
+  const field = (label, name, type, value) => {
+    const wrapper = element('label');
+    const input = element('input', 'field');
+    input.name = name;
+    input.type = type;
+    input.value = value;
+    input.required = true;
+    wrapper.append(element('span', 'field-label', label), input);
+    return { wrapper, input };
+  };
+  const name = field('名称', 'name', 'text', object.name);
+  name.input.maxLength = 40;
+  const x = field('X 坐标', 'x', 'number', object.x);
+  const y = field('Y 坐标', 'y', 'number', object.y);
+  x.input.min = y.input.min = 0;
+  x.input.max = WIDTH - 1;
+  y.input.max = HEIGHT - 1;
+  const coords = element('div', 'coords');
+  coords.append(x.wrapper, y.wrapper);
+  const actions = element('div', 'object-actions');
+  const apply = element('button', 'outline', '应用属性');
+  const remove = element('button', 'outline', '移除对象');
+  remove.type = 'button';
+  actions.append(apply, remove);
+  form.append(name.wrapper, coords, actions);
+  const feedback = element('p', 'inspector-tip', spec.hint);
+  feedback.setAttribute('aria-live', 'polite');
+  panel.replaceChildren(title, form, feedback);
+  form.onsubmit = (event) => {
+    event.preventDefault();
+    const next = { name: name.input.value.trim(), x: x.input.valueAsNumber, y: y.input.valueAsNumber };
+    const occupant = at(next.x, next.y);
+    if (!next.name || !within(next.x, next.y) || project.tiles[next.y][next.x] === '#' || (occupant && occupant !== object)) {
+      feedback.textContent = '请输入名称，并将对象放在空地板格。';
+      return;
+    }
+    if (next.name === object.name && next.x === object.x && next.y === object.y) return;
+    snapshot();
+    Object.assign(object, next);
+    change(`已更新 ${object.name}（${object.x}, ${object.y}）。`);
+    $('inspector').querySelector('button')?.focus();
+  };
+  remove.onclick = () => {
+    snapshot();
+    project.objects = project.objects.filter((item) => item.id !== object.id);
+    selected = undefined;
+    change(`已移除 ${object.name}。`);
+    $('undo').focus();
+  };
+}
+
+function review() {
+  const start = project.objects.find((object) => object.type === 'player');
+  const exit = project.objects.find((object) => object.type === 'exit');
+  const goals = project.objects.filter((object) => object.type === 'gem');
+  const result = [{ ok: !!start && !!exit, text: '存在出生点和出口' }];
+  if (!start || !exit) return result;
+  const key = (x, y) => y * WIDTH + x;
+  const traps = new Set(project.objects.filter((object) => object.type === 'spike').map(({ x, y }) => key(x, y)));
+  const seen = new Set([key(start.x, start.y)]);
+  const queue = [[start.x, start.y]];
+  for (const [x, y] of queue) {
+    for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+      const nx = x + dx;
+      const ny = y + dy;
+      const index = key(nx, ny);
+      if (!within(nx, ny) || seen.has(index) || project.tiles[ny][nx] === '#') continue;
+      if (project.rules.hazard === 'restart' && traps.has(index)) continue;
+      seen.add(index);
+      queue.push([nx, ny]);
+    }
+  }
+  result.push({ ok: seen.has(key(exit.x, exit.y)), text: '从出生点可到达出口' });
+  if (project.rules.exit === 'all') result.push({ ok: goals.every(({ x, y }) => seen.has(key(x, y))), text: `${goals.length} 枚晶体均可到达` });
+  return result;
+}
+
+function renderChecks() {
+  const checks = review();
+  $('checks').replaceChildren(...checks.map(({ ok, text }) => element('li', ok ? 'passing' : 'warning', `${ok ? '通过' : '需修复'} · ${text}`)));
+  $('exportGame').disabled = checks.some((check) => !check.ok);
+}
+
+function refresh() {
+  draw($('sceneCanvas'), project, { grid: showGrid, selected });
+  renderTree();
+  renderInspector();
+  renderChecks();
+  $('hazardRule').value = project.rules.hazard;
+  $('exitRule').value = project.rules.exit;
+  $('undo').disabled = undoStack.length === 0;
+  $('selectTool').setAttribute('aria-pressed', tool === 'select');
+  $('canvasHint').textContent = tool === 'select' ? '点击对象查看属性' : `${ASSETS[tool].label}画笔 · 点击格子放置`;
+  $('assets').querySelectorAll('button').forEach((button) => button.setAttribute('aria-pressed', button.dataset.asset === tool));
+}
+
+function download(filename, mime, content) {
+  const url = URL.createObjectURL(new Blob([content], { type: mime }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function buildGame(data) {
+  const gameData = JSON.stringify(data).replace(/</g, '\\u003c');
+  return `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>雾谷信号</title><style>
+  :root{color-scheme:dark;font:16px system-ui}body{max-width:860px;margin:32px auto;padding:0 16px;background:#151925;color:#edf0ff}h1{margin-bottom:8px}p{color:#bac4da}canvas{width:100%;height:auto;display:block;image-rendering:pixelated;border:1px solid #414c69;border-radius:8px}.controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.pad{display:flex;gap:4px}button{font:inherit;padding:6px 10px;border-radius:6px;border:1px solid #414c69;background:#262e43;color:inherit;cursor:pointer}button:focus-visible{outline:2px solid #d0fa85}</style>
+  <main><h1>雾谷信号</h1><p>方向键 / WASD 移动 · R 重开</p><canvas id="game" width="640" height="384" aria-label="游戏地图"></canvas><p id="status" aria-live="polite"></p><div class="controls"><div class="pad" id="pad"></div><button id="restart">重开</button></div></main>
+  <script>
+  const WIDTH = ${WIDTH}, HEIGHT = ${HEIGHT};
+  const within = ${within.toString()};
+  const MOVES = ${JSON.stringify(MOVES)};
+  ${paintSprite.toString()}
+  ${draw.toString()}
+  ${createGame.toString()}
+  ${bindGameControls.toString()}
+  const $ = (id) => document.getElementById(id);
+  const game = createGame(${gameData}, $('game'), $('status'), () => {});
+  bindGameControls(window, $('pad'), $('restart'), () => game);
+  <\/script></html>`;
+}
+
+Object.entries(ASSETS).forEach(([type, entry]) => {
+  const button = element('button', 'asset');
+  button.dataset.asset = type;
+  const icon = element('canvas');
+  icon.width = icon.height = 32;
+  icon.setAttribute('aria-hidden', 'true');
+  paintSprite(icon.getContext('2d'), type, 0, 0);
+  const label = element('span', '', entry.label);
+  label.append(element('small', '', entry.hint));
+  button.append(icon, label);
+  button.onclick = () => {
+    tool = type;
+    $('tab-scene').click();
+    refresh();
+  };
+  $('assets').append(button);
+});
+
+document.querySelectorAll('[role="tablist"]').forEach((list) => {
+  const tabs = [...list.querySelectorAll('[role="tab"]')];
+  tabs.forEach((tab, index) => {
+    tab.tabIndex = tab.getAttribute('aria-selected') === 'true' ? 0 : -1;
+    tab.onclick = () => {
+      tabs.forEach((item) => {
+        const active = item === tab;
+        item.setAttribute('aria-selected', active);
+        item.tabIndex = active ? 0 : -1;
+        $(item.dataset.tab).hidden = !active;
+      });
+      if (tab.dataset.tab === 'logs') $('logs').scrollTop = $('logs').scrollHeight;
+    };
+    tab.onkeydown = (event) => {
+      if (!['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(event.key)) return;
+      event.preventDefault();
+      const next = { ArrowRight: (index + 1) % tabs.length, ArrowLeft: (index + tabs.length - 1) % tabs.length, Home: 0, End: tabs.length - 1 }[event.key];
+      tabs[next].click();
+      tabs[next].focus();
+    };
+  });
+});
+
+$('sceneCanvas').onclick = (event) => {
+  const bounds = event.currentTarget.getBoundingClientRect();
+  const x = Math.floor((event.clientX - bounds.left) * WIDTH / bounds.width);
+  const y = Math.floor((event.clientY - bounds.top) * HEIGHT / bounds.height);
+  if (within(x, y)) place(x, y);
+};
+$('selectTool').onclick = () => selectObject(selected);
+$('grid').onclick = () => {
+  showGrid = !showGrid;
+  $('grid').setAttribute('aria-pressed', showGrid);
+  draw($('sceneCanvas'), project, { grid: showGrid, selected });
+};
+$('undo').onclick = () => {
+  if (!undoStack.length) return;
+  ({ project, selected } = undoStack.pop());
+  change('已撤销上一次编辑。');
+};
+[['hazardRule', 'hazard'], ['exitRule', 'exit']].forEach(([id, key]) => {
+  $(id).onchange = (event) => {
+    snapshot();
+    project.rules[key] = event.target.value;
+    change(`规则已更新 · ${event.target.selectedOptions[0].textContent}。`);
+  };
+});
+$('save').onclick = () => save(true);
+window.addEventListener('keydown', (event) => {
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') { event.preventDefault(); save(true); }
+});
+$('references').onclick = () => $('referenceDialog').showModal();
+$('play').onclick = () => {
+  if (!review()[0].ok) { report('请先放置出生点和出口，再开始试玩。'); return; }
+  runtime = createGame(structuredClone(project), $('playCanvas'), $('playStatus'), log);
+  $('playDialog').showModal();
+};
+$('playDialog').onclose = () => { runtime = undefined; log('试玩已结束。'); $('tab-logs').click(); };
+bindGameControls($('playDialog'), $('playPad'), $('restart'), () => runtime);
+$('exportGame').onclick = () => {
+  if (review().some((check) => !check.ok)) return;
+  download('fog-valley.html', 'text/html;charset=utf-8', buildGame(project));
+  log('已生成独立 HTML 游戏。');
+  report('浏览器已收到网页游戏下载请求。');
+};
+$('exportProject').onclick = () => {
+  download('fog-valley.project.json', 'application/json;charset=utf-8', JSON.stringify(project, null, 2));
+  report('浏览器已收到工程下载请求。');
+};
+$('importProject').onclick = () => $('projectFile').click();
+$('projectFile').onchange = async (event) => {
+  const file = event.target.files[0];
+  event.target.value = '';
+  if (!file) return;
+  try {
+    if (file.size > 1_000_000) throw new Error('工程文件超过大小限制');
+    const data = JSON.parse(await file.text());
+    if (!validProject(data)) throw new Error('工程格式无效');
+    snapshot();
+    project = data;
+    selected = project.objects[0]?.id;
+    tool = 'select';
+    change(`已打开工程 ${file.name}，可撤销回到上一个工程。`);
+  } catch (error) {
+    report(`打开工程失败 · ${error.message}`);
+  }
+};
+
+if (savedProject) setSaveStatus('已恢复本机工程');
+log('工作台已就绪。');
+refresh();
+</script>
+</body>
+</html>

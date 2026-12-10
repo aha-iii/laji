@@ -37,6 +37,7 @@ import { mcpServersToComposerConnectors } from "@laji/client-core/shared/connect
 import { isImagePath } from "@laji/client-core/shared/prompt";
 
 import type { RunListEntry } from "../shared/run-list";
+import { prototypePreviewUrl } from "../shared/prototype-preview-path";
 import { studioMediaUrl } from "../shared/studio-media-path";
 import {
   isSidebarDraftRunId,
@@ -366,6 +367,12 @@ export function App() {
     (path: string) => (workspaceRoot === null ? Promise.resolve(null) : loadAttachmentPreview(workspaceRoot, path)),
     [workspaceRoot],
   );
+  const resolvePrototypePreview = useCallback(async (path: string) => {
+    if (workspaceRoot === null) return null;
+    const url = await prototypePreviewUrl(workspaceRoot, path);
+    const response = await fetch(url, { method: "HEAD" });
+    return response.ok ? url : null;
+  }, [workspaceRoot]);
   const commandActionsRef = useRef<{
     openEditor(path: string): void;
     focusAgent(): void;
@@ -2545,7 +2552,7 @@ export function App() {
   return (
     <I18nContext.Provider value={i18n}>
       <WebviewI18nProvider locale={resolveWebviewLocale(state.settings.locale)}>
-      <MarkdownRendererProvider>
+      <MarkdownRendererProvider resolvePrototypePreview={workspaceRoot === null ? undefined : resolvePrototypePreview}>
       <UiStyleProvider value={DESKTOP_UI_STYLE}>
       <ComposerHiddenContext.Provider value={state.settings.composerHidden}>
       <ComposerFoldersProvider value={composerFolders}>

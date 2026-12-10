@@ -32,6 +32,7 @@ export interface MarkdownLabels {
   imageLocalUnavailable: (path: string) => string;
   videoFailed: (src: string) => string;
   webpageBlocked: string;
+  prototypeUnavailable: string;
 }
 
 export const defaultMarkdownLabels: MarkdownLabels = {
@@ -65,6 +66,7 @@ export const defaultMarkdownLabels: MarkdownLabels = {
   imageLocalUnavailable: (path) => `Local file preview unavailable: ${path}`,
   videoFailed: (src) => `Cannot load video: ${src}`,
   webpageBlocked: "This site cannot be embedded. Open it externally.",
+  prototypeUnavailable: "Prototype preview unavailable.",
 };
 
 const MarkdownLabelsContext = createContext<MarkdownLabels>(defaultMarkdownLabels);

@@ -3,6 +3,7 @@ import { CodeBlockView } from "../components/CodeBlockView";
 import { FlowBlockView } from "../components/FlowBlockView";
 import { ImageBlockView } from "../components/ImageBlockView";
 import { MermaidBlockView } from "../components/MermaidBlockView";
+import { PrototypeBlockView } from "../components/PrototypeBlockView";
 import { VideoBlockView } from "../components/VideoBlockView";
 import { WebPageBlockView } from "../components/WebPageBlockView";
 import { parseCitationLang } from "../parse-citation";
@@ -78,6 +79,18 @@ export const webpageHandler: RichContentHandler = {
   Component: WebPageBlockView,
 } as RichContentHandler;
 
+export const prototypeHandler: RichContentHandler = {
+  kind: "prototype",
+  matchCodeBlock: (lang) => lang.trim().toLowerCase() === "prototype",
+  createFromCodeBlock(text, _lang, id) {
+    const path = text.trim().replace(/\\/g, "/").replace(/^\.\//, "");
+    if (!/\.html?$/i.test(path) || /[:\x00-\x1f]/.test(path)) return null;
+    if (path.split("/").some((part) => part === "" || part === "." || part === "..")) return null;
+    return { kind: "prototype", id, path };
+  },
+  Component: PrototypeBlockView,
+} as RichContentHandler;
+
 export const videoHandler: RichContentHandler = {
   kind: "video",
   matchCodeBlock(lang) {
@@ -115,6 +128,7 @@ export const builtinHandlers: RichContentHandler[] = [
   citationHandler,
   flowHandler,
   mermaidHandler,
+  prototypeHandler,
   webpageHandler,
   videoHandler,
   imageHandler,

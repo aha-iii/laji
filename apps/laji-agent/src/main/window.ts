@@ -10,6 +10,7 @@ import type { Logger } from "@laji/client-core/daemon/lifecycle";
 
 import type { WindowBounds } from "../shared/state";
 import { WINDOW_MIN_HEIGHT, WINDOW_MIN_WIDTH, boundsOnScreen } from "../shared/state";
+import { isPrototypePreviewUrl } from "../shared/prototype-preview-path";
 import { contentSecurityPolicy } from "./csp";
 import { packChromeColors } from "./skin-packs";
 import {
@@ -164,6 +165,11 @@ export interface WindowOptions {
 export function installContentSecurityPolicy(devServerUrl: string | null): void {
   const csp = contentSecurityPolicy(devServerUrl);
   session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
+    if (isPrototypePreviewUrl(details.url)) {
+      // Prototype documents supply their own restricted policy from the media protocol.
+      callback({ responseHeaders: details.responseHeaders });
+      return;
+    }
     callback({ responseHeaders: { ...details.responseHeaders, "Content-Security-Policy": [csp] } });
   });
 }
@@ -216,6 +222,11 @@ export function createMainWindow(opts: WindowOptions): BrowserWindow {
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:\/\//.test(url)) void shell.openExternal(url);
     return { action: "deny" };
+  });
+  win.webContents.on("will-frame-navigate", (event) => {
+    if (isPrototypePreviewUrl(event.frame?.url) || isPrototypePreviewUrl(event.initiator?.url)) {
+      event.preventDefault();
+    }
   });
   win.webContents.on("will-navigate", (event, url) => {
     if (opts.devServerUrl) {

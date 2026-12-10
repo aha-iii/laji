@@ -36,5 +36,6 @@ export function markdownLabelsFromT(t: TFn): Partial<MarkdownLabels> {
     imageLocalUnavailable: (path) => t("rc.image.localUnavailable", { path }),
     videoFailed: (src) => t("rc.video.failed", { src }),
     webpageBlocked: t("rc.webpage.blocked"),
+    prototypeUnavailable: t("rc.prototype.unavailable"),
   };
 }

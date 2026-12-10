@@ -140,6 +140,9 @@ function SegmentView({
 }) {
   if (segment.kind === "fence") {
     if (!segment.block) return null;
+    if (segment.block.kind === "prototype" && (profile !== "answer" || streaming)) {
+      return <pre className="rc-code"><code>{segment.text}</code></pre>;
+    }
     if (profile === "thought" && segment.block.kind === "mermaid" && streaming) {
       return (
         <pre className="rc-code rc-code--diagram">

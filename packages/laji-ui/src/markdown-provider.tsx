@@ -1,7 +1,7 @@
 import { createContext, useContext, type ReactNode } from "react";
 
 import type { MarkdownRendererPort } from "@laji/markdown-contract";
-import { createDefaultMarkdownRenderer } from "@laji/markdown-render";
+import { createDefaultMarkdownRenderer, PrototypePreviewContext } from "@laji/markdown-render";
 
 const MarkdownRendererContext = createContext<MarkdownRendererPort | null>(null);
 
@@ -15,13 +15,17 @@ function getDefaultRenderer(): MarkdownRendererPort {
 export function MarkdownRendererProvider({
   renderer,
   children,
+  resolvePrototypePreview,
 }: {
   renderer?: MarkdownRendererPort;
   children: ReactNode;
+  resolvePrototypePreview?: (path: string) => Promise<string | null>;
 }) {
   return (
     <MarkdownRendererContext.Provider value={renderer ?? getDefaultRenderer()}>
-      {children}
+      <PrototypePreviewContext.Provider value={resolvePrototypePreview ?? null}>
+        {children}
+      </PrototypePreviewContext.Provider>
     </MarkdownRendererContext.Provider>
   );
 }
