@@ -5,6 +5,7 @@
 import { useEffect, useCallback, useRef, useState } from "react";
 
 import { Icon } from "@nerve-ext/webview/components/Icon";
+import { Markdown } from "@nerve-ext/webview/components/Markdown";
 
 import type { EditorContext } from "@laji/client-core/shared/model";
 import type { FileContent } from "../../shared/desktop-messages";
@@ -19,6 +20,9 @@ import type { OpenDoc } from "../state/desktop";
 import { FileEditor } from "./FileViewer";
 import { PlanDocView } from "./PlanDocView";
 import { FileTypeIcon } from "./FileTypeIcon";
+
+/** 打开即渲染预览的文档类型（源码仍可通过顶部按钮切回去）。 */
+const MARKDOWN_PATH = /\.(md|markdown|mdx)$/i;
 
 interface Props {
   docs: OpenDoc[];
@@ -130,6 +134,7 @@ export function FilesTab({
           onEditorContext={onEditorContext}
           onDirtyChange={setPathDirty}
           onError={onError}
+          onOpenFile={onOpenFile}
         />
       )}
     </div>
@@ -146,6 +151,7 @@ function TextFileDocument({
   onEditorContext,
   onDirtyChange,
   onError,
+  onOpenFile,
 }: {
   path: string;
   line?: number;
@@ -156,6 +162,7 @@ function TextFileDocument({
   onEditorContext(editor: EditorContext): void;
   onDirtyChange(path: string, dirty: boolean): void;
   onError(message: string): void;
+  onOpenFile?(path: string): void;
 }) {
   const t = useT();
   const [content, setContent] = useState<FileContent | null>(null);
@@ -164,6 +171,17 @@ function TextFileDocument({
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const savedContentRef = useRef("");
+  /* Markdown 打开即读（渲染预览），源码只是另一种视图；跳到指定行的调用方
+     （聊天里的文件链接、搜索结果）仍然直接落在源码上。 */
+  const [mdView, setMdView] = useState<"preview" | "source">("preview");
+
+  useEffect(() => {
+    setMdView("preview");
+  }, [path]);
+
+  useEffect(() => {
+    if (line !== undefined && line > 0) setMdView("source");
+  }, [line, endLine, revealSeq]);
 
   useEffect(() => {
     let cancelled = false;
@@ -224,24 +242,51 @@ function TextFileDocument({
   if (content.binary) return <BinaryFileFallback />;
 
   const editable = !content.truncated;
+  /* 截断的文件不渲染预览：半份文档看起来像全文。 */
+  const previewable = MARKDOWN_PATH.test(path) && editable;
+  const previewing = previewable && mdView === "preview";
 
   return (
     <>
       {content.truncated ? <FileTruncatedBanner /> : null}
-      <FileEditor
-        key={path}
-        path={path}
-        content={content.content}
-        theme={theme}
-        line={line}
-        endLine={endLine}
-        revealSeq={revealSeq}
-        tabCompletion={tabCompletion}
-        editable={editable}
-        onChange={markDirty}
-        onSave={() => void save()}
-        onEditorContext={onEditorContext}
-      />
+      {previewable ? (
+        <div className="nd-doc-toolbar">
+          <span className="nd-doc-mode">
+            {previewing ? t("editor.preview") : t("editor.source")}
+            {dirty ? <span className="nd-doc-dirty" aria-hidden /> : null}
+          </span>
+          <span className="spacer" />
+          <button
+            type="button"
+            className="nd-doc-mode-btn"
+            title={previewing ? t("editor.showSource") : t("editor.showPreview")}
+            onClick={() => setMdView(previewing ? "source" : "preview")}
+          >
+            <Icon name={previewing ? "code" : "eye"} size={12} />
+            {previewing ? t("editor.source") : t("editor.preview")}
+          </button>
+        </div>
+      ) : null}
+      {previewing ? (
+        <div className="nd-md-preview">
+          <Markdown text={currentValue} streaming={false} onOpenFile={onOpenFile} />
+        </div>
+      ) : (
+        <FileEditor
+          key={path}
+          path={path}
+          content={currentValue}
+          theme={theme}
+          line={previewable ? undefined : line}
+          endLine={previewable ? undefined : endLine}
+          revealSeq={revealSeq}
+          tabCompletion={tabCompletion}
+          editable={editable}
+          onChange={markDirty}
+          onSave={() => void save()}
+          onEditorContext={onEditorContext}
+        />
+      )}
     </>
   );
 }

@@ -5348,6 +5348,56 @@ body:has(:is(.chat-edge-dock-panel.open, .chat-edge-dock-menu--fixed))
   flex: 1;
 }
 
+/* Markdown 默认读预览：顶部一条视图切换，正文自己滚。 */
+.nd-doc-mode {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.nd-doc-dirty {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.6;
+}
+
+.nd-doc-mode-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border: 1px solid var(--nd-border);
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.nd-doc-mode-btn:hover {
+  background: color-mix(in srgb, var(--laji-editor-background, var(--nd-panel-bg)) 82%, var(--nd-fg) 10%);
+  color: var(--laji-foreground, var(--nd-fg));
+}
+
+.nd-md-preview {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 14px 18px 28px;
+  background: var(--laji-editor-background);
+  color: var(--laji-foreground);
+  font-size: 13px;
+  line-height: 1.65;
+}
+
+.nd-md-preview > *:first-child {
+  margin-top: 0;
+}
+
 .nd-monaco {
   flex: 1;
   min-height: 0;
