@@ -9,6 +9,7 @@ import {
   type UserModelEntry,
 } from "./user-models";
 import { tomlString } from "./mcp-config";
+import { parseToml, type TomlTable, type TomlValue } from "./toml";
 
 const BEGIN = "# >>> laji-model-profiles (managed by Laji Desktop)";
 const END = "# <<< laji-model-profiles";
@@ -29,8 +30,8 @@ export function syncModelProfilesBlock(
   models: readonly UserModelEntry[],
   opts: ModelConfigSyncOptions = {},
 ): ModelConfigSyncResult {
-  const block = renderManagedBlock(models, opts.resolveApiKey);
   if (current === null || current.trim() === "") {
+    const block = renderManagedBlock(models, autoRoutingProfileForModels(models), opts.resolveApiKey);
     return { text: `${block}\n`, changed: true };
   }
 
@@ -59,7 +60,17 @@ export function syncModelProfilesBlock(
     if (!removed) break;
   }
 
-  const trimmed = stripped.replace(/\s+$/, "");
+  const trimmed = stripped.trimEnd();
+  const config = asTomlTable(parseToml(trimmed.replace(/\r\n/g, "\n")).model);
+  const existingProfiles = Array.isArray(config?.profiles) ? config.profiles : [];
+  const existingNames = new Set(existingProfiles.map((profile) => asTomlTable(profile)?.name));
+  const routing = asTomlTable(config?.routing);
+  // Manual profiles and standalone Laji Code's Auto profiles can already be in the shared TOML.
+  const profiles = models.filter((model) => !existingNames.has(model.id));
+  const routingProfile = routing?.by_approval_mode !== undefined || routing?.default
+    ? null
+    : autoRoutingProfileForModels(models);
+  const block = renderManagedBlock(profiles, routingProfile, opts.resolveApiKey);
   const next = trimmed === "" ? `${block}\n` : `${trimmed}\n\n${block}\n`;
   const text = next.endsWith("\n") ? next : `${next}\n`;
   const previousBlock = extractManagedBlock(current);
@@ -67,6 +78,10 @@ export function syncModelProfilesBlock(
     previousBlock === null || normalizeManagedBlockText(previousBlock) !== normalizeManagedBlockText(block);
   const bodyDrift = current.replace(/\r\n/g, "\n").trimEnd() !== text.replace(/\r\n/g, "\n").trimEnd();
   return { text, changed: blockDrift || bodyDrift };
+}
+
+function asTomlTable(value: TomlValue | undefined): TomlTable | undefined {
+  return typeof value === "object" && !Array.isArray(value) ? value : undefined;
 }
 
 /**
@@ -116,9 +131,9 @@ function normalizeManagedBlockText(block: string): string {
 
 function renderManagedBlock(
   models: readonly UserModelEntry[],
+  routingProfile: string | null,
   resolveApiKey?: (modelId: string) => string | null | undefined,
 ): string {
-  const routingProfile = autoRoutingProfileForModels(models);
   const lines: string[] = [BEGIN, ""];
   for (const m of models.filter((e) => e.enabled)) {
     lines.push(...renderUserProfile(m, resolveApiKey?.(m.id)));

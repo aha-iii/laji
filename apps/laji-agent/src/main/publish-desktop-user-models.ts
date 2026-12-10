@@ -11,7 +11,7 @@ import {
 } from "@laji/client-core/shared/desktop-user-models";
 
 import { toModelSettings, type DesktopSettings } from "../shared/settings";
-import { entryFromUserModelRef, type UserModelEntry } from "../shared/user-models";
+import { ensureModelAccounts, entryFromUserModelRef, type UserModelEntry } from "../shared/user-models";
 
 /**
  * Publish the user's model list for laji-vscode to consume.
@@ -37,6 +37,28 @@ export function publishDesktopUserModels(settings: DesktopSettings): DesktopUser
   const next = userModelsFileFromSettings(settings);
   if (desktopUserModelsKey(readDesktopUserModels()) === desktopUserModelsKey(next)) return next;
   return writeDesktopUserModels(next);
+}
+
+/** A first-time Agent install can already have shared model settings from standalone Laji Code. */
+export function loadPublishedUserModels(
+  current: DesktopSettings,
+  env: NodeJS.ProcessEnv = process.env,
+): DesktopSettings {
+  if (!fs.existsSync(desktopUserModelsPath(env))) return current;
+  return settingsWithPublishedModels(current, readDesktopUserModels(env));
+}
+
+function settingsWithPublishedModels(current: DesktopSettings, incoming: DesktopUserModelsFile): DesktopSettings {
+  if (desktopUserModelsKey(userModelsFileFromSettings(current)) === desktopUserModelsKey(incoming)) return current;
+  const models = incoming.models
+    .map((ref) => entryFromUserModelRef(ref))
+    .filter((model): model is UserModelEntry => model !== null);
+  return {
+    ...current,
+    models,
+    modelAccounts: ensureModelAccounts(models, current.modelAccounts),
+    disabledDaemonProfiles: [...incoming.disabledDaemonProfiles],
+  };
 }
 
 export interface DesktopUserModelsWatch {
@@ -79,16 +101,8 @@ export function watchDesktopUserModels(
     lastKey = key;
 
     const before = current();
-    if (desktopUserModelsKey(userModelsFileFromSettings(before)) === key) return;
-
-    const models = incoming.models
-      .map((ref) => entryFromUserModelRef(ref))
-      .filter((m): m is UserModelEntry => m !== null);
-    apply({
-      ...before,
-      models,
-      disabledDaemonProfiles: [...incoming.disabledDaemonProfiles],
-    });
+    const next = settingsWithPublishedModels(before, incoming);
+    if (next !== before) apply(next);
   };
 
   run();

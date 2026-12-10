@@ -34,8 +34,8 @@ export interface StateStoreOptions {
 export class StateStore {
   private desktopSettings: DesktopSettings;
   private state: AppPersistedState;
-  /** True when `User/settings.json` existed before this process started (not legacy-only). */
-  readonly hadSettingsFileOnDisk: boolean;
+  /** True when settings were loaded from either `User/settings.json` or legacy `state.json`. */
+  readonly hadPersistedSettings: boolean;
   private readonly settingsFile: string;
   private readonly legacyStateFile: string;
   private readonly log: Logger;
@@ -58,7 +58,7 @@ export class StateStore {
     }
 
     const loaded = this.loadInitialDocument();
-    this.hadSettingsFileOnDisk = loaded.hadSettingsFileOnDisk;
+    this.hadPersistedSettings = loaded.hadSettingsFileOnDisk || loaded.migratedFromLegacyState;
     this.desktopSettings = loaded.doc.settings;
     this.state = loaded.doc.session;
     if (loaded.migratedFromLegacyState) {

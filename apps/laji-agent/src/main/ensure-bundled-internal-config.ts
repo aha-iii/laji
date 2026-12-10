@@ -126,7 +126,7 @@ export function mergeBundledConfigFile(log: Logger): boolean {
     log.warn(`config merge write failed: ${e instanceof Error ? e.message : String(e)}`);
     return false;
   }
-  const skippedNote = skipped.length > 0 ? `; managed by Settings: ${skipped.join(", ")}` : "";
+  const skippedNote = skipped.length > 0 ? `; skipped existing or managed sections: ${skipped.join(", ")}` : "";
   log.info(`daemon config merged from bundled internal-test (applied: ${applied.join(", ") || "none"}${skippedNote})`);
   return true;
 }
@@ -149,17 +149,18 @@ export function bundledDefaultModels(log: Logger): UserModelEntry[] {
   }
 }
 
-/** Apply bundled defaults on a fresh install (before onboarding is marked done). */export function applyBundledDefaultSettings(current: DesktopSettings, log: Logger): DesktopSettings {
+/** Apply bundled defaults on a fresh install (before onboarding is marked done). */
+export function applyBundledDefaultSettings(current: DesktopSettings, log: Logger): DesktopSettings {
   const dir = bundledInternalTestDir();
   if (!dir || current.onboardingDone) return current;
   const file = path.join(dir, "default-settings.json");
   if (!fs.existsSync(file)) return current;
   try {
     const patch = JSON.parse(fs.readFileSync(file, "utf8")) as Partial<DesktopSettings>;
-    // 2.0.2：模型不进 settings。内置 auto 的两个 profile 由 `builtin-auto-models` 渲染进
-    // config.toml，`settings.models` 保持为空，选择器里只有 auto。
+    // 内置 Auto 从 `auto-models` 写入 config.toml。用户模型和账号来自本机设置。
     const uiDefaults: Partial<DesktopSettings> = { ...patch };
     delete uiDefaults.models;
+    delete uiDefaults.modelAccounts;
     delete uiDefaults.presets;
     delete uiDefaults.provider;
     delete uiDefaults.modelId;

@@ -12,8 +12,7 @@
 // The last two are skipped because `renderManagedBlock` regenerates them from
 // `settings.models`; merging the bundle's copy would either be overwritten or, when the
 // bundle's managed markers are missing, leave duplicate `[[model.profiles]]` names that
-// the daemon rejects. A section the bundle does not define is always kept verbatim, so
-// this only ever adds or replaces — never deletes.
+// the daemon rejects. Other model sections are defaults for sections the user has yet to define.
 //
 // No TOML parser is bundled: a section starts at a table header and ends at the next
 // header, which is all the daemon's own writer produces (same approach as
@@ -109,7 +108,7 @@ function managedLineRange(lines: readonly string[]): [number, number] | null {
 }
 
 /**
- * Replace every mergeable section the bundle defines, append the ones the user lacks.
+ * Fill missing model sections and merge supported tool sections from the bundle.
  * Everything else — including sections only the user has — survives byte for byte.
  */
 export function mergeBundledDaemonConfig(userText: string, bundledText: string): ConfigMergeResult {
@@ -130,11 +129,13 @@ export function mergeBundledDaemonConfig(userText: string, bundledText: string):
 
   for (const section of splitSections(bundledLines)) {
     if (!isMergeRoot(section.key)) continue;
-    if (OWNED_KEYS.has(nameOf(section.key)) || inManaged(section)) {
+    const name = nameOf(section.key);
+    if (OWNED_KEYS.has(name) || inManaged(section)) {
       skipped.push(section.key);
       continue;
     }
-    if (FILL_ONLY_KEYS.has(nameOf(section.key)) && userKeys.has(section.key)) {
+    const fillOnly = name === "model" || name.startsWith("model.") || FILL_ONLY_KEYS.has(name);
+    if (fillOnly && userKeys.has(section.key)) {
       skipped.push(section.key);
       continue;
     }

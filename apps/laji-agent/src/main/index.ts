@@ -32,7 +32,7 @@ import { toModelSettings, resolveTheme, type Locale } from "../shared/settings";
 import { publishDesktopThemeSync, watchDesktopThemeSync } from "./publish-desktop-theme";
 import { publishDesktopUiPrefs } from "./publish-desktop-ui-prefs";
 import { publishSharedSettings, watchSharedSettings } from "./publish-shared-settings";
-import { publishDesktopUserModels, watchDesktopUserModels } from "./publish-desktop-user-models";
+import { loadPublishedUserModels, publishDesktopUserModels, watchDesktopUserModels } from "./publish-desktop-user-models";
 import {
   publishDesktopToolDefaults,
   sessionPatchFromComposerState,
@@ -114,7 +114,6 @@ import { parseOpenIntent } from "./open-intent";
 import { installedPluginDir, PluginAppsSupervisor } from "./plugin-apps";
 import { createSnipController, type SnipController } from "./screenshot";
 import { developerFeaturesEnabled, isPackagedInstall } from "./runtime-mode";
-import { modelResetSettingsPatch, resetUserModelsOnce } from "./reset-user-models";
 import { shouldUseStartupGate } from "./startup-gate";
 
 /** `apps/desktop` in development, the asar root when packaged (dist/ sits next to package.json in both). */
@@ -460,33 +459,16 @@ async function main(): Promise<void> {
     const controller = playIntro(store.settings.locale);
     if (controller) log.info("startup intro replay (summoned while the window was out of front)");
   };
-  // Branded dev exe sets `app.isPackaged`; use install kind + only seed when no settings file existed.
-  if (packagedInstall && !store.hadSettingsFileOnDisk) {
-    const patched = applyBundledDefaultSettings(store.settings, log.child("config"));
+  if (packagedInstall && !store.hadPersistedSettings) {
+    let patched = applyBundledDefaultSettings(store.settings, log.child("config"));
+    try {
+      patched = loadPublishedUserModels(patched);
+    } catch (e) {
+      log.warn(`existing Code user models could not be loaded: ${describeError(e)}`);
+    }
     if (patched !== store.settings) {
       store.setSettings(patched);
       store.flush();
-    }
-  }
-  // 2.0.2：清掉安装用户的本地模型配置（settings 的模型字段 + config.toml 里的
-  // `[[model.profiles]]` / `[model.routing*]`，含旧版写下的明文 api_key），只留内置 auto。
-  // 内置 profile 由 `builtin-auto-models` 在 `ModelConfigFile.syncModels` 里重新渲染，
-  // 所以不再从打包的 default-settings.json 补模型（那会让设置里重新出现两个条目）。
-  if (packagedInstall) {
-    try {
-      const reset = resetUserModelsOnce({
-        version: app.getVersion(),
-        userDataDir: userData,
-        configFile: daemonConfigPath(),
-        log: log.child("config"),
-        force: process.env.NERVE_FORCE_MODEL_RESET === "1",
-      });
-      if (reset) {
-        store.setSettings({ ...store.settings, ...modelResetSettingsPatch() });
-        store.flush();
-      }
-    } catch (e) {
-      log.warn(`2.0.2 model reset skipped: ${describeError(e)}`);
     }
   }
   // Sync daemon config.toml budgets ([runtime]/[context]) with saved settings on every boot.

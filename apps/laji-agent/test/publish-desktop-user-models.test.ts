@@ -9,7 +9,12 @@ import {
 } from "@laji/client-core/shared/desktop-user-models";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { publishDesktopUserModels, userModelsFileFromSettings, watchDesktopUserModels } from "../src/main/publish-desktop-user-models";
+import {
+  loadPublishedUserModels,
+  publishDesktopUserModels,
+  userModelsFileFromSettings,
+  watchDesktopUserModels,
+} from "../src/main/publish-desktop-user-models";
 import { DEFAULT_SETTINGS, normalizeSettings, type DesktopSettings } from "../src/shared/settings";
 
 /** Minimal stand-in for the agent logger; the watcher only ever calls `warn`. */
@@ -88,6 +93,20 @@ describe("desktop user models", () => {
     expect(fs.existsSync(desktopUserModelsPath(env))).toBe(false);
     writeDesktopUserModels(file, env);
     expect(readDesktopUserModels(env).models).toEqual(file.models);
+  });
+
+  it("loads an existing Code model list before the Agent publishes its first settings", () => {
+    expect(loadPublishedUserModels(DEFAULT_SETTINGS, env)).toBe(DEFAULT_SETTINGS);
+    const published = publishDesktopUserModels(normalizeSettings({
+      ...DEFAULT_SETTINGS,
+      models: [{ id: "code-local", presetId: "ollama", modelId: "my-local-model", baseUrl: "", enabled: true }],
+      disabledDaemonProfiles: ["hidden-model"],
+    }));
+
+    const firstSettings = loadPublishedUserModels(DEFAULT_SETTINGS, env);
+    expect(firstSettings.models.map((model) => model.id)).toEqual(["code-local"]);
+    expect(firstSettings.disabledDaemonProfiles).toEqual(["hidden-model"]);
+    expect(publishDesktopUserModels(firstSettings).models).toEqual(published.models);
   });
 
   /**

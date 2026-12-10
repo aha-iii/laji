@@ -1,7 +1,33 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
+import { withAutoModels } from "../src/shared/auto-models";
 import { syncModelProfilesBlock } from "../src/shared/model-config-sync";
+import { parseToml } from "../src/shared/toml";
+
 describe("syncModelProfilesBlock", () => {
+  it("keeps standalone Laji Code profiles and routing while adding the Agent's custom models", () => {
+    const codeConfig = readFileSync(new URL("../build/clean/config.lajicode.toml", import.meta.url), "utf8");
+    const manualProfile = `[[model.profiles]]\nname = "local-model"\nprovider = "openai_compatible"\nmodel_id = "existing-local"`;
+    const current = `${codeConfig.trimEnd()}\n\n${manualProfile}\n`.replace(/\r?\n/g, "\r\n");
+    const models = withAutoModels([
+      { id: "local-model", presetId: "ollama", modelId: "another-local", baseUrl: "", enabled: true },
+      { id: "agent-custom", presetId: "ollama", modelId: "my-model", baseUrl: "", enabled: true },
+    ]);
+
+    const result = syncModelProfilesBlock(current, models);
+    const previous = parseToml(current.replace(/\r\n/g, "\n")).model as { profiles: unknown[] };
+    expect(result.changed).toBe(true);
+    expect(parseToml(result.text.replace(/\r\n/g, "\n")).model).toEqual({
+      ...previous,
+      profiles: [
+        ...previous.profiles,
+        { name: "agent-custom", provider: "openai_compatible", model_id: "my-model", api_key_required: false },
+      ],
+    });
+    expect(syncModelProfilesBlock(result.text, models).changed).toBe(false);
+  });
+
   it("inserts enabled models and routing", () => {
     const { text, changed } = syncModelProfilesBlock(null, [
       { id: "groq", presetId: "groq", modelId: "qwen/qwen3.6-27b", baseUrl: "https://api.groq.com/openai/v1", enabled: true },

@@ -12,11 +12,11 @@ import type { SharedSettings, SharedSettingsDocument } from "@laji/client-core/s
 
 import {
   accountLabel,
-  defaultUserModels,
   displayLabelForEntry,
   ensureModelAccounts,
   entryAccountId,
   migrateLegacyDeepseekEntry,
+  migrateLegacyModels,
   profileIdFromId,
   type ModelAccount,
   type UserModelEntry,
@@ -728,8 +728,13 @@ export function normalizeSettings(raw: unknown): DesktopSettings {
   const workbenchSkin = normalizeWorkbenchSkin(o.workbenchSkin);
   const locale = o.locale;
   const parsedModels = parseUserModels(o.models);
-  // Missing or invalid `models` → first-run defaults; explicit `[]` is kept (user removed all profiles).
-  const models = parsedModels === null ? defaultUserModels() : parsedModels;
+  // Existing `models` (including an explicit empty list) takes precedence over legacy fields.
+  const models = parsedModels ?? migrateLegacyModels(
+    str(o.provider, ""),
+    str(o.modelId, ""),
+    str(o.baseUrl, ""),
+    Array.isArray(o.presets) ? o.presets.filter((preset): preset is string => typeof preset === "string") : [],
+  );
   // 旧 settings 没有 `modelAccounts`：按已存在的 profile 补出来，否则编辑 / 改名无从下手。
   const modelAccounts = ensureModelAccounts(models, parseModelAccounts(o.modelAccounts));
   return {

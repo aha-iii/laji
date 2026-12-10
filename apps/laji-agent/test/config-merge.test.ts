@@ -95,6 +95,12 @@ describe("mergeBundledDaemonConfig", () => {
     expect(text.endsWith("\n")).toBe(true);
   });
 
+  it("keeps local model settings and routing when the bundle defines its own", () => {
+    const user = `[model]\nmax_output_tokens = 4096\n\n[model.routing]\ndefault = "local-model"\n`;
+    const bundled = `[model]\nmax_output_tokens = 2048\n\n[model.routing]\ndefault = "bundled-model"\n`;
+    expect(mergeBundledDaemonConfig(user, bundled).text).toBe(user);
+  });
+
   it("keeps CRLF and is a no-op when the bundle carries nothing mergeable", () => {
     const crlf = USER.replace(/\n/g, "\r\n");
     const { text } = mergeBundledDaemonConfig(crlf, BUNDLED);

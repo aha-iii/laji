@@ -25,6 +25,7 @@ afterEach(() => {
 describe("StateStore", () => {
   it("starts from defaults when the file does not exist", () => {
     const store = new StateStore(settingsFile, quiet);
+    expect(store.hadPersistedSettings).toBe(false);
     expect(store.currentWorkspace).toBeNull();
     expect(store.recentWorkspaces).toEqual([]);
     expect(store.settings.defaultMode).toBe("auto");
@@ -93,7 +94,15 @@ describe("StateStore", () => {
       JSON.stringify(
         {
           version: 1,
-          settings: { uiFontSize: "18", harnessFontSize: "15" },
+          settings: {
+            uiFontSize: "18",
+            harnessFontSize: "15",
+            provider: "openai_compatible",
+            modelId: "legacy-model",
+            baseUrl: "https://models.example.test/v1",
+            presets: ["openai_compatible/legacy-preset"],
+            disabledDaemonProfiles: ["hidden-model"],
+          },
           recentWorkspaces: [{ path: "/w/one", name: "one", lastOpenedMs: 1, kind: "folder" }],
           currentWorkspace: "/w/one",
           sessions: {},
@@ -106,12 +115,16 @@ describe("StateStore", () => {
       ),
     );
     const store = new StateStore(settingsFile, quiet);
+    expect(store.hadPersistedSettings).toBe(true);
     expect(store.settings.uiFontSize).toBe("18");
     expect(store.currentWorkspace?.path).toBe("/w/one");
     store.flush();
     expect(fs.existsSync(legacyStateFile)).toBe(false);
     const onDisk = parseUserSettingsDocument(fs.readFileSync(settingsFile, "utf8"));
     expect(onDisk.settings.uiFontSize).toBe("18");
+    expect(onDisk.settings.models.map((model) => model.modelId)).toEqual(["legacy-model", "legacy-preset"]);
+    expect(onDisk.settings.models[0]?.baseUrl).toBe("https://models.example.test/v1");
+    expect(onDisk.settings.disabledDaemonProfiles).toEqual(["hidden-model"]);
     expect(onDisk.session.currentWorkspace).toBe("/w/one");
   });
 
