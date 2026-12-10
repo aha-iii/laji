@@ -88,6 +88,15 @@ describe("laji-media protocol", () => {
       expect(csp).toContain("sandbox allow-scripts");
       expect(csp).toContain("default-src 'none'");
       expect(csp).not.toContain("allow-same-origin");
+      const html = await res.text();
+      expect(html).toContain("<button>切换</button>");
+      expect(html).toContain("laji:prototype-height");
+      const filePreview = await request(await prototypePreviewUrl(workspace, file, "file"));
+      expect(await filePreview.text()).toBe("<button>切换</button>");
+      expect(filePreview.headers.get("content-security-policy")).toBe(csp);
+      const draftPreview = await request(await prototypePreviewUrl(workspace, file, "draft"));
+      expect(await draftPreview.text()).toContain("laji:html-file-content");
+      expect(draftPreview.headers.get("content-security-policy")).toBe(csp);
       expect((await request(await prototypePreviewUrl(workspace, "missing.html"))).status).toBe(404);
       expect((await request(await prototypePreviewUrl(workspace, "data.json"))).status).toBe(403);
       expect((await request(await prototypePreviewUrl(WORKSPACE, file))).status).toBe(403);

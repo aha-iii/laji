@@ -9,6 +9,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { tmpdir } from "node:os";
 import { openPathInBrowser } from "./open-in-browser";
+import { ChatWebPreview } from "./chat-web-preview";
 import { daemonConfigPath } from "./mcp-config-file";
 import { openSnippet } from "./snippet-open";
 import { parseScheduledJobsFile } from "../shared/scheduled-jobs";
@@ -555,6 +556,7 @@ const FILE_WRITE_METHODS: ReadonlySet<string> = new Set([
 
 export class IpcHub {
   private readonly handlers: Handlers;
+  private readonly webPreview = new ChatWebPreview((event) => this.pushDesktop(event));
   private readonly webListeners = new Set<(frame: WebBridgeFrame) => void>();
   /** WebContents ids already wired for `found-in-page` (page-in-file find). */
   private readonly findListenerAttached = new Set<number>();
@@ -1420,6 +1422,7 @@ export class IpcHub {
         return true;
       },
       "files:resolvePath": ({ path: p }) => insideOrThrow(this.requireWorkspace(), p),
+      "files:checkMarkdownLinks": ({ workspaceRoot, paths, exact }) => d.controller.checkMarkdownLinks(workspaceRoot, paths, exact),
       "files:existingPaths": ({ paths }) => {
         const root = this.requireWorkspace();
         let escaped = 0;
@@ -2051,6 +2054,12 @@ export class IpcHub {
         await shell.openExternal(url);
         return true;
       },
+      "webPreview:open": ({ id, url, ...bounds }) => {
+        const win = d.window();
+        return win !== null && !win.isDestroyed() && this.webPreview.open(win, id, url, bounds);
+      },
+      "webPreview:resize": ({ id, ...bounds }) => this.webPreview.resize(id, bounds),
+      "webPreview:command": ({ id, action }) => this.webPreview.command(id, action),
       "shell:openPath": async ({ path: p }) => {
         const err = await shell.openPath(p);
         if (err !== "") throw new Error(err);

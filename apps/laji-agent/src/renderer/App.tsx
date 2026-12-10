@@ -67,6 +67,7 @@ import { ModelUnresolvedDialog } from "./components/ModelUnresolvedDialog";
 import { useSendGate } from "./hooks/useSendGate";
 import { ConfirmDialog } from "./components/ConfirmDialog";
 import { CheckUpdateDialog } from "./components/CheckUpdateDialog";
+import { WebPreviewDialog } from "./components/WebPreviewDialog";
 import { ContactUsDialog } from "./components/ContactUsDialog";
 import { KeyboardShortcutsDialog } from "./components/KeyboardShortcutsDialog";
 import type { PaletteCommand } from "./components/CommandPalette";
@@ -373,6 +374,24 @@ export function App() {
     const response = await fetch(url, { method: "HEAD" });
     return response.ok ? url : null;
   }, [workspaceRoot]);
+  // Short references can resolve differently in two chats in the same workspace, so the
+  // resolver carries both halves as its cache scope: a reopened session then paints
+  // clickable file chips before the first probe answers.
+  const sessionRootRunId = state.sessionView.sessionRootRunId;
+  const checkMarkdownFileLinks = useMemo(
+    () => Object.assign(
+      (paths: string[], options?: { exact?: boolean }) => workspaceRoot === null
+        ? Promise.resolve([])
+        : invoke("files:checkMarkdownLinks", { workspaceRoot, paths, exact: options?.exact }),
+      { scope: workspaceRoot === null ? undefined : `${workspaceRoot}::${sessionRootRunId ?? ""}` },
+    ),
+    [workspaceRoot, sessionRootRunId],
+  );
+  const [webPreview, setWebPreview] = useState<{ id: string; url: string } | null>(null);
+  const openWebLink = useCallback((url: string) => setWebPreview({ id: crypto.randomUUID(), url }), []);
+  const closeWebPreview = useCallback((id: string) => {
+    setWebPreview((current) => current?.id === id ? null : current);
+  }, []);
   const commandActionsRef = useRef<{
     openEditor(path: string): void;
     focusAgent(): void;
@@ -2448,11 +2467,12 @@ export function App() {
   const saveArtifactImage = useCallback(
     (rel: string) => {
       void invoke("files:saveAs", { path: rel }).catch((e: unknown) =>
-        notify("error", `${t("artifacts.saveImage")}：${message(e)}`),
+        notify("error", webviewT("artifacts.saveImageFailed", { detail: message(e) })),
       );
     },
-    [notify, t],
+    [notify, webviewT],
   );
+  const artifactsTitle = webviewT("artifacts.title");
   const artifactCurrentRun = topbarArtifactRuns[topbarArtifactRuns.length - 1] ?? null;
 
   /** 消息里的产物条只做入口：点它把右栏切到「产物」页，并定位到那一轮，
@@ -2552,7 +2572,11 @@ export function App() {
   return (
     <I18nContext.Provider value={i18n}>
       <WebviewI18nProvider locale={resolveWebviewLocale(state.settings.locale)}>
-      <MarkdownRendererProvider resolvePrototypePreview={workspaceRoot === null ? undefined : resolvePrototypePreview}>
+      <MarkdownRendererProvider
+        resolvePrototypePreview={workspaceRoot === null ? undefined : resolvePrototypePreview}
+        checkFileLinks={checkMarkdownFileLinks}
+        onOpenWebLink={openWebLink}
+      >
       <UiStyleProvider value={DESKTOP_UI_STYLE}>
       <ComposerHiddenContext.Provider value={state.settings.composerHidden}>
       <ComposerFoldersProvider value={composerFolders}>
@@ -2766,8 +2790,8 @@ export function App() {
                   <button
                     type="button"
                     className={`icon-btn${ttySkin ? " tty-cmd" : ""}`}
-                    title={ttySkin ? `:artifacts — ${t("artifacts.title")}` : t("artifacts.title")}
-                    aria-label={t("artifacts.title")}
+                    title={ttySkin ? `:artifacts — ${artifactsTitle}` : artifactsTitle}
+                    aria-label={artifactsTitle}
                     aria-pressed={state.panelOpen && state.panelTab === "artifacts"}
                     onClick={() => {
                       const open = !(state.panelOpen && state.panelTab === "artifacts");
@@ -3424,6 +3448,7 @@ export function App() {
             onClose={() => setCheckUpdateOpen(false)}
           />
         )}
+        {webPreview && <WebPreviewDialog key={webPreview.id} {...webPreview} onClose={closeWebPreview} />}
         {keybindingsOpen && (
           <KeyboardShortcutsDialog
             devMode={devMode}

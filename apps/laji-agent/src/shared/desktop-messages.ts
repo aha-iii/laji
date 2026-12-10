@@ -1283,6 +1283,11 @@ export interface DesktopInvokeMap {
   "files:openInBrowser": { params: { path: string }; result: boolean };
   /** Absolute path inside the workspace, for copy-path. */
   "files:resolvePath": { params: { path: string }; result: string };
+  /** Markdown references that resolve to real files in the active workspace. */
+  "files:checkMarkdownLinks": {
+    params: { workspaceRoot: string; paths: string[]; exact?: boolean };
+    result: { reference: string; absolutePath: string }[];
+  };
   /**
    * Subset of `paths` that is still a regular file on disk. Used to hide file-change rows whose
    * file was created and then deleted inside the same run (no diff base, nothing to open).
@@ -1477,6 +1482,9 @@ export interface DesktopInvokeMap {
   /** 官方公告：从更新源同域名的 announcements.json 拉，失败不报错。 */
   "announcements:list": { params: Record<string, never>; result: AnnouncementsResult };
   "shell:openExternal": { params: { url: string }; result: boolean };
+  "webPreview:open": { params: { id: string; url: string } & WebPreviewBounds; result: boolean };
+  "webPreview:resize": { params: { id: string } & WebPreviewBounds; result: boolean };
+  "webPreview:command": { params: { id: string; action: WebPreviewAction }; result: boolean };
   /** Connection test for the wizard / settings: calls the provider's models endpoint from the main process. */
   "model:probe": { params: { request: ModelProbeRequest }; result: ModelProbeResult };
   /** Desensitized model list from lajid (SyncPlan / config.toml). */
@@ -2181,6 +2189,23 @@ export interface RunReviewFilePayload {
   missing?: boolean;
 }
 
+export interface WebPreviewBounds {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export type WebPreviewAction = "back" | "forward" | "reload" | "close";
+
+export interface WebPreviewState {
+  url: string;
+  loading: boolean;
+  failed: boolean;
+  canGoBack: boolean;
+  canGoForward: boolean;
+}
+
 export type DesktopEvent =
   | { type: "workspace"; state: WorkspaceState }
   | { type: "settings"; settings: DesktopSettings }
@@ -2188,6 +2213,7 @@ export type DesktopEvent =
   | { type: "terminal:exit"; id: string; exitCode: number }
   /** The session asked to show a workspace file (tool card / FilesChanged click). */
   | { type: "openFile"; path: string; line?: number; endLine?: number }
+  | { type: "webPreview"; id: string; state: WebPreviewState | null }
   /** Side-by-side diff for an approval preview or a proposed write. */
   | {
       type: "openDiff";
@@ -2401,6 +2427,7 @@ const SCHEMAS: Record<InvokeMethod, Schema> = {
   "files:openExternal": { path: "string" },
   "files:openInBrowser": { path: "string" },
   "files:resolvePath": { path: "string" },
+  "files:checkMarkdownLinks": { workspaceRoot: "string", paths: "array", exact: "boolean?" },
   "files:existingPaths": { paths: "array" },
   "files:revealInFolder": { path: "string" },
   "files:saveAs": { path: "string" },
@@ -2483,6 +2510,9 @@ const SCHEMAS: Record<InvokeMethod, Schema> = {
   "updater:install": {},
   "announcements:list": {},
   "shell:openExternal": { url: "string" },
+  "webPreview:open": { id: "string", url: "string", x: "number", y: "number", width: "number", height: "number" },
+  "webPreview:resize": { id: "string", x: "number", y: "number", width: "number", height: "number" },
+  "webPreview:command": { id: "string", action: "string" },
   "model:probe": { request: "object" },
   "models:catalog": {},
   "models:sendGuard": { modelId: "string" },
@@ -2789,6 +2819,7 @@ export function decodeInvokeRequest(raw: unknown): InvokeRequest | null {
   }
   if (method === "session:setMode" && !UI_MODES.includes((p as { mode: UiMode }).mode)) return null;
   if (method === "shell:openExternal" && !/^https?:\/\//.test((p as { url: string }).url)) return null;
+  if (method === "webPreview:command" && !["back", "forward", "reload", "close"].includes(p.action as string)) return null;
   if (method === "files:openSnippet") {
     const s = p as { text: string; ext: string; mode: string };
     if (s.text.length > 4_000_000) return null;
@@ -2805,6 +2836,7 @@ const DESKTOP_EVENT_TYPES: ReadonlySet<DesktopEvent["type"]> = new Set([
   "terminal:data",
   "terminal:exit",
   "openFile",
+  "webPreview",
   "openDiff",
   "openRunReview",
   "updater",

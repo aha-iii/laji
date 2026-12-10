@@ -5398,6 +5398,15 @@ body:has(:is(.chat-edge-dock-panel.open, .chat-edge-dock-menu--fixed))
   margin-top: 0;
 }
 
+.nd-html-preview {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  border: 0;
+  background: var(--laji-editor-background);
+  color-scheme: inherit;
+}
+
 .nd-monaco {
   flex: 1;
   min-height: 0;
@@ -6334,6 +6343,55 @@ body.vscode-dark .nd-doc-tab-plan.active {
 ::highlight(laji-find-active) {
   background-color: #ff8a3c;
   color: #1f1f1f;
+}
+
+.nd-web-preview {
+  box-sizing: border-box;
+  width: min(1120px, calc(100vw - 48px));
+  height: min(840px, calc(100vh - 80px));
+  padding: 0;
+  color: inherit;
+  background: var(--nd-surface);
+  border: 1px solid var(--nd-border);
+  border-radius: 12px;
+  box-shadow: var(--nd-shadow);
+  overflow: hidden;
+  -webkit-app-region: no-drag;
+}
+
+.nd-web-preview[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.nd-web-preview::backdrop {
+  background: rgb(0 0 0 / 44%);
+}
+
+.nd-web-preview-toolbar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--nd-border);
+}
+
+.nd-web-preview-address {
+  flex: 1;
+  min-width: 0;
+  margin: 0 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  user-select: text;
+}
+
+.nd-web-preview-viewport {
+  display: grid;
+  flex: 1;
+  min-height: 0;
+  place-items: center;
 }
 
 .nd-dialog {
