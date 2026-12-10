@@ -130,11 +130,11 @@ fn redact_vendor_and_bearer(input: &str) -> Cow<'_, str> {
             }
         }
 
-        // 厂商前缀匹配
+        // 扫描位置按字节推进，先匹配 ASCII 前缀，再切取字符串。
         if is_prefix_boundary(bytes, i) {
             let mut matched = None;
             for &(prefix, min_tail) in VENDOR_PREFIXES {
-                if input[i..].starts_with(prefix) {
+                if bytes[i..].starts_with(prefix.as_bytes()) {
                     let tail_start = i + prefix.len();
                     let mut end = tail_start;
                     while end < bytes.len() && is_token_char(bytes[end]) {
@@ -270,5 +270,28 @@ mod tests {
         let out = redact_secrets(raw);
         assert!(matches!(out, Cow::Borrowed(_)));
         assert_eq!(out, raw);
+    }
+
+    #[test]
+    fn leaves_unicode_shell_output_untouched() {
+        for raw in [
+            "exit_code=0\n--- stdout ---\n测试一下 ✅\n",
+            "exit_code=1\n--- stderr ---\nGet-ChildItem: 找不到路径 📁\n",
+        ] {
+            let out = redact_secrets(raw);
+            assert!(matches!(out, Cow::Borrowed(_)));
+            assert_eq!(out, raw);
+        }
+    }
+
+    #[test]
+    fn redacts_tokens_next_to_unicode() {
+        let raw = "凭据：ghp_abcdefghijklmnopqrstuvwxyz123456已过期\n\
+                   请求：Bearer 1234567890abcdefghijklmnop🚫\n";
+        let out = redact_secrets(raw);
+        assert_eq!(
+            out,
+            "凭据：ghp_[REDACTED]已过期\n请求：Bearer [REDACTED]🚫\n"
+        );
     }
 }
