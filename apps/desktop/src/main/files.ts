@@ -57,19 +57,19 @@ export function filePathCandidates(rel: string): string[] {
 
 /** First candidate that resolves inside `root` and exists on disk; otherwise the primary candidate. */
 export async function resolveReadablePath(root: string, rel: string): Promise<{ rel: string; abs: string } | null> {
-  for (const candidate of filePathCandidates(rel)) {
+  const candidates = filePathCandidates(rel);
+  for (const candidate of candidates) {
     const abs = resolveInside(root, candidate);
     if (!abs) continue;
     try {
       const stat = await fsp.stat(abs);
-      if (stat.isFile()) return { rel: candidate, abs };
+      if (stat.isFile()) return { rel: toPosixRelative(root, abs), abs };
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
     }
   }
-  const primary = resolveInside(root, filePathCandidates(rel)[0]!);
-  if (!primary) return null;
-  return { rel: filePathCandidates(rel)[0]!, abs: primary };
+  const abs = resolveInside(root, candidates[0]!);
+  return abs ? { rel: toPosixRelative(root, abs), abs } : null;
 }
 
 export function toPosixRelative(root: string, abs: string): string {

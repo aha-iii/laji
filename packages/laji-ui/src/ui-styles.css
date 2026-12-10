@@ -4358,7 +4358,7 @@ html.as-selection-hold .activity-stream--virtualized > [data-row-skippable="1"] 
   padding: 0;
   font: inherit;
   font-weight: 500;
-  color: var(--as-harness-path-fg);
+  color: var(--nv-link, var(--ui-link));
   cursor: pointer;
   /* 文件名是唯一的可伸缩项：空间不够时它先省略，行尾的 +N / 撤回必须留在行内。
      原来写死 min(280px, 55vw) 按视口算，右栏一开主区变窄也不会让位。 */
@@ -7381,7 +7381,7 @@ html.as-selection-hold .activity-stream--virtualized > [data-row-skippable="1"] 
   color: #52525b;
 }
 
-/* 收起态下的「继续工作」入口（A 案）：与 .run-work-collapse 同尺寸，用琥珀强调"还需你一下"。
+/* 收起态下的「继续工作」入口（A 案）：与 .run-work-collapse 同高，用琥珀强调"还需你一下"。
    只在 collapsed + 有未继续的暂停时渲染（展开态由 Pause 尾行自带，不重复）。 */
 .run-work-continue {
   display: inline-flex;
@@ -7411,37 +7411,7 @@ html.as-selection-hold .activity-stream--virtualized > [data-row-skippable="1"] 
   outline-offset: 1px;
 }
 
-.run-work-collapse {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 30px;
-  padding: 0 9px;
-  border: 1px solid color-mix(in srgb, var(--nv-border) 90%, transparent);
-  border-radius: 8px;
-  background: transparent;
-  color: var(--nv-fg, #3f3f46);
-  font-size: 12.5px;
-  font-weight: 500;
-  font-family: inherit;
-  white-space: nowrap;
-  cursor: pointer;
-  transition: background 0.12s ease, border-color 0.12s ease;
-}
-
-.run-work-collapse:hover {
-  background: color-mix(in srgb, var(--laji-foreground) 5%, transparent);
-  border-color: color-mix(in srgb, var(--nv-border) 140%, transparent);
-}
-
-.run-work-collapse:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--nv-link, #1677ff) 55%, transparent);
-  outline-offset: 1px;
-}
-
 .run-work-collapse svg {
-  width: 12px;
-  height: 12px;
   transform: rotate(-90deg);
   transition: transform 0.18s ease;
 }
@@ -7489,7 +7459,7 @@ html.as-selection-hold .activity-stream--virtualized > [data-row-skippable="1"] 
   outline-offset: 1px;
 }
 
-.run-work-act[aria-expanded="true"] {
+.run-work-act[aria-haspopup="menu"][aria-expanded="true"] {
   background: color-mix(in srgb, var(--laji-foreground) 8%, transparent);
   color: var(--nv-fg);
 }

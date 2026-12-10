@@ -184,9 +184,10 @@
   font-family: var(--nv-mono);
   font-size: var(--nv-answer-inline-code-em, 0.9em);
   font-weight: var(--nv-answer-em-weight, 590);
-  padding: 1px 5px;
-  border-radius: 5px;
-  background: color-mix(in srgb, var(--nv-fg) 7%, transparent);
+  /* 行内代码不画 chip 底：等宽字体本身已足够区分，灰底色块读起来像一堆按钮。 */
+  padding: 0 1px;
+  border-radius: 0;
+  background: none;
   border: none;
   color: var(--nv-fg);
 }
@@ -604,9 +605,9 @@
 .md-table code {
   font-family: var(--nv-mono);
   font-size: var(--nv-mono-size);
-  background: color-mix(in srgb, var(--nv-fg) 7%, transparent);
-  padding: 1px 5px;
-  border-radius: 5px;
+  background: none;
+  padding: 0 1px;
+  border-radius: 0;
   /* 曾用 word-break:break-all：git diff 会在词中劈成「g it diff」。
      anywhere 只在放不下时才断，且不在单词中间优先断。 */
   word-break: normal;
@@ -655,18 +656,17 @@
   color: var(--nv-link);
 }
 
-/* File path reference: VS Code chat reference shape — file-type badge, then the
-   directory dimmed and the file name in foreground weight, on a subtle pill. The
-   path itself is shortened to its distinguishing tail by linkify-paths, and the
-   full path sits in the link title.
-   The badge and the dir/name spans are emitted by enhanceMarkdownFileChips. */
-.md a.md-file-link {
-  cursor: pointer;
+/* A file reference wears its chip from the first frame, before the host has answered
+   whether the path exists: waiting used to leave the literal path in place and swap the
+   chip in afterwards, so a cold open reflowed the answer and widened the table under the
+   reader. Only the interaction waits — `.md-file-link` adds hover and the pointer cursor. */
+.md a:is(.md-file-link, .md-file-reference) {
+  cursor: default;
   text-decoration: none;
   font-family: var(--nv-mono);
   font-size: 0.94em;
   font-weight: 400;
-  color: var(--nv-fg);
+  color: var(--nv-link);
   background: color-mix(in srgb, var(--nv-fg) 7%, transparent);
   border: 1px solid color-mix(in srgb, var(--nv-fg) 12%, transparent);
   border-radius: 5px;
@@ -675,6 +675,10 @@
   transition: background-color 120ms ease, border-color 120ms ease;
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
+}
+
+.md a.md-file-reference.md-file-link {
+  cursor: pointer;
 }
 
 .md a.md-file-link:hover {
@@ -687,47 +691,145 @@
   text-underline-offset: 2px;
 }
 
-/* The generic code-block badge is a block-level flex box; inline here instead.
-   `overflow: hidden` replaces its baseline (the badge label's own 6–10px text) with the
-   box's bottom edge, so `vertical-align` moves the box itself and the badge lands the
-   same place for every file type. */
-.md a.md-file-link .md-file-icon {
-  display: inline-block;
-  overflow: hidden;
+/* The generic code-block badge is a block-level flex box; make it an inline one here:
+   the badge label is centered by flex (not by a hand-tuned line-height) and the box is
+   aligned to the middle of the text's x-height, so the icon sits on the same optical
+   line as the file name for every type and every surrounding font size. */
+.md a:is(.md-file-link, .md-file-reference) .md-file-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   width: 13px;
   height: 13px;
-  line-height: 13px;
-  text-align: center;
+  line-height: 1;
+  overflow: hidden;
   border-radius: 3px;
   margin-right: 4px;
-  vertical-align: -2.5px;
+  vertical-align: middle;
 }
 
-.md a.md-file-link .md-file-dir {
-  font-weight: 400;
-  color: color-mix(in srgb, var(--nv-fg) 52%, transparent);
+.md a:is(.md-file-link, .md-file-reference) .md-file-dir {
+  display: none;
 }
 
-.md a.md-file-link .md-file-name {
+.md a:is(.md-file-link, .md-file-reference) .md-file-name {
+  font-weight: 600;
+}
+
+/* 行号标签跟文件名同一个字重：一组引用读起来是一整块，不是粗名字 + 细行号。
+   表格里由 `.md-table a … .md-file-lines { font-weight: inherit }` 接管（首列本来 600）。 */
+.md a:is(.md-file-link, .md-file-reference) .md-file-lines {
+  font-weight: 600;
+}
+
+/* 表格单元格里不再画 chip：底色+边框+图标会把整格变成一个按钮，同一列里「有 chip /
+   没 chip」混排时行高与字重都对不齐，正是「看着别扭」的来源。这里退化成可点的
+   普通文字（保留链接色和光标），首列统一加粗，整列一个样子。
+   .md-table--kv / --compare 各有自己的首列样式，特异度更高，不受影响。 */
+.md-table a:is(.md-file-link, .md-file-reference) {
+  background: none;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  font-family: inherit;
+  font-size: 1em;
+  font-weight: 600;
+  word-break: normal;
+  overflow-wrap: anywhere;
+}
+
+.md-table a:is(.md-file-link, .md-file-reference) .md-file-icon {
+  display: none;
+}
+
+.md-table a:is(.md-file-link, .md-file-reference) .md-file-name {
+  font-weight: inherit;
+}
+
+.md-table tbody td:first-child {
   font-weight: 600;
   color: var(--nv-fg);
 }
 
+/* 表格里没有 chip 壳可换色，hover 只给下划线，避免鼠标划过时凭空出现一个色块。 */
+.md-table a:is(.md-file-link, .md-file-reference):hover {
+  background: none;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.md-table a:is(.md-file-link, .md-file-reference) .md-file-lines {
+  font-weight: inherit;
+}
+
+.md a:is(.md-file-link, .md-file-reference).md-file-link--location {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  /* `font: inherit` 会把字重带回正文的 400，这里补回来：正文里的位置引用和 chip
+     里的文件名同字重。 */
+  font-weight: 600;
+  word-break: normal;
+  overflow-wrap: anywhere;
+}
+
+.md a:is(.md-file-link, .md-file-reference).md-file-link--location:hover {
+  background: none;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.md a:is(.md-file-link, .md-file-reference).md-file-link--location .md-file-name {
+  font-weight: inherit;
+}
+
+.md a:is(.md-file-link, .md-file-reference).md-file-link--location .md-file-lines {
+  font-size: 0.92em;
+  white-space: nowrap;
+}
+
 /* Inline code inside a file chip keeps one chip surface, not two. */
-.md a.md-file-link code {
+.md a:is(.md-file-link, .md-file-reference) code {
   background: none;
   padding: 0;
   font-size: 1em;
   color: inherit;
 }
 
+/* The host answered and the path is not on disk: read as a literal path instead of a
+   chip that opens nothing. The label still holds the directories, so only the surface
+   is given up. */
+.md a.md-file-unavailable {
+  cursor: default;
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  word-break: normal;
+  overflow-wrap: anywhere;
+}
+
+.md a.md-file-unavailable .md-file-icon {
+  display: none;
+}
+
+.md a.md-file-unavailable .md-file-dir {
+  display: inline;
+}
+
+.md a.md-file-unavailable .md-file-name {
+  font-weight: inherit;
+}
+
 .md code {
   font-family: var(--nv-mono);
   font-size: var(--nv-answer-inline-code-em, 0.9em);
   font-weight: var(--nv-answer-em-weight, 590);
-  padding: 1px 5px;
-  border-radius: 5px;
-  background: color-mix(in srgb, var(--nv-fg) 7%, transparent);
+  padding: 0 1px;
+  border-radius: 0;
+  background: none;
 }
 
 .md pre code {
@@ -2082,9 +2184,11 @@
 }
 
 .rc-prototype-frame {
-  height: clamp(300px, 52vh, 480px);
+  box-sizing: border-box;
+  height: 320px;
   margin-block: 0.65em;
   background: var(--nv-bg);
+  color-scheme: inherit;
 }
 
 .rc-prototype-status {

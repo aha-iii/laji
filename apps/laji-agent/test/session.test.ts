@@ -1769,9 +1769,42 @@ describe("desktop-only message handling", () => {
 
   it("relays a file open request to the Monaco panel", async () => {
     const h = harness();
-    h.controller.setWorkspace(tempWorkspace({ "src/a.ts": "// a\n" }), "one");
+    const root = tempWorkspace({ "src/a.ts": "// a\n" });
+    h.controller.setWorkspace(root, "one");
     await h.controller.handle({ type: "openFile", path: "src/a.ts" });
     expect(h.desktop.at(-1)).toEqual({ type: "openFile", path: "src/a.ts" });
+    await h.controller.handle({ type: "openFile", path: path.join(root, "src/a.ts"), line: 4, endLine: 8 });
+    expect(h.desktop.at(-1)).toEqual({ type: "openFile", path: "src/a.ts", line: 4, endLine: 8 });
+  });
+
+  it("only enables Markdown links that resolve to files in the active workspace", async () => {
+    const root = tempWorkspace({ "src/a.ts": "// a\n" });
+    const otherRoot = tempWorkspace({ ".claude/docs/workflow.md": "# workflow\n" });
+    const h = harness({ workspaceRoot: root });
+    h.controller.setWorkspace(root, "one");
+    const absolutePath = path.join(root, "src/a.ts");
+    const references = [
+      "src/a.ts",
+      absolutePath,
+      path.join(root, "missing/a.ts"),
+      ".claude/docs/workflow.md",
+      path.join(otherRoot, ".claude/docs/workflow.md"),
+      "src",
+      "src/a.ts",
+    ];
+    const expected = [
+      { reference: "src/a.ts", absolutePath },
+      { reference: absolutePath, absolutePath },
+    ];
+    await expect(h.controller.checkMarkdownLinks(root, references, true)).resolves.toEqual(expected);
+    await expect(h.controller.checkMarkdownLinks(root, references)).resolves.toEqual(expected);
+    const alternateRoot = root.replace(/\\/g, "/") + "/";
+    await expect(h.controller.checkMarkdownLinks(alternateRoot, ["src/a.ts"])).resolves.toEqual([
+      { reference: "src/a.ts", absolutePath },
+    ]);
+    await expect(h.controller.checkMarkdownLinks(otherRoot, [".claude/docs/workflow.md"])).resolves.toEqual([]);
+    expect(h.desktop).toEqual([]);
+    expect(h.posted.filter((msg) => msg.type === "notice")).toEqual([]);
   });
 
   it("resolves a chip relative to the session directory the run wrote into", async () => {
@@ -1796,6 +1829,11 @@ describe("desktop-only message handling", () => {
         preview: "",
       },
     } as unknown as RunEventProto);
+    await expect(h.controller.checkMarkdownLinks(root, ["rev-1/decision-backlog.md"], true)).resolves.toEqual([]);
+    await expect(h.controller.checkMarkdownLinks(root, ["rev-1/decision-backlog.md"])).resolves.toEqual([{
+      reference: "rev-1/decision-backlog.md",
+      absolutePath: path.join(root, "output/sessions/SESSION-NEW/rev-1/decision-backlog.md"),
+    }]);
     await h.controller.handle({ type: "openFile", path: "rev-1/decision-backlog.md" });
     expect(h.desktop.at(-1)).toEqual({
       type: "openFile",
@@ -1933,18 +1971,23 @@ describe("desktop-only message handling", () => {
     expect(h.desktop.filter((ev) => ev.type === "openDiff")).toHaveLength(0);
   });
 
-  it("diffs a file from a FilesChanged card against the run's checkpoint", async () => {
+  it("opens a conclusion file link normally and diffs the same file from FilesChanged", async () => {
     const h = harness();
-    h.controller.setWorkspace("/w/one", "one");
+    const rel = "docs/链接 验收.md";
+    const root = tempWorkspace({ [rel]: "current content\n" });
+    h.controller.setWorkspace(root, "one");
     await h.controller.send("edit a", "auto", "", { attachActiveFile: false, attachSelection: false });
-    emit(h.streams[0]!, filesChangedSummary(7, "cp-1", ["src/a.ts"]));
+    emit(h.streams[0]!, filesChangedSummary(7, "cp-1", [rel]));
     await new Promise((r) => setTimeout(r, 0));
 
-    await h.controller.handle({ type: "openFile", path: "src/a.ts" });
+    await h.controller.handle({ type: "openFile", path: path.join(root, rel), openMode: "file" });
+    expect(h.desktop.at(-1)).toEqual({ type: "openFile", path: rel });
+    expect(h.checkpointFileCalls).toEqual([]);
 
-    expect(h.checkpointFileCalls.filter((c) => c.path === "src/a.ts").length).toBeGreaterThanOrEqual(1);
+    await h.controller.handle({ type: "openFile", path: rel, openMode: "diff" });
+    expect(h.checkpointFileCalls.some((c) => c.path === rel)).toBe(true);
     const ev = h.desktop.at(-1);
-    expect(ev).toMatchObject({ type: "openDiff", path: "src/a.ts", original: "before the run\n", modified: "current content\n" });
+    expect(ev).toMatchObject({ type: "openDiff", path: rel, original: "before the run\n", modified: "current content\n" });
     expect((ev as { title: string }).title).toContain("运行前 vs 当前");
   });
 
@@ -1958,6 +2001,39 @@ describe("desktop-only message handling", () => {
 
     await h.controller.handle({ type: "openFile", path: "src/b.ts" });
     expect(h.desktop.at(-1)).toMatchObject({ type: "openDiff", path: "src/b.ts", original: "", modified: "current content\n" });
+  });
+
+  it("opens a source location in an edited file and still honors an explicit diff request", async () => {
+    const h = harness();
+    h.controller.setWorkspace(tempWorkspace({ "src/a.ts": "current content\n" }), "one");
+    await h.controller.send("edit a", "auto", "", { attachActiveFile: false, attachSelection: false });
+    emit(h.streams[0]!, filesChangedSummary(7, "cp-1", ["src/a.ts"]));
+
+    await h.controller.handle({ type: "openFile", path: "src/a.ts", line: 4, endLine: 8 });
+    expect(h.desktop.at(-1)).toEqual({ type: "openFile", path: "src/a.ts", line: 4, endLine: 8 });
+    expect(h.checkpointFileCalls).toEqual([]);
+
+    await h.controller.handle({ type: "openFile", path: "src/a.ts", line: 4, endLine: 8, openMode: "file" });
+    expect(h.desktop.at(-1)).toEqual({ type: "openFile", path: "src/a.ts", line: 4, endLine: 8 });
+    expect(h.checkpointFileCalls).toEqual([]);
+
+    await h.controller.handle({ type: "openFile", path: "src/a.ts", line: 4, openMode: "diff" });
+    expect(h.desktop.at(-1)).toMatchObject({ type: "openDiff", path: "src/a.ts" });
+  });
+
+  it("opens generated HTML as a document and still honors an explicit diff request", async () => {
+    const h = harness();
+    const path = "docs/guide.HTML";
+    h.controller.setWorkspace(tempWorkspace({ [path]: "<h1>Guide</h1>\n" }), "one");
+    await h.controller.send("update the guide", "auto", "", { attachActiveFile: false, attachSelection: false });
+    emit(h.streams[0]!, filesChangedSummary(7, "cp-1", [path]));
+
+    await h.controller.handle({ type: "openFile", path });
+    expect(h.desktop.at(-1)).toMatchObject({ type: "openFile", path });
+    expect(h.checkpointFileCalls).toEqual([]);
+
+    await h.controller.handle({ type: "openFile", path, openMode: "diff" });
+    expect(h.desktop.at(-1)).toMatchObject({ type: "openDiff", path });
   });
 
   it("opens the plain file when the checkpoint has no usable base", async () => {

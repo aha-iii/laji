@@ -67,7 +67,7 @@ interface IgnoreLayer {
   ig: Ignorer;
 }
 
-/** Resolve `rel` inside `root`; null when it escapes (`..`, absolute path, drive change). */
+/** Resolve a relative or absolute path inside the workspace root. */
 export function resolveInside(root: string, rel: string): string | null {
   const abs = path.resolve(root, rel);
   const relative = path.relative(root, abs);
@@ -85,21 +85,27 @@ export function filePathCandidates(rel: string): string[] {
   return [...new Set(out)];
 }
 
-/** First candidate that resolves inside `root` and exists on disk; otherwise the primary candidate. */
-export async function resolveReadablePath(root: string, rel: string): Promise<{ rel: string; abs: string } | null> {
+/** Resolve an existing workspace file without using conversation or repository-wide matching. */
+export async function findReadableFilePath(root: string, rel: string): Promise<{ rel: string; abs: string } | null> {
   for (const candidate of filePathCandidates(rel)) {
     const abs = resolveInside(root, candidate);
     if (!abs) continue;
     try {
       const stat = await fsp.stat(abs);
-      if (stat.isFile()) return { rel: candidate, abs };
+      if (stat.isFile()) return { rel: toPosixRelative(root, abs), abs };
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
     }
   }
-  const primary = resolveInside(root, filePathCandidates(rel)[0]!);
-  if (!primary) return null;
-  return { rel: filePathCandidates(rel)[0]!, abs: primary };
+  return null;
+}
+
+/** First candidate that resolves inside `root` and exists on disk; otherwise the primary candidate. */
+export async function resolveReadablePath(root: string, rel: string): Promise<{ rel: string; abs: string } | null> {
+  const found = await findReadableFilePath(root, rel);
+  if (found) return found;
+  const abs = resolveInside(root, filePathCandidates(rel)[0]!);
+  return abs ? { rel: toPosixRelative(root, abs), abs } : null;
 }
 
 export function toPosixRelative(root: string, abs: string): string {

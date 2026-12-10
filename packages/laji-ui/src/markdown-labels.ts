@@ -9,6 +9,7 @@ export function markdownLabelsFromT(t: TFn): Partial<MarkdownLabels> {
     copied: t("md.copied"),
     copyFailed: t("md.copyFailed"),
     flow: t("md.flow"),
+    line: (line) => t("md.line", { line }),
     lines: (start, end) => t("md.lines", { start, end }),
     loading: t("rc.loading"),
     rendering: t("rc.rendering"),

@@ -13,6 +13,8 @@ export type {
   PrototypeRichBlock,
   RenderCapabilities,
   RenderProfile,
+  ResolvedMarkdownFileLink,
+  ResolveMarkdownFileLinks,
   RichContentBlock,
   RichContentKind,
   TextPart,

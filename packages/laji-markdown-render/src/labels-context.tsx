@@ -5,6 +5,7 @@ export interface MarkdownLabels {
   copied: string;
   copyFailed: string;
   flow: string;
+  line: (line: number) => string;
   lines: (start: number, end: number) => string;
   loading: string;
   rendering: string;
@@ -40,6 +41,7 @@ export const defaultMarkdownLabels: MarkdownLabels = {
   copied: "Copied",
   copyFailed: "Copy failed",
   flow: "Flow",
+  line: (line) => `Line ${line}`,
   lines: (start, end) => `Lines ${start}–${end}`,
   loading: "Loading…",
   rendering: "Rendering…",

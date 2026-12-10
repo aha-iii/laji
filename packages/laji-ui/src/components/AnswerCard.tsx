@@ -1,10 +1,11 @@
+import type { MarkdownViewProps } from "@laji/markdown-contract";
 import { Markdown } from "./Markdown";
 import { useT } from "../i18n";
 
 interface Props {
   text: string;
   streaming?: boolean;
-  onOpenFile?: (path: string) => void;
+  onOpenFile?: MarkdownViewProps["onOpenFile"];
   loadMedia?: (path: string) => Promise<string | null>;
   onOpenExternal?: (url: string) => void;
   onCodeContextMenu?: (e: { language: string; text: string; x: number; y: number }) => void;

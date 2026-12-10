@@ -1042,6 +1042,7 @@ export const zhCN: Partial<Record<MessageKey, string>> = {
   "artifacts.copyImage": "复制图片",
   "artifacts.copyImageFailed": "这张图没取到，无法复制",
   "artifacts.saveImage": "下载图片",
+  "artifacts.saveImageFailed": "下载图片失败（{detail}）",
   "artifacts.info.path": "路径",
   "artifacts.info.type": "类型",
   "artifacts.info.size": "大小",
@@ -1324,6 +1325,7 @@ export const zhCN: Partial<Record<MessageKey, string>> = {
   "md.copyFailed": "复制失败",
   "md.flow": "流程",
   "md.lines": "第 {start}–{end} 行",
+  "md.line": "第 {line} 行",
 
   "rc.loading": "加载中…",
   "rc.rendering": "渲染中…",

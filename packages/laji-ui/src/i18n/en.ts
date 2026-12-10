@@ -1056,6 +1056,7 @@ export const en = {
   "artifacts.copyImage": "Copy image",
   "artifacts.copyImageFailed": "Couldn't load this image to copy it",
   "artifacts.saveImage": "Download image",
+  "artifacts.saveImageFailed": "Couldn't download the image ({detail})",
   "artifacts.info.path": "Path",
   "artifacts.info.type": "Type",
   "artifacts.info.size": "Size",
@@ -1344,6 +1345,7 @@ export const en = {
   "md.copyFailed": "Copy failed",
   "md.flow": "Flow",
   "md.lines": "Lines {start}–{end}",
+  "md.line": "Line {line}",
 
   // rich content previews
   "rc.loading": "Loading…",

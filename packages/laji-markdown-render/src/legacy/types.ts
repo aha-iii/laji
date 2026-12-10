@@ -3,6 +3,7 @@ import type { ComponentType } from "react";
 import type {
   LoadMediaFn,
   MarkdownSegment,
+  MarkdownViewProps,
   RenderProfile,
   RichContentBlock,
   RichContentKind,
@@ -29,7 +30,7 @@ export interface RichContentRenderProps<T extends RichContentBlock = RichContent
   block: T;
   loadMedia?: LoadMediaFn;
   onOpenExternal?: (url: string) => void;
-  onOpenFile?: (path: string, line?: number, endLine?: number) => void;
+  onOpenFile?: MarkdownViewProps["onOpenFile"];
   onCodeContextMenu?: (e: { language: string; text: string; x: number; y: number }) => void;
   streaming?: boolean;
 }

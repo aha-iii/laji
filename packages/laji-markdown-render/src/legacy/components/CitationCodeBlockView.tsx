@@ -23,7 +23,7 @@ export function CitationCodeBlockView({
   const lineLabel = labels.lines(cite.startLine, cite.endLine);
 
   const openFile = () => {
-    onOpenFile?.(cite.filePath, cite.startLine, cite.endLine);
+    onOpenFile?.(cite.filePath, cite.startLine, cite.endLine, "file");
   };
 
   return (

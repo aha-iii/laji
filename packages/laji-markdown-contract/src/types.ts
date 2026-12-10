@@ -72,6 +72,20 @@ export type RichContentBlock =
 
 export type LoadMediaFn = (path: string) => Promise<string | null>;
 
+export type ResolvedMarkdownFileLink = {
+  reference: string;
+  absolutePath: string;
+};
+
+/**
+ * `scope` identifies the workspace *and* the conversation: short references resolve
+ * differently in two chats of one workspace, so a renderer may reuse a cached answer only
+ * within the same scope.
+ */
+export type ResolveMarkdownFileLinks = ((paths: string[], options?: { exact?: boolean }) => Promise<ResolvedMarkdownFileLink[]>) & {
+  scope?: string;
+};
+
 /** Session Markdown surfaces — one engine, different pipeline presets. */
 export type RenderProfile = "answer" | "interim" | "thought" | "plain";
 
@@ -99,7 +113,7 @@ export interface MarkdownViewProps {
   document: MarkdownDocument;
   streaming?: boolean;
   loadMedia?: LoadMediaFn;
-  onOpenFile?: (path: string, line?: number, endLine?: number) => void;
+  onOpenFile?: (path: string, line?: number, endLine?: number, openMode?: "file") => void;
   onOpenExternal?: (url: string) => void;
   /** Right-click on a code fence (plain code block, not a file citation). */
   onCodeContextMenu?: (e: { language: string; text: string; x: number; y: number }) => void;

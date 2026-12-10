@@ -1,3 +1,5 @@
+import { Lexer, type Token } from "marked";
+
 /** Protocol prefix for filesystem paths embedded in markdown link targets. */
 export const MD_FILE_PROTOCOL = "md-file:";
 
@@ -15,8 +17,8 @@ const RE_UNIX = /^\/(?:[\w.-]+\/)+[\w.-]+/;
 /** Workspace-relative with extension: .laji/foo.png or Nerve-agent/apps/x.ts */
 const RE_REL = /^(?:\.[\w.-]+|[\w.-]+)(?:[\\/][\w.-]+)+\.[\w.-]+/;
 
-/** Bare filename shape: `App.tsx`, `.eslintrc.json`, `a.md`. */
-const RE_FILE_NAME = /^[\w.-]+\.[A-Za-z]\w{0,9}$/;
+/** A whole inline-code span can delimit names with spaces and non-ASCII letters. */
+const RE_INLINE_PATH = /^(?:[a-z]:[\\/])?[\p{L}\p{M}\p{N}_ .()（）+&\\/-]+$/iu;
 
 /**
  * Single-segment inline code only counts as a file when the extension is a real
@@ -42,9 +44,7 @@ export function looksLikeFilePath(href: string): boolean {
   return tryMatchPath(s, 0) !== null;
 }
 
-/** Decode md-file:, file://, or raw path href into a filesystem path. */
-export function decodeFileLinkHref(href: string): string | null {
-  const raw = href.trim().replace(RE_HREF_LINE_RANGE, "");
+function decodeLocalPath(raw: string): string | null {
   if (!raw) return null;
   if (raw.startsWith(MD_FILE_PROTOCOL)) {
     try {
@@ -63,7 +63,16 @@ export function decodeFileLinkHref(href: string): string | null {
       return null;
     }
   }
-  if (looksLikeFilePath(raw)) return raw;
+  let path = raw;
+  try {
+    path = decodeURIComponent(raw);
+  } catch {
+    // A literal percent sign is valid in a local filename.
+  }
+  if (/[\x00-\x1f]/.test(path)) return null;
+  if (/^(?:[a-z]:[\\/]|\/(?!\/)|\\\\)/i.test(path) || looksLikeFilePath(path) || isWholePathToken(path)) return path;
+  // Explicit Markdown destinations can name paths with spaces or Unicode.
+  if (!/^(?:[a-z][a-z\d+.-]*:|\/\/)/i.test(path) && /[\\/]/.test(path) && lastSegmentIsFile(path)) return path;
   return null;
 }
 
@@ -76,9 +85,7 @@ export interface FileLinkLines {
   endLine?: number;
 }
 
-/** Line range encoded in `md-file:…` hrefs; empty when the target has no `#L…` tail. */
-export function decodeFileLinkLines(href: string): FileLinkLines {
-  const m = href.trim().match(RE_HREF_LINE_RANGE);
+function lineRange(m: RegExpMatchArray | null): FileLinkLines {
   if (!m) return {};
   const line = Number(m[1]);
   const endLine = m[2] ? Number(m[2]) : undefined;
@@ -87,21 +94,40 @@ export function decodeFileLinkLines(href: string): FileLinkLines {
 }
 
 /** Trailing `:12` / `:12-34` / `:12:5` reference the model appends to a path. */
-const RE_TEXT_LINE_SUFFIX = /^:(\d{1,6})(?:\s*[-–]\s*(\d{1,6}))?(?::\d{1,4})?/;
+const TEXT_LINE_SUFFIX = String.raw`:(\d{1,6})(?:\s*[-–]\s*(\d{1,6}))?(?::\d{1,4})?`;
+const RE_TEXT_LINE_SUFFIX = new RegExp(`^${TEXT_LINE_SUFFIX}`);
+const RE_PATH_LINE_SUFFIX = new RegExp(`\\s*${TEXT_LINE_SUFFIX}$`);
+
+/** Accept local Markdown destinations with either `:12-34` or `#L12-L34`. */
+export function decodeFileLinkTarget(href: string): ({ path: string } & FileLinkLines) | null {
+  const raw = href.trim();
+  const location = raw.match(RE_HREF_LINE_RANGE) ?? raw.match(RE_PATH_LINE_SUFFIX);
+  const path = decodeLocalPath(location ? raw.slice(0, -location[0].length) : raw);
+  return path ? { path, ...lineRange(location) } : null;
+}
+
+export function decodeFileLinkHref(href: string): string | null {
+  return decodeFileLinkTarget(href)?.path ?? null;
+}
+
+export function decodeFileLinkLines(href: string): FileLinkLines {
+  const target = decodeFileLinkTarget(href);
+  if (!target) return {};
+  const { line, endLine } = target;
+  return { ...(line !== undefined ? { line } : {}), ...(endLine !== undefined ? { endLine } : {}) };
+}
 
 /**
  * Split `src/Foo.ts:12-34` into the path and its line range. The reference only
  * counts when what precedes it is a real path — `12:30` or `a:1` stay untouched.
  */
 export function splitPathLineSuffix(token: string): { path: string; suffix: string } & FileLinkLines {
-  const m = token.match(/\s*:(\d{1,6})(?:\s*[-–]\s*(\d{1,6}))?(?::\d{1,4})?$/);
+  const m = token.match(RE_PATH_LINE_SUFFIX);
   if (!m || m.index === undefined) return { path: token, suffix: "" };
   const path = token.slice(0, m.index);
   if (!isWholePathToken(path)) return { path: token, suffix: "" };
-  const line = Number(m[1]);
-  const endLine = m[2] ? Number(m[2]) : undefined;
-  if (!Number.isFinite(line) || line <= 0) return { path: token, suffix: "" };
-  const lines: FileLinkLines = endLine && endLine > line ? { line, endLine } : { line };
+  const lines = lineRange(m);
+  if (!lines.line) return { path: token, suffix: "" };
   return { path, suffix: token.slice(m.index), ...lines };
 }
 
@@ -157,25 +183,59 @@ function tailOf(segs: readonly string[], keep: number): string {
  */
 export function isWholePathToken(token: string): boolean {
   const s = token.trim();
-  if (!s || s.length > 320 || /\s/.test(s)) return false;
-  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(s)) return false;
+  if (!s || s.length > 320 || /^[a-z][a-z0-9+.-]*:\/\//i.test(s) || !lastSegmentIsFile(s)) return false;
   const matched = tryMatchPath(s, 0);
-  if (matched && matched.length === s.length) return lastSegmentIsFile(s);
-  if (s.includes("/") || s.includes("\\")) return false;
-  if (!RE_FILE_NAME.test(s)) return false;
-  const dot = s.lastIndexOf(".");
-  return FILE_EXTENSIONS.has(s.slice(dot + 1).toLowerCase());
+  return matched?.length === s.length || RE_INLINE_PATH.test(s);
 }
 
-/** Split markdown into prose / inline-code spans (`code` entries keep no backticks). */
-function splitCodeSpans(text: string): { text: string; code: boolean }[] {
-  const out: { text: string; code: boolean }[] = [];
-  for (const part of text.split(/(`[^`]*`)/g)) {
-    if (part === "") continue;
-    const isCode = part.length >= 2 && part.startsWith("`") && part.endsWith("`");
-    out.push(isCode ? { text: part.slice(1, -1), code: true } : { text: part, code: false });
+type MarkdownPart = { text: string; kind: "prose" | "code" | "literal" };
+type TextSpan = { start: number; end: number };
+
+/** Keep explicit links intact even when their labels contain formatted text. */
+function collectLinkSpans(tokens: Token[], start: number, spans: TextSpan[]): void {
+  for (const token of tokens) {
+    const end = start + token.raw.length;
+    if (token.type === "link" || token.type === "image") {
+      spans.push({ start, end });
+    } else if ("tokens" in token && Array.isArray(token.tokens) && typeof token.text === "string") {
+      const inner = token.raw.indexOf(token.text);
+      if (inner !== -1) collectLinkSpans(token.tokens, start + inner, spans);
+    }
+    start = end;
   }
-  return out;
+}
+
+/** ATX headings keep bare paths as text. Split at line breaks before scanning prose. */
+const RE_ATX_HEADING = /^[ \t]{0,3}#{1,6}(?=[ \t\r\n]|$)[^\n]*/gm;
+
+function splitMarkdownParts(text: string): MarkdownPart[] {
+  const literalSpans = [...text.matchAll(RE_ATX_HEADING)].map(({ 0: raw, index }) => ({ start: index, end: index + raw.length }));
+  if (text.includes("](")) collectLinkSpans(Lexer.lexInline(text), 0, literalSpans);
+  literalSpans.sort((a, b) => a.start - b.start);
+
+  const parts: MarkdownPart[] = [];
+  let cursor = 0;
+  for (const { start, end } of literalSpans) {
+    if (end <= cursor) continue;
+    appendProseParts(text.slice(cursor, start), parts);
+    parts.push({ text: text.slice(Math.max(cursor, start), end), kind: "literal" });
+    cursor = end;
+  }
+  appendProseParts(text.slice(cursor), parts);
+  return parts;
+}
+
+function appendProseParts(text: string, parts: MarkdownPart[]): void {
+  for (const part of text.split(/(`[^`\n]*`|\n)/g)) {
+    if (part === "") continue;
+    if (part === "\n") {
+      parts.push({ text: part, kind: "literal" });
+    } else if (part.length >= 2 && part.startsWith("`") && part.endsWith("`")) {
+      parts.push({ text: part.slice(1, -1), kind: "code" });
+    } else {
+      parts.push({ text: part, kind: "prose" });
+    }
+  }
 }
 
 /** Bare paths sitting in prose (skips markdown link labels and link URLs). */
@@ -221,23 +281,18 @@ function scanPlainCandidates(text: string): string[] {
   return out;
 }
 
-/** Distinct file paths in a markdown chunk (prose + inline code), in document order. */
-export function collectFilePaths(text: string): string[] {
+/** Distinct file paths eligible for auto-linking, in document order. */
+function collectFilePaths(parts: readonly MarkdownPart[]): string[] {
   const seen = new Set<string>();
-  const out: string[] = [];
-  for (const part of splitCodeSpans(text)) {
-    const found = part.code
-      ? isWholePathToken(splitPathLineSuffix(part.text.trim()).path)
-        ? [splitPathLineSuffix(part.text.trim()).path]
-        : []
-      : scanPlainCandidates(part.text);
-    for (const p of found) {
-      if (seen.has(p)) continue;
-      seen.add(p);
-      out.push(p);
+  for (const part of parts) {
+    if (part.kind === "prose") {
+      for (const path of scanPlainCandidates(part.text)) seen.add(path);
+    } else if (part.kind === "code") {
+      const { path } = splitPathLineSuffix(part.text.trim());
+      if (isWholePathToken(path)) seen.add(path);
     }
   }
-  return out;
+  return [...seen];
 }
 
 interface PathInfo {
@@ -326,12 +381,10 @@ export function shortenFilePath(
 }
 
 /**
- * Labels go straight into markdown link text, and the pipeline's custom `link`
- * renderer emits them verbatim — so Windows path separators must be escaped here
- * or `\.` would swallow the backslash and the chip would show a mangled path.
+ * Keep path labels literal when Marked renders the generated links.
  */
 function escapeLinkLabel(label: string): string {
-  return label.replace(/\\/g, "\\\\");
+  return label.replace(/[\\[\]*_]/g, "\\$&");
 }
 
 function titleSuffix(label: string, path: string): string {
@@ -341,22 +394,16 @@ function titleSuffix(label: string, path: string): string {
 
 function toMdFileMarkdown(path: string, label: string, lines: FileLinkLines = {}): string {
   const hash = lines.line ? `#L${lines.line}${lines.endLine ? `-L${lines.endLine}` : ""}` : "";
-  const shown = label + (lines.line ? `:${lines.line}${lines.endLine ? `-${lines.endLine}` : ""}` : "");
-  // With a line ref the visible label carries `:12-34`; keep the bare path in the title
-  // so the chip tooltip (title ?? path) and the href consumer both see the clean path.
-  const bareTitle = ` "${path.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
-  const title = label === path && !lines.line ? "" : titleSuffix(label, path) || bareTitle;
-  return `[${escapeLinkLabel(shown)}](${MD_FILE_PROTOCOL}${encodeURIComponent(path)}${hash}${title})`;
+  const destination = encodeURIComponent(path).replace(/\(/g, "%28").replace(/\)/g, "%29");
+  return `[${escapeLinkLabel(label)}](${MD_FILE_PROTOCOL}${destination}${hash}${titleSuffix(label, path)})`;
 }
 
 /** `:12` / `:12-34` written right after a matched path in prose. */
 function lineSuffixAt(text: string, from: number): { text: string; lines: FileLinkLines } {
   const m = text.slice(from).match(RE_TEXT_LINE_SUFFIX);
   if (!m) return { text: "", lines: {} };
-  const line = Number(m[1]);
-  const endLine = m[2] ? Number(m[2]) : undefined;
-  if (!Number.isFinite(line) || line <= 0) return { text: "", lines: {} };
-  return { text: m[0], lines: endLine && endLine > line ? { line, endLine } : { line } };
+  const lines = lineRange(m);
+  return { text: lines.line ? m[0] : "", lines };
 }
 
 /** Linkify bare paths in prose; a lone path keeps label === path (unchanged contract). */
@@ -410,10 +457,7 @@ function linkifyPlain(text: string, display: Map<string, string>): string {
 }
 
 /**
- * Inline code holding a whole path becomes a clickable file link. The label is
- * plain text on purpose: the pipeline's custom `link` renderer emits the label
- * verbatim, so inline markdown (`` ` ``) inside it would show as literal
- * backticks. The chip look comes from `.md a.md-file-link` instead.
+ * Inline code holding a whole path becomes a file link with a plain label.
  */
 function linkifyCodeSpan(raw: string, display: Map<string, string>): string {
   const token = raw.trim();
@@ -423,25 +467,18 @@ function linkifyCodeSpan(raw: string, display: Map<string, string>): string {
   return toMdFileMarkdown(split.path, label, split);
 }
 
-/** ATX heading line (`#`…`######`). Headings never get path linkified — a chip
- *  inside a title reads as a broken heading (files stay plain/code there). */
-const RE_ATX_HEADING = /^[ \t]{0,3}#{1,6}(?:\s|$)/;
-
 /**
  * Turn filesystem paths in prose / tables / inline code into markdown file links,
  * shortening sibling paths to their distinguishing tail. Heading lines are
  * exempt: a file chip inside a heading destroys the title's visual hierarchy.
  */
-export function linkifyFilePaths(text: string): string {
+export function linkifyFilePaths(text: string, shortenLabels = true): string {
   if (!text) return text;
-  const display = filePathDisplayMap(collectFilePaths(text));
-  return text
-    .split("\n")
-    .map((line) => {
-      if (RE_ATX_HEADING.test(line)) return line;
-      return splitCodeSpans(line)
-        .map((part) => (part.code ? linkifyCodeSpan(part.text, display) : linkifyPlain(part.text, display)))
-        .join("");
-    })
-    .join("\n");
+  const parts = splitMarkdownParts(text);
+  const display = shortenLabels ? filePathDisplayMap(collectFilePaths(parts)) : new Map<string, string>();
+  return parts.map(({ text, kind }) => {
+    if (kind === "prose") return linkifyPlain(text, display);
+    if (kind === "code") return linkifyCodeSpan(text, display);
+    return text;
+  }).join("");
 }

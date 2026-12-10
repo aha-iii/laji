@@ -29,6 +29,7 @@ import { buildSessionShareSnapshot, renderShareHtml, sessionShareFilename } from
 import { summarizeArgs, toolShortName, toolTargetPath } from "@laji/client-core/shared/args";
 
 import type { ApprovalToastPrompt, ApprovalToastRequest } from "../shared/approval-toast";
+import { isHtmlFilePath } from "../shared/prototype-preview-path";
 import { computeProposedContent, parseUnifiedDiff, splitUnifiedDiff } from "@laji/client-core/shared/diff";
 import { isTerminalStatus, normalizeRunEvent, runStatusFromProto } from "@laji/client-core/shared/events";
 import { findChangedFileCheckpoint, posixRel, runChangesOf } from "./changed-file-checkpoint";
@@ -110,7 +111,7 @@ import { isSubagentKind, modeFromProto, modelIdFromProto, modelLabelFromProto, T
 import { PROVIDER_PRESETS } from "../shared/providers";
 import { PET_SPACE_DIR_NAME } from "../shared/user-data-layout";
 
-import type { DesktopEvent } from "../shared/desktop-messages";
+import type { DesktopEvent, InvokeResult } from "../shared/desktop-messages";
 import { collectSessionChain, resolveSessionRoot, sameWorkspace, toRunListEntry, workspaceKey } from "../shared/run-list";
 import { SIDEBAR_DRAFT_RUN_ID_PREFIX } from "../shared/run-list";
 import { EMPTY_SESSION_VIEW, type SessionView } from "../shared/session-view";
@@ -124,7 +125,7 @@ import { isWorkbenchDemoEnabled } from "./workbench-demo-seed";
 import type { UsageEntry } from "../shared/usage";
 import { gitHeadFileText, gitStatusShort, isGitRepo } from "./git-diff";
 import { markPlanFileStatus, planBuildPrompt, readPlanMarkdown, writePlanMarkdown } from "./plan-build";
-import { resolveReadablePath } from "./files";
+import { findReadableFilePath, resolveReadablePath } from "./files";
 import { ORPHAN_EVENTS_PER_RUN, detectSeqGap, runLastSeq } from "./session-projection";
 import { RunEventPostBuffer, type RunEventFlushMode } from "./run-event-post-buffer";
 import type { TimelineCacheStore } from "./timeline/timeline-cache";
@@ -5379,6 +5380,39 @@ export class DesktopSessionController {
     return resolved && (await pathIsFile(resolved.abs)) ? resolved.rel : null;
   }
 
+  async checkMarkdownLinks(requestedRoot: string, paths: readonly string[], exact = false): Promise<InvokeResult<"files:checkMarkdownLinks">> {
+    const root = this.workspaceRoot;
+    if (!root || !sameWorkspace(root, requestedRoot)) return [];
+    const references = [...new Set(paths)].filter((rel) => typeof rel === "string" && rel !== "");
+    if (exact) {
+      // First-screen links need only filesystem probes. A missing reference must not make
+      // the other links wait for the conversation-aware workspace search.
+      const found = await Promise.allSettled(references.map(async (reference) => {
+        const file = await findReadableFilePath(root, reference);
+        return file && { reference, absolutePath: file.abs };
+      }));
+      return this.workspaceRoot === root
+        ? found.flatMap((result) => result.status === "fulfilled" && result.value ? [result.value] : [])
+        : [];
+    }
+    const found: InvokeResult<"files:checkMarkdownLinks"> = [];
+    for (const rel of references) {
+      if (this.workspaceRoot !== root) return [];
+      try {
+        const literal = await resolveReadablePath(root, rel);
+        if (!literal) continue;
+        const target = await this.reconcileOpenPath(root, rel, literal);
+        const resolved = target === literal.rel ? literal : await resolveReadablePath(root, target);
+        if (resolved && (await pathIsFile(resolved.abs))) {
+          found.push({ reference: rel, absolutePath: resolved.abs });
+        }
+      } catch {
+        // One unreadable path must not discard valid links in the same Markdown block.
+      }
+    }
+    return this.workspaceRoot === root ? found : [];
+  }
+
   private async openFile(
     rel: string,
     line?: number,
@@ -5389,7 +5423,7 @@ export class DesktopSessionController {
     if (!root) return;
     const resolved = await resolveReadablePath(root, rel);
     const openPath = await this.reconcileOpenPath(root, rel, resolved);
-    if (openMode !== "file") {
+    if (openMode === "diff" || (openMode === undefined && line === undefined && !isHtmlFilePath(openPath))) {
       const changed = this.changedFileCheckpoint(openPath);
       if (changed) {
         const opened = await this.openChangedFileDiff(root, openPath, changed.checkpointId, changed.runId);
@@ -5425,7 +5459,7 @@ export class DesktopSessionController {
     resolved: { rel: string; abs: string } | null,
   ): Promise<string> {
     const literal = resolved?.rel ?? rel;
-    if (resolved && (await pathIsFile(resolved.abs))) return literal;
+    if (path.win32.isAbsolute(rel) || (resolved && (await pathIsFile(resolved.abs)))) return literal;
     // A change record can name a file the user deleted since; a real anchored copy beats it.
     const changed = this.changedPathMatching(rel);
     if (changed) {

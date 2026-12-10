@@ -27,7 +27,7 @@ import { copyIconHtml } from "../copy-icon-html";
 import { enhanceMarkdownFileChips } from "./enhance-markdown-file-chips";
 import { enhanceMarkdownSections } from "./enhance-markdown-sections";
 import { enhanceMarkdownTables } from "./enhance-markdown-tables";
-import { decodeFileLinkHref, decodeFileLinkLines, linkifyFilePaths } from "./linkify-paths";
+import { decodeFileLinkTarget, linkifyFilePaths } from "./linkify-paths";
 import { repairCjkEmphasis } from "./repair-cjk-emphasis";
 
 const LANGUAGES: Record<string, Parameters<typeof hljs.registerLanguage>[1]> = {
@@ -121,40 +121,51 @@ const marked = new Marked({
       if (/^\s*<div class="rc-slot" data-rc-id="[^"]+"><\/div>\s*$/.test(text)) return text;
       return escapeHtml(text);
     },
-    link({ href, title, text }) {
-      const filePath = decodeFileLinkHref(href ?? "");
-      if (filePath) {
-        const lines = decodeFileLinkLines(href ?? "");
-        const tip = title?.trim() || filePath;
+    link({ href, tokens }) {
+      const file = decodeFileLinkTarget(href ?? "");
+      const label = this.parser.parseInline(tokens);
+      if (file) {
+        const { path, line, endLine } = file;
+        const tip = path + (line ? `:${line}${endLine ? `–${endLine}` : ""}` : "");
         const lineAttrs =
-          (lines.line ? ` data-file-line="${lines.line}"` : "") +
-          (lines.endLine ? ` data-file-end-line="${lines.endLine}"` : "");
+          (line ? ` data-file-line="${line}"` : "") +
+          (endLine ? ` data-file-end-line="${endLine}"` : "");
+        const className = line ? "md-file-link md-file-link--location" : "md-file-link";
         return (
-          `<a href="#" class="md-file-link" data-file-path="${escapeHtml(filePath)}"${lineAttrs} title="${escapeHtml(tip)}">${text}</a>`
+          `<a href="#" class="${className}" data-file-path="${escapeHtml(path)}"${lineAttrs} title="${escapeHtml(tip)}">${label}</a>`
         );
       }
       const h = href ?? "";
       if (/^https?:\/\//i.test(h)) {
-        return `<a href="${escapeHtml(h)}" class="md-external-link" target="_blank" rel="noopener noreferrer" title="${escapeHtml(h)}">${text}</a>`;
+        return `<a href="${escapeHtml(h)}" class="md-external-link" target="_blank" rel="noopener noreferrer" title="${escapeHtml(h)}">${label}</a>`;
       }
       if (h) {
-        return `<a href="${escapeHtml(h)}" title="${escapeHtml(h)}">${text}</a>`;
+        return `<a href="${escapeHtml(h)}" title="${escapeHtml(h)}">${label}</a>`;
       }
-      return `<a href="#">${text}</a>`;
+      return `<a href="#">${label}</a>`;
     },
   },
 });
 
-export function renderMarkdownHtml(text: string, copyLabel = "Copy"): string {
+export function renderMarkdownHtml(
+  text: string,
+  copyLabel = "Copy",
+  formatFileLines?: (line: number, endLine?: number) => string,
+  enableFileLinks = true,
+): string {
+  // 模型偶尔会把特殊 token（`<|…|>`）漏进正文。DOMPurify 只当它是标签、把里面那截占位
+  // 名当普通文字留下来，界面上于是出现 `<|place_holder_mm_span_0441|>` 这样的残留。这种
+  // token 没有语义，渲染前整段摘掉；限定不跨行、不含尖括号，避免误伤真正的行内 HTML。
+  const cleaned = text.replace(/<\|[^<>\n|]{1,64}\|>/g, "");
   // 标签占位 token 必须在 sanitize 之前换掉：DOMPurify 要过一遍 HTML 解析，解析器会把
   // U+0000 归一成 U+FFFD，token 就再也匹配不上，按钮的 title/aria-label 会原样露出
   // “�copy�”——也就是界面上看到的乱码提示。
   const labelled = marked
-    .parse(linkifyFilePaths(repairCjkEmphasis(text)), { async: false })
+    .parse(linkifyFilePaths(repairCjkEmphasis(cleaned), false), { async: false })
     .split(COPY_LABEL_TOKEN)
     .join(escapeHtml(copyLabel));
   const sanitized = DOMPurify.sanitize(labelled, PURIFY_OPTIONS);
-  return enhanceMarkdownFileChips(enhanceMarkdownSections(enhanceMarkdownTables(sanitized)));
+  return enhanceMarkdownFileChips(enhanceMarkdownSections(enhanceMarkdownTables(sanitized)), formatFileLines, enableFileLinks);
 }
 
 export { escapeHtml };

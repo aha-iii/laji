@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { linkifyFilePaths } from "../src/legacy/linkify-paths";
+import { enhanceMarkdownFileChips } from "../src/legacy/enhance-markdown-file-chips";
+import { decodeFileLinkTarget, linkifyFilePaths } from "../src/legacy/linkify-paths";
 
 const BS = String.fromCharCode(92); // backslash — keeps this file shell-safe
 const p = (...segs: string[]) => segs.join(BS);
@@ -91,5 +92,46 @@ describe("linkifyFilePaths — regressions", () => {
     const b = p("D:", "repo", "packages", "beta", "index.ts");
     const out = linkifyFilePaths(a + "\n" + b);
     expect(out).toContain("…/");
+  });
+});
+
+describe("inline source locations", () => {
+  it.each([
+    ["src/Preview.tsx:29", "src/Preview.tsx", 29, undefined],
+    ["src/Preview.tsx:29-42", "src/Preview.tsx", 29, 42],
+    ["src/Preview.tsx#L29-L42", "src/Preview.tsx", 29, 42],
+    ["md-file:src%2FPreview.tsx#L29", "src/Preview.tsx", 29, undefined],
+    ["D:/工作区/预览.tsx:29:3", "D:/工作区/预览.tsx", 29, undefined],
+    ["file:///D:/my%20project/preview.tsx#L29", "D:/my project/preview.tsx", 29, undefined],
+    ["界面/预览%20组件.tsx:29", "界面/预览 组件.tsx", 29, undefined],
+  ])("decodes %s into a path and source lines", (href, path, line, endLine) => {
+    const target = decodeFileLinkTarget(href);
+    expect(target?.path).toBe(path);
+    expect(target?.line).toBe(line);
+    expect(target?.endLine).toBe(endLine);
+  });
+
+  it("keeps external code links external", () => {
+    expect(decodeFileLinkTarget("https://example.com/src/main.ts#L42")).toBeNull();
+  });
+
+  it("adds a file badge and localized line label without repeating the label in older replies", () => {
+    const link = '<a class="md-file-link md-file-link--location" data-file-path="src/Preview.tsx" data-file-line="29">预览组件 (line 29)</a>';
+    const rendered = enhanceMarkdownFileChips(link, (line) => `第 ${line} 行`);
+    expect(rendered).toContain("rc-file-icon--ts");
+    expect(rendered).toContain('<span class="md-file-name">预览组件</span>');
+    expect(rendered).toContain('<span class="md-file-lines">(第 29 行)</span>');
+    expect(rendered).not.toContain("line 29");
+  });
+
+  it("keeps unchecked file references inert without changing web links", () => {
+    const file = '<a href="#" class="md-file-link md-file-link--location" data-file-path=".claude/docs/workflow.md" data-file-line="29">工作流</a>';
+    const web = '<a href="https://example.com/workflow.md">在线文档</a>';
+    const rendered = enhanceMarkdownFileChips(file + web, undefined, false);
+    expect(rendered).toContain('class="md-file-reference md-file-link--location"');
+    expect(rendered).toContain('data-file-path=".claude/docs/workflow.md" data-file-line="29"');
+    expect(rendered).toContain("工作流");
+    expect(rendered).not.toContain('href="#"');
+    expect(rendered).toContain(web);
   });
 });

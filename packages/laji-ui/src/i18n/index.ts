@@ -4,7 +4,7 @@
 // setting through `WebviewI18nProvider`. Keys missing in a locale fall back to
 // English so a partial translation never shows a raw key.
 
-import { createContext, createElement, useContext } from "react";
+import { createContext, createElement, useContext, useMemo } from "react";
 import type { ReactNode } from "react";
 
 import { en } from "./en";
@@ -49,7 +49,8 @@ export function makeWebviewI18n(locale: WebviewLocale): WebviewI18n {
 export const WebviewI18nContext = createContext<WebviewI18n>(makeWebviewI18n("en"));
 
 export function WebviewI18nProvider({ locale, children }: { locale: WebviewLocale; children: ReactNode }) {
-  return createElement(WebviewI18nContext.Provider, { value: makeWebviewI18n(locale) }, children);
+  const value = useMemo(() => makeWebviewI18n(locale), [locale]);
+  return createElement(WebviewI18nContext.Provider, { value }, children);
 }
 
 export function useI18n(): WebviewI18n {
