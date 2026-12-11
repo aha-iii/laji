@@ -107,7 +107,17 @@ export function StudioSidebar(props: SidebarProps) {
   const [autoBound, setAutoBound] = useState<string | null>(null);
   const bound = autoBound ?? storedBound;
   const allRuns = props.runs ?? [];
-  const runs = bound ? allRuns.filter((r: Run) => sameWorkspace(r.workspaceRoot, bound)) : [];
+  // 已归档的会话在该皮肤下也不列出（回滚入口在默认侧栏的「已归档」分组）。
+  const archivedTaskIdsByPath = props.workspace?.archivedTaskIdsByPath ?? {};
+  const runs = bound
+    ? allRuns.filter(
+        (r: Run) =>
+          sameWorkspace(r.workspaceRoot, bound) &&
+          !Object.entries(archivedTaskIdsByPath).some(
+            ([root, ids]) => sameWorkspace(root, r.workspaceRoot) && ids.includes(r.runId),
+          ),
+      )
+    : [];
   /**
    * 本工作台的直连生成记录：这是插件自己的数据，跟主 Agent 的会话（runs）分开。
    * 不按页过滤 —— 点进一条对话就该能看到那次生成，不管它是在哪一页发的。

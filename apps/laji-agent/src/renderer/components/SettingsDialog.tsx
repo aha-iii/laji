@@ -10,6 +10,7 @@ import type { DesktopSettings } from "../../shared/settings";
 import { useT } from "../i18n";
 import { SettingsShell } from "./SettingsShell";
 import type { SettingsSection } from "./SettingsShell";
+import type { SettingsArchiveData } from "./SettingsView";
 
 interface Props {
   settings: DesktopSettings;
@@ -19,6 +20,8 @@ interface Props {
   onNotify(level: "info" | "error", message: string): void;
   /** When set, the model section opens first (e.g. from a run error action). */
   initialSection?: SettingsSection;
+  /** 「已归档的聊天」页的数据与动作。 */
+  archive?: SettingsArchiveData;
 }
 
 export function SettingsDialog(props: Props) {

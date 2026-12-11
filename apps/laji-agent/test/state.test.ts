@@ -22,10 +22,12 @@ import {
   migrateTaskToolSelection,
   patchTaskToolSelection,
   removeRecentWorkspace,
+  removeTaskArchived,
   removeTaskPinned,
   reorderRecentWorkspaces,
   serializeAppState,
   serializeState,
+  setTaskArchived,
   setTaskPinned,
   workspaceName,
   workspaceToolDefaults,
@@ -384,5 +386,43 @@ describe("pinned sidebar tasks", () => {
       JSON.stringify({ sessions: { "/w/a": { pinnedTaskIds: ["r1", "", "r1", 7, "r2"] } } }),
     );
     expect(parsed.sessions["/w/a"]?.pinnedTaskIds).toEqual(["r1", "r2"]);
+  });
+});
+
+describe("archived sidebar tasks", () => {
+  const base = {
+    mode: null,
+    toolSurface: null,
+    modelId: null,
+    parentRunId: null,
+    selectedSessionRootRunId: null,
+  } as const;
+
+  it("setTaskArchived adds and removes one session root id", () => {
+    const archived = setTaskArchived(base, "run-1", true);
+    expect(archived.archivedTaskIds).toEqual(["run-1"]);
+    expect(setTaskArchived(archived, "run-1", true)).toBe(archived);
+    expect(setTaskArchived(archived, "run-1", false).archivedTaskIds).toBeUndefined();
+  });
+
+  it("archiving drops the pin so the two lists stay disjoint", () => {
+    const pinned = { ...base, pinnedTaskIds: ["run-1", "run-2"] };
+    const archived = setTaskArchived(pinned, "run-1", true);
+    expect(archived.archivedTaskIds).toEqual(["run-1"]);
+    expect(archived.pinnedTaskIds).toEqual(["run-2"]);
+    expect(setTaskArchived(archived, "run-1", false).pinnedTaskIds).toEqual(["run-2"]);
+  });
+
+  it("removeTaskArchived drops one entry and keeps the rest", () => {
+    const session = { ...base, archivedTaskIds: ["a", "b"] };
+    expect(removeTaskArchived(session, "a").archivedTaskIds).toEqual(["b"]);
+    expect(removeTaskArchived(session, "z")).toBe(session);
+  });
+
+  it("parseAppPersistedState normalises archivedTaskIds", () => {
+    const parsed = parseAppPersistedState(
+      JSON.stringify({ sessions: { "/w/a": { archivedTaskIds: ["r1", "", "r1", 7] } } }),
+    );
+    expect(parsed.sessions["/w/a"]?.archivedTaskIds).toEqual(["r1"]);
   });
 });

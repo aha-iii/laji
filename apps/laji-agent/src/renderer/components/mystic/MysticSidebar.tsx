@@ -375,10 +375,19 @@ export function MysticSidebar(props: SidebarProps) {
   /** 侧栏折叠成图标条（给中间工作区让位）。 */
   const [mini, setMini] = useState(false);
 
-  /** 计划任务行（scheduleJobId）与草稿行（isDraft）不上卦桶架。 */
+  /** 计划任务行（scheduleJobId）、草稿行（isDraft）与已归档会话不上卦桶架。 */
+  const archivedTaskIdsByPath = props.workspace?.archivedTaskIdsByPath;
   const visible = useMemo(
-    () => (props.runs ?? []).filter((r) => !r.scheduleJobId && !r.isDraft),
-    [props.runs],
+    () =>
+      (props.runs ?? []).filter(
+        (r) =>
+          !r.scheduleJobId &&
+          !r.isDraft &&
+          !Object.entries(archivedTaskIdsByPath ?? {}).some(
+            ([root, ids]) => sameRoot(root, r.workspaceRoot) && ids.includes(r.runId),
+          ),
+      ),
+    [props.runs, archivedTaskIdsByPath],
   );
 
   /** 分组：当前工作区 first，其余按各自最近一条会话的活跃时间排序。 */

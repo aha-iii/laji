@@ -851,6 +851,34 @@
   min-height: 0;
 }
 
+/* 侧栏右缘拖拽条：自身不占宽度，只把命中区压在侧栏那条 border-right 上。
+   侧栏根类名随皮肤变，命中区跟着「上一个兄弟节点」走，所以这里只管画。 */
+.nd-sidebar-resizer {
+  flex: none;
+  width: 0;
+  position: relative;
+  z-index: 30;
+}
+
+.nd-sidebar-resizer::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 -4px;
+  width: 9px;
+  cursor: col-resize;
+  transition: background 0.12s ease;
+}
+
+.nd-sidebar-resizer:hover::before,
+.nd-sidebar-resizer[data-dragging="1"]::before {
+  background: var(--nd-focus-border, rgba(120, 130, 150, 0.45));
+}
+
+/* 抽屉态（窄窗的浮层侧栏）没有固定的右缘可拖。 */
+.nd-shell:has(.nd-drawer) .nd-sidebar-resizer {
+  display: none;
+}
+
 .nd-sidebar-top {
   display: flex;
   align-items: center;
@@ -1441,6 +1469,50 @@
   opacity: 0.45;
 }
 
+/* 侧栏底部「已归档」分组：常态只有一条折叠头，展开后复用会话行样式但整体压暗。 */
+.nd-archived {
+  margin-top: 2px;
+  padding-bottom: 6px;
+}
+
+.nd-archived-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 4px 8px 4px 18px;
+  border: 0;
+  background: none;
+  color: var(--laji-descriptionForeground);
+  font: inherit;
+  font-size: calc(var(--laji-font-size, 14px) * 0.9);
+  text-align: left;
+  cursor: pointer;
+}
+
+.nd-archived-head:hover {
+  color: var(--laji-foreground);
+}
+
+.nd-archived-label {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.nd-archived-chev {
+  margin-left: auto;
+  transition: transform 0.18s ease;
+}
+
+.nd-archived.expanded .nd-archived-chev {
+  transform: rotate(90deg);
+}
+
+.nd-archived-tasks {
+  opacity: 0.85;
+}
+
 .nd-space-block.drop-target > .nd-space-row {
   outline: 1px solid var(--laji-focusBorder);
   outline-offset: -1px;
@@ -1526,11 +1598,6 @@
   font-size: calc(var(--laji-font-size, 14px) * 1.07);
   line-height: 1.2;
   box-sizing: border-box;
-}
-
-/* 选中的会话行：整块灰色填充，不做描边卡片。 */
-.nd-item.nd-session-row.active {
-  background: color-mix(in srgb, var(--laji-foreground) 13%, var(--nd-surface));
 }
 
 /* 选中行右端让给“…”菜单，时间不再与它抢位。 */
@@ -1767,7 +1834,13 @@
   padding-inline: calc(var(--laji-font-size, 14px) * 0.43);
   border-radius: 7px;
   background: color-mix(in srgb, var(--laji-foreground) 2%, var(--nd-surface));
-  box-shadow: 0 1px 2px color-mix(in srgb, var(--laji-foreground) 7%, transparent);
+  /* 不给投影：浅色皮肤下 1px 阴影落在行与行的间隙里就是一条分割线，行只在悬停/选中时靠底色区分。 */
+}
+
+/* 暗色下静默行不铺底：2% 前景混色落在深底上就是一块灰卡片，只有运行中/选中的行该有底色。 */
+[data-theme="dark"] .nd-item.nd-session-row {
+  background: transparent;
+  box-shadow: none;
 }
 
 .nd-item.nd-session-row:hover {
@@ -1780,6 +1853,11 @@
 
 .nd-item.nd-session-row.active {
   background: color-mix(in srgb, var(--laji-foreground) 13%, var(--nd-surface));
+}
+
+/* 运行中的行悬停要跟着变：它自己的底色同权重、写在后，会把上面的 hover 压住。 */
+.nd-item.nd-session-row.running:hover {
+  background: color-mix(in srgb, var(--laji-foreground) 7%, var(--nd-surface));
 }
 
 .nd-item.nd-session-row.active::before {
@@ -8017,6 +8095,143 @@ body.vscode-dark .nd-doc-tab-plan.active {
   margin: 0;
 }
 
+/* 设置 → 已归档的聊天：工具条（搜索/工作区/计数）+ 按工作区分组的会话行。 */
+.nd-arch-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.nd-arch-search {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 5px 9px;
+  border: 1px solid var(--nd-border);
+  border-radius: 7px;
+  background: var(--nd-surface, var(--laji-editor-background));
+  color: var(--laji-descriptionForeground);
+}
+
+.nd-arch-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: none;
+  color: var(--laji-foreground);
+  font: inherit;
+  font-size: calc(var(--laji-font-size, 14px) * 0.9);
+  outline: none;
+}
+
+.nd-arch-picker {
+  flex: 0 0 auto;
+}
+
+.nd-arch-count {
+  flex: 0 0 auto;
+  font-size: calc(var(--laji-font-size, 14px) * 0.83);
+  color: var(--laji-descriptionForeground);
+}
+
+.nd-arch-group {
+  margin-bottom: 16px;
+}
+
+.nd-arch-group-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 6px;
+  color: var(--laji-descriptionForeground);
+  font-size: calc(var(--laji-font-size, 14px) * 0.86);
+}
+
+.nd-arch-group-name {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-weight: 600;
+  color: var(--laji-foreground);
+}
+
+.nd-arch-group-count {
+  margin-left: auto;
+  opacity: 0.75;
+}
+
+.nd-arch-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--nd-border);
+  border-radius: 10px;
+  background: var(--nd-surface, var(--laji-editor-background));
+  overflow: hidden;
+}
+
+.nd-arch-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 12px;
+  border-top: 1px solid var(--nd-border);
+}
+
+.nd-arch-list > .nd-arch-row:first-child {
+  border-top: none;
+}
+
+.nd-arch-row:hover {
+  background: var(--laji-list-hoverBackground, rgba(128, 128, 128, 0.08));
+}
+
+.nd-arch-row-main {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.nd-arch-row-title {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: calc(var(--laji-font-size, 14px) * 0.93);
+}
+
+.nd-arch-row-date {
+  font-size: calc(var(--laji-font-size, 14px) * 0.79);
+  color: var(--laji-descriptionForeground);
+}
+
+.nd-arch-row-actions {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 6px;
+}
+
+.nd-arch-row-actions .nd-auto-btn.danger {
+  color: var(--laji-errorForeground, #d9534f);
+}
+
+.nd-arch-nomatch {
+  margin: 4px 0 0;
+  font-size: calc(var(--laji-font-size, 14px) * 0.86);
+  color: var(--laji-descriptionForeground);
+}
+
 .nd-settings-card {
   border: 1px solid var(--nd-border);
   border-radius: 10px;
@@ -9397,6 +9612,24 @@ body.vscode-dark .nd-doc-tab-plan.active {
   border-color: #d64545;
 }
 
+/* 自带包（随安装包装下的 glass 等）角标：位置与删除键同一个角，两者互斥。 */
+.nd-skin-card-tag {
+  position: absolute;
+  top: -7px;
+  right: -7px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--nd-border);
+  background: var(--laji-editor-background);
+  color: var(--nd-text-muted, var(--laji-foreground));
+  font-size: calc(var(--laji-font-size, 14px) * 0.62);
+  line-height: 1.5;
+  letter-spacing: 0.02em;
+  z-index: 2;
+  opacity: 0.8;
+  pointer-events: none;
+}
+
 .nd-skin-folder {
   margin-top: 8px;
   border: 1px solid var(--nd-border);
@@ -9540,6 +9773,9 @@ body.vscode-dark .nd-doc-tab-plan.active {
 /* Laji黑 / Laji白：名称即颜色，球色跟底色走，不跟命令色。 */
 .nd-skinpop .nd-skin-accent[data-accent="lajiDark"] .nd-skin-swatch { background: #0a090c; }
 .nd-skinpop .nd-skin-accent[data-accent="lajiWhite"] .nd-skin-swatch { background: #fafafb; }
+/* 玻璃包的「暗色 / 亮色」：同理，名称就是深浅本身，球直接画默认皮肤的底。 */
+.nd-skinpop .nd-skin-accent[data-accent="graphite"] .nd-skin-swatch { background: #1b1b1b; }
+.nd-skinpop .nd-skin-accent[data-accent="paper"] .nd-skin-swatch { background: #ffffff; }
 
 .nd-skinpop .nd-skin-accent .nd-skin-swatch i { display: none; }
 
@@ -10069,6 +10305,14 @@ body.vscode-dark .nd-doc-tab-plan.active {
 
 .nd-skin-upload:hover { border-color: var(--laji-descriptionForeground); }
 
+/* 拖拽悬停：整格变强调色，提示「松手就装」 */
+.nd-skin-upload.is-dragover {
+  border-color: var(--nd-accent, var(--laji-focusBorder));
+  border-style: solid;
+  background: var(--laji-list-hoverBackground, rgba(127, 127, 127, 0.08));
+  color: var(--laji-foreground);
+}
+
 .nd-skin-upload-ico {
   width: 32px;
   height: 32px;
@@ -10092,6 +10336,13 @@ body.vscode-dark .nd-doc-tab-plan.active {
   display: block;
   margin-top: 2px;
   font-size: calc(var(--laji-font-size, 14px) * 0.86);
+}
+
+.nd-skin-upload-hint {
+  display: block;
+  margin-top: 3px;
+  font-size: calc(var(--laji-font-size, 14px) * 0.82);
+  color: var(--nd-muted, var(--laji-descriptionForeground));
 }
 
 .nd-user-rules-list {

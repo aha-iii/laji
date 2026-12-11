@@ -10,22 +10,25 @@ import type { ContextMenuItem } from "./ContextMenu";
 
 type T = (key: MessageKey, params?: Record<string, string | number>) => string;
 
-/** 会话行右键菜单：草稿只有删除；正式会话 = 编辑器窗口 / 重命名 / 置顶 / 删除 / 分享。 */
+/** 会话行右键菜单：草稿只有删除；正式会话 = 编辑器窗口 / 重命名 / 置顶 / 归档 / 删除 / 分享。 */
 export function buildTaskMenuItems(args: {
   t: T;
   run: RunListEntry;
   /** workspace.taskTitlesByPath — 重命名标题的覆盖 map。 */
   taskTitlesByPath: Record<string, Record<string, string>>;
   isPinned: boolean;
+  /** 已归档的会话只给「取消归档」，不再提供置顶（归档时已把置顶清掉）。 */
+  isArchived?: boolean;
   onOpenEditorWindow(): void;
   /** 仅 fork 出来的会话行提供：跳到它复制自的源会话。 */
   onOpenForkSource?(): void;
   onRename(label: string): void;
-  onTogglePin(pinned: boolean): void;
+  onTogglePin?(pinned: boolean): void;
+  onToggleArchive?(archived: boolean): void;
   onDismiss(): void;
   onShare(): void;
 }): ContextMenuItem[] {
-  const { t, run, taskTitlesByPath, isPinned } = args;
+  const { t, run, taskTitlesByPath, isPinned, isArchived = false } = args;
   if (run.isDraft) {
     return [
       {
@@ -63,12 +66,27 @@ export function buildTaskMenuItems(args: {
       icon: "pencil",
       onClick: () => args.onRename(label),
     },
-    {
-      id: "pin",
-      label: isPinned ? t("sidebar.tasks.menu.unpin") : t("sidebar.tasks.menu.pin"),
-      icon: "bookmark",
-      onClick: () => args.onTogglePin(!isPinned),
-    },
+    // 图钉而不是书签：置顶是「钉在顶上」，书签留给记忆项（见 Icon 的 bookmark/shirt 注释）。
+    ...(isArchived || !args.onTogglePin
+      ? []
+      : [
+          {
+            id: "pin",
+            label: isPinned ? t("sidebar.tasks.menu.unpin") : t("sidebar.tasks.menu.pin"),
+            icon: "pin" as const,
+            onClick: () => args.onTogglePin?.(!isPinned),
+          },
+        ]),
+    ...(args.onToggleArchive
+      ? [
+          {
+            id: "archive",
+            label: isArchived ? t("sidebar.tasks.menu.unarchive") : t("sidebar.tasks.menu.archive"),
+            icon: "archive" as const,
+            onClick: () => args.onToggleArchive?.(!isArchived),
+          },
+        ]
+      : []),
     {
       id: "delete",
       label: t("sidebar.tasks.menu.delete"),

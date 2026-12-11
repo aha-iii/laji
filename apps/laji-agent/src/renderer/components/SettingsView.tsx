@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import { Icon } from "@nerve-ext/webview/components/Icon";
 
 import type { DesktopSettings } from "../../shared/settings";
+import type { RunListEntry } from "../../shared/run-list";
 import { useT } from "../i18n";
 import type { MessageKey } from "../i18n";
 import type { SettingsSection } from "./SettingsShell";
@@ -20,6 +21,16 @@ import { ConversationSettings } from "./ConversationSettings";
 import { PlanUsageSettings } from "./PlanUsageSettings";
 import { SecuritySettings } from "./SecuritySettings";
 import { SkinSettings } from "./SkinSettings";
+import { ArchivedChatsSettings } from "./ArchivedChatsSettings";
+
+/** 设置里需要会话数据的页（目前只有「已归档的聊天」）：由 App 壳层注入，未接线时该页为空。 */
+export interface SettingsArchiveData {
+  runs: readonly RunListEntry[];
+  archivedTaskIdsByPath?: Readonly<Record<string, readonly string[]>>;
+  onUnarchive(run: RunListEntry): void | Promise<void>;
+  onDismiss(run: RunListEntry): void;
+  onOpen(run: RunListEntry): void;
+}
 
 interface Props {
   settings: DesktopSettings;
@@ -32,6 +43,8 @@ interface Props {
   section?: SettingsSection;
   /** Hide the top back/save bar; shell provides navigation. */
   embedded?: boolean;
+  /** 归档会话页的数据与动作（见 `SettingsArchiveData`）。 */
+  archive?: SettingsArchiveData;
 }
 
 export function SettingsView({
@@ -42,6 +55,7 @@ export function SettingsView({
   onNotify,
   section,
   embedded = false,
+  archive,
 }: Props) {
   const t = useT();
   const [draft, setDraft] = useState<DesktopSettings>(settings);
@@ -105,14 +119,17 @@ export function SettingsView({
             <h2>{t(`settings.nav.${section ?? "general"}` as MessageKey)}</h2>
             <div className="nd-settings-panel-actions">
               {section === "model" ? <span id="nd-settings-model-toolbar" /> : null}
-              <button
-                type="button"
-                className="nd-auto-btn primary"
-                disabled={!settingsReady}
-                onClick={() => save()}
-              >
-                {t("settings.save")}
-              </button>
+              {/* 「已归档」页没有任何可保存的设置项，保存按钮不出现。 */}
+              {section === "archived" ? null : (
+                <button
+                  type="button"
+                  className="nd-auto-btn primary"
+                  disabled={!settingsReady}
+                  onClick={() => save()}
+                >
+                  {t("settings.save")}
+                </button>
+              )}
             </div>
           </div>
         )}
@@ -134,6 +151,16 @@ export function SettingsView({
         {show("userRules") && <UserRulesSettings onNotify={onNotify} />}
 
         {show("memory") && <MemorySettings onNotify={onNotify} />}
+
+        {show("archived") && archive ? (
+          <ArchivedChatsSettings
+            runs={archive.runs}
+            archivedTaskIdsByPath={archive.archivedTaskIdsByPath}
+            onUnarchive={archive.onUnarchive}
+            onDismiss={archive.onDismiss}
+            onOpen={archive.onOpen}
+          />
+        ) : null}
 
         {show("security") && <SecuritySettings draft={draft} onCommit={saveAppearance} onNotify={onNotify} />}
 

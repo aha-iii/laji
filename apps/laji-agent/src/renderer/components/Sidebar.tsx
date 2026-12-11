@@ -15,6 +15,7 @@ import { isSessionDraft } from "../../shared/session-view";
 import {
   type RunListEntry,
   buildWorkspaceTaskTree,
+  isRunArchived,
   relativeTime,
   resolveSessionRoot,
   sameWorkspace,
@@ -112,6 +113,8 @@ interface Props {
   onOpenWorktreeInEditor?(run: RunListEntry): void;
   onRenameTask(run: RunListEntry, title: string): void | Promise<void>;
   onTogglePinTask(run: RunListEntry, pinned: boolean): void | Promise<void>;
+  /** 归档 / 取消归档：归档的会话离开列表，收到侧栏底部的「已归档」分组里。 */
+  onToggleArchiveTask(run: RunListEntry, archived: boolean): void | Promise<void>;
   onShareTask(run: RunListEntry): void | Promise<void>;
   onComingSoon(feature: string): void;
   onDaemonClick(): void;
@@ -140,6 +143,12 @@ interface Props {
   activeModelId?: string;
   /** 点侧栏头的产品 logo 展开 Launchpad（磁贴面板）。 */
   onOpenLaunchpad?(): void;
+  /**
+   * 侧栏可折叠（皮肤包 skin.json `sidebarCollapse: true` 时由壳层打开）：
+   * 收起态只剩图标轨，点品牌位展开，展开态头部右侧出收起键。
+   * 不传 = 旧行为（宽度固定、品牌位始终开 Launchpad）。
+   */
+  collapsible?: boolean;
 }
 
 type ContextTarget =
@@ -185,6 +194,23 @@ export function Sidebar(props: Props) {
   // 失败态也能收起：网络一直不通时这条否则永远关不掉。重试入口仍在
   // 帮助 → 检查更新；下一次失败会换新 key 重新冒出来。
   const showUpdateBar = update !== null && !props.updateBarDismissed;
+  /**
+   * 可折叠侧栏：收起状态存 localStorage（默认收起，展开过才记 "0"）。
+   * 只有 `collapsible` 皮肤读它，其余皮肤即使存着也不进 class。
+   */
+  const canCollapse = props.collapsible === true;
+  const [sideCollapsed, setSideCollapsed] = useState(
+    () => window.localStorage.getItem("nd.sidebar-collapsed.v1") !== "0",
+  );
+  const collapsed = canCollapse && sideCollapsed;
+  const applyCollapsed = (v: boolean) => {
+    setSideCollapsed(v);
+    try {
+      window.localStorage.setItem("nd.sidebar-collapsed.v1", v ? "1" : "0");
+    } catch {
+      /* 隐私模式写不进去：本次会话内仍然生效 */
+    }
+  };
   const [osUser, setOsUser] = useState("");
   const [appVersion, setAppVersion] = useState<string | null>(null);
 
@@ -257,6 +283,7 @@ export function Sidebar(props: Props) {
     [props, revealRow],
   );
   const pinnedTaskIdsByPath = props.workspace?.pinnedTaskIdsByPath ?? {};
+  const archivedTaskIdsByPath = props.workspace?.archivedTaskIdsByPath ?? {};
   const isTaskPinned = useCallback(
     (run: RunListEntry): boolean => {
       for (const [root, ids] of Object.entries(pinnedTaskIdsByPath)) {
@@ -267,18 +294,34 @@ export function Sidebar(props: Props) {
     },
     [pinnedTaskIdsByPath],
   );
+  const isTaskArchived = useCallback(
+    (run: RunListEntry): boolean => isRunArchived(run, archivedTaskIdsByPath),
+    [archivedTaskIdsByPath],
+  );
+  /** 空间树与两个扇平页签都只看未归档会话；归档的行统一收到下方分组。 */
+  const listedSessions = useMemo(
+    () => sessionRuns.filter((run) => run.isDraft || !isTaskArchived(run)),
+    [sessionRuns, isTaskArchived],
+  );
+  const archivedSessions = useMemo(
+    () => sessionRuns.filter((run) => !run.isDraft && isTaskArchived(run)).sort(byRecentActivity),
+    [sessionRuns, isTaskArchived],
+  );
+  /** 「已归档」分组默认收起；当前打开的会话被归档时自动展开，否则点开它的人找不到行。 */
+  const [archivedOpen, setArchivedOpen] = useState(false);
+  const archivedExpanded = archivedOpen || archivedSessions.some((run) => run.runId === props.activeRunId);
   const spaceTree = useMemo(
-    () => buildWorkspaceTaskTree(props.workspace?.recent ?? [], sessionRuns, pinnedTaskIdsByPath),
-    [props.workspace?.recent, sessionRuns, pinnedTaskIdsByPath],
+    () => buildWorkspaceTaskTree(props.workspace?.recent ?? [], listedSessions, pinnedTaskIdsByPath),
+    [props.workspace?.recent, listedSessions, pinnedTaskIdsByPath],
   );
   /** 扁平页签的两份取数：运行中只留活的，「最近」全量按活动时间倒序。 */
   const liveSessions = useMemo(
-    () => sessionRuns.filter((run) => !run.isDraft && isLiveSession(run.status)).sort(byRecentActivity),
-    [sessionRuns],
+    () => listedSessions.filter((run) => !run.isDraft && isLiveSession(run.status)).sort(byRecentActivity),
+    [listedSessions],
   );
   const recentSessions = useMemo(
-    () => sessionRuns.filter((run) => !run.isDraft).sort(byRecentActivity),
-    [sessionRuns],
+    () => listedSessions.filter((run) => !run.isDraft).sort(byRecentActivity),
+    [listedSessions],
   );
   const flatSessions = spaceTab === "running" ? liveSessions : recentSessions;
 
@@ -339,7 +382,7 @@ export function Sidebar(props: Props) {
           <span className="nd-item-title">
             {pinned ? (
               <span className="nd-pin-icon" title={t("sidebar.tasks.pinned")} aria-hidden>
-                <Icon name="bookmark" size={12} />
+                <Icon name="pin" size={12} />
               </span>
             ) : null}
             {run.forkFromRunId ? (
@@ -400,6 +443,7 @@ export function Sidebar(props: Props) {
         run,
         taskTitlesByPath,
         isPinned: isTaskPinned(run),
+        isArchived: isTaskArchived(run),
         onOpenForkSource: forkSources.get(run.runId)
           ? () => openForkSource(forkSources.get(run.runId)!)
           : undefined,
@@ -416,10 +460,11 @@ export function Sidebar(props: Props) {
           setRenameTask({ run, initialTitle: label });
         },
         onTogglePin: (pinned) => void Promise.resolve(props.onTogglePinTask(run, pinned)),
+        onToggleArchive: (archived) => void Promise.resolve(props.onToggleArchiveTask(run, archived)),
         onDismiss: () => props.onDismissRun(run),
         onShare: () => void Promise.resolve(props.onShareTask(run)),
       }),
-    [props, t, taskTitlesByPath, isTaskPinned, forkSources, openForkSource],
+    [props, t, taskTitlesByPath, isTaskPinned, isTaskArchived, forkSources, openForkSource],
   );
 
   const openTaskMenu = useCallback(
@@ -536,9 +581,13 @@ export function Sidebar(props: Props) {
           : t("update.badge.available", { version: updateVersion });
 
   return (
-    <aside className="nd-sidebar">
+    <aside
+      className={`nd-sidebar${collapsed ? " is-collapsed" : ""}`}
+      data-collapsible={canCollapse ? "1" : undefined}
+    >
       <div className="nd-sidebar-head">
-        {/* 产品 logo 就是 Launchpad 入口：点它展开磁贴面板（与原先右下角那颗按钮同一面板）。 */}
+        {/* 产品 logo 就是 Launchpad 入口：点它展开磁贴面板（与原先右下角那颗按钮同一面板）。
+            可折叠皮肤收起态的展开键在图标轨最底部，logo 位在两态下都是 Launchpad。 */}
         {props.onOpenLaunchpad ? (
           <button
             type="button"
@@ -583,6 +632,19 @@ export function Sidebar(props: Props) {
           </button>
         ) : null}
         <span className="spacer" />
+        {/* 展开态：头部右端一颗收起键，把它压回图标轨 */}
+        {canCollapse && !collapsed ? (
+          <button
+            type="button"
+            className="icon-btn nd-sidebar-collapse"
+            title={t("sidebar.collapse")}
+            aria-label={t("sidebar.collapse")}
+            aria-expanded
+            onClick={() => applyCollapsed(true)}
+          >
+            <Icon name="chevron" size={20} />
+          </button>
+        ) : null}
         <button
           type="button"
           className="icon-btn"
@@ -597,6 +659,7 @@ export function Sidebar(props: Props) {
         <button
           type="button"
           className={`nd-nav-item ${assistantNavActive ? "active" : ""}`}
+          title={collapsed ? t("sidebar.nav.assistant") : undefined}
           onClick={() => {
             props.onNavigate("main");
             props.onStartNewTask();
@@ -608,6 +671,7 @@ export function Sidebar(props: Props) {
         <button
           type="button"
           className={`nd-nav-item ${props.route === "automation" ? "active" : ""}`}
+          title={collapsed ? t("sidebar.nav.automation") : undefined}
           onClick={() => props.onNavigate("automation")}
         >
           <Icon name="autoTask" size={20} />
@@ -616,6 +680,7 @@ export function Sidebar(props: Props) {
         <button
           type="button"
           className={`nd-nav-item ${props.route === "experts" ? "active" : ""}`}
+          title={collapsed ? t("sidebar.nav.experts") : undefined}
           onClick={() => props.onNavigate("experts")}
         >
           <Icon name="bot" size={20} />
@@ -624,6 +689,7 @@ export function Sidebar(props: Props) {
         <button
           type="button"
           className={`nd-nav-item ${props.route === "skills" || props.route === "connectors" ? "active" : ""}`}
+          title={collapsed ? t("sidebar.nav.skillsTools") : undefined}
           onClick={() => props.onNavigate("skills")}
         >
           <Icon name="plug" size={20} />
@@ -632,6 +698,7 @@ export function Sidebar(props: Props) {
         <button
           type="button"
           className={`nd-nav-item ${props.route === "workshop" ? "active" : ""}`}
+          title={collapsed ? t("sidebar.nav.workshop") : undefined}
           onClick={() => props.onNavigate("workshop")}
         >
           <Icon name="workshop" size={20} />
@@ -837,6 +904,25 @@ export function Sidebar(props: Props) {
           })}
           </>
         )}
+        {archivedSessions.length > 0 ? (
+          <div className={`nd-archived${archivedExpanded ? " expanded" : ""}`}>
+            <button
+              type="button"
+              className="nd-archived-head"
+              aria-expanded={archivedExpanded}
+              title={t("sidebar.tasks.archived")}
+              onClick={() => setArchivedOpen(!archivedOpen)}
+            >
+              <Icon name="archive" size={14} />
+              <span className="nd-archived-label">{t("sidebar.tasks.archived")}</span>
+              <span className="nd-space-count">({archivedSessions.length})</span>
+              <Icon name="chevron" size={14} className="nd-space-chev-icon nd-archived-chev" />
+            </button>
+            {archivedExpanded ? (
+              <ul className="nd-space-tasks nd-archived-tasks">{archivedSessions.map(renderSessionRow)}</ul>
+            ) : null}
+          </div>
+        ) : null}
       </div>
 
       <div className="nd-sidebar-bottom">
@@ -1005,6 +1091,19 @@ export function Sidebar(props: Props) {
           onOpenExpertDetail={props.onOpenExpertDetail}
           onClose={() => setAddMenu(null)}
         />
+      ) : null}
+      {/* 可折叠皮肤收起态：图标轨最底部一颗展开键，把列表列拉回来 */}
+      {collapsed ? (
+        <button
+          type="button"
+          className="nd-sidebar-expand"
+          title={t("sidebar.expand")}
+          aria-label={t("sidebar.expand")}
+          aria-expanded={false}
+          onClick={() => applyCollapsed(false)}
+        >
+          <Icon name="chevron" size={18} />
+        </button>
       ) : null}
     </aside>
   );

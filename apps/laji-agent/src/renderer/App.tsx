@@ -128,6 +128,7 @@ import { SkinMascotsLayer } from "./components/SkinMascots";
 import { AppChrome } from "./components/AppChrome";
 import { OpenCodeLaunchButton } from "./components/OpenCodeLaunchButton";
 import { Sidebar } from "./components/Sidebar";
+import { SidebarResizer } from "./components/SidebarResizer";
 import { Launchpad, clientsFromCards } from "./components/Launchpad";
 import type { LaunchpadClient } from "./components/Launchpad";
 import { isStudioBoundPath, studioBoundPaths, subscribeBinding } from "./studio/binding";
@@ -354,7 +355,7 @@ export function App() {
   // 订阅包列表（首次异步到达后本组件重渲染，主题随之切到位）。
   useSkinPacks();
   const theme =
-    packThemeFor(state.settings.workbenchSkin) ??
+    packThemeFor(state.settings.workbenchSkin, state.settings.workbenchSkinAccent) ??
     builtinSkinTheme(state.settings.workbenchSkin) ??
     resolveTheme(state.settings.theme, state.systemDark);
   const workspace = state.workspace?.current ?? null;
@@ -566,7 +567,9 @@ export function App() {
   useLayoutEffect(() => {
     if (!settingsReady) return;
     void invoke("desktop:chromeTheme", {
-      theme,
+      // 深色皮肤铺的也是深色皮，但上面这个 `theme` 只是用户设置的主题；
+      // 直接上报它，用漫色主题 + 深色皮肤时右上角窗控区就会白成一块。
+      theme: packThemeFor(state.settings.workbenchSkin, state.settings.workbenchSkinAccent) ?? theme,
       dimmed: state.route === "settings",
       skin: state.settings.workbenchSkin,
       accent: state.settings.workbenchSkinAccent,
@@ -1360,6 +1363,22 @@ export function App() {
           path: run.workspaceRoot,
           sessionRootRunId: run.runId,
           pinned,
+        });
+        dispatch({ type: "workspace", state: ws });
+      } catch (e) {
+        notify("error", message(e));
+      }
+    },
+    [notify],
+  );
+
+  const onToggleArchiveTask = useCallback(
+    async (run: RunListEntry, archived: boolean) => {
+      try {
+        const ws = await invoke("session:setTaskArchived", {
+          path: run.workspaceRoot,
+          sessionRootRunId: run.runId,
+          archived,
         });
         dispatch({ type: "workspace", state: ws });
       } catch (e) {
@@ -2672,6 +2691,7 @@ export function App() {
         {/* 宠物只挂在极光皮肤：其余皮肤还没调过气泡配色，不跟着上。 */}
         <PetLayer enabled={state.settings.workbenchSkin === "aurora" && !state.settings.petDesktop} />
         {state.settings.showSessionNav && (
+          <>
           <SkinSidebar
             workspace={state.workspace}
             runs={sidebarRuns}
@@ -2705,6 +2725,7 @@ export function App() {
             onOpenWorktreeInEditor={(run) => void openWorktreeInEditor(run)}
             onRenameTask={(run, title) => void onRenameTask(run, title)}
             onTogglePinTask={(run, pinned) => void onTogglePinTask(run, pinned)}
+            onToggleArchiveTask={(run, archived) => void onToggleArchiveTask(run, archived)}
             onShareTask={(run) => void onShareTask(run)}
             onComingSoon={(feature) => notify("info", t("sidebar.comingSoon", { feature }))}
             onDaemonClick={() => post({ type: "reconnect" })}
@@ -2722,7 +2743,10 @@ export function App() {
             onStudioModel={(modelId) => applyModel(modelId)}
             activeModelId={state.chat.modelId}
             onOpenLaunchpad={() => setLaunchpadOpen(true)}
+            collapsible={activeSkinPack?.sidebarCollapse === true}
           />
+          <SidebarResizer skin={state.settings.workbenchSkin} />
+          </>
         )}
 
         <main className="nd-main">
@@ -3031,6 +3055,10 @@ export function App() {
                   chat={state.chat}
                   showFloatToolRail={devMode && state.settings.showFloatToolRail}
                   onHideFloatToolRail={() => dispatch({ type: "toggleFloatToolRail", open: false })}
+                  // 状态条右键→隐藏：和设置里那个开关同一份数据，不另存会话态。
+                  onHideRunStatusBar={() =>
+                    void saveSettings({ ...settingsRef.current, showRunStatusBar: false }, { silent: true })
+                  }
                   showTurnNav={state.settings.showTurnNav}
                   {...composerUiFromSettings(state.settings)}
                   {...chatUiFromSettings(state.settings)}
@@ -3376,6 +3404,16 @@ export function App() {
             onSave={(s) => void saveSettings(s)}
             onClose={() => dispatch({ type: "route", route: state.settingsReturnRoute })}
             onNotify={notify}
+            archive={{
+              runs: sidebarRuns,
+              archivedTaskIdsByPath: state.workspace?.archivedTaskIdsByPath,
+              onUnarchive: (run) => onToggleArchiveTask(run, false),
+              onDismiss: (run) => void dismissRun(run),
+              onOpen: (run) => {
+                dispatch({ type: "route", route: "main" });
+                void openRun(run);
+              },
+            }}
           />
         )}
 

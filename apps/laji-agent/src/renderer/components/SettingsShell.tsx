@@ -8,6 +8,7 @@ import type { DesktopSettings } from "../../shared/settings";
 import { useT } from "../i18n";
 import type { MessageKey } from "../i18n";
 import { SettingsView } from "./SettingsView";
+import type { SettingsArchiveData } from "./SettingsView";
 
 export type SettingsSection =
   | "general"
@@ -17,6 +18,7 @@ export type SettingsSection =
   | "conversation"
   | "userRules"
   | "memory"
+  | "archived"
   | "security"
   | "runtime"
   | "plan";
@@ -31,13 +33,15 @@ interface Props {
   initialSection?: SettingsSection;
   /** Dialog presentation: the dialog header carries the title and close button. */
   inDialog?: boolean;
+  /** 已归档的聊天页所需数据，原样转给 `SettingsView`。 */
+  archive?: SettingsArchiveData;
 }
 
 // Ordered the way the app is configured: basics and personalization first, then AI behaviour,
 // then system-level controls, with account and billing last.
 const NAV: Array<{
   id: SettingsSection;
-  icon: "settings" | "event" | "message" | "sparkles" | "file" | "bookmark" | "layers" | "history" | "shield" | "shirt";
+  icon: "settings" | "event" | "message" | "sparkles" | "file" | "bookmark" | "layers" | "history" | "shield" | "shirt" | "archive";
   labelKey: MessageKey;
   /** 先隐藏入口：页面代码保留，只是不再出现在左侧导航里。 */
   hidden?: boolean;
@@ -49,6 +53,8 @@ const NAV: Array<{
   { id: "conversation", icon: "message", labelKey: "settings.nav.conversation" },
   { id: "userRules", icon: "file", labelKey: "settings.nav.userRules" },
   { id: "memory", icon: "bookmark", labelKey: "settings.nav.memory" },
+  // 归档会话的完整列表：侧栏底部那个分组只看得到当前取回的会话，这里才是全量。
+  { id: "archived", icon: "archive", labelKey: "settings.nav.archived" },
   { id: "security", icon: "shield", labelKey: "settings.nav.security" },
   { id: "runtime", icon: "history", labelKey: "settings.nav.runtime" },
   { id: "plan", icon: "event", labelKey: "settings.nav.plan", hidden: true },

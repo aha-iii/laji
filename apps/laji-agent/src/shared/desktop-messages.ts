@@ -190,6 +190,8 @@ export interface WorkspaceState {
   taskTitlesByPath: Record<string, Record<string, string>>;
   /** Per-workspace pinned sidebar session root run ids (sorted to the top). */
   pinnedTaskIdsByPath: Record<string, string[]>;
+  /** Per-workspace archived sidebar session root run ids (hidden from the list). */
+  archivedTaskIdsByPath?: Record<string, string[]>;
 }
 
 export type TreeEntryKind = "file" | "dir";
@@ -1247,6 +1249,11 @@ export interface DesktopInvokeMap {
     params: { path: string; sessionRootRunId: string; pinned: boolean };
     result: WorkspaceState;
   };
+  /** Archive / unarchive a sidebar task: it leaves the list and lives in the「已归档」group. */
+  "session:setTaskArchived": {
+    params: { path: string; sessionRootRunId: string; archived: boolean };
+    result: WorkspaceState;
+  };
   /** Export session HTML after optionally opening the sidebar task in the main session. */
   "session:share": {
     params: { runId: string; workspaceRoot: string };
@@ -1713,9 +1720,13 @@ export interface DesktopInvokeMap {
   "skins:background": { params: { id: string; file: string }; result: string | null };
   /** Native picker for a skin pack .zip; null when dismissed. */
   "skins:pickInstall": { params: Record<string, never>; result: string | null };
-  /** Install/replace a pack from a picked path. */
+  /**
+   * 安装/替换皮肤包。两个来源：`sourcePath`（原生选择器、拖入的磁盘文件）
+   * 或 `dataBase64` + `name`（剪贴板粘贴、拿不到真实路径的拖入）：后者由主进程
+   * 写临时 zip 再走同一套解压校验，安装完删除临时文件。
+   */
   "skins:install": {
-    params: { sourcePath: string };
+    params: { sourcePath?: string; name?: string; dataBase64?: string };
     result: { ok: true; id: string; name: string; replaced: boolean } | { ok: false; error: string };
   };
   /** Remove an installed pack; remaining cards. */
@@ -2436,6 +2447,7 @@ const SCHEMAS: Record<InvokeMethod, Schema> = {
   },
   "session:setTaskTitle": { path: "string", sessionRootRunId: "string", title: "string" },
   "session:setTaskPinned": { path: "string", sessionRootRunId: "string", pinned: "boolean" },
+  "session:setTaskArchived": { path: "string", sessionRootRunId: "string", archived: "boolean" },
   "session:share": { runId: "string", workspaceRoot: "string" },
   "runs:list": {},
   "runs:dismiss": { workspaceRoot: "string", sessionRootRunId: "string" },
@@ -2641,7 +2653,7 @@ const SCHEMAS: Record<InvokeMethod, Schema> = {
   "skins:preview": { id: "string", file: "string?" },
   "skins:background": { id: "string", file: "string" },
   "skins:pickInstall": {},
-  "skins:install": { sourcePath: "string" },
+  "skins:install": { sourcePath: "string?", name: "string?", dataBase64: "string?" },
   "skins:delete": { id: "string" },
   "skins:openFolder": {},
   "skins:wallpapers": {},
@@ -2789,8 +2801,18 @@ function validNested(method: InvokeMethod, p: Record<string, unknown>): boolean 
       return p.refresh === undefined || typeof p.refresh === "boolean";
     case "experts:precheckUpload":
     case "experts:upload":
-    case "skins:install":
       return typeof p.sourcePath === "string";
+    case "skins:install":
+      // 二选一：磁盘路径（选择器 / 拖入），或字节 + 文件名（粘贴、拿不到路径的拖入）。
+      // base64 上限 24M 字符 ≈ 17MB 原始 zip，正常皮肤包远小于此。
+      return (
+        (typeof p.sourcePath === "string" && p.sourcePath.trim() !== "") ||
+        (typeof p.dataBase64 === "string" &&
+          p.dataBase64.length > 0 &&
+          p.dataBase64.length <= 24 * 1024 * 1024 &&
+          typeof p.name === "string" &&
+          p.name.length <= 160)
+      );
     case "skins:readCss":
     case "skins:delete":
       return typeof p.id === "string" && p.id.length <= 64;

@@ -65,6 +65,10 @@ export type IconName =
   /** Context compaction: two arrows pulled toward the rule (compress). */
   | "compress"
   | "bookmark"
+  /** 会话「置顶」：Lucide pin（图钉）。bookmark 是书签/记忆语义，置顶别再借用。 */
+  | "pin"
+  /** 会话「归档」：Lucide archive（带盖收纳箱）。 */
+  | "archive"
   /** 设置导航「皮肤」：Lucide shirt，皮肤=换装语义（bookmark 留给记忆项）。 */
   | "shirt"
   /** 顶栏「外观」快切：倾斜画板 + 圆点（对齐设置菜单里的画板图标）。 */
@@ -164,6 +168,8 @@ const PATHS: Record<IconName, string> = {
   layers: "M4 6h16M7 12h10M10 18h4",
   // Rendered by the ALT_GRID branch below (multi-path, 24 grid).
   artifacts: "",
+  pin: "",
+  archive: "",
   /** Single todo log line (vs stacked `layers` on Todos group). */
   todoLine: "M4.5 12a2.5 2.5 0 1 1 5 0 2.5 2.5 0 0 1-5 0zM11.5 9.5h9M11.5 14.5h6.5",
   enter: "M9 14l-5-5 5-5M4 10h12a4 4 0 0 1 4 4v1",
@@ -365,6 +371,25 @@ const ALT_GRID: Partial<
       { d: "M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z" },
       { d: "m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65" },
       { d: "m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65" },
+    ],
+  },
+  /** 图钉：圆头 + 底座 + 针尖，与 bookmark 的书签缺口一眼能分开。 */
+  pin: {
+    strokeWidth: 1.7,
+    paths: [
+      { d: "M12 17v5" },
+      {
+        d: "M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z",
+      },
+    ],
+  },
+  /** 收纳箱：盖子 + 箱体 + 拉手。 */
+  archive: {
+    strokeWidth: 1.7,
+    paths: [
+      { d: "M4 7v12a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V7" },
+      { d: "M3 3h18v4H3z" },
+      { d: "M10 11h4" },
     ],
   },
   workshop: {

@@ -67,9 +67,11 @@ import {
   isAgentVisibleSpacePath,
   migrateTaskToolSelection,
   patchTaskToolSelection,
+  removeTaskArchived,
   removeTaskPinned,
   removeTaskToolSelection,
   removeTaskTitle,
+  setTaskArchived,
   setTaskPinned,
   setTaskTitle,
   workspaceName,
@@ -739,6 +741,7 @@ export class IpcHub {
     const toolDefaultsByPath: Record<string, { skills: string[]; connectors: string[]; experts: string[] }> = {};
     const taskTitlesByPath: Record<string, Record<string, string>> = {};
     const pinnedTaskIdsByPath: Record<string, string[]> = {};
+    const archivedTaskIdsByPath: Record<string, string[]> = {};
     for (const w of recent) {
       const sess = this.deps.store.session(w.path);
       toolDefaultsByPath[w.path] = workspaceToolDefaults(sess);
@@ -748,6 +751,9 @@ export class IpcHub {
       if (sess?.pinnedTaskIds && sess.pinnedTaskIds.length > 0) {
         pinnedTaskIdsByPath[w.path] = [...sess.pinnedTaskIds];
       }
+      if (sess?.archivedTaskIds && sess.archivedTaskIds.length > 0) {
+        archivedTaskIdsByPath[w.path] = [...sess.archivedTaskIds];
+      }
     }
     return {
       current,
@@ -756,6 +762,7 @@ export class IpcHub {
       toolDefaultsByPath,
       taskTitlesByPath,
       pinnedTaskIdsByPath,
+      archivedTaskIdsByPath,
     };
   }
 
@@ -1326,6 +1333,30 @@ export class IpcHub {
         this.pushDesktop({ type: "workspace", state });
         return state;
       },
+      "session:setTaskArchived": ({ path: rawPath, sessionRootRunId, archived }) => {
+        if (typeof rawPath !== "string" || rawPath.trim() === "") throw new Error("path required");
+        const p = resolveWorkspaceSessionPath(d.store.recentWorkspaces, rawPath);
+        if (typeof sessionRootRunId !== "string" || sessionRootRunId.trim() === "") {
+          throw new Error("sessionRootRunId required");
+        }
+        if (typeof archived !== "boolean") throw new Error("archived required");
+        const current = d.store.session(p) ?? {
+          mode: null,
+          toolSurface: null,
+          modelId: null,
+          parentRunId: null,
+          selectedSessionRootRunId: null,
+        };
+        const next = setTaskArchived(current, sessionRootRunId, archived);
+        // 归档会顺手取消置顶，两个列表一并写回。
+        d.store.setSession(p, {
+          archivedTaskIds: next.archivedTaskIds,
+          pinnedTaskIds: next.pinnedTaskIds,
+        });
+        const state = this.workspaceState();
+        this.pushDesktop({ type: "workspace", state });
+        return state;
+      },
       "session:share": async ({ runId, workspaceRoot }) => {
         if (typeof runId !== "string" || runId === "") throw new Error("runId required");
         if (typeof workspaceRoot !== "string" || workspaceRoot === "") throw new Error("workspaceRoot required");
@@ -1377,11 +1408,13 @@ export class IpcHub {
           let cleaned = removeTaskToolSelection(wsSession, sessionRootRunId);
           cleaned = removeTaskTitle(cleaned, sessionRootRunId);
           cleaned = removeTaskPinned(cleaned, sessionRootRunId);
+          cleaned = removeTaskArchived(cleaned, sessionRootRunId);
           if (cleaned !== wsSession) {
             d.store.setSession(workspaceRoot, {
               taskToolDefaults: cleaned.taskToolDefaults,
               taskTitles: cleaned.taskTitles,
               pinnedTaskIds: cleaned.pinnedTaskIds,
+              archivedTaskIds: cleaned.archivedTaskIds,
             });
           }
         }
@@ -2584,16 +2617,37 @@ export class IpcHub {
         const res = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options);
         return res.canceled || res.filePaths.length === 0 ? null : (res.filePaths[0] ?? null);
       },
-      "skins:install": ({ sourcePath }) => {
+      "skins:install": ({ sourcePath, name, dataBase64 }) => {
+        // 粘贴 / 拿不到真实路径的拖入只给得到字节：先落到临时 zip，再走同一套解压校验，
+        // 装完连临时目录一起删，`userData/skins/` 里不留中间产物。
+        let tempDir: string | null = null;
         try {
-          const res = installSkinPack(app.getPath("userData"), sourcePath);
+          let from = sourcePath?.trim() ?? "";
+          if (from === "") {
+            const bytes = Buffer.from(dataBase64 ?? "", "base64");
+            if (bytes.length === 0) throw new Error("皮肤包内容为空，读不到字节");
+            const fileName = (name ?? "").trim();
+            if (!/\.zip$/i.test(fileName)) throw new Error(`只支持 .zip 皮肤包，收到「${fileName || "未知文件"}」`);
+            tempDir = fs.mkdtempSync(path.join(tmpdir(), "laji-skin-"));
+            from = path.join(tempDir, "pack.zip");
+            fs.writeFileSync(from, bytes);
+          }
+          const res = installSkinPack(app.getPath("userData"), from);
           syncPackSkinRegistry(undefined);
-          d.log.info(`skin pack installed id=${res.id} replaced=${res.replaced} from ${sourcePath}`);
+          d.log.info(`skin pack installed id=${res.id} replaced=${res.replaced} from ${tempDir === null ? from : "clipboard bytes"}`);
           return { ok: true as const, ...res };
         } catch (e) {
           const error = e instanceof Error ? e.message : String(e);
           d.log.warn(`skin pack install failed: ${error}`);
           return { ok: false as const, error };
+        } finally {
+          if (tempDir !== null) {
+            try {
+              fs.rmSync(tempDir, { recursive: true, force: true });
+            } catch {
+              /* 临时目录删不掉不影响安装结果 */
+            }
+          }
         }
       },
       "skins:delete": ({ id }) => {

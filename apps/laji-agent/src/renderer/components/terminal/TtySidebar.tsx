@@ -12,7 +12,7 @@
 
 import { Fragment, useCallback, useMemo, useState, type ComponentProps, type MouseEvent } from "react";
 import type { RunListEntry } from "@laji/client-core/shared/run-list";
-import { sameWorkspace } from "../../../shared/run-list";
+import { isRunArchived, sameWorkspace } from "../../../shared/run-list";
 import { useT } from "../../i18n";
 import { ContextMenu, type ContextMenuItem } from "../ContextMenu";
 import { buildSpaceMenuItems, buildTaskMenuItems } from "../task-menu";
@@ -26,6 +26,8 @@ type SidebarProps = ComponentProps<typeof Sidebar>;
 const PREVIEW = 8;
 /** 其他工作区默认露出的会话行数（更克制，避免多工作区时列表洪泛）。 */
 const PREVIEW_OTHER = 4;
+/** 「已归档」分组在 expanded 里的 key（不是真实工作区路径）。 */
+const ARCHIVED_KEY = "\u0000archived";
 
 function age(ms: number): string {
   const s = Math.floor((Date.now() - ms) / 1000);
@@ -63,6 +65,12 @@ export function TtySidebar(props: SidebarProps) {
   const currentPath = props.workspace?.current?.path ?? null;
   const taskTitlesByPath = props.workspace?.taskTitlesByPath ?? {};
   const pinnedTaskIdsByPath = props.workspace?.pinnedTaskIdsByPath ?? {};
+  const archivedTaskIdsByPath = props.workspace?.archivedTaskIdsByPath ?? {};
+
+  const isTaskArchived = useCallback(
+    (run: RunListEntry): boolean => isRunArchived(run, archivedTaskIdsByPath),
+    [archivedTaskIdsByPath],
+  );
 
   const isTaskPinned = useCallback(
     (run: RunListEntry): boolean => {
@@ -88,6 +96,7 @@ export function TtySidebar(props: SidebarProps) {
           run,
           taskTitlesByPath,
           isPinned: isTaskPinned(run),
+          isArchived: isTaskArchived(run),
           onOpenEditorWindow: () => {
             void (async () => {
               await Promise.resolve(props.onOpenRun(run));
@@ -99,12 +108,13 @@ export function TtySidebar(props: SidebarProps) {
           },
           onRename: (label) => setRenameTask({ run, initialTitle: label }),
           onTogglePin: (pinned) => void Promise.resolve(props.onTogglePinTask(run, pinned)),
+          onToggleArchive: (archived) => void Promise.resolve(props.onToggleArchiveTask(run, archived)),
           onDismiss: () => props.onDismissRun(run),
           onShare: () => void Promise.resolve(props.onShareTask(run)),
         }),
       });
     },
-    [t, taskTitlesByPath, isTaskPinned, props],
+    [t, taskTitlesByPath, isTaskPinned, isTaskArchived, props],
   );
 
   /** 工作区分组行右键菜单（┌─/├─ 标题行）。 */
@@ -135,6 +145,8 @@ export function TtySidebar(props: SidebarProps) {
     const here: RunListEntry[] = [];
     const byRoot = new Map<string, RunListEntry[]>();
     for (const r of props.runs ?? []) {
+      // 归档会话离开普通分组，统一收到尾巴上的「archived」分组。
+      if (!r.isDraft && isTaskArchived(r)) continue;
       if (currentPath !== null && r.workspaceRoot === currentPath) {
         here.push(r);
         continue;
@@ -161,7 +173,16 @@ export function TtySidebar(props: SidebarProps) {
       .map(([path, list]) => ({ path, list }))
       .sort((a, b) => (b.list[0]?.createdAtMs ?? 0) - (a.list[0]?.createdAtMs ?? 0));
     return { here, groups };
-  }, [props.runs, currentPath, pinnedTaskIdsByPath]);
+  }, [props.runs, currentPath, pinnedTaskIdsByPath, isTaskArchived]);
+
+  /** 已归档会话：普通列表不显示，只在这里保留一行回滚入口。 */
+  const archived = useMemo(
+    () =>
+      (props.runs ?? [])
+        .filter((r) => !r.isDraft && isTaskArchived(r))
+        .sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0)),
+    [props.runs, isTaskArchived],
+  );
 
   const row = (run: RunListEntry) => (
     <div
@@ -270,6 +291,20 @@ export function TtySidebar(props: SidebarProps) {
             </Fragment>
           );
         })}
+        {archived.length > 0 ? (
+          <Fragment>
+            <div
+              className="tty-side__grp"
+              onClick={() => setExpanded((s) => ({ ...s, [ARCHIVED_KEY]: !s[ARCHIVED_KEY] }))}
+            >
+              <span className="tty-side__grp-t">
+                ├─ archived ({archived.length})
+              </span>
+              <span className="tty-side__fold">{expanded[ARCHIVED_KEY] ? "v" : "›"}</span>
+            </div>
+            {expanded[ARCHIVED_KEY] ? archived.map(row) : null}
+          </Fragment>
+        ) : null}
       </div>
       {/* 钉死的工作区入口：不用滚动即可打开新工作区目录 */}
       <div className="tty-side__cmd tty-side__open" onClick={() => props.onPickWorkspace()}>

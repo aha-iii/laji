@@ -311,6 +311,7 @@ export class EditorWindowManager {
     const toolDefaultsByPath: Record<string, { skills: string[]; connectors: string[]; experts: string[] }> = {};
     const taskTitlesByPath: Record<string, Record<string, string>> = {};
     const pinnedTaskIdsByPath: Record<string, string[]> = {};
+    const archivedTaskIdsByPath: Record<string, string[]> = {};
     for (const w of recent) {
       const sess = this.deps.store.session(w.path);
       toolDefaultsByPath[w.path] = workspaceToolDefaults(sess);
@@ -320,6 +321,9 @@ export class EditorWindowManager {
       if (sess?.pinnedTaskIds && sess.pinnedTaskIds.length > 0) {
         pinnedTaskIdsByPath[w.path] = [...sess.pinnedTaskIds];
       }
+      if (sess?.archivedTaskIds && sess.archivedTaskIds.length > 0) {
+        archivedTaskIdsByPath[w.path] = [...sess.archivedTaskIds];
+      }
     }
     return {
       current,
@@ -328,6 +332,7 @@ export class EditorWindowManager {
       toolDefaultsByPath,
       taskTitlesByPath,
       pinnedTaskIdsByPath,
+      archivedTaskIdsByPath,
     };
   }
 

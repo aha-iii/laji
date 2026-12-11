@@ -51,6 +51,8 @@ export interface WorkspaceSession {
   taskTitles?: Record<string, string>;
   /** Sidebar tasks the user pinned: session root run ids, shown above the rest of this workspace. */
   pinnedTaskIds?: string[];
+  /** Sidebar tasks the user archived: hidden from the list, reachable from the「已归档」group. */
+  archivedTaskIds?: string[];
 }
 
 /** Skills / MCP / experts selected in one task's composer; empty arrays mean explicitly cleared for that task. */
@@ -210,7 +212,8 @@ export function normalizeAppPersistedState(raw: unknown): AppPersistedState {
         defaultExperts: stringArrayField(s.defaultExperts),
         ...(taskToolDefaults ? { taskToolDefaults } : {}),
         ...(normalizeTaskTitlesMap(s.taskTitles) ? { taskTitles: normalizeTaskTitlesMap(s.taskTitles) } : {}),
-        ...(normalizePinnedTaskIds(s.pinnedTaskIds) ? { pinnedTaskIds: normalizePinnedTaskIds(s.pinnedTaskIds) } : {}),
+        ...(normalizeTaskIdList(s.pinnedTaskIds) ? { pinnedTaskIds: normalizeTaskIdList(s.pinnedTaskIds) } : {}),
+        ...(normalizeTaskIdList(s.archivedTaskIds) ? { archivedTaskIds: normalizeTaskIdList(s.archivedTaskIds) } : {}),
       };
     }
   }
@@ -545,7 +548,7 @@ export function removeTaskTitle(session: WorkspaceSession, taskId: string): Work
   return { ...session, taskTitles: Object.keys(map).length > 0 ? map : undefined };
 }
 
-function normalizePinnedTaskIds(raw: unknown): string[] | undefined {
+function normalizeTaskIdList(raw: unknown): string[] | undefined {
   if (!Array.isArray(raw)) return undefined;
   const out: string[] = [];
   for (const v of raw) {
@@ -568,4 +571,23 @@ export function removeTaskPinned(session: WorkspaceSession, taskId: string): Wor
   if (!session.pinnedTaskIds?.includes(taskId)) return session;
   const next = session.pinnedTaskIds.filter((id) => id !== taskId);
   return { ...session, pinnedTaskIds: next.length > 0 ? next : undefined };
+}
+
+/**
+ * 归档 / 取消归档一个 sidebar 会话。归档同时取消置顶：两个列表互斥，
+ * 否则「已归档」里还会顶着一个永远不会在列表里出现的置顶项。
+ */
+export function setTaskArchived(session: WorkspaceSession, taskId: string, archived: boolean): WorkspaceSession {
+  const list = session.archivedTaskIds ?? [];
+  if (archived === list.includes(taskId)) return session;
+  const next = archived ? [...list, taskId] : list.filter((id) => id !== taskId);
+  const withList: WorkspaceSession = { ...session, archivedTaskIds: next.length > 0 ? next : undefined };
+  return archived ? removeTaskPinned(withList, taskId) : withList;
+}
+
+/** Drop an archive mark when a sidebar task is dismissed. */
+export function removeTaskArchived(session: WorkspaceSession, taskId: string): WorkspaceSession {
+  if (!session.archivedTaskIds?.includes(taskId)) return session;
+  const next = session.archivedTaskIds.filter((id) => id !== taskId);
+  return { ...session, archivedTaskIds: next.length > 0 ? next : undefined };
 }

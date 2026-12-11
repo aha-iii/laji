@@ -197,10 +197,19 @@ export function FoodSidebar(props: SidebarProps) {
     }, 650);
   };
 
-  /** 计划任务行（scheduleJobId）与草稿行（isDraft）不上菜单架。 */
+  /** 计划任务行（scheduleJobId）、草稿行（isDraft）与已归档会话不上菜单架。 */
+  const archivedTaskIdsByPath = props.workspace?.archivedTaskIdsByPath;
   const visible = useMemo(
-    () => (props.runs ?? []).filter((r) => !r.scheduleJobId && !r.isDraft),
-    [props.runs],
+    () =>
+      (props.runs ?? []).filter(
+        (r) =>
+          !r.scheduleJobId &&
+          !r.isDraft &&
+          !Object.entries(archivedTaskIdsByPath ?? {}).some(
+            ([root, ids]) => sameRoot(root, r.workspaceRoot) && ids.includes(r.runId),
+          ),
+      ),
+    [props.runs, archivedTaskIdsByPath],
   );
 
   /** 分组：当前工作区 first，其余按各自最近一条会话的活跃时间排序。 */

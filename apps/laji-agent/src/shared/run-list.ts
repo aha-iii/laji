@@ -386,6 +386,22 @@ function normalizePath(p: string): string {
   return s;
 }
 
+/**
+ * 归档的会话不再出现在任何侧栏列表里。默认侧栏把它们收在「已归档」分组（那里用 run 对象自己判断），
+ * 其他皮肤只负责把它们挡在外面，免得同一会话在换皮肤后又冒回列表。
+ */
+export function isRunArchived(
+  run: { runId: string; workspaceRoot: string },
+  archivedByPath: Readonly<Record<string, readonly string[]>> | undefined,
+): boolean {
+  if (!archivedByPath) return false;
+  for (const [root, ids] of Object.entries(archivedByPath)) {
+    if (!sameWorkspace(root, run.workspaceRoot)) continue;
+    return ids.includes(run.runId);
+  }
+  return false;
+}
+
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
 const DAY_MS = 24 * HOUR_MS;
