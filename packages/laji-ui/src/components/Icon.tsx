@@ -4,6 +4,7 @@ export type IconName =
   | "shield"
   | "history"
   | "skill"
+  | "branch"
   | "plus"
   | "send"
   | "arrow-up"
@@ -171,6 +172,10 @@ const PATHS: Record<IconName, string> = {
   /** Subagents：Lucide git-fork 旋转 180°（原为两上一下汇聚，翻转后一上两下分叉，父→子语义）。 */
   subagents:
     "M12 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM18 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6 15v-2c0-.6.4-1 1-1h10c.6 0 1 .4 1 1v2M12 9v3",
+  /** Fork conversation：Lucide git-branch——一竖主干 + 上方节点引出一条弧分叉。
+   *  和 `subagents`（git-fork 翻转成的一上两下）刻意不同：那个是父子代理，这个是分叉会话，
+   *  小尺寸并排出现时不能长成同一个形状。 */
+  branch: "M6 3v12M18 6a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM18 9a9 9 0 0 1-9 9",
   /** Lucide bot：天线 + 方头 + 双眼，General 子代理 kind 徽标。 */
   bot: "M12 8V4H8M4 20v-8a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2M2 14h2M20 14h2M15 13v2M9 13v2",
   /** 专家角色 glyph：Lucide 原版 24 网格描边。 */
@@ -220,6 +225,12 @@ const PATHS: Record<IconName, string> = {
   /** 记忆「关」行：不读不写。 */
   ban: "M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM4.9 4.9l14.2 14.2",
   // Rendered by the ALT_GRID branch below (own grid / paint).
+  collapseAll: "",
+  expandAll: "",
+  locate: "",
+  vcsBranch: "",
+  vcsFolder: "",
+  vcsTag: "",
   newTask: "",
   autoTask: "",
   workshop: "",

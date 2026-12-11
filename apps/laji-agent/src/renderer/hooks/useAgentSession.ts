@@ -19,7 +19,7 @@ import { invoke, onHostMessage, post, whenBridgeReady } from "../bridge";
 import { useSendGate } from "./useSendGate";
 import { loadAttachmentPreview } from "../attachment-preview";
 import { useT } from "../i18n";
-import { savePasteAttachments } from "../paste-attach";
+import { savePasteAttachments, type AttachOrigin } from "../paste-attach";
 import { agentSessionReducer, initialAgentSessionState } from "../state/agent-session-frame";
 import { makeDraftId } from "../state/desktop";
 
@@ -367,9 +367,12 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     setFilePickerOpen(false);
   }, []);
 
-  const onPasteAttach = useCallback(async (files: File[]) => {
+  const onPasteAttach = useCallback(async (files: File[], origin: AttachOrigin = "paste", extraPaths?: string[]) => {
     if (!workspacePath) throw new Error(t("home.noWorkspace"));
-    const { paths, directories } = await savePasteAttachments(files);
+    const { paths, directories, failures } = await savePasteAttachments(files, extraPaths, origin);
+    // 多张里有一张读不到时，其余附件照常加上，失败的合成一句。
+    if (failures.length === 1) opts.onError(failures[0]!);
+    else if (failures.length > 1) opts.onError(failures.join("\n"));
     // 文件夹不是附件：直接开成工作区，主进程会把新的 workspace 帧推给两个窗口。
     const dropped = directories[0];
     if (dropped !== undefined) {
@@ -377,7 +380,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
       return [];
     }
     return paths;
-  }, [workspacePath, t]);
+  }, [workspacePath, t, opts.onError]);
 
   /** 缩略图按「当前工作区」读：路径是工作区相对的，切了工作区必须按新根重读，
    * 否则命中上一工作区的缓存或读不到文件（只剩「无法预览图片」）。 */

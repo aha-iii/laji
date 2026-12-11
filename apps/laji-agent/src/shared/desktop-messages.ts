@@ -1271,6 +1271,11 @@ export interface DesktopInvokeMap {
   "files:readBlob": { params: { path: string }; result: FileBlobPreview | null };
   /** Save pasted / dropped clipboard files into `.laji/paste/` or reuse in-workspace paths. */
   "files:savePaste": { params: { items: SavePasteItemInput[] }; result: SavePasteResult };
+  /**
+   * 字节也读不到时的最后一条路：直接取系统粘贴板上的位图落成 PNG（企业微信 / 微信拷出来的
+   * 截图只剩一个已删除的临时路径，但位图还在粘贴板上）。`null` = 粘贴板上没有位图。
+   */
+  "files:saveClipboardImage": { params: Record<string, never>; result: SavedPasteItem | null };
   /** 大文件的粘贴起点：主进程开临时文件，后续逐块追加，整个内容不进 IPC。 */
   "files:beginPasteUpload": { params: { name: string; mimeType: string }; result: { uploadId: string } };
   "files:appendPasteUpload": { params: { uploadId: string; dataBase64: string }; result: { receivedBytes: number } };
@@ -1547,11 +1552,25 @@ export interface DesktopInvokeMap {
   "window:focusAgent": { params: Record<string, never>; result: null };
   /** Workspace paths with a visible Editor window (embedded BrowserWindow or external workbench). */
   "editor:list": { params: Record<string, never>; result: { workspaces: string[] } };
-  /** Resolve a git worktree checkout for a session; null until worktree subagents are wired. */
+  /** Resolve a git worktree checkout for a session; null when the session shares the workspace. */
   "worktree:resolve": {
     params: { workspaceRoot: string; sessionRootRunId: string };
     result: { path: string | null };
   };
+  /**
+   * 为「从此处开分支 → 创建工作树」新开一个 checkout。
+   * 只对 git 仓库有效；非 git 工作区返回 `not_a_git_repo`，调用方退回共用工作空间。
+   */
+  "worktree:create": {
+    params: { workspaceRoot: string };
+    result: { ok: true; path: string } | { ok: false; reason: string };
+  };
+  /** 当前工作区能不能开工作树（git 仓库）。 */
+  "worktree:available": { params: { workspaceRoot: string }; result: boolean };
+  /** 分支会话首条消息落地后，把 worktree 绑到它的会话根 Run。 */
+  "worktree:bind": { params: { workspaceRoot: string; sessionRootRunId: string }; result: null };
+  /** 删除分支会话的 checkout（用户确认之后才调）。 */
+  "worktree:remove": { params: { path: string }; result: null };
   /** Open Editor in the session worktree checkout (requires `worktree:resolve`). */
   "worktree:openWindow": {
     params: { workspaceRoot: string; sessionRootRunId: string };
@@ -2428,6 +2447,7 @@ const SCHEMAS: Record<InvokeMethod, Schema> = {
   "files:write": { path: "string", content: "string" },
   "files:readBlob": { path: "string" },
   "files:savePaste": { items: "array" },
+  "files:saveClipboardImage": {},
   "files:beginPasteUpload": { name: "string", mimeType: "string" },
   "files:appendPasteUpload": { uploadId: "string", dataBase64: "string" },
   "files:finishPasteUpload": { uploadId: "string" },
@@ -2549,6 +2569,10 @@ const SCHEMAS: Record<InvokeMethod, Schema> = {
   "window:focusAgent": {},
   "editor:list": {},
   "worktree:resolve": { workspaceRoot: "string", sessionRootRunId: "string" },
+  "worktree:create": { workspaceRoot: "string" },
+  "worktree:available": { workspaceRoot: "string" },
+  "worktree:bind": { workspaceRoot: "string", sessionRootRunId: "string" },
+  "worktree:remove": { path: "string" },
   "worktree:openWindow": { workspaceRoot: "string", sessionRootRunId: "string" },
   "skills:list": {},
   "skills:market": { refresh: "boolean?" },

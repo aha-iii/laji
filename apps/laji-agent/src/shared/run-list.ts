@@ -28,6 +28,8 @@ export interface RunListEntry extends HistoryRun {
   isDraft?: boolean;
   /** Set when run was created by a scheduled job; v1 hidden from workspace sidebar. */
   scheduleJobId?: string | null;
+  /** 非空 = 这条会话是 fork 出来的副本，值为源会话的锚点 run id（侧栏据此标「分叉」）。 */
+  forkFromRunId?: string | null;
 }
 
 /** Automated-task runs stay off the workspace task tree until product opts in (see scheduled-tasks spec). */
@@ -202,6 +204,7 @@ export function sessionTaskRuns(runs: readonly RunListEntry[]): RunListEntry[] {
       status: active?.status ?? latest.status,
       latestRunId: latest.runId,
       turnCount: members.length > 1 ? members.length : undefined,
+      forkFromRunId: titleRow.forkFromRunId ?? anchor.forkFromRunId ?? null,
     });
   }
 
@@ -320,6 +323,7 @@ export function toRunListEntry(r: RunSummaryProto): RunListEntry {
     modelId: modelLabelFromProto(r.model),
     subagent: isSubagentKind(r.kind),
     workspaceRoot: r.workspace_root,
+    forkFromRunId: r.fork_from_run_id || null,
     ...(r.schedule_job_id?.trim() ? { scheduleJobId: r.schedule_job_id.trim() } : {}),
   };
 }

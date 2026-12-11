@@ -190,6 +190,10 @@ message CreateRunRequest {
   bool reject_when_no_slot = 16;
   // 记忆档位；0 = INHERIT（跟随 config.toml `[memory]`）。
   MemoryPolicy memory_policy = 17;
+  // 非空 = 从该 Run **分叉出一条新会话**：继承它的对话历史作上下文前缀（同
+  // `parent_run_id` 的续聊语义），但本 Run 自己就是会话根——`parent_run_id` 留空。
+  // 两者同时非空时：`parent_run_id` 决定挂树，本字段只提供历史。
+  string fork_from_run_id = 18;
 }
 
 message CreateRunResponse {
@@ -260,6 +264,8 @@ message RunSummary {
   string schedule_job_id = 15;
   // 创建时生效的沙箱策略（已解析，不为 UNSPECIFIED 时仍可能为 WORKSPACE_SCOPED 默认值）。
   SandboxPolicy sandbox_policy = 16;
+  // 非空 = 这条 run 是 fork 出来的副本，值为被复制的源 run id（客户端据此标出「分叉」）。
+  string fork_from_run_id = 17;
 }
 
 message GetRunResponse {
@@ -490,6 +496,21 @@ message DeleteSessionResponse {
   repeated string deleted_run_ids = 1;
 }
 
+// 分叉会话：把整条会话（runs / 事件 / 消息）复制成一条新会话，两条此后互不影响。
+// 源会话原样不动；新会话根的 fork_from_run_id 指向源会话根。
+message ForkSessionRequest {
+  // 会话内任意一轮的 run id；服务端据此定位整条会话。
+  string run_id = 1;
+  // 复制出来的会话落在哪个工作区；空 = 沿用源会话的工作区。
+  // 工作树分叉时填新 checkout 目录，两条会话的文件才真正分开。
+  string workspace_root = 2;
+}
+
+message ForkSessionResponse {
+  // 新会话的根 run id（侧栏的一条新会话）。
+  string run_id = 1;
+}
+
 // 手动启动排队中的 Run（CreateRunRequest.start_held=true 或并发排队）。
 // run 不在队列 → NOT_FOUND；并发名额已满 → FAILED_PRECONDITION。
 message StartRunRequest {
@@ -589,4 +610,6 @@ service AgentSession {
   rpc GetCompactionArchive(GetCompactionArchiveRequest) returns (GetCompactionArchiveResponse);
   // 永久删除 sidebar 会话及其 parent_run_id 子树；NOT_FOUND 当 session_root_run_id 不存在。
   rpc DeleteSession(DeleteSessionRequest) returns (DeleteSessionResponse);
+  // 分叉会话：复制整条会话到新 id，返回新会话根；源会话不变。
+  rpc ForkSession(ForkSessionRequest) returns (ForkSessionResponse);
 }

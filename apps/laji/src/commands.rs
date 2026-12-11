@@ -173,6 +173,8 @@ impl Session {
                 // CLI 无排队 UI；并发满时 daemon 自动入队，终态自动放行。
                 start_held: false,
                 reject_when_no_slot: false,
+                // CLI 没有分叉入口；空 = 普通新会话。
+                fork_from_run_id: String::new(),
             })
             .await?
             .into_inner();

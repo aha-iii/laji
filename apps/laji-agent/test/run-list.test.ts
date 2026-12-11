@@ -71,6 +71,14 @@ describe("toRunListEntry", () => {
     expect(toRunListEntry(summary({ approval_mode: "APPROVAL_MODE_PLAN" })).mode).toBe("plan");
   });
 
+  it("keeps the fork source so the sidebar can mark a copied session", () => {
+    const forked = toRunListEntry(summary({ run_id: "copy", fork_from_run_id: "src" }));
+    expect(forked.forkFromRunId).toBe("src");
+    expect(toRunListEntry(summary({ run_id: "plain" })).forkFromRunId).toBeNull();
+    const [row] = sessionTaskRuns([forked]);
+    expect(row?.forkFromRunId).toBe("src");
+  });
+
   it("flags sub-agent runs so the task list can exclude them", () => {
     expect(toRunListEntry(summary({ kind: "RUN_KIND_SUBAGENT" })).subagent).toBe(true);
     expect(rootRuns([toRunListEntry(summary({ kind: "RUN_KIND_SUBAGENT" })), toRunListEntry(summary({ run_id: "root" }))]).map((r) => r.runId)).toEqual(["root"]);

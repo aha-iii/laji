@@ -115,6 +115,10 @@ pub struct RunRecord {
     /// `kind == Subagent` 时指向父 Run，但不继承历史。
     #[serde(default)]
     pub parent_run_id: Option<String>,
+    /// 分叉来源：本 Run 是会话根（侧栏一条独立会话），但上下文历史取自该 Run。
+    /// 与 `parent_run_id` 的区别：那个是「同一会话的下一轮」，这个是「另一条会话的开端」。
+    #[serde(default)]
+    pub fork_from_run_id: Option<String>,
     #[serde(default)]
     pub approval_mode: ApprovalMode,
     /// CreateRun 锁定的沙箱策略；旧行缺字段 = 未指定 → 工作区沙箱。

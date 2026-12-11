@@ -12,6 +12,7 @@ import { openPathInBrowser } from "./open-in-browser";
 import { ChatWebPreview } from "./chat-web-preview";
 import { daemonConfigPath } from "./mcp-config-file";
 import { openSnippet } from "./snippet-open";
+import { bindSessionWorktree, canCreateSessionWorktree, createSessionWorktree, removeSessionWorktree, resolveSessionWorktree } from "./session-worktree";
 import { parseScheduledJobsFile } from "../shared/scheduled-jobs";
 import { reconcileScheduledJobFires } from "./scheduled-jobs-reconcile";
 
@@ -140,6 +141,7 @@ import type { UsageReport, UsageRowView } from "../shared/usage";
 import { emptyRow } from "../shared/usage";
 import type { DesktopDaemon } from "./daemon";
 import type { WorkspaceFiles } from "./files";
+import { readClipboardImage } from "./clipboard-image";
 import type { McpConfigFile } from "./mcp-config-file";
 import type { ModelConfigFile } from "./model-config-file";
 import { McpCustomStore } from "./mcp-custom-store";
@@ -550,6 +552,7 @@ const FILE_WRITE_METHODS: ReadonlySet<string> = new Set([
   "files:write",
   "files:create",
   "files:savePaste",
+  "files:saveClipboardImage",
   "files:finishPasteUpload",
   "files:abortPasteUpload",
 ]);
@@ -760,10 +763,10 @@ export class IpcHub {
    * Switch the visible workspace to `p`. Background runs in other workspaces keep
    * streaming; re-opening the current workspace only bumps `lastOpenedMs`.
    */
-  openWorkspace(p: string): boolean {
+  openWorkspace(p: string, name?: string): boolean {
     const before = this.deps.store.currentWorkspace?.path ?? null;
     if (before !== p) {
-      if (!this.deps.controller.setWorkspace(p, workspaceName(p))) return false;
+      if (!this.deps.controller.setWorkspace(p, name ?? workspaceName(p))) return false;
     }
     this.deps.store.openWorkspace(p);
     const kept = this.deps.store.recentWorkspaces.some((r) => r.path === p);
@@ -974,6 +977,18 @@ export class IpcHub {
     const root = this.deps.store.currentWorkspace?.path;
     if (!root) throw new Error("no workspace selected");
     return root;
+  }
+
+  /** 渲染层的图片字节读不到时，直接问系统粘贴板要位图（企业微信截图的临时文件常常已经没了）。 */
+  private async saveClipboardImage(): Promise<InvokeResult<"files:saveClipboardImage">> {
+    const image = await readClipboardImage();
+    if (image === null) throw new Error("clipboard has no readable image data");
+    const saved = await this.deps.files.saveClipboardImage(this.requireWorkspace(), image.bytes, {
+      name: image.fileName,
+      mimeType: image.mimeType,
+    });
+    if (saved === null) throw new Error("clipboard image is empty or bigger than the attachment limit");
+    return saved;
   }
 
   /**
@@ -1405,6 +1420,7 @@ export class IpcHub {
       "files:write": ({ path: p, content }) => d.files.write(this.requireWorkspace(), p, content),
       "files:readBlob": ({ path: p }) => d.files.readBlob(this.requireWorkspace(), p),
       "files:savePaste": ({ items }) => d.files.savePaste(this.requireWorkspace(), items),
+      "files:saveClipboardImage": () => this.saveClipboardImage(),
       "files:beginPasteUpload": ({ name, mimeType }) => d.files.beginPasteUpload(this.requireWorkspace(), { name, mimeType }),
       "files:appendPasteUpload": ({ uploadId, dataBase64 }) => d.files.appendPasteUpload(uploadId, dataBase64),
       "files:finishPasteUpload": ({ uploadId }) => d.files.finishPasteUpload(this.requireWorkspace(), uploadId),
@@ -2093,9 +2109,30 @@ export class IpcHub {
         this.focusAgentWindow();
         return null;
       },
-      "worktree:resolve": async () => ({ path: null }),
-      "worktree:openWindow": async () => {
-        throw new Error("worktree_not_enabled");
+      "worktree:resolve": async ({ sessionRootRunId }) => ({
+        path: await resolveSessionWorktree(d.appInfo().userDataDir, sessionRootRunId),
+      }),
+      "worktree:available": ({ workspaceRoot }) => canCreateSessionWorktree(workspaceRoot),
+      "worktree:create": async ({ workspaceRoot }) => {
+        const created = await createSessionWorktree({
+          repoRoot: workspaceRoot,
+          userDataDir: d.appInfo().userDataDir,
+        });
+        return created.ok ? { ok: true, path: created.record.path } : { ok: false, reason: created.reason };
+      },
+      "worktree:bind": async ({ workspaceRoot, sessionRootRunId }) => {
+        await bindSessionWorktree(d.appInfo().userDataDir, workspaceRoot, sessionRootRunId);
+        return null;
+      },
+      "worktree:remove": async ({ path }) => {
+        await removeSessionWorktree(d.appInfo().userDataDir, path);
+        return null;
+      },
+      "worktree:openWindow": async ({ sessionRootRunId }) => {
+        const path = await resolveSessionWorktree(d.appInfo().userDataDir, sessionRootRunId);
+        if (path === null) throw new Error("worktree_not_found");
+        await this.openEditorWorkspace(path);
+        return null;
       },
       /**
        * 工作台生字：一次 chat/completions 往返，整段返回，不做流式。

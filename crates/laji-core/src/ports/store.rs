@@ -85,6 +85,18 @@ pub trait SessionStore: Send + Sync {
     /// 应用 `migrations/` 中的 DDL；daemon 启动时调用一次。
     fn migrate(&self) -> AgentResult<()>;
     fn create_run(&self, run: &RunRecord) -> AgentResult<()>;
+
+    /// 分叉会话：复制整条会话到新 id（runs / run_events / run_messages），返回新会话根。
+    /// 不支持复制的实现保持默认报错，调用方据此退回「只带上下文」的老分叉。
+    fn fork_session(
+        &self,
+        _anchor_run_id: &str,
+        _target_workspace_root: Option<&str>,
+    ) -> AgentResult<String> {
+        Err(crate::AgentError::Other(
+            "fork_session is not supported by this store".to_string(),
+        ))
+    }
     fn update_run_status(&self, run_id: &str, status: RunStatus) -> AgentResult<()>;
     /// 覆盖 `runs.todos_json`（整份替换）。
     fn update_run_todos(&self, run_id: &str, todos: &[TodoItem]) -> AgentResult<()>;

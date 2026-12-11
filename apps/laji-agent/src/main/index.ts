@@ -750,6 +750,7 @@ async function main(): Promise<void> {
     post: (msg) => hubRef?.postSession(msg),
     postTo: (editorId, msg) => hubRef?.postSessionTo(editorId, msg),
     pushDesktop: (ev) => hubRef?.pushDesktop(ev),
+    switchWorkspace: (p, name) => hubRef?.openWorkspace(p, name) ?? false,
     desktopSettings: () => store.settings,
     notify: (title, body) => {
       const w = window();

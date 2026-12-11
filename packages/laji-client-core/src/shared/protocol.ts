@@ -311,6 +311,8 @@ export interface CreateRunRequestProto {
   budget: RunBudgetProto;
   model: ModelSpecProto;
   parent_run_id: string;
+  /** 非空 = 以该 Run 的对话历史作为上下文，但本 Run 仍是会话根（分叉）。 */
+  fork_from_run_id?: string;
   approval_mode: ApprovalModeProto;
   /** Non-empty = only expose tools from these MCP server names; empty = agent picks from all connected MCP. */
   mcp_servers?: string[];
@@ -372,6 +374,8 @@ export interface RunSummaryProto {
   kind?: RunKindProto;
   schedule_job_id?: string;
   sandbox_policy?: SandboxPolicyProto;
+  /** Non-empty = this run is a fork copy; value is the source run id it was copied from. */
+  fork_from_run_id?: string;
 }
 
 export interface ListRunsRequestProto {
@@ -392,6 +396,18 @@ export interface DeleteSessionRequestProto {
 
 export interface DeleteSessionResponseProto {
   deleted_run_ids: string[];
+}
+
+export interface ForkSessionRequestProto {
+  /** 会话内任意一轮的 run id；服务端据此定位整条会话。 */
+  run_id: string;
+  /** 复制出的会话落在哪个工作区；缺省 = 沿用源会话的工作区。 */
+  workspace_root?: string;
+}
+
+export interface ForkSessionResponseProto {
+  /** 新会话的根 run id。 */
+  run_id: string;
 }
 
 export interface StartRunRequestProto {

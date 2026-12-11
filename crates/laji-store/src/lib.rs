@@ -86,6 +86,10 @@ pub const MIGRATIONS: &[(i64, &str)] = &[
         22,
         include_str!("../../../migrations/023_session_summary_soft_run_ref.sql"),
     ),
+    (
+        23,
+        include_str!("../../../migrations/024_run_fork_from.sql"),
+    ),
 ];
 
 /// `index.db`（代码索引）有序迁移列表；版本号与 `state.db` 独立计数。
@@ -129,7 +133,7 @@ pub fn run_migrations(conn: &mut Connection, migrations: &[(i64, &str)]) -> Agen
     Ok(())
 }
 
-const RUN_COLUMNS: &str = "run_id, workspace_root, user_prompt, mode, status, created_at_ms, updated_at_ms, budget_json, model_json, parent_run_id, approval_mode, kind, todos_json, preset, tool_surface, expert, schedule_job_id, sandbox_policy";
+const RUN_COLUMNS: &str = "run_id, workspace_root, user_prompt, mode, status, created_at_ms, updated_at_ms, budget_json, model_json, parent_run_id, approval_mode, kind, todos_json, preset, tool_surface, expert, schedule_job_id, sandbox_policy, fork_from_run_id";
 
 pub struct SqliteStore {
     conn: Mutex<Connection>,
@@ -625,7 +629,7 @@ impl SessionStore for SqliteStore {
         };
         let conn = self.lock()?;
         conn.execute(
-            &format!("INSERT INTO runs ({RUN_COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18)"),
+            &format!("INSERT INTO runs ({RUN_COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19)"),
             params![
                 run.run_id,
                 run.workspace_root.to_string_lossy(),
@@ -645,10 +649,114 @@ impl SessionStore for SqliteStore {
                 run.expert.as_str(),
                 run.schedule_job_id.as_deref().unwrap_or(""),
                 run.sandbox_policy as i32,
+                run.fork_from_run_id,
             ],
         )
         .map_err(store_err)?;
         Ok(())
+    }
+
+    /// 分叉会话：把 `anchor_run_id` 所在的整条会话复制成一条新会话。
+    ///
+    /// runs / run_events / run_messages 一起复制，新链每一轮拿到新 run_id、parent 按映射重写；
+    /// 新链根的 `fork_from_run_id` 指向源会话根，留着以后回溯。子 agent 的 run 不复制。
+    fn fork_session(
+        &self,
+        anchor_run_id: &str,
+        target_workspace_root: Option<&str>,
+    ) -> AgentResult<String> {
+        let anchor = self.get_run(anchor_run_id)?;
+        // 源会话在哪个工作区查历史链；复制出来的行落在 target（工作树分叉时是新 checkout）。
+        let source_workspace = anchor.workspace_root.to_string_lossy().to_string();
+        let workspace = target_workspace_root
+            .map(str::to_string)
+            .unwrap_or_else(|| source_workspace.clone());
+        let root_id = laji_core::session_digest::resolve_session_root(
+            anchor_run_id,
+            self as &dyn SessionStore,
+        )?;
+        let ids = self.list_session_run_ids(&source_workspace, &root_id)?;
+        let mut records = Vec::with_capacity(ids.len());
+        for id in ids {
+            match self.get_run(&id) {
+                Ok(r) => records.push(r),
+                Err(AgentError::RunNotFound(_)) => continue,
+                Err(e) => return Err(e),
+            }
+        }
+        records.retain(|r| r.kind != RunKind::Subagent);
+        records.sort_by_key(|r| r.created_at_ms);
+        let mut remap: std::collections::HashMap<String, String> =
+            std::collections::HashMap::with_capacity(records.len());
+        for r in &records {
+            remap.insert(r.run_id.clone(), uuid::Uuid::new_v4().to_string());
+        }
+        let new_root = remap
+            .get(&root_id)
+            .cloned()
+            .ok_or_else(|| AgentError::RunNotFound(root_id.clone()))?;
+        let now = chrono::Utc::now().timestamp_millis();
+        // 整段历史平移到此刻：侧栏按「组内最新一轮」的时间排序与显示，
+        // 所以对齐最后一轮——历史全部回到过去，会话本身显示「刚刚」。
+        // 照抄源时间会让刚分叉出来的会话沉到十天前、日期显示成源会话那一天。
+        // 整体平移（而不是只改某一轮）保留轮次之间的间隔，时间线里的耗时才对得上。
+        let last_created = records.last().map(|r| r.created_at_ms).unwrap_or(now);
+        let delta = now - last_created;
+        let mut conn = self.lock()?;
+        let tx = conn.transaction().map_err(store_err)?;
+        for r in &records {
+            let new_id = remap[&r.run_id].as_str();
+            let parent = r
+                .parent_run_id
+                .as_ref()
+                .and_then(|p| remap.get(p))
+                .map(|s| s.to_string());
+            let fork_from = if r.run_id == root_id { Some(root_id.clone()) } else { None };
+            let budget_json = serde_json::to_string(&r.budget).map_err(store_err)?;
+            let model_json = serde_json::to_string(&r.model).map_err(store_err)?;
+            let todos_json = if r.todos.is_empty() {
+                None
+            } else {
+                Some(serde_json::to_string(&r.todos).map_err(store_err)?)
+            };
+            tx.execute(
+                &format!("INSERT INTO runs ({RUN_COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19)"),
+                params![
+                    new_id,
+                    workspace.as_str(),
+                    r.user_prompt,
+                    r.mode,
+                    r.status as i32,
+                    r.created_at_ms + delta,
+                    r.updated_at_ms + delta,
+                    budget_json,
+                    model_json,
+                    parent,
+                    r.approval_mode as i32,
+                    r.kind as i32,
+                    todos_json,
+                    r.preset.as_deref().unwrap_or(""),
+                    r.tool_surface.resolve() as i32,
+                    r.expert.as_str(),
+                    r.schedule_job_id.as_deref().unwrap_or(""),
+                    r.sandbox_policy as i32,
+                    fork_from,
+                ],
+            )
+            .map_err(store_err)?;
+            tx.execute(
+                "INSERT INTO run_events (run_id, event_seq, timestamp_ms, payload_json) SELECT ?1, event_seq, timestamp_ms + ?3, payload_json FROM run_events WHERE run_id = ?2",
+                params![new_id, r.run_id, delta],
+            )
+            .map_err(store_err)?;
+            tx.execute(
+                "INSERT INTO run_messages (run_id, msg_index, role, content_json) SELECT ?1, msg_index, role, content_json FROM run_messages WHERE run_id = ?2",
+                params![new_id, r.run_id],
+            )
+            .map_err(store_err)?;
+        }
+        tx.commit().map_err(store_err)?;
+        Ok(new_root)
     }
 
     fn update_run_todos(&self, run_id: &str, todos: &[TodoItem]) -> AgentResult<()> {
@@ -786,6 +894,9 @@ impl SessionStore for SqliteStore {
         // 「更早的会话取不回来」不是它该有的状态。
         // 再递归收进这些会话的全部轮次与子代理分支；UNION（非 UNION ALL）兼作环保护。
         // `idx_runs_parent` 支撑递归那一步。
+        // 窗口按「会话里最新一轮」而不是根 run 的时间排名：长会话与分叉出来的会话
+        // 根可能很旧，只看根会把「刚刚还在聊的会话」连同它的新轮次一起挤出侧栏
+        // （表现为最近里完全看不到）。
         // `run_id` 作为并列 tiebreaker，让同毫秒创建的会话有确定顺序。
         let kind_clause = if include_subagents {
             String::new()
@@ -807,23 +918,31 @@ impl SessionStore for SqliteStore {
             )
         } else {
             format!(
-                "WITH RECURSIVE seeds(run_id) AS (
-                     SELECT ranked.run_id FROM (
-                         SELECT run_id,
+                "WITH RECURSIVE roots(run_id, workspace_root) AS (
+                     SELECT run_id, workspace_root FROM runs WHERE parent_run_id IS NULL
+                 ), tree(root_id, run_id) AS (
+                     SELECT run_id, run_id FROM roots
+                     UNION
+                     SELECT t.root_id, r.run_id FROM runs r JOIN tree t ON r.parent_run_id = t.run_id
+                 ), activity(root_id, latest_at_ms) AS (
+                     SELECT t.root_id, MAX(run.created_at_ms)
+                       FROM tree t JOIN runs run ON run.run_id = t.run_id
+                      GROUP BY t.root_id
+                 ), picked(root_id) AS (
+                     SELECT ranked.root_id FROM (
+                         SELECT a.root_id,
                                 ROW_NUMBER() OVER (
-                                    PARTITION BY workspace_root
-                                    ORDER BY created_at_ms DESC, run_id DESC
+                                    PARTITION BY roots.workspace_root
+                                    ORDER BY a.latest_at_ms DESC, a.root_id DESC
                                 ) AS rn
-                         FROM runs WHERE parent_run_id IS NULL
+                           FROM activity a JOIN roots ON roots.run_id = a.root_id
                      ) AS ranked
                      WHERE ranked.rn <= ?1
-                 ), tree(run_id) AS (
-                     SELECT run_id FROM seeds
-                     UNION
-                     SELECT r.run_id FROM runs r JOIN tree t ON r.parent_run_id = t.run_id
                  )
-                 SELECT {RUN_COLUMNS} FROM runs WHERE run_id IN (SELECT run_id FROM tree) {kind_clause}
-                 ORDER BY created_at_ms DESC"
+                 SELECT {RUN_COLUMNS} FROM runs
+                  WHERE run_id IN (SELECT t.run_id FROM tree t JOIN picked p ON p.root_id = t.root_id)
+                  {kind_clause}
+                  ORDER BY created_at_ms DESC"
             )
         };
         let mut stmt = conn.prepare(&sql).map_err(store_err)?;
@@ -1637,6 +1756,7 @@ fn map_run_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<RunRecord> {
     let expert: String = row.get(15)?;
     let schedule_job_raw: String = row.get(16)?;
     let sandbox_i: i32 = row.get(17)?;
+    let fork_from: Option<String> = row.get(18)?;
     Ok(RunRecord {
         run_id: row.get(0)?,
         workspace_root: row.get::<_, String>(1)?.into(),
@@ -1666,6 +1786,7 @@ fn map_run_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<RunRecord> {
             Some(schedule_job_raw)
         },
         sandbox_policy: laji_core::SandboxPolicy::from_i32(sandbox_i).unwrap_or_default(),
+        fork_from_run_id: fork_from,
     })
 }
 
@@ -1705,6 +1826,7 @@ mod tests {
             budget: RunBudget::default(),
             model: ModelConfig::direct("openai_compatible", "gpt-4o-mini", ""),
             parent_run_id: parent.map(str::to_string),
+            fork_from_run_id: None,
             approval_mode: ApprovalMode::Auto,
             kind: RunKind::Root,
             todos: Vec::new(),
@@ -1714,6 +1836,86 @@ mod tests {
             schedule_job_id: None,
             sandbox_policy: laji_core::SandboxPolicy::Unspecified,
         }
+    }
+
+    #[test]
+    fn fork_session_copies_the_whole_conversation_into_new_ids() {
+        use laji_core::ChatMessage;
+        let store = SqliteStore::open_in_memory().unwrap();
+        store.migrate().unwrap();
+        let mut root_run = run("root", None);
+        root_run.created_at_ms = 1_000;
+        store.create_run(&root_run).unwrap();
+        let mut follow = run("follow", Some("root"));
+        // 第二轮比第一轮晓 18m15s：平移后这个间隔必须留着。
+        follow.created_at_ms = 1_000 + 1_118_000;
+        store.create_run(&follow).unwrap();
+        store
+            .append_event(&StoredRunEvent {
+                run_id: "root".into(),
+                event_seq: 1,
+                timestamp_ms: 2,
+                payload_json: "{\"kind\":\"assistant_delta\"}".into(),
+            })
+            .unwrap();
+        store
+            .replace_messages(
+                "root",
+                &[ChatMessage::user("hi"), ChatMessage::assistant("yo")],
+            )
+            .unwrap();
+
+        let started = chrono::Utc::now().timestamp_millis();
+        let new_root = store.fork_session("follow", None).unwrap();
+        assert_ne!(new_root, "root");
+
+        let copied = store.get_run(&new_root).unwrap();
+        assert!(copied.parent_run_id.is_none());
+        assert_eq!(copied.fork_from_run_id.as_deref(), Some("root"));
+        // 两轮都复制，事件与消息跟着走。
+        let ws = copied.workspace_root.to_string_lossy().to_string();
+        let copied_turns: Vec<_> = store
+            .list_session_run_ids(&ws, &new_root)
+            .unwrap()
+            .into_iter()
+            .map(|id| store.get_run(&id).unwrap())
+            .collect();
+        // 最后一轮落在「刚刚」（侧栏按组内最新一轮排序与显示），
+        // 整段历史回到它前面，轮次间隔原样保留。
+        let last_turn = copied_turns.iter().max_by_key(|r| r.created_at_ms).unwrap();
+        assert!(
+            (last_turn.created_at_ms - started).abs() < 5_000,
+            "forked session should end at fork time, got {}",
+            last_turn.created_at_ms
+        );
+        assert!(
+            (started - copied.created_at_ms - 1_118_000).abs() < 5_000,
+            "turn spacing must survive the shift, root at {}",
+            copied.created_at_ms
+        );
+        assert_eq!(store.list_session_run_ids(&ws, &new_root).unwrap().len(), 2);
+        let copied_events = store.list_events(&new_root, 0).unwrap();
+        assert_eq!(copied_events.len(), 1);
+        // 事件时间跟着平移，时间线里的轮次间隔才不变。
+        assert!(
+            (copied_events[0].timestamp_ms - copied.created_at_ms).abs() < 5_000,
+            "event timestamps should shift with the session, got {}",
+            copied_events[0].timestamp_ms
+        );
+        assert_eq!(store.load_messages(&new_root).unwrap().len(), 2);
+        // 源会话一条不少。
+        assert_eq!(store.list_session_run_ids(&ws, "root").unwrap().len(), 2);
+        assert_eq!(store.load_messages("root").unwrap().len(), 2);
+
+        // 工作树分叉：复制出的行落在新目录，源会话仍在原目录。
+        let moved = store.fork_session("root", Some("/tmp/wt")).unwrap();
+        assert_eq!(
+            store.get_run(&moved).unwrap().workspace_root,
+            PathBuf::from("/tmp/wt")
+        );
+        assert_eq!(store.list_session_run_ids("/tmp/wt", &moved).unwrap().len(), 2);
+        assert_eq!(store.load_messages(&moved).unwrap().len(), 2);
+        assert!(store.list_session_run_ids(&ws, "root").unwrap().len() == 2);
     }
 
     #[test]
@@ -2111,6 +2313,36 @@ mod tests {
         assert_eq!(
             ids(&store.list_runs_by_session(1, false).unwrap()),
             vec!["a2", "b1"]
+        );
+    }
+
+    /// 回归锁：窗口按「会话里最新一轮」排名。分叉出来的会话根可能很旧，
+    /// 但刚刚还在聊——不能因为根老就被挤出侧栏（表现为最近里完全看不到）。
+    #[test]
+    fn list_runs_by_session_ranks_by_latest_turn_not_root() {
+        let ids = |v: &[RunRecord]| v.iter().map(|r| r.run_id.clone()).collect::<Vec<_>>();
+        let store = SqliteStore::open_in_memory().unwrap();
+        store.migrate().unwrap();
+
+        // 老会话：根很旧，但刚刚又聊了一轮。
+        let mut old_root = run("old0", None);
+        old_root.created_at_ms = 10;
+        store.create_run(&old_root).unwrap();
+        let mut old_tail = run("old1", Some("old0"));
+        old_tail.created_at_ms = 1_000;
+        store.create_run(&old_tail).unwrap();
+        // 新会话：根比老会话的根新，但整体已经沉了。
+        let mut fresh = run("fresh0", None);
+        fresh.created_at_ms = 500;
+        store.create_run(&fresh).unwrap();
+
+        assert_eq!(
+            ids(&store.list_runs_by_session(1, false).unwrap()),
+            vec!["old1", "old0"]
+        );
+        assert_eq!(
+            ids(&store.list_runs_by_session(2, false).unwrap()),
+            vec!["old1", "fresh0", "old0"]
         );
     }
 

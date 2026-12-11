@@ -18,6 +18,8 @@ export function buildTaskMenuItems(args: {
   taskTitlesByPath: Record<string, Record<string, string>>;
   isPinned: boolean;
   onOpenEditorWindow(): void;
+  /** 仅 fork 出来的会话行提供：跳到它复制自的源会话。 */
+  onOpenForkSource?(): void;
   onRename(label: string): void;
   onTogglePin(pinned: boolean): void;
   onDismiss(): void;
@@ -43,6 +45,18 @@ export function buildTaskMenuItems(args: {
       icon: "externalLaunch",
       onClick: args.onOpenEditorWindow,
     },
+    // fork 副本的菜单第一项就是「打开源会话」：它是这类会话最想做的跳转，
+    // 放在最上面才不用每次都在图标和菜单之间找。
+    ...(args.onOpenForkSource
+      ? [
+          {
+            id: "open-fork-source",
+            label: t("sidebar.tasks.menu.openForkSource"),
+            icon: "branch" as const,
+            onClick: args.onOpenForkSource,
+          },
+        ]
+      : []),
     {
       id: "rename",
       label: t("sidebar.tasks.menu.rename"),

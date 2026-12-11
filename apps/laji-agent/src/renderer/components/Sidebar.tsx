@@ -1,7 +1,7 @@
 // Left rail: spaces with nested tasks, primary nav, profile footer.
 // New tasks are created per space via the row "+" button. Space order is manual (drag).
 
-import { useCallback, useEffect, useMemo, useState, type DragEvent, type MouseEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent } from "react";
 import { flushSync } from "react-dom";
 
 import { AppLogo } from "@nerve-ext/webview/components/AppLogo";
@@ -16,6 +16,7 @@ import {
   type RunListEntry,
   buildWorkspaceTaskTree,
   relativeTime,
+  resolveSessionRoot,
   sameWorkspace,
   sessionTaskRuns,
   sidebarTaskTitle,
@@ -36,6 +37,28 @@ import { WorkspaceAddPopover } from "./WorkspaceAddPopover";
 const SPACE_TASKS_ANIM_MS = 260;
 /** 每个空间默认露几条会话；「查看更多」每次再加一批。 */
 const SPACE_SESSIONS_INITIAL = 3;
+
+/** 空间区页签：只换这一段列表的取数口径，空间树本身不动。 */
+type SpaceTab = "spaces" | "running" | "recent";
+
+const SPACE_TABS: readonly { key: SpaceTab; label: MessageKey }[] = [
+  { key: "spaces", label: "sidebar.spaces.tab.spaces" },
+  { key: "running", label: "sidebar.spaces.tab.running" },
+  { key: "recent", label: "sidebar.spaces.tab.recent" },
+];
+
+/** 「最近」铺满这么多条就够，再多回空间树里按空间翻。 */
+const SPACE_FLAT_LIMIT = 20;
+
+/** 还在跑、或等着她回话的会话算「运行中」。 */
+function isLiveSession(status: string): boolean {
+  return status === "executing" || status === "created" || status === "awaiting";
+}
+
+/** 扁平列表统一按最近活动倒序。 */
+function byRecentActivity(a: RunListEntry, b: RunListEntry): number {
+  return (b.latestActivityAtMs ?? b.createdAtMs) - (a.latestActivityAtMs ?? a.createdAtMs);
+}
 const SPACE_SESSIONS_BATCH = 10;
 
 /**
@@ -184,11 +207,55 @@ export function Sidebar(props: Props) {
   const [addMenu, setAddMenu] = useState<{ x: number; y: number; path: string; name: string } | null>(null);
   /** 每个空间当前露出的会话条数；缺省 = SPACE_SESSIONS_INITIAL。 */
   const [sessionLimitByPath, setSessionLimitByPath] = useState<Record<string, number>>({});
+  /** 空间区页签：空间 / 运行中 / 最近。 */
+  const [spaceTab, setSpaceTab] = useState<SpaceTab>("spaces");
   /** Paths whose task tree is collapsed (default: expanded when tasks exist). */
   const [collapsedSpaces, setCollapsedSpaces] = useState<Set<string>>(() => new Set());
   const [collapsingSpaces, setCollapsingSpaces] = useState<Set<string>>(() => new Set());
   const current = props.workspace?.current ?? null;
   const sessionRuns = useMemo(() => sessionTaskRuns(props.runs ?? []), [props.runs]);
+
+  /**
+   * fork 出来的会话行 → 它复制自哪个会话行。`forkFromRunId` 指向源会话里被 fork 的
+   * 那一轮，可能是中间轮次，所以要沿 parent 链解析回会话根才能对上侧栏那一行。
+   */
+  const forkSources = useMemo(() => {
+    const byId = new Map((props.runs ?? []).map((r) => [r.runId, r]));
+    const rows = new Map(sessionRuns.map((r) => [r.runId, r]));
+    const out = new Map<string, RunListEntry>();
+    for (const row of sessionRuns) {
+      const anchor = row.forkFromRunId;
+      if (!anchor) continue;
+      const base = byId.get(anchor);
+      const root = base ? resolveSessionRoot(base.runId, base.parentRunId, byId) : anchor;
+      const source = rows.get(root);
+      if (source && source.runId !== row.runId) out.set(row.runId, source);
+    }
+    return out;
+  }, [props.runs, sessionRuns]);
+
+  /** 行节点表：打开源会话后要把它滚进可视区 —— 只靠 activeRunId 高亮，人看不到落点在哪。 */
+  const rowRefs = useRef(new Map<string, HTMLLIElement>());
+
+  const revealRow = useCallback((runId: string) => {
+    const el = rowRefs.current.get(runId);
+    if (!el) return;
+    el.scrollIntoView({ block: "center", behavior: "smooth" });
+    el.classList.add("nd-row-reveal");
+    window.setTimeout(() => el.classList.remove("nd-row-reveal"), 1400);
+  }, []);
+
+  /**
+   * 打开 fork 的源会话：先切过去，等列表重绘完再滚动定位 —— 切换会触发一次
+   * history 刷新，立刻滚会滚在即将被替换的旧节点上。
+   */
+  const openForkSource = useCallback(
+    (source: RunListEntry) => {
+      void Promise.resolve(props.onOpenRun(source));
+      window.setTimeout(() => revealRow(source.runId), 120);
+    },
+    [props, revealRow],
+  );
   const pinnedTaskIdsByPath = props.workspace?.pinnedTaskIdsByPath ?? {};
   const isTaskPinned = useCallback(
     (run: RunListEntry): boolean => {
@@ -204,6 +271,17 @@ export function Sidebar(props: Props) {
     () => buildWorkspaceTaskTree(props.workspace?.recent ?? [], sessionRuns, pinnedTaskIdsByPath),
     [props.workspace?.recent, sessionRuns, pinnedTaskIdsByPath],
   );
+  /** 扁平页签的两份取数：运行中只留活的，「最近」全量按活动时间倒序。 */
+  const liveSessions = useMemo(
+    () => sessionRuns.filter((run) => !run.isDraft && isLiveSession(run.status)).sort(byRecentActivity),
+    [sessionRuns],
+  );
+  const recentSessions = useMemo(
+    () => sessionRuns.filter((run) => !run.isDraft).sort(byRecentActivity),
+    [sessionRuns],
+  );
+  const flatSessions = spaceTab === "running" ? liveSessions : recentSessions;
+
   useEffect(() => {
     void invoke("app:info", {}).then(
       (info) => setOsUser(info.osUser ?? ""),
@@ -220,6 +298,101 @@ export function Sidebar(props: Props) {
   const assistantNavActive = props.route === "main" && isSessionDraft(props.sessionView);
   const taskTitlesByPath = props.workspace?.taskTitlesByPath ?? {};
 
+  /** 会话行：空间树与扁平页签共用一套渲染。 */
+  const renderSessionRow = (run: RunListEntry) => {
+    const draft = run.isDraft === true;
+    const pinned = !draft && isTaskPinned(run);
+    const forkSource = run.forkFromRunId ? forkSources.get(run.runId) ?? null : null;
+    const running = !draft && isLiveSession(run.status);
+    return (
+      <li
+        key={run.runId}
+        ref={(el) => {
+          if (el) rowRefs.current.set(run.runId, el);
+          else rowRefs.current.delete(run.runId);
+        }}
+      >
+        <div
+          className={`nd-item nd-session-row ${run.runId === props.activeRunId ? "active" : ""} ${draft ? "draft" : ""} ${running ? "running" : ""} ${pinned ? "pinned" : ""}`}
+          role="button"
+          tabIndex={0}
+          title={run.prompt}
+          onContextMenu={(e) => void openContextMenu(e, { kind: "task", run })}
+          onClick={(e) => {
+            const el = e.target as HTMLElement;
+            if (el.closest(".nd-item-actions, button, a")) return;
+            props.onOpenRun(run);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              if ((e.target as HTMLElement).closest(".nd-item-actions, button")) return;
+              e.preventDefault();
+              props.onOpenRun(run);
+            }
+          }}
+        >
+          <span
+            className={`nd-dot ${draft ? "draft" : run.status}`}
+            aria-hidden
+            title={draft ? t("sidebar.tasks.draft") : run.status}
+          />
+          <span className="nd-item-title">
+            {pinned ? (
+              <span className="nd-pin-icon" title={t("sidebar.tasks.pinned")} aria-hidden>
+                <Icon name="bookmark" size={12} />
+              </span>
+            ) : null}
+            {run.forkFromRunId ? (
+              <button
+                type="button"
+                className="nd-fork-icon"
+                title={
+                  forkSource
+                    ? t("sidebar.tasks.forkedFrom", {
+                        title: sidebarTaskTitle(forkSource, taskTitlesByPath),
+                      })
+                    : t("sidebar.tasks.forked")
+                }
+                aria-label={t("sidebar.tasks.forked")}
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                }}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (forkSource) openForkSource(forkSource);
+                }}
+              >
+                <Icon name="branch" size={12} />
+              </button>
+            ) : null}
+            <span className="nd-item-title-text">{sidebarTaskTitle(run, taskTitlesByPath)}</span>
+          </span>
+          <span className="nd-item-meta">
+            {draft
+              ? t("sidebar.tasks.draftHint")
+              : formatRelative(t, run.latestActivityAtMs ?? run.createdAtMs, nowMs)}
+          </span>
+          <span className="nd-item-actions">
+            <button
+              type="button"
+              className="icon-btn nd-item-more"
+              title={t("sidebar.tasks.moreActions")}
+              aria-label={t("sidebar.tasks.moreActions")}
+              onMouseDown={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+              }}
+              onClick={(e) => openTaskMenu(e, run)}
+            >
+              <Icon name="ellipsis" size={18} />
+            </button>
+          </span>
+        </div>
+      </li>
+    );
+  };
+
   const taskMenuFor = useCallback(
     (run: RunListEntry): ContextMenuItem[] =>
       buildTaskMenuItems({
@@ -227,6 +400,9 @@ export function Sidebar(props: Props) {
         run,
         taskTitlesByPath,
         isPinned: isTaskPinned(run),
+        onOpenForkSource: forkSources.get(run.runId)
+          ? () => openForkSource(forkSources.get(run.runId)!)
+          : undefined,
         onOpenEditorWindow: () => {
           void (async () => {
             await Promise.resolve(props.onOpenRun(run));
@@ -243,7 +419,7 @@ export function Sidebar(props: Props) {
         onDismiss: () => props.onDismissRun(run),
         onShare: () => void Promise.resolve(props.onShareTask(run)),
       }),
-    [props, t, taskTitlesByPath, isTaskPinned],
+    [props, t, taskTitlesByPath, isTaskPinned, forkSources, openForkSource],
   );
 
   const openTaskMenu = useCallback(
@@ -464,8 +640,22 @@ export function Sidebar(props: Props) {
       </nav>
 
       <div className="nd-sidebar-scroll">
-        <div className="nd-section-head">
-          <span>{t("sidebar.spaces")}</span>
+        <div className="nd-section-head nd-space-tabs" role="tablist" aria-label={t("sidebar.spaces")}>
+          {SPACE_TABS.map((tab) => (
+            <button
+              key={tab.key}
+              type="button"
+              role="tab"
+              aria-selected={spaceTab === tab.key}
+              className={`nd-space-tab${spaceTab === tab.key ? " active" : ""}`}
+              onClick={() => setSpaceTab(tab.key)}
+            >
+              {t(tab.label)}
+              {tab.key === "running" && liveSessions.length > 0 ? (
+                <span className="nd-space-tab-count">{liveSessions.length}</span>
+              ) : null}
+            </button>
+          ))}
           <span className="spacer" />
           <button className="icon-btn" title={t("sidebar.spaces.add")} onClick={props.onPickWorkspace}>
             <Icon name="plus" size={16} />
@@ -476,6 +666,21 @@ export function Sidebar(props: Props) {
           <div className="nd-empty-hint">{t("sidebar.tasks.error", { detail: props.runsError })}</div>
         ) : props.runs === null ? (
           <div className="nd-empty-hint">{t("sidebar.tasks.loading")}</div>
+        ) : spaceTab !== "spaces" ? (
+          flatSessions.length === 0 ? (
+            <div className="nd-space-flat-empty">
+              <span className="nd-space-flat-empty-icon" aria-hidden>
+                <Icon name={spaceTab === "running" ? "refreshCw" : "history"} size={15} />
+              </span>
+              <span className="nd-space-flat-empty-text">
+                {t(spaceTab === "running" ? "sidebar.spaces.runningEmpty" : "sidebar.spaces.recentEmpty")}
+              </span>
+            </div>
+          ) : (
+            <ul className="nd-space-tasks nd-space-flat">
+              {flatSessions.slice(0, SPACE_FLAT_LIMIT).map(renderSessionRow)}
+            </ul>
+          )
         ) : spaceTree.length === 0 ? (
           <div className="nd-empty-hint">{t("sidebar.spaces.empty")}</div>
         ) : (
@@ -583,72 +788,7 @@ export function Sidebar(props: Props) {
                   <div className="nd-space-tasks-anim">
                     <div className="nd-space-tasks-inner">
                   <ul className="nd-space-tasks">
-                    {runs.map((run) => {
-                      const draft = run.isDraft === true;
-                      const pinned = !draft && isTaskPinned(run);
-                      const running =
-                        !draft &&
-                        (run.status === "executing" || run.status === "created" || run.status === "awaiting");
-                      return (
-                        <li key={run.runId}>
-                          <div
-                            className={`nd-item nd-session-row ${run.runId === props.activeRunId ? "active" : ""} ${draft ? "draft" : ""} ${running ? "running" : ""} ${pinned ? "pinned" : ""}`}
-                            role="button"
-                            tabIndex={0}
-                            title={run.prompt}
-                            onContextMenu={(e) => void openContextMenu(e, { kind: "task", run })}
-                            onClick={(e) => {
-                              const el = e.target as HTMLElement;
-                              if (el.closest(".nd-item-actions, button, a")) return;
-                              props.onOpenRun(run);
-                            }}
-                            onKeyDown={(e) => {
-                              if (e.key === "Enter" || e.key === " ") {
-                                if ((e.target as HTMLElement).closest(".nd-item-actions, button")) return;
-                                e.preventDefault();
-                                props.onOpenRun(run);
-                              }
-                            }}
-                          >
-                            <span
-                              className={`nd-dot ${draft ? "draft" : run.status}`}
-                              aria-hidden
-                              title={draft ? t("sidebar.tasks.draft") : run.status}
-                            />
-                            <span className="nd-item-title">
-                              {pinned ? (
-                                <span className="nd-pin-icon" title={t("sidebar.tasks.pinned")} aria-hidden>
-                                  <Icon name="bookmark" size={12} />
-                                </span>
-                              ) : null}
-                              <span className="nd-item-title-text">
-                                {sidebarTaskTitle(run, taskTitlesByPath)}
-                              </span>
-                            </span>
-                            <span className="nd-item-meta">
-                              {draft
-                                ? t("sidebar.tasks.draftHint")
-                                : formatRelative(t, run.latestActivityAtMs ?? run.createdAtMs, nowMs)}
-                            </span>
-                            <span className="nd-item-actions">
-                              <button
-                                type="button"
-                                className="icon-btn nd-item-more"
-                                title={t("sidebar.tasks.moreActions")}
-                                aria-label={t("sidebar.tasks.moreActions")}
-                                onMouseDown={(e) => {
-                                  e.preventDefault();
-                                  e.stopPropagation();
-                                }}
-                                onClick={(e) => openTaskMenu(e, run)}
-                              >
-                                <Icon name="ellipsis" size={18} />
-                              </button>
-                            </span>
-                          </div>
-                        </li>
-                      );
-                    })}
+                    {runs.map(renderSessionRow)}
                   </ul>
                   {hiddenSessions > 0 || canCollapseSessions ? (
                     <div className="nd-space-more-row">

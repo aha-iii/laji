@@ -127,6 +127,7 @@ import { gitHeadFileText, gitStatusShort, isGitRepo } from "./git-diff";
 import { markPlanFileStatus, planBuildPrompt, readPlanMarkdown, writePlanMarkdown } from "./plan-build";
 import { findReadableFilePath, resolveReadablePath } from "./files";
 import { ORPHAN_EVENTS_PER_RUN, detectSeqGap, runLastSeq } from "./session-projection";
+import { bindSessionWorktree, createSessionWorktree } from "./session-worktree";
 import { RunEventPostBuffer, type RunEventFlushMode } from "./run-event-post-buffer";
 import type { TimelineCacheStore } from "./timeline/timeline-cache";
 import { TimelineController } from "./timeline/timeline-controller";
@@ -156,6 +157,11 @@ export interface SessionHost {
    */
   postTo(editorId: number | undefined, msg: HostToWebview): void;
   pushDesktop(ev: DesktopEvent): void;
+  /**
+   * 桌面层切工作区：store 的 `currentWorkspace` 与渲染层一起换。
+   * 缺省时只能退到会话内部切，侧栏空间树与标题栏会停在原目录。
+   */
+  switchWorkspace?(path: string, name?: string): boolean;
   /** Full persisted preferences (SSOT: StateStore on disk + in-memory). */
   desktopSettings(): DesktopSettings;
   /** Native notification; implementations decide whether the window focus makes it redundant. */
@@ -470,6 +476,8 @@ export class DesktopSessionController {
   private readonly readerSessions = new Map<ReaderId, string>();
   /** 最近一次激活的会话根 —— 老路径（渲染端不自报身份）的默认读者会话。 */
   private activeSessionRootForDefer: string | null = null;
+  /** 点「分叉」后待生效的来源 Run：下一条消息以它为历史前缀，但作为新会话根。 */
+  private pendingForkFromRunId: string | null = null;
   /** Per-run reconnect/resume attempts after a stream error (cleared on clean end). */
   private readonly streamResumeAttempts = new Map<string, number>();
   /**
@@ -1091,6 +1099,10 @@ export class DesktopSessionController {
       case "newSession":
         this.newSession(msg.draftId);
         return;
+      case "forkRun":
+        this.log.info(`forkRun runId=${msg.runId} worktree=${msg.worktree === true}`);
+        void this.forkRun(msg.runId, { worktree: msg.worktree === true });
+        return;
       case "continueFrom":
         this.continueFrom(msg.runId);
         return;
@@ -1560,6 +1572,10 @@ export class DesktopSessionController {
         this.modelContexts.get(model.id) ?? (modelOnce ? undefined : this.modelContexts.get(this.modelId)),
       ),
       parent_run_id: parentRunId ?? "",
+      // 分叉：历史取自该 Run，但本次不挂到原会话（parent_run_id 仍空）。
+      ...(this.pendingForkFromRunId && this.activeSessionRootRunId === null
+        ? { fork_from_run_id: this.pendingForkFromRunId }
+        : {}),
       ...createRunFieldsFromComposer(mode, this.sandboxScope),
       // Composer 记忆档位随 Run 下发；缺省（inherit）由 daemon 跟随 config.toml 默认。
       memory_policy: memoryPolicyProtoFromUi(this.memoryPolicy),
@@ -1601,6 +1617,9 @@ export class DesktopSessionController {
       client = await this.daemon.ensureClient();
       const res = await client.createRun(req);
       runId = res.run_id;
+      const forkedFrom = this.pendingForkFromRunId;
+      this.pendingForkFromRunId = null;
+      if (forkedFrom !== null) this.bindForkWorktree(runId);
     } catch (e) {
       this.post({ type: "sending", active: false });
       const text = describeError(e);
@@ -1620,7 +1639,7 @@ export class DesktopSessionController {
       if (isDaemonTransportFailure(e)) {
         void this.daemon.handleTransportFailure(text);
       }
-      return;
+      return false;
     }
     this.post({ type: "sending", active: false });
 
@@ -4282,6 +4301,58 @@ export class DesktopSessionController {
     if (!this.workspaceRoot) return;
     this.timeline.openDraft(undefined, { parentRunId: runId });
     this.remember({ selectedSessionRootRunId: null, parentRunId: runId });
+  }
+
+  /**
+   * 从这一轮分叉：把整条会话复制成一条新会话（历史原样带过去），原会话一个字节不动。
+   * 侧栏立刻多出一条会话，点开就是完整历史，两条此后各聊各的。
+   *
+   * `worktree` 为真时先 `git worktree add` 出一个独立 checkout，复制出的会话落在新目录；
+   * 工作树开不出来时退回当前工作空间照样复制——用户要的是「开个分支」，不该被仓库状态卡住。
+   */
+  async forkRun(runId: string, opts: { worktree?: boolean } = {}): Promise<void> {
+    const current = this.workspaceRoot;
+    if (!current) return;
+    let target: { root: string; name: string } | null = null;
+    if (opts.worktree === true) {
+      const created = await createSessionWorktree({
+        repoRoot: current,
+        userDataDir: app.getPath("userData"),
+      });
+      if (created.ok) {
+        target = {
+          root: created.record.path,
+          name: `${this.workspaceName}${mainT(this.settings.locale, "fork.worktreeSuffix")}`,
+        };
+      } else {
+        this.notice("error", mainT(this.settings.locale, "notice.fork.worktreeFailed", { reason: created.reason }));
+      }
+    }
+    try {
+      const client = await this.daemon.ensureClient();
+      const copied = await client.forkSession(runId, target?.root ?? "");
+      if (!copied) throw new Error("fork_session returned no run id");
+      await this.openRunFromSidebar(copied, target?.root ?? current, target?.name ?? this.workspaceName);
+      // 映射要在工作区切过去之后再记，否则会把新会话绑到原目录。
+      if (target) this.bindForkWorktree(copied);
+      this.notice(
+        "info",
+        target
+          ? mainT(this.settings.locale, "notice.fork.worktreeReady", { path: target.root })
+          : mainT(this.settings.locale, "notice.fork.ready"),
+      );
+    } catch (e) {
+      this.notice("error", mainT(this.settings.locale, "notice.fork.failed", { detail: describeError(e) }));
+    }
+  }
+
+  /** 分支会话的第一轮就是在工作树里跑的：记下这层映射，供 `worktree:resolve` 反查。 */
+  private bindForkWorktree(runId: string): void {
+    const root = this.workspaceRoot;
+    if (!root) return;
+    void bindSessionWorktree(app.getPath("userData"), root, runId).catch((e: unknown) => {
+      this.log.error(`bind worktree failed: ${describeError(e)}`);
+    });
   }
 
   /**

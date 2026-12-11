@@ -18,6 +18,7 @@ use laji_protocol::v1::{
     ApproveToolRequest, ApproveToolResponse, CancelRunRequest, CancelRunResponse,
     CancelToolRequest, CancelToolResponse, CheckpointSummary, CompleteRequest, CompleteResponse,
     CreateRunRequest, CreateRunResponse, DeleteSessionRequest, DeleteSessionResponse,
+    ForkSessionRequest, ForkSessionResponse,
     GetCheckpointFileRequest, GetCheckpointFileResponse, GetCompactionArchiveRequest,
     GetCompactionArchiveResponse, GetRunRequest, GetRunResponse, GetUsageRequest, GetUsageResponse,
     ListCheckpointsRequest, ListCheckpointsResponse, ListRunsRequest, ListRunsResponse, ModelSpec,
@@ -186,6 +187,13 @@ impl AgentSession for SessionServiceImpl {
             Some(req.parent_run_id)
         };
 
+        // 分叉：本 Run 是会话根，但上下文历史取自 `fork_from_run_id`。
+        let fork_from_run_id = if req.fork_from_run_id.trim().is_empty() {
+            None
+        } else {
+            Some(req.fork_from_run_id)
+        };
+
         // 代码索引已下线（见 docs/代码检索去索引化-设计与迁移.md）：Run 起始不再触发
         // 后台增量索引，仓库检索由 `builtin:grep` 在模型侧按需发起。
 
@@ -255,6 +263,7 @@ impl AgentSession for SessionServiceImpl {
                 sandbox_policy: sandbox_policy.effective(),
                 memory_policy,
                 parent_run_id,
+                fork_from_run_id,
                 preset: preset_name,
                 mcp_servers,
                 run_mode,
@@ -657,6 +666,25 @@ impl AgentSession for SessionServiceImpl {
         Ok(Response::new(DeleteSessionResponse {
             deleted_run_ids: deleted,
         }))
+    }
+
+    /// 分叉会话：复制整条会话（runs / 事件 / 消息）到新 id，返回新会话根。
+    async fn fork_session(
+        &self,
+        request: Request<ForkSessionRequest>,
+    ) -> Result<Response<ForkSessionResponse>, Status> {
+        let req = request.into_inner();
+        let run_id = req.run_id.trim();
+        if run_id.is_empty() {
+            return Err(Status::invalid_argument("run_id must not be empty"));
+        }
+        let target = req.workspace_root.trim();
+        let new_root = self
+            .state
+            .store
+            .fork_session(run_id, if target.is_empty() { None } else { Some(target) })
+            .map_err(|e| Status::internal(e.to_string()))?;
+        Ok(Response::new(ForkSessionResponse { run_id: new_root }))
     }
 
     async fn approve_tool(
@@ -1175,6 +1203,7 @@ fn to_summary(run: laji_core::RunRecord) -> RunSummary {
         expert: run.expert.clone(),
         schedule_job_id: run.schedule_job_id.unwrap_or_default(),
         sandbox_policy: run.sandbox_policy as i32,
+        fork_from_run_id: run.fork_from_run_id.unwrap_or_default(),
     }
 }
 

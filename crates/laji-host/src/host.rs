@@ -31,6 +31,8 @@ pub struct HostCreateRun {
     /// 会话记忆档位（`Inherit` = 跟随设置页默认）。
     pub memory_policy: laji_core::MemoryMode,
     pub parent_run_id: Option<String>,
+    /// 分叉来源：历史取自该 Run，但本 Run 是会话根。
+    pub fork_from_run_id: Option<String>,
     pub run_mode: i32,
     pub tool_surface: ToolSurface,
     pub expert: String,
@@ -106,6 +108,7 @@ impl HostRuntime {
                 sandbox_policy: sandbox_policy.effective(),
                 memory_policy: req.memory_policy,
                 parent_run_id: req.parent_run_id,
+                fork_from_run_id: req.fork_from_run_id,
                 preset: None,
                 mcp_servers: Vec::new(),
                 run_mode: req.run_mode,

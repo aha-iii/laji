@@ -4,7 +4,7 @@
 //! 子 agent spawner（`subagent` 模块）与 Plan 批准后的续接 Run（`loop` 模块）都经它，
 //! 保证记录、取消登记、事件写入器与失败路径一致。
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::sync::{Mutex, OnceLock};
@@ -132,6 +132,8 @@ pub struct StartRunParams {
     /// Composer「记忆」档位；可经 `SetRunPolicy` 热切。
     pub memory_policy: laji_core::MemoryMode,
     pub parent_run_id: Option<String>,
+    /// 分叉来源：历史取自该 Run，但本 Run 自己就是会话根（`parent_run_id` 留空）。
+    pub fork_from_run_id: Option<String>,
     /// `[[capabilities.presets]].name`；空 = default_preset 或无 preset。
     pub preset: Option<String>,
     /// 非空 = 仅暴露所列 MCP server 工具；空 = Agent 从全部 MCP 选用。
@@ -268,6 +270,8 @@ pub(crate) struct SpawnSpec {
     /// Composer「记忆」档位（读 / 写两个方向）。
     pub memory_policy: laji_core::MemoryMode,
     pub parent_run_id: Option<String>,
+    /// 分叉来源：只影响持久化与溯源展示，历史已经在 `history` 里算好。
+    pub fork_from_run_id: Option<String>,
     /// 注入 Loop 的历史（含旧 system，Loop 会替换）；子 agent 为空。
     pub history: Vec<ChatMessage>,
     pub kind: RunKind,
@@ -425,15 +429,24 @@ impl RunExecutor {
     ///
     /// `parent_run_id` 非空时须存在且与本次同 workspace。父 Run 已终结则加载其消息作为续聊历史；
     /// 仍在执行中则仅挂会话树（并行 multitask 分支），历史为空。
+    ///
+    /// `fork_from_run_id` 走同一条历史加载路径，但**不**挂树：叉出来的 Run 是会话根。
     pub async fn start_run(&self, p: StartRunParams) -> AgentResult<String> {
-        let history = match &p.parent_run_id {
+        let history_source = p.parent_run_id.clone().or_else(|| p.fork_from_run_id.clone());
+        let history = match &history_source {
             Some(pid) => {
                 let parent = self.store.get_run(pid)?;
                 // 历史消息里的路径、工具输出都相对于父 Run 的 workspace；跨 workspace 续聊
                 // 会把另一仓库的内容注入上下文，既误导模型也越过工作区隔离边界。
-                if parent.workspace_root != p.workspace_root {
+                //
+                // 唯一的例外：fork 到**同一仓库的另一个 worktree**。文件树同源，历史里的
+                // 相对路径全部成立，这也正是「从此处开分支」要的效果。
+                let forked_into_worktree = p.parent_run_id.is_none()
+                    && p.fork_from_run_id.is_some()
+                    && same_git_repo(&parent.workspace_root, &p.workspace_root);
+                if parent.workspace_root != p.workspace_root && !forked_into_worktree {
                     return Err(AgentError::InvalidWorkspace(format!(
-                        "parent run {pid} belongs to workspace {}, not {}",
+                        "history source run {pid} belongs to workspace {}, not {}",
                         parent.workspace_root.display(),
                         p.workspace_root.display()
                     )));
@@ -497,6 +510,7 @@ impl RunExecutor {
             sandbox_policy: p.sandbox_policy,
             memory_policy: p.memory_policy,
             parent_run_id: p.parent_run_id,
+            fork_from_run_id: p.fork_from_run_id,
             history,
             kind: RunKind::Root,
             depth: 0,
@@ -905,6 +919,7 @@ async fn spawn_run_impl(
             budget: spec.budget.clone(),
             model: spec.model.clone(),
             parent_run_id: spec.parent_run_id.clone(),
+            fork_from_run_id: spec.fork_from_run_id.clone(),
             approval_mode: spec.approval_mode,
             sandbox_policy: spec.sandbox_policy,
             kind: spec.kind,
@@ -1035,6 +1050,7 @@ async fn hold_run(deps: &RunDeps, run_id: &str, spec: &SpawnSpec) -> AgentResult
         budget: spec.budget.clone(),
         model: spec.model.clone(),
         parent_run_id: spec.parent_run_id.clone(),
+        fork_from_run_id: spec.fork_from_run_id.clone(),
         approval_mode: spec.approval_mode,
         sandbox_policy: spec.sandbox_policy,
         kind: spec.kind,
@@ -1205,4 +1221,78 @@ async fn stall_sweep(
         .await?;
     }
     Ok(stalled)
+}
+
+/// 两个目录是否同属一个 git 仓库（典型情形：仓库本体与它的某个 worktree）。
+///
+/// 只比 `--git-common-dir`：worktree 的 `--git-dir` 各自不同，common dir 才是仓库身份。
+fn same_git_repo(a: &Path, b: &Path) -> bool {
+    fn common_dir(dir: &Path) -> Option<PathBuf> {
+        let out = std::process::Command::new("git")
+            .current_dir(dir)
+            .args(["rev-parse", "--git-common-dir"])
+            .output()
+            .ok()?;
+        if !out.status.success() {
+            return None;
+        }
+        let raw = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        if raw.is_empty() {
+            return None;
+        }
+        let path = Path::new(&raw);
+        let abs = if path.is_absolute() {
+            path.to_path_buf()
+        } else {
+            dir.join(path)
+        };
+        std::fs::canonicalize(abs).ok()
+    }
+    match (common_dir(a), common_dir(b)) {
+        (Some(x), Some(y)) => x == y,
+        _ => false,
+    }
+}
+
+#[cfg(test)]
+mod same_git_repo_tests {
+    use super::same_git_repo;
+    use std::path::Path;
+
+    fn git(cwd: &Path, args: &[&str]) -> bool {
+        std::process::Command::new("git")
+            .current_dir(cwd)
+            .args(["-c", "user.email=t@example.com", "-c", "user.name=test"])
+            .args(args)
+            .output()
+            .map(|o| o.status.success())
+            .unwrap_or(false)
+    }
+
+    #[test]
+    fn worktree_of_one_repo_is_the_same_repo() {
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = tmp.path().join("repo");
+        std::fs::create_dir_all(&repo).unwrap();
+        assert!(git(&repo, &["init"]));
+        std::fs::write(repo.join("a.txt"), "x").unwrap();
+        assert!(git(&repo, &["add", "."]));
+        assert!(git(&repo, &["commit", "-m", "init"]));
+        let wt = tmp.path().join("wt");
+        assert!(git(
+            &repo,
+            &["worktree", "add", "--detach", wt.to_str().unwrap(), "HEAD"]
+        ));
+        assert!(same_git_repo(&repo, &wt));
+    }
+
+    #[test]
+    fn plain_directories_are_not_the_same_repo() {
+        let tmp = tempfile::tempdir().unwrap();
+        let a = tmp.path().join("a");
+        let b = tmp.path().join("b");
+        std::fs::create_dir_all(&a).unwrap();
+        std::fs::create_dir_all(&b).unwrap();
+        assert!(!same_git_repo(&a, &b));
+    }
 }

@@ -388,6 +388,28 @@ export function App() {
     [workspaceRoot, sessionRootRunId],
   );
   const [webPreview, setWebPreview] = useState<{ id: string; url: string } | null>(null);
+  /**
+   * 工作树的入口只在 git 仓库里给：「创建工作树」对一个非仓库工作区是必然失败的选择。
+   * 缺省 `true`，避免首帧还没问到就把入口灰掉。
+   */
+  const [forkWorktreeAvailable, setForkWorktreeAvailable] = useState(true);
+  useEffect(() => {
+    if (workspaceRoot === null) {
+      setForkWorktreeAvailable(true);
+      return;
+    }
+    let alive = true;
+    invoke("worktree:available", { workspaceRoot })
+      .then((ok) => {
+        if (alive) setForkWorktreeAvailable(ok === true);
+      })
+      .catch(() => {
+        if (alive) setForkWorktreeAvailable(true);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [workspaceRoot]);
   const openWebLink = useCallback((url: string) => setWebPreview({ id: crypto.randomUUID(), url }), []);
   const closeWebPreview = useCallback((id: string) => {
     setWebPreview((current) => current?.id === id ? null : current);
@@ -1520,15 +1542,18 @@ export function App() {
   );
 
   const onPasteAttach = useCallback(
-    async (files: File[], origin?: "paste" | "drop") => {
+    async (files: File[], origin?: "paste" | "drop", extraPaths?: string[]) => {
       if (!workspace) throw new Error(t("home.noWorkspace"));
-      const { paths, directories } = await savePasteAttachments(files, origin);
+      const { paths, directories, failures } = await savePasteAttachments(files, extraPaths, origin ?? "drop");
+      // 多张里有一张读不到时不该整批失败：其余附件照常加上，失败的合成一句。
+      if (failures.length === 1) notify("error", failures[0]!);
+      else if (failures.length > 1) notify("error", failures.join("\n"));
       // 文件夹当不了附件：先问一句「引用为只读目录」还是「开成工作区」，
       // 不在这里替用户做主把当前会话切走。
       if (directories.length > 0) setFolderPrompt(directories);
       return paths;
     },
-    [workspace, t],
+    [workspace, t, notify, webviewT],
   );
 
   const resolveFolders = useCallback(
@@ -1624,7 +1649,7 @@ export function App() {
     setStudioAttacher(async (files) => {
       try {
         const saved = await savePasteAttachments(files);
-        return { paths: saved.paths };
+        return { paths: saved.paths.filter((path) => path !== "") };
       } catch (e) {
         return { paths: [], error: e instanceof Error ? e.message : String(e) };
       }
@@ -2574,6 +2599,10 @@ export function App() {
       <WebviewI18nProvider locale={resolveWebviewLocale(state.settings.locale)}>
       <MarkdownRendererProvider
         resolvePrototypePreview={workspaceRoot === null ? undefined : resolvePrototypePreview}
+        onPrototypeAction={(action) => {
+          const text = action.prompt?.trim() || (action.event ? `[Prototype] ${action.event}` : "");
+          if (text) dispatch({ type: "prefillPrompt", text });
+        }}
         checkFileLinks={checkMarkdownFileLinks}
         onOpenWebLink={openWebLink}
       >
@@ -3092,6 +3121,11 @@ export function App() {
                     post({ type: "continueFrom", runId });
                     setHistoryOpen(false);
                   }}
+                  onForkRun={(runId, opts) => {
+                    post({ type: "forkRun", runId, worktree: opts?.worktree === true });
+                    setHistoryOpen(false);
+                  }}
+                  forkWorktreeAvailable={forkWorktreeAvailable}
                   onContinueWorking={continueWorking}
                   onToggleCheckpoints={(runId, open) => {
                     if (open) {

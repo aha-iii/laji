@@ -170,6 +170,12 @@ interface SessionService extends grpc.Client {
     opts: grpc.CallOptions,
     cb: UnaryCallback<import("../shared/protocol").DeleteSessionResponseProto>,
   ): grpc.ClientUnaryCall;
+  /** 分叉会话（复制整条会话）；旧 daemon 回答 UNIMPLEMENTED。 */
+  ForkSession?(
+    req: import("../shared/protocol").ForkSessionRequestProto,
+    opts: grpc.CallOptions,
+    cb: UnaryCallback<import("../shared/protocol").ForkSessionResponseProto>,
+  ): grpc.ClientUnaryCall;
   /** Present since the daemon-side run queue (start_held); older daemons answer UNIMPLEMENTED. */
   StartRun?(
     req: import("../shared/protocol").StartRunRequestProto,
@@ -557,6 +563,20 @@ export class DaemonClient {
     return unary<{ status?: string }>((cb) =>
       rpc.call(this.session, { run_id: runId }, deadline(UNARY_DEADLINE_MS), cb),
     );
+  }
+
+  /** 分叉会话：复制整条会话，返回新会话根 run id；旧 daemon 回答 UNIMPLEMENTED。 */
+  forkSession(runId: string, workspaceRoot = ""): Promise<string> {
+    const rpc = this.session.ForkSession;
+    if (typeof rpc !== "function") return unimplemented("ForkSession");
+    return unary<{ run_id?: string }>((cb) =>
+      rpc.call(
+        this.session,
+        { run_id: runId, workspace_root: workspaceRoot },
+        deadline(UNARY_DEADLINE_MS),
+        cb,
+      ),
+    ).then((r) => r.run_id ?? "");
   }
 
   /** Remove a queued (start_held) run: dequeues and cancels it; NOT_FOUND when not queued. UNIMPLEMENTED on older daemons. */

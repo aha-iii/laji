@@ -5,6 +5,7 @@ import type { QuestionsChoice } from "./QuestionsCard";
 import { AUTO_MODEL_ID, type ConversationState, ModelOption, RunItem, RunView } from "@laji/client-core/shared/model";
 import { isImagePath, parseReferenceFolders, partitionExplicitPathsForDisplay, stripAttachmentMentions, stripReferenceFolders } from "@laji/client-core/shared/prompt";
 import { FileTypeBadge } from "./FileTypeBadge";
+import { ForkSessionDialog } from "./ForkSessionDialog";
 import {
   delegatedSubagentMirrorRuns,
   firstPendingQuestion,
@@ -226,13 +227,27 @@ export interface ConversationProps {
   onOpenSettings?(): void;
   /** Put prompt in composer (`edit`) or resend immediately (`retry`). */
   onReusePrompt?(payload: { text: string; mode?: string; modelId?: string; mediaPaths?: string[]; attachmentPaths?: string[]; action: "edit" | "retry" }): void;
+  /**
+   * 从本轮分叉：新开一条会话，本轮之前的对话与产物都带过去，本会话原样不动。
+   * 不传时消息行不出现分叉入口（VS Code 扩展等复用方保持原样）。
+   */
+  onForkRun?(runId: string, opts?: { worktree: boolean }): void;
+  /**
+   * 当前工作区能不能开工作树（git 仓库）。缺省 `true`：不能开时主进程会回退到共用
+   * 工作空间并提示，所以不传也不会错，只是省不了一次选错。
+   */
+  forkWorktreeAvailable?: boolean;
   /** Resume budget pause or resubscribe after stream interruption. */
   onContinueWorking?(runId: string, followUpText?: string, mediaPaths?: string[]): void;
   /**
    * 暂停尾行里的跟进框：暂存粘贴/拖入的文件（与主输入框同一个宿主调用）。
    * 不传时跟进框仍是纯文本。
    */
-  onPasteAttach?(files: File[]): Promise<string[]>;
+  onPasteAttach?(
+    files: File[],
+    origin?: "paste" | "drop",
+    extraPaths?: string[],
+  ): Promise<string[]>;
   onPasteAttachError?(message: string): void;
   onOpenAttachment?(path: string): void;
   loadAttachmentPreview?(path: string): Promise<string | null>;
@@ -602,6 +617,8 @@ export function RunBlock({
   onCancelTool,
   onViewCompactionArchive,
   onReusePrompt,
+  onForkRun,
+  forkWorktreeAvailable = true,
   onOpenSettings,
   onRecoverConnection,
   onContinueWorking,
@@ -786,6 +803,15 @@ export function RunBlock({
   const retryThisRun = canReuse
     ? () =>
         onReusePrompt!({ text: stripReferenceFolders(run.prompt), mode: run.mode ?? undefined, modelId: run.modelId ?? undefined, mediaPaths: imagePaths.length > 0 ? imagePaths : undefined, action: "retry" })
+    : undefined;
+  /**
+   * 从这里分叉：宿主新开一条会话，本轮（含）之前的历史带过去，本会话原样不动。
+   * 只给有结论的轮次入口：空回答、失败、正在跑的轮次没有可继承的东西。
+   */
+  const [forkOpen, setForkOpen] = useState(false);
+  const forkThisRun =
+    onForkRun && (run.status === "completed" || run.status === "cancelled")
+    ? () => setForkOpen(true)
     : undefined;
   const runModelLabel = useMemo(
     () => (run.modelId && models ? models.find((mo) => mo.id === run.modelId)?.label : undefined),
@@ -1318,12 +1344,23 @@ export function RunBlock({
                 : undefined
             }
             onRetry={retryThisRun}
+            onFork={forkThisRun}
             modelLabel={runModelLabel}
             artifactCount={artifactTotal}
             onOpenArtifacts={
               onOpenArtifactsPanel ? () => onOpenArtifactsPanel(run.runId) : undefined
             }
             artifactsOpen={artifactsPanelRunId === run.runId}
+          />
+        ) : null}
+        {forkOpen && onForkRun ? (
+          <ForkSessionDialog
+            worktreeAvailable={forkWorktreeAvailable}
+            onClose={() => setForkOpen(false)}
+            onStart={({ worktree }) => {
+              setForkOpen(false);
+              onForkRun(run.runId, { worktree });
+            }}
           />
         ) : null}
       </div>
@@ -1536,6 +1573,7 @@ function RunFooter({
   onToggleCollapse,
   onContinuePaused,
   onRetry,
+  onFork,
   modelLabel,
   artifactCount = 0,
   fileCount = 0,
@@ -1551,6 +1589,8 @@ function RunFooter({
   onContinuePaused?: () => void;
   /** 重跑本轮的 prompt（= `onReusePrompt(action: "retry")`）。 */
   onRetry?: () => void;
+  /** 从本轮分叉（新开一条会话，本轮历史带过去，本会话不动）。 */
+  onFork?: () => void;
   /** 本轮**产物**个数（能被打开、能拿走的东西）。不含改过的文件。 */
   artifactCount?: number;
   /** 本轮改动过的文件数。只在没有产物时拿来当代入口：那 3 个 `.tsx` 不是产物，
@@ -1719,6 +1759,17 @@ function RunFooter({
         >
           <Icon name={copied ? "check" : "copy"} size={14} />
         </button>
+        {onFork ? (
+          <button
+            type="button"
+            className="run-work-act"
+            title={t("runWorkBar.fork.title")}
+            aria-label={t("runWorkBar.fork")}
+            onClick={onFork}
+          >
+            <Icon name="branch" size={14} />
+          </button>
+        ) : null}
         {onRetry ? (
           <button
             type="button"
