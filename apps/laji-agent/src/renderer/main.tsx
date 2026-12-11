@@ -33,6 +33,7 @@ import "./editor-shell.css";
 import "./host-panel.css";
 // 皮肤样式必须排在内置样式之后：它们覆盖上面所有样式表的语义变量。
 import "@laji/ui/skins/terminal/terminal.css";
+import "@laji/ui/skins/glass/glass.css";
 import "@laji/ui/skins/aurora/aurora.css";
 import "@laji/ui/skins/whale-pond/whale-pond.css";
 import "@laji/ui/skins/studio/studio.css";

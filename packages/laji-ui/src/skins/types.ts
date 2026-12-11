@@ -28,7 +28,8 @@ export type WorkbenchSkinId =
   | "food"
   | "aurora"
   | "whale-pond"
-  | "studio";
+  | "studio"
+  | "glass";
 
 /** 皮肤自带的配色变体名，第一个为默认。 */
 export type SkinAccent = string;
@@ -47,6 +48,12 @@ export interface WorkbenchSkinPackage {
    * 不声明则跟随用户主题（浅色硬编码规则会按 `[data-theme="light"]` 生效）。
    */
   theme?: "dark" | "light";
+  /**
+   * 按配色变体覆盖整壳主题：一个皮肤里深浅混排时用（如 glass 的亮色玻璃）。
+   *
+   * 未登记的变体回落到 `theme`；两者都没声明则跟随用户主题。
+   */
+  themeByAccent?: Readonly<Record<string, "dark" | "light">>;
   /**
    * 整棵会话页实现。缺省表示沿用内置 `ChatView`。
    *

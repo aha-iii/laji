@@ -12,7 +12,7 @@ import { accentLabel } from "../skin-accent-label";
 import type { SkinPackCard } from "../../shared/skin-pack";
 import { useSkinPacks } from "../skin-packs-client";
 import { invoke } from "../bridge";
-import { DefaultPreviewImg, PackTile, TerminalThumb } from "./SkinSettings";
+import { DefaultPreviewImg, GlassThumb, PackTile, TerminalThumb } from "./SkinSettings";
 import { SkinBgPicker } from "./SkinBgPicker";
 
 interface Props {
@@ -103,7 +103,13 @@ export function SkinQuickPopover({ settings, onCommit, onOpenSettings, onClose }
             onClick={() => pickSkin(sk.id)}
           >
             <span className="nd-skin-thumb">
-              {sk.id === "terminal" ? <TerminalThumb accent={settings.workbenchSkinAccent} /> : <DefaultPreviewImg className="nd-skin-thumb-img" />}
+              {sk.id === "terminal" ? (
+                <TerminalThumb accent={settings.workbenchSkinAccent} />
+              ) : sk.id === "glass" ? (
+                <GlassThumb accent={settings.workbenchSkinAccent} />
+              ) : (
+                <DefaultPreviewImg className="nd-skin-thumb-img" />
+              )}
               <span className="nd-skin-check" aria-hidden>
                 <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round">
                   <path d="M4 12.5l5 5L20 6.5" />

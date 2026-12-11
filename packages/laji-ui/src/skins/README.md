@@ -13,7 +13,12 @@ skins/
   types.ts            皮肤包契约与 id 联合类型
   terminal/
     index.ts          终端皮肤元数据
-    terminal.css      终端皮肤样式（作用域 :root[data-workbench-skin="terminal"])
+    terminal.css      终端皮肤样式（作用域 :root[data-workbench-skin="terminal"]）
+  glass/
+    index.ts          玻璃态元数据（14 套配色，深浅混排）
+    glass.css         玻璃态样式（作用域 :root[data-workbench-skin="glass"]）
+    pack.json         旧皮肤包清单存档：只作配色与窗控条色值的源，不参与构建
+    preview.svg       旧包预览图存档
 ```
 
 ## 为什么只改变量
@@ -50,6 +55,17 @@ skins/
   CSS 通路是活的，设置项留给二期。
 
 ## studio 的 Agent 时间线层
+
+## glass（玻璃态）的深浅混排
+
+glass 的 14 套配色里有四套亮色玻璃：`paper` / `seaglass` / `dawn` / `moss`。
+单值 `theme` 表达不了这种混排，所以元数据同时声明 `themeByAccent`；
+`settings.ts` 的 `builtinSkinTheme(skin, accent)` 先查变体表、再回落皮肤级 `theme`，
+`test/skin-packages.test.ts` 锁住两边一致。新增变体时两处都要改，否则亮色变体会
+沿用深色的 `[data-theme="dark"]` 硬编码底色。
+
+窗控条（原生 caption）配色不在这个包里：内置皮肤走 `apps/laji-agent/src/main/window.ts`
+的 `GLASS_ACCENT_CHROME`，改配色要同步那张表，否则浅色变体右上角会留一块深色角。
 
 `studio/studio-timeline.css` 单独承担 harness stream（`.activity-stream` / `.harness-stream-row`）
 的视觉：图标节点化、相邻行连接线、运行/失败态、`run-fold-bar` 折叠头。

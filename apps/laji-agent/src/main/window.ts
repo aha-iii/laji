@@ -46,6 +46,26 @@ const MYSTIC_ACCENT_CHROME: Record<string, { color: string; symbolColor: string 
   ziwei: { color: "#171220", symbolColor: "#a078e0" },
 };
 
+/** glass 皮肤各配色的原生 caption 配色：color 取 glass.css 各变体的面板底色，
+ *  symbolColor 取同变体的正文色。浅色玻璃（paper / seaglass / dawn / moss）用白底深字，
+ *  否则 caption 会在浅色界面上成为一块深色角。 */
+const GLASS_ACCENT_CHROME: Record<string, { color: string; symbolColor: string }> = {
+  abyss: { color: "#061729", symbolColor: "#e6f5ff" },
+  graphite: { color: "#1e1e1e", symbolColor: "#e4e4e4" },
+  paper: { color: "#ffffff", symbolColor: "#24292f" },
+  calm: { color: "#061620", symbolColor: "#e6f4f9" },
+  aurora: { color: "#05070f", symbolColor: "#eaeaf9" },
+  celadon: { color: "#152124", symbolColor: "#eff5f2" },
+  verdigris: { color: "#0a1512", symbolColor: "#eef5ee" },
+  mint: { color: "#04140f", symbolColor: "#e4fff4" },
+  coral: { color: "#180c09", symbolColor: "#ffe9e2" },
+  lilac: { color: "#0c0918", symbolColor: "#efe7ff" },
+  polar: { color: "#050a12", symbolColor: "#eaf1ff" },
+  seaglass: { color: "#ffffff", symbolColor: "#2b3d46" },
+  dawn: { color: "#ffffff", symbolColor: "#2b3d46" },
+  moss: { color: "#ffffff", symbolColor: "#2b3d46" },
+};
+
 /** 无配色变体的内置皮肤：内置皮肤在 userData/skins 下没有 skin.json，`packChromeColors`
  *  读不到任何声明，于是无论切到哪套皮肤，原生 caption 条一律落到 `fallback` 的中性
  *  #181818/#cccccc —— 与皮肤铺的海色对不上，就是「右上角不随主题」的那一块。
@@ -76,6 +96,8 @@ export function titleBarOverlayColors(
     base = TTY_ACCENT_CHROME[accent] ?? TTY_ACCENT_CHROME.green ?? fallback;
   } else if (workbenchSkin === "mystic") {
     base = MYSTIC_ACCENT_CHROME[accent] ?? MYSTIC_ACCENT_CHROME.xuanjin ?? fallback;
+  } else if (workbenchSkin === "glass") {
+    base = GLASS_ACCENT_CHROME[accent] ?? GLASS_ACCENT_CHROME.abyss ?? fallback;
   } else if (builtinChrome) {
     base = builtinChrome;
   } else if (workbenchSkin !== "default" && workbenchSkin !== "food") {

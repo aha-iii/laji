@@ -16,8 +16,8 @@ describe("workbench skin packages", () => {
     for (const id of selectable) {
       expect(packageIds.has(id)).toBe(true);
     }
-    // 骨架注册表必须齐全：terminal / aurora / whale-pond（内置）+ mystic / food（皮肤包 skeleton 用）
-    expect([...packageIds].sort()).toEqual(["aurora", "food", "mystic", "studio", "terminal", "whale-pond"]);
+    // 骨架注册表必须齐全：terminal / glass / aurora / whale-pond（内置）+ mystic / food（皮肤包 skeleton 用）
+    expect([...packageIds].sort()).toEqual(["aurora", "food", "glass", "mystic", "studio", "terminal", "whale-pond"]);
   });
 
   it("points every package at an existing stylesheet", () => {
@@ -46,6 +46,10 @@ describe("workbench skin packages", () => {
     // 同上：BUILTIN_SKIN_THEME 是 settings.ts 里的另一份表，仅声明强色的皮肤。
     for (const pack of SKIN_PACKAGES) {
       expect(builtinSkinTheme(pack.id)).toBe(pack.theme);
+      // 深浅混排的皮肤（glass）逐变体对齐，未登记的变体回落到皮肤级 theme。
+      for (const accent of pack.accents) {
+        expect(builtinSkinTheme(pack.id, accent)).toBe(pack.themeByAccent?.[accent] ?? pack.theme);
+      }
     }
     expect(builtinSkinTheme("default")).toBeUndefined();
   });

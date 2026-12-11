@@ -1,0 +1,2135 @@
+/* ═══════════════════════════════════════════════════════════════════
+ * 深海鲸屿（abyss-whale）· 玻璃态深色皮肤包
+ *
+ * 四配色变体（data-skin-accent）：
+ *   abyss 电光蓝（默认）/ mint 薄荷绿 / coral 珊瑚粉 / lilac 丁香紫
+ *
+ * 结构：
+ *   1. 色板 + 语义变量映射（--laji-* / --nd-*；--ui-* 由 --laji-* 派生）
+ *   2. 海底背景：body 多层背景，静态渐变 + 稀疏悬浮微粒
+ *   3. 玻璃面板：侧栏 / 顶栏 / Composer / 会话卡片 / 用户气泡
+ *   4. 浮层：下拉、菜单、弹层保持近不透明（可读性底线）
+ *
+ * 刻意不做：
+ *   - 整页 backdrop-filter：整窗一个合成层，长列表滚动掉帧。
+ *   - 给 .composer-box 本体加 backdrop-filter：会让宿主托管的
+ *     position:fixed 下拉（.picker-menu-fixed）以 composer 为包含块，
+ *     整个菜单被下推出屏（见 laji-ui/skins/whale-pond 同类注释），
+ *     所以模糊交给 ::before 伪元素承载。
+ *   - 背景动画：整屏 background-position 动画在长会话里每帧重绘，
+ *     氛围交给静态光域，动效留给 hover 与过渡。
+ * ═══════════════════════════════════════════════════════════════════ */
+
+/* ── 1. 色板与语义变量 ── */
+
+:root[data-workbench-skin="glass"] {
+  color-scheme: dark;
+
+  /* 海：水面 → 陆坡 → 深渊 */
+  --aw-shelf: #0d3149;
+  --aw-deep: #07192c;
+  --aw-abyss: #040b16;
+
+  /* 生物光 */
+  --aw-glow: #57d7ff;
+  --aw-glow-soft: #79f0d8;
+  --aw-ink: #e6f5ff;
+  --aw-ink-dim: #a3c4dc;
+  --aw-ink-faint: #6d8da6;
+
+  /* 玻璃：工作台本体（可透）→ 浮层（近不透明） */
+  --aw-glass: rgb(9 28 46 / 0.46);
+  --aw-glass-soft: rgb(11 34 53 / 0.34);
+  --aw-glass-strong: rgb(10 30 48 / 0.68);
+  --aw-glass-solid: rgb(7 21 34 / 0.97);
+  --aw-line: color-mix(in srgb, var(--aw-glow) 22%, transparent);
+  --aw-line-strong: color-mix(in srgb, var(--aw-glow) 46%, transparent);
+  --aw-ok: #4fe3b0;
+  --aw-bad: #ff8f8f;
+  /* 第二个色：运行中的暖光。深海只有冷调会发舆，一两个琥珀点才把画面托起来 */
+  --aw-amber: #ffb454;
+
+  /* 语义变量 —— 整站换色的开关 */
+  --laji-editor-background: var(--aw-deep);
+  --laji-sideBar-background: var(--aw-glass);
+  --laji-panel-background: var(--aw-glass);
+  --laji-editorWidget-background: var(--aw-glass-solid);
+  --laji-dropdown-background: var(--aw-glass-solid);
+  --laji-menu-background: var(--aw-glass-solid);
+  --laji-terminal-background: var(--aw-abyss);
+  --laji-editorGroupHeader-tabsBackground: var(--aw-glass-soft);
+  --laji-textCodeBlock-background: color-mix(in srgb, var(--aw-glow) 12%, transparent);
+  --laji-textBlockQuote-background: color-mix(in srgb, var(--aw-glow-soft) 8%, transparent);
+
+  --laji-foreground: var(--aw-ink);
+  --laji-input-foreground: var(--aw-ink);
+  --laji-terminal-foreground: var(--aw-ink);
+  --laji-descriptionForeground: var(--aw-ink-dim);
+  --laji-input-placeholderForeground: var(--aw-ink-faint);
+
+  --laji-widget-border: var(--aw-line);
+  --laji-panel-border: var(--aw-line);
+  --laji-input-border: var(--aw-line-strong);
+  --laji-dropdown-border: var(--aw-line);
+
+  --laji-focusBorder: var(--aw-glow);
+  --laji-button-background: var(--aw-glow);
+  --laji-button-foreground: #03121a;
+  --laji-button-hoverBackground: var(--aw-glow-soft);
+  --laji-button-secondaryBackground: color-mix(in srgb, var(--aw-glow) 16%, transparent);
+  --laji-button-secondaryForeground: var(--aw-glow-soft);
+  --laji-button-secondaryHoverBackground: color-mix(in srgb, var(--aw-glow) 26%, transparent);
+  --laji-textLink-foreground: var(--aw-glow-soft);
+  --laji-list-hoverBackground: color-mix(in srgb, var(--aw-glow) 10%, transparent);
+  --laji-list-activeSelectionBackground: color-mix(in srgb, var(--aw-glow) 18%, transparent);
+  --laji-list-inactiveSelectionBackground: color-mix(in srgb, var(--aw-glow) 8%, transparent);
+  --laji-toolbar-hoverBackground: color-mix(in srgb, var(--aw-glow) 12%, transparent);
+
+  /* 桌面自有 --nd-*：设置面板、工具窗、代码预览都吃它 */
+  --nd-bg: var(--aw-abyss);
+  --nd-surface: var(--aw-deep);
+  --nd-surface-2: var(--aw-shelf);
+  --nd-bg-subtle: color-mix(in srgb, var(--aw-glow) 7%, transparent);
+  --nd-bg-soft: color-mix(in srgb, var(--aw-glow) 5%, transparent);
+  --nd-border: var(--aw-line);
+  --nd-muted: var(--aw-ink-dim);
+  --nd-link: var(--aw-glow-soft);
+  --nd-danger: var(--aw-bad);
+  --nd-chip-bg: color-mix(in srgb, var(--aw-glow) 16%, transparent);
+  --nd-accent: var(--aw-glow);
+  --nd-accent-soft: color-mix(in srgb, var(--aw-glow) 20%, transparent);
+  --nd-shadow: 0 12px 40px var(--aw-shade-2);
+
+  /* 结构层：高光 / 阴影 / 玻璃填充 / 天幕 —— 八套配色各自覆盖 */
+  --aw-hi-1: rgb(255 255 255 / 0.1);
+  --aw-hi-2: rgb(255 255 255 / 0.05);
+  --aw-shade-1: rgb(0 0 0 / 0.34);
+  --aw-shade-2: rgb(0 0 0 / 0.6);
+  --aw-glass-fill: rgb(9 28 46 / 0.3);
+  --aw-glass-fill-2: rgb(9 28 46 / 0.2);
+  --aw-on-glow: #03121a;
+  --aw-ink-strong: #ffffff;
+  /* 图标基色：跟正文走，不跟发光色走 —— 发光色压到 78% 落在黑底上会发脏灰蓝。 */
+  --aw-icon: var(--aw-ink);
+  --aw-icon-strong: var(--aw-ink-strong);
+  /* 装饰色：胶囊、刻度、水印、声呐环用。彩色变体跟强调色，中性变体自己换成墨/白。 */
+  --aw-deco: var(--aw-glow);
+  --aw-on-deco: var(--aw-on-glow);
+  /* 可选表面：发送键、选中行、头像环、页签选中。彩色变体跟强调色走，
+   * 中性变体换成墨/白 —— 默认皮肤的发送键就是白的，不该在玻璃层里发蓝。 */
+  --aw-hot: var(--aw-glow);
+  --aw-hot-soft: var(--aw-glow-soft);
+  --aw-on-hot: var(--aw-on-glow);
+  --aw-hot-fill: color-mix(in srgb, var(--aw-hot) 14%, transparent);
+  --aw-hot-line: color-mix(in srgb, var(--aw-hot) 34%, transparent);
+  /* 氛围色：舷窗光、海沟线、对话卡微光与描边。彩色变体跟强调色，
+   * 中性变体换成中性灰 —— 否则整个工作台会镀上一层蓝。 */
+  --aw-atmo: var(--aw-glow);
+  --aw-dot: rgb(190 245 255 / 0.34);
+  --aw-beam-a: rgb(150 240 255 / 0.07);
+  --aw-beam-b: rgb(150 240 255 / 0.03);
+  --aw-beam-c: rgb(120 232 210 / 0.05);
+  --aw-halo: rgb(96 214 255 / 0.32);
+  --aw-halo-2: rgb(96 214 255 / 0.12);
+  --aw-under: rgb(110 232 200 / 0.16);
+  --aw-sky-1: #174e73;
+  --aw-sky-2: #12395a;
+  --aw-sky-3: #0a2439;
+  --aw-sky-4: #061729;
+  --aw-sky-5: #040b16;
+
+  /* 左侧图标 rail 宽度：侧栏总宽 = 这个 + 内置列表宽 */
+  --aw-rail: 58px;
+  /* 消息栏与输入盘共用这条宽度轴：改一处两边一起变 */
+  --aw-chat-w: 852px;
+
+  /* 计划模式卡片：深海里那块浅琥珀会亮成灯泡，换成发光琥珀 + 暗底 */
+  --nv-plan-accent: #f0b45a;
+  --nv-plan-accent-strong: #ffd08a;
+  --nv-plan-soft: rgb(240 180 90 / 0.1);
+  --nv-plan-soft-2: rgb(240 180 90 / 0.16);
+  --nv-plan-border: rgb(240 180 90 / 0.42);
+  --nv-plan-border-mix: rgb(240 180 90 / 0.3);
+  --nv-plan-surface: rgb(28 26 19 / 0.97);
+
+  /* 用户自己传的壁纸：罩一层海色纱，压住亮度但不糊掉图 */
+  --laji-wallpaper-scrim: rgb(4 11 22 / 0.55);
+}
+
+/* ── 配色变体 ──
+ * 每套给全套变量：底色、玻璃、描边、正文、光，以及结构层（高光 / 阴影 / 天幕）。
+ * 描边不再从 --aw-glow 派生 —— 浅色底上 22% 透明的亮青是看不见的。 */
+:root[data-workbench-skin="glass"][data-skin-accent="abyss"] {
+  color-scheme: dark;
+
+  --aw-shelf: color-mix(in srgb, #174e73 62%, #061729);
+  --aw-deep: color-mix(in srgb, #174e73 26%, #061729);
+  --aw-abyss: #061729;
+
+  --aw-glow: #57d7ff;
+  --aw-glow-soft: #79f0d8;
+  --aw-ink: #e6f5ff;
+  --aw-ink-dim: #93aec4;
+  --aw-ink-faint: #6d8798;
+
+  --aw-glass: rgb(9 28 46 / 0.46);
+  --aw-glass-soft: color-mix(in srgb, var(--aw-glass) 70%, transparent);
+  --aw-glass-strong: color-mix(in srgb, var(--aw-glass) 60%, var(--aw-deep));
+  --aw-glass-solid: color-mix(in srgb, var(--aw-glass) 22%, var(--aw-deep));
+  --aw-line: rgb(87 215 255 / 0.22);
+  --aw-line-strong: rgb(87 215 255 / 0.46);
+  --aw-on-glow: #03121a;
+  --aw-ink-strong: #ffffff;
+
+  --aw-hi-1: rgb(255 255 255 / 0.1);
+  --aw-hi-2: rgb(255 255 255 / 0.05);
+  --aw-shade-1: rgb(0 0 0 / 0.34);
+  --aw-shade-2: rgb(0 0 0 / 0.6);
+  --aw-glass-fill: color-mix(in srgb, var(--aw-abyss) 62%, transparent);
+  --aw-glass-fill-2: color-mix(in srgb, var(--aw-abyss) 44%, transparent);
+  --aw-dot: color-mix(in srgb, var(--aw-glow) 34%, transparent);
+  --aw-beam-a: color-mix(in srgb, var(--aw-glow) 7%, transparent);
+  --aw-beam-b: color-mix(in srgb, var(--aw-glow) 3%, transparent);
+  --aw-beam-c: color-mix(in srgb, var(--aw-glow-soft) 5%, transparent);
+  --aw-halo: color-mix(in srgb, var(--aw-glow) 32%, transparent);
+  --aw-halo-2: color-mix(in srgb, var(--aw-glow) 12%, transparent);
+  --aw-under: color-mix(in srgb, var(--aw-glow-soft) 16%, transparent);
+  --laji-wallpaper-scrim: color-mix(in srgb, var(--aw-abyss) 55%, transparent);
+
+  /* 天幕：顶亮 → 底深（浅色则是顶着色 → 底更白） */
+  --aw-sky-1: #174e73;
+  --aw-sky-2: color-mix(in srgb, #174e73 70%, #061729);
+  --aw-sky-3: color-mix(in srgb, #174e73 42%, #061729);
+  --aw-sky-4: color-mix(in srgb, #174e73 18%, #061729);
+  --aw-sky-5: #061729;
+}
+
+:root[data-workbench-skin="glass"][data-skin-accent="mint"] {
+  color-scheme: dark;
+
+  --aw-shelf: color-mix(in srgb, #0e4d3c 62%, #04140f);
+  --aw-deep: color-mix(in srgb, #0e4d3c 26%, #04140f);
+  --aw-abyss: #04140f;
+
+  --aw-glow: #4fe3b0;
+  --aw-glow-soft: #a8f5c8;
+  --aw-ink: #e4fff4;
+  --aw-ink-dim: #8fc8b4;
+  --aw-ink-faint: #6b9a89;
+
+  --aw-glass: rgb(9 36 30 / 0.46);
+  --aw-glass-soft: color-mix(in srgb, var(--aw-glass) 70%, transparent);
+  --aw-glass-strong: color-mix(in srgb, var(--aw-glass) 60%, var(--aw-deep));
+  --aw-glass-solid: color-mix(in srgb, var(--aw-glass) 22%, var(--aw-deep));
+  --aw-line: rgb(79 227 176 / 0.22);
+  --aw-line-strong: rgb(79 227 176 / 0.46);
+  --aw-on-glow: #03150f;
+  --aw-ink-strong: #ffffff;
+
+  --aw-hi-1: rgb(255 255 255 / 0.1);
+  --aw-hi-2: rgb(255 255 255 / 0.05);
+  --aw-shade-1: rgb(0 0 0 / 0.34);
+  --aw-shade-2: rgb(0 0 0 / 0.6);
+  --aw-glass-fill: color-mix(in srgb, var(--aw-abyss) 62%, transparent);
+  --aw-glass-fill-2: color-mix(in srgb, var(--aw-abyss) 44%, transparent);
+  --aw-dot: color-mix(in srgb, var(--aw-glow) 34%, transparent);
+  --aw-beam-a: color-mix(in srgb, var(--aw-glow) 7%, transparent);
+  --aw-beam-b: color-mix(in srgb, var(--aw-glow) 3%, transparent);
+  --aw-beam-c: color-mix(in srgb, var(--aw-glow-soft) 5%, transparent);
+  --aw-halo: color-mix(in srgb, var(--aw-glow) 32%, transparent);
+  --aw-halo-2: color-mix(in srgb, var(--aw-glow) 12%, transparent);
+  --aw-under: color-mix(in srgb, var(--aw-glow-soft) 16%, transparent);
+  --laji-wallpaper-scrim: color-mix(in srgb, var(--aw-abyss) 55%, transparent);
+
+  /* 天幕：顶亮 → 底深（浅色则是顶着色 → 底更白） */
+  --aw-sky-1: #0e4d3c;
+  --aw-sky-2: color-mix(in srgb, #0e4d3c 70%, #04140f);
+  --aw-sky-3: color-mix(in srgb, #0e4d3c 42%, #04140f);
+  --aw-sky-4: color-mix(in srgb, #0e4d3c 18%, #04140f);
+  --aw-sky-5: #04140f;
+}
+
+:root[data-workbench-skin="glass"][data-skin-accent="coral"] {
+  color-scheme: dark;
+
+  --aw-shelf: color-mix(in srgb, #5a2a20 62%, #180c09);
+  --aw-deep: color-mix(in srgb, #5a2a20 26%, #180c09);
+  --aw-abyss: #180c09;
+
+  --aw-glow: #ff8f7a;
+  --aw-glow-soft: #ffb9a3;
+  --aw-ink: #ffe9e2;
+  --aw-ink-dim: #c9a09a;
+  --aw-ink-faint: #9b7a74;
+
+  --aw-glass: rgb(44 18 14 / 0.48);
+  --aw-glass-soft: color-mix(in srgb, var(--aw-glass) 70%, transparent);
+  --aw-glass-strong: color-mix(in srgb, var(--aw-glass) 60%, var(--aw-deep));
+  --aw-glass-solid: color-mix(in srgb, var(--aw-glass) 22%, var(--aw-deep));
+  --aw-line: rgb(255 143 122 / 0.22);
+  --aw-line-strong: rgb(255 143 122 / 0.46);
+  --aw-on-glow: #1d0a06;
+  --aw-ink-strong: #ffffff;
+
+  --aw-hi-1: rgb(255 255 255 / 0.1);
+  --aw-hi-2: rgb(255 255 255 / 0.05);
+  --aw-shade-1: rgb(0 0 0 / 0.34);
+  --aw-shade-2: rgb(0 0 0 / 0.6);
+  --aw-glass-fill: color-mix(in srgb, var(--aw-abyss) 62%, transparent);
+  --aw-glass-fill-2: color-mix(in srgb, var(--aw-abyss) 44%, transparent);
+  --aw-dot: color-mix(in srgb, var(--aw-glow) 34%, transparent);
+  --aw-beam-a: color-mix(in srgb, var(--aw-glow) 7%, transparent);
+  --aw-beam-b: color-mix(in srgb, var(--aw-glow) 3%, transparent);
+  --aw-beam-c: color-mix(in srgb, var(--aw-glow-soft) 5%, transparent);
+  --aw-halo: color-mix(in srgb, var(--aw-glow) 32%, transparent);
+  --aw-halo-2: color-mix(in srgb, var(--aw-glow) 12%, transparent);
+  --aw-under: color-mix(in srgb, var(--aw-glow-soft) 16%, transparent);
+  --laji-wallpaper-scrim: color-mix(in srgb, var(--aw-abyss) 55%, transparent);
+
+  /* 天幕：顶亮 → 底深（浅色则是顶着色 → 底更白） */
+  --aw-sky-1: #5a2a20;
+  --aw-sky-2: color-mix(in srgb, #5a2a20 70%, #180c09);
+  --aw-sky-3: color-mix(in srgb, #5a2a20 42%, #180c09);
+  --aw-sky-4: color-mix(in srgb, #5a2a20 18%, #180c09);
+  --aw-sky-5: #180c09;
+}
+
+:root[data-workbench-skin="glass"][data-skin-accent="lilac"] {
+  color-scheme: dark;
+
+  --aw-shelf: color-mix(in srgb, #3b2f6b 62%, #0c0918);
+  --aw-deep: color-mix(in srgb, #3b2f6b 26%, #0c0918);
+  --aw-abyss: #0c0918;
+
+  --aw-glow: #b79bff;
+  --aw-glow-soft: #d9c6ff;
+  --aw-ink: #efe7ff;
+  --aw-ink-dim: #b3a6cf;
+  --aw-ink-faint: #877da3;
+
+  --aw-glass: rgb(26 20 48 / 0.48);
+  --aw-glass-soft: color-mix(in srgb, var(--aw-glass) 70%, transparent);
+  --aw-glass-strong: color-mix(in srgb, var(--aw-glass) 60%, var(--aw-deep));
+  --aw-glass-solid: color-mix(in srgb, var(--aw-glass) 22%, var(--aw-deep));
+  --aw-line: rgb(183 155 255 / 0.22);
+  --aw-line-strong: rgb(183 155 255 / 0.46);
+  --aw-on-glow: #0f0a1e;
+  --aw-ink-strong: #ffffff;
+
+  --aw-hi-1: rgb(255 255 255 / 0.1);
+  --aw-hi-2: rgb(255 255 255 / 0.05);
+  --aw-shade-1: rgb(0 0 0 / 0.34);
+  --aw-shade-2: rgb(0 0 0 / 0.6);
+  --aw-glass-fill: color-mix(in srgb, var(--aw-abyss) 62%, transparent);
+  --aw-glass-fill-2: color-mix(in srgb, var(--aw-abyss) 44%, transparent);
+  --aw-dot: color-mix(in srgb, var(--aw-glow) 34%, transparent);
+  --aw-beam-a: color-mix(in srgb, var(--aw-glow) 7%, transparent);
+  --aw-beam-b: color-mix(in srgb, var(--aw-glow) 3%, transparent);
+  --aw-beam-c: color-mix(in srgb, var(--aw-glow-soft) 5%, transparent);
+  --aw-halo: color-mix(in srgb, var(--aw-glow) 32%, transparent);
+  --aw-halo-2: color-mix(in srgb, var(--aw-glow) 12%, transparent);
+  --aw-under: color-mix(in srgb, var(--aw-glow-soft) 16%, transparent);
+  --laji-wallpaper-scrim: color-mix(in srgb, var(--aw-abyss) 55%, transparent);
+
+  /* 天幕：顶亮 → 底深（浅色则是顶着色 → 底更白） */
+  --aw-sky-1: #3b2f6b;
+  --aw-sky-2: color-mix(in srgb, #3b2f6b 70%, #0c0918);
+  --aw-sky-3: color-mix(in srgb, #3b2f6b 42%, #0c0918);
+  --aw-sky-4: color-mix(in srgb, #3b2f6b 18%, #0c0918);
+  --aw-sky-5: #0c0918;
+}
+
+:root[data-workbench-skin="glass"][data-skin-accent="polar"] {
+  color-scheme: dark;
+
+  --aw-shelf: color-mix(in srgb, #1d3355 62%, #050a12);
+  --aw-deep: color-mix(in srgb, #1d3355 26%, #050a12);
+  --aw-abyss: #050a12;
+
+  --aw-glow: #8fb6ff;
+  --aw-glow-soft: #cfe0ff;
+  --aw-ink: #eaf1ff;
+  --aw-ink-dim: #9aabc9;
+  --aw-ink-faint: #6d7d99;
+
+  --aw-glass: rgb(12 22 38 / 0.52);
+  --aw-glass-soft: color-mix(in srgb, var(--aw-glass) 70%, transparent);
+  --aw-glass-strong: color-mix(in srgb, var(--aw-glass) 60%, var(--aw-deep));
+  --aw-glass-solid: color-mix(in srgb, var(--aw-glass) 22%, var(--aw-deep));
+  --aw-line: rgb(143 182 255 / 0.2);
+  --aw-line-strong: rgb(143 182 255 / 0.44);
+  --aw-on-glow: #06101f;
+  --aw-ink-strong: #ffffff;
+
+  --aw-hi-1: rgb(255 255 255 / 0.1);
+  --aw-hi-2: rgb(255 255 255 / 0.05);
+  --aw-shade-1: rgb(0 0 0 / 0.34);
+  --aw-shade-2: rgb(0 0 0 / 0.6);
+  --aw-glass-fill: color-mix(in srgb, var(--aw-abyss) 62%, transparent);
+  --aw-glass-fill-2: color-mix(in srgb, var(--aw-abyss) 44%, transparent);
+  --aw-dot: color-mix(in srgb, var(--aw-glow) 34%, transparent);
+  --aw-beam-a: color-mix(in srgb, var(--aw-glow) 7%, transparent);
+  --aw-beam-b: color-mix(in srgb, var(--aw-glow) 3%, transparent);
+  --aw-beam-c: color-mix(in srgb, var(--aw-glow-soft) 5%, transparent);
+  --aw-halo: color-mix(in srgb, var(--aw-glow) 32%, transparent);
+  --aw-halo-2: color-mix(in srgb, var(--aw-glow) 12%, transparent);
+  --aw-under: color-mix(in srgb, var(--aw-glow-soft) 16%, transparent);
+  --laji-wallpaper-scrim: color-mix(in srgb, var(--aw-abyss) 55%, transparent);
+
+  /* 天幕：顶亮 → 底深（浅色则是顶着色 → 底更白） */
+  --aw-sky-1: #1d3355;
+  --aw-sky-2: color-mix(in srgb, #1d3355 70%, #050a12);
+  --aw-sky-3: color-mix(in srgb, #1d3355 42%, #050a12);
+  --aw-sky-4: color-mix(in srgb, #1d3355 18%, #050a12);
+  --aw-sky-5: #050a12;
+}
+
+:root[data-workbench-skin="glass"][data-skin-accent="seaglass"] {
+  color-scheme: light;
+
+  --aw-shelf: color-mix(in srgb, #d6f0f8 72%, #ffffff);
+  --aw-deep: color-mix(in srgb, #d6f0f8 26%, #ffffff);
+  --aw-abyss: #eefbfe;
+
+  --aw-glow: #0c9fbd;
+  --aw-glow-soft: #23cdb0;
+  --aw-ink: #0b2532;
+  --aw-ink-dim: #3c6478;
+  --aw-ink-faint: #6f8d9d;
+
+  --aw-glass: rgb(255 255 255 / 0.72);
+  --aw-glass-soft: color-mix(in srgb, var(--aw-glass) 70%, transparent);
+  --aw-glass-strong: color-mix(in srgb, var(--aw-glass) 60%, var(--aw-deep));
+  --aw-glass-solid: color-mix(in srgb, var(--aw-glass) 22%, var(--aw-deep));
+  --aw-line: rgb(12 159 189 / 0.26);
+  --aw-line-strong: rgb(12 159 189 / 0.52);
+  --aw-on-glow: #02252d;
+  --aw-ink-strong: var(--aw-ink);
+
+  /* 浅色：高光是白玻璃的边，阴影是青灰而不是黑 */
+  --aw-hi-1: rgb(255 255 255 / 0.92);
+  --aw-hi-2: rgb(255 255 255 / 0.55);
+  --aw-shade-1: color-mix(in srgb, var(--aw-ink) 12%, transparent);
+  --aw-shade-2: color-mix(in srgb, var(--aw-ink) 22%, transparent);
+  --aw-glass-fill: color-mix(in srgb, var(--aw-glow) 10%, #ffffff);
+  --aw-glass-fill-2: color-mix(in srgb, var(--aw-glow) 6%, #ffffff);
+  --aw-dot: color-mix(in srgb, var(--aw-glow) 42%, transparent);
+  --aw-beam-a: color-mix(in srgb, var(--aw-glow) 10%, transparent);
+  --aw-beam-b: color-mix(in srgb, var(--aw-glow) 4%, transparent);
+  --aw-beam-c: color-mix(in srgb, var(--aw-glow-soft) 7%, transparent);
+  --aw-halo: color-mix(in srgb, var(--aw-glow) 18%, transparent);
+  --aw-halo-2: color-mix(in srgb, var(--aw-glow) 6%, transparent);
+  --aw-under: color-mix(in srgb, var(--aw-glow-soft) 12%, transparent);
+  --laji-wallpaper-scrim: color-mix(in srgb, var(--aw-abyss) 40%, transparent);
+
+  /* 浅底上的彩色半透明撑不住正文，代码块 / 引用 / 计划卡改用「白 + 一点色」 */
+  --laji-textCodeBlock-background: color-mix(in srgb, var(--aw-glow) 8%, #ffffff);
+  --laji-textBlockQuote-background: color-mix(in srgb, var(--aw-glow-soft) 10%, #ffffff);
+  --laji-button-secondaryForeground: color-mix(in srgb, var(--aw-glow) 82%, #0b2532);
+  --nv-plan-accent: color-mix(in srgb, var(--aw-glow) 78%, #4a2c06);
+  --nv-plan-accent-strong: var(--aw-glow);
+  --nv-plan-soft: color-mix(in srgb, var(--aw-glow) 12%, transparent);
+  --nv-plan-soft-2: color-mix(in srgb, var(--aw-glow) 20%, transparent);
+  --nv-plan-border: color-mix(in srgb, var(--aw-glow) 42%, transparent);
+  --nv-plan-border-mix: color-mix(in srgb, var(--aw-glow) 30%, transparent);
+  --nv-plan-surface: color-mix(in srgb, var(--aw-glow) 6%, #ffffff);
+  /* 语义色也跟着加深：亮绿 / 亮红画在白底上都是灯泡 */
+  --aw-ok: color-mix(in srgb, var(--aw-glow-soft) 70%, #0b2532);
+  --aw-bad: #c0392b;
+  --aw-amber: #a86a12;
+
+  /* 天幕：顶亮 → 底深（浅色则是顶着色 → 底更白） */
+  --aw-sky-1: #d6f0f8;
+  --aw-sky-2: color-mix(in srgb, #d6f0f8 70%, #eefbfe);
+  --aw-sky-3: color-mix(in srgb, #d6f0f8 42%, #eefbfe);
+  --aw-sky-4: color-mix(in srgb, #d6f0f8 18%, #eefbfe);
+  --aw-sky-5: #eefbfe;
+}
+
+:root[data-workbench-skin="glass"][data-skin-accent="dawn"] {
+  color-scheme: light;
+
+  --aw-shelf: color-mix(in srgb, #ffe6cf 72%, #ffffff);
+  --aw-deep: color-mix(in srgb, #ffe6cf 26%, #ffffff);
+  --aw-abyss: #fff8f1;
+
+  --aw-glow: #f08a4b;
+  --aw-glow-soft: #ffc27a;
+  --aw-ink: #33200f;
+  --aw-ink-dim: #7a5b41;
+  --aw-ink-faint: #a2856b;
+
+  --aw-glass: rgb(255 255 255 / 0.74);
+  --aw-glass-soft: color-mix(in srgb, var(--aw-glass) 70%, transparent);
+  --aw-glass-strong: color-mix(in srgb, var(--aw-glass) 60%, var(--aw-deep));
+  --aw-glass-solid: color-mix(in srgb, var(--aw-glass) 22%, var(--aw-deep));
+  --aw-line: rgb(240 138 75 / 0.26);
+  --aw-line-strong: rgb(240 138 75 / 0.52);
+  --aw-on-glow: #2a1403;
+  --aw-ink-strong: var(--aw-ink);
+
+  /* 浅色：高光是白玻璃的边，阴影是青灰而不是黑 */
+  --aw-hi-1: rgb(255 255 255 / 0.92);
+  --aw-hi-2: rgb(255 255 255 / 0.55);
+  --aw-shade-1: color-mix(in srgb, var(--aw-ink) 12%, transparent);
+  --aw-shade-2: color-mix(in srgb, var(--aw-ink) 22%, transparent);
+  --aw-glass-fill: color-mix(in srgb, var(--aw-glow) 10%, #ffffff);
+  --aw-glass-fill-2: color-mix(in srgb, var(--aw-glow) 6%, #ffffff);
+  --aw-dot: color-mix(in srgb, var(--aw-glow) 42%, transparent);
+  --aw-beam-a: color-mix(in srgb, var(--aw-glow) 10%, transparent);
+  --aw-beam-b: color-mix(in srgb, var(--aw-glow) 4%, transparent);
+  --aw-beam-c: color-mix(in srgb, var(--aw-glow-soft) 7%, transparent);
+  --aw-halo: color-mix(in srgb, var(--aw-glow) 18%, transparent);
+  --aw-halo-2: color-mix(in srgb, var(--aw-glow) 6%, transparent);
+  --aw-under: color-mix(in srgb, var(--aw-glow-soft) 12%, transparent);
+  --laji-wallpaper-scrim: color-mix(in srgb, var(--aw-abyss) 40%, transparent);
+
+  /* 浅底上的彩色半透明撑不住正文，代码块 / 引用 / 计划卡改用「白 + 一点色」 */
+  --laji-textCodeBlock-background: color-mix(in srgb, var(--aw-glow) 8%, #ffffff);
+  --laji-textBlockQuote-background: color-mix(in srgb, var(--aw-glow-soft) 10%, #ffffff);
+  --laji-button-secondaryForeground: color-mix(in srgb, var(--aw-glow) 82%, #0b2532);
+  --nv-plan-accent: color-mix(in srgb, var(--aw-glow) 78%, #4a2c06);
+  --nv-plan-accent-strong: var(--aw-glow);
+  --nv-plan-soft: color-mix(in srgb, var(--aw-glow) 12%, transparent);
+  --nv-plan-soft-2: color-mix(in srgb, var(--aw-glow) 20%, transparent);
+  --nv-plan-border: color-mix(in srgb, var(--aw-glow) 42%, transparent);
+  --nv-plan-border-mix: color-mix(in srgb, var(--aw-glow) 30%, transparent);
+  --nv-plan-surface: color-mix(in srgb, var(--aw-glow) 6%, #ffffff);
+  /* 语义色也跟着加深：亮绿 / 亮红画在白底上都是灯泡 */
+  --aw-ok: color-mix(in srgb, var(--aw-glow-soft) 70%, #0b2532);
+  --aw-bad: #c0392b;
+  --aw-amber: #a86a12;
+
+  /* 天幕：顶亮 → 底深（浅色则是顶着色 → 底更白） */
+  --aw-sky-1: #ffe6cf;
+  --aw-sky-2: color-mix(in srgb, #ffe6cf 70%, #fff8f1);
+  --aw-sky-3: color-mix(in srgb, #ffe6cf 42%, #fff8f1);
+  --aw-sky-4: color-mix(in srgb, #ffe6cf 18%, #fff8f1);
+  --aw-sky-5: #fff8f1;
+}
+
+:root[data-workbench-skin="glass"][data-skin-accent="moss"] {
+  color-scheme: light;
+
+  --aw-shelf: color-mix(in srgb, #dcecd2 72%, #ffffff);
+  --aw-deep: color-mix(in srgb, #dcecd2 26%, #ffffff);
+  --aw-abyss: #f4faf0;
+
+  --aw-glow: #4b8a3a;
+  --aw-glow-soft: #8fc96a;
+  --aw-ink: #15260f;
+  --aw-ink-dim: #4a6440;
+  --aw-ink-faint: #7b9070;
+
+  --aw-glass: rgb(255 255 255 / 0.7);
+  --aw-glass-soft: color-mix(in srgb, var(--aw-glass) 70%, transparent);
+  --aw-glass-strong: color-mix(in srgb, var(--aw-glass) 60%, var(--aw-deep));
+  --aw-glass-solid: color-mix(in srgb, var(--aw-glass) 22%, var(--aw-deep));
+  --aw-line: rgb(75 138 58 / 0.26);
+  --aw-line-strong: rgb(75 138 58 / 0.52);
+  --aw-on-glow: #f4faf0;
+  --aw-ink-strong: var(--aw-ink);
+
+  /* 浅色：高光是白玻璃的边，阴影是青灰而不是黑 */
+  --aw-hi-1: rgb(255 255 255 / 0.92);
+  --aw-hi-2: rgb(255 255 255 / 0.55);
+  --aw-shade-1: color-mix(in srgb, var(--aw-ink) 12%, transparent);
+  --aw-shade-2: color-mix(in srgb, var(--aw-ink) 22%, transparent);
+  --aw-glass-fill: color-mix(in srgb, var(--aw-glow) 10%, #ffffff);
+  --aw-glass-fill-2: color-mix(in srgb, var(--aw-glow) 6%, #ffffff);
+  --aw-dot: color-mix(in srgb, var(--aw-glow) 42%, transparent);
+  --aw-beam-a: color-mix(in srgb, var(--aw-glow) 10%, transparent);
+  --aw-beam-b: color-mix(in srgb, var(--aw-glow) 4%, transparent);
+  --aw-beam-c: color-mix(in srgb, var(--aw-glow-soft) 7%, transparent);
+  --aw-halo: color-mix(in srgb, var(--aw-glow) 18%, transparent);
+  --aw-halo-2: color-mix(in srgb, var(--aw-glow) 6%, transparent);
+  --aw-under: color-mix(in srgb, var(--aw-glow-soft) 12%, transparent);
+  --laji-wallpaper-scrim: color-mix(in srgb, var(--aw-abyss) 40%, transparent);
+
+  /* 浅底上的彩色半透明撑不住正文，代码块 / 引用 / 计划卡改用「白 + 一点色」 */
+  --laji-textCodeBlock-background: color-mix(in srgb, var(--aw-glow) 8%, #ffffff);
+  --laji-textBlockQuote-background: color-mix(in srgb, var(--aw-glow-soft) 10%, #ffffff);
+  --laji-button-secondaryForeground: color-mix(in srgb, var(--aw-glow) 82%, #0b2532);
+  --nv-plan-accent: color-mix(in srgb, var(--aw-glow) 78%, #4a2c06);
+  --nv-plan-accent-strong: var(--aw-glow);
+  --nv-plan-soft: color-mix(in srgb, var(--aw-glow) 12%, transparent);
+  --nv-plan-soft-2: color-mix(in srgb, var(--aw-glow) 20%, transparent);
+  --nv-plan-border: color-mix(in srgb, var(--aw-glow) 42%, transparent);
+  --nv-plan-border-mix: color-mix(in srgb, var(--aw-glow) 30%, transparent);
+  --nv-plan-surface: color-mix(in srgb, var(--aw-glow) 6%, #ffffff);
+  /* 语义色也跟着加深：亮绿 / 亮红画在白底上都是灯泡 */
+  --aw-ok: color-mix(in srgb, var(--aw-glow-soft) 70%, #0b2532);
+  --aw-bad: #c0392b;
+  --aw-amber: #a86a12;
+
+  /* 天幕：顶亮 → 底深（浅色则是顶着色 → 底更白） */
+  --aw-sky-1: #dcecd2;
+  --aw-sky-2: color-mix(in srgb, #dcecd2 70%, #f4faf0);
+  --aw-sky-3: color-mix(in srgb, #dcecd2 42%, #f4faf0);
+  --aw-sky-4: color-mix(in srgb, #dcecd2 18%, #f4faf0);
+  --aw-sky-5: #f4faf0;
+}
+
+/* ── 默认皮肤同色 · 暗色 graphite ──
+ * 色值就取默认皮肤暗色（#1b1b1b 底 / #1e1e1e 面 / #4c8fe0 强调）：玻璃只加光，不换色调。 */
+:root[data-workbench-skin="glass"][data-skin-accent="graphite"] {
+  color-scheme: dark;
+
+  --aw-shelf: color-mix(in srgb, #2b2b2b 60%, #1b1b1b);
+  --aw-deep: color-mix(in srgb, #2b2b2b 24%, #1b1b1b);
+  --aw-abyss: #1b1b1b;
+
+  --aw-glow: #4c8fe0;
+  --aw-glow-soft: #79b0f0;
+  --aw-ink: #d4d4d4;
+  --aw-ink-dim: #9d9d9d;
+  --aw-ink-faint: #8b8b8b;
+
+  --aw-glass: rgb(32 32 32 / 0.5);
+  --aw-glass-soft: color-mix(in srgb, var(--aw-glass) 70%, transparent);
+  --aw-glass-strong: color-mix(in srgb, var(--aw-glass) 60%, var(--aw-deep));
+  --aw-glass-solid: color-mix(in srgb, var(--aw-glass) 22%, var(--aw-deep));
+  --aw-line: rgb(175 175 175 / 0.18);
+  --aw-line-strong: rgb(190 190 190 / 0.34);
+  --aw-on-glow: #06121f;
+  --aw-ink-strong: #ffffff;
+  /* 图标直接给近白：默认暗色皮肤就是黑底白图标，不拓蓝。 */
+  --aw-icon: #e6e6e6;
+  --aw-icon-strong: #ffffff;
+  --aw-deco: #ededed;
+  --aw-on-deco: #0d0d0d;
+  /* 可选表面也去蓝：发送键是白的，选中行是白的，头像环是灰的 —— 跟默认暗色一样。 */
+  --aw-hot: #f0f0f0;
+  --aw-hot-soft: #ffffff;
+  --aw-on-hot: #101010;
+  --aw-hot-fill: rgb(255 255 255 / 0.1);
+  --aw-hot-line: rgb(255 255 255 / 0.22);
+  --aw-atmo: #cfcfcf;
+
+  --aw-hi-1: rgb(255 255 255 / 0.07);
+  --aw-hi-2: rgb(255 255 255 / 0.028);
+  --aw-shade-1: rgb(0 0 0 / 0.34);
+  --aw-shade-2: rgb(0 0 0 / 0.58);
+  --aw-glass-fill: color-mix(in srgb, #161616 90%, transparent);
+  --aw-glass-fill-2: color-mix(in srgb, #161616 62%, transparent);
+  --aw-dot: rgb(255 255 255 / 0.045);
+  --aw-beam-a: rgb(255 255 255 / 0.035);
+  --aw-beam-b: rgb(255 255 255 / 0.015);
+  --aw-beam-c: rgb(255 255 255 / 0.025);
+  --aw-halo: rgb(255 255 255 / 0.05);
+  --aw-halo-2: rgb(255 255 255 / 0.02);
+  /* 默认暗色是中性黑，不带蓝：光层全部去色，墙纸压到几乎看不见。 */
+  --aw-under: transparent;
+  --laji-wallpaper-scrim: color-mix(in srgb, #0b0b0b 97%, transparent);
+
+  --aw-sky-1: #232323;
+  --aw-sky-2: color-mix(in srgb, #232323 60%, #171717);
+  --aw-sky-3: color-mix(in srgb, #232323 34%, #171717);
+  --aw-sky-4: color-mix(in srgb, #232323 14%, #171717);
+  --aw-sky-5: #141414;
+
+  /* 选中/悬停底色也去蓝：默认暗色的选中就是一层白，不是蓝图。 */
+  --laji-list-hoverBackground: rgb(255 255 255 / 0.06);
+  --laji-list-activeSelectionBackground: rgb(255 255 255 / 0.1);
+  --laji-list-inactiveSelectionBackground: rgb(255 255 255 / 0.04);
+  --laji-toolbar-hoverBackground: rgb(255 255 255 / 0.07);
+  --laji-button-secondaryBackground: rgb(255 255 255 / 0.1);
+  --laji-button-secondaryHoverBackground: rgb(255 255 255 / 0.16);
+  --laji-textCodeBlock-background: rgb(255 255 255 / 0.06);
+  --nd-bg-subtle: rgb(255 255 255 / 0.05);
+  --nd-bg-soft: rgb(255 255 255 / 0.03);
+  --nd-chip-bg: rgb(255 255 255 / 0.1);
+  --nd-accent-soft: rgb(255 255 255 / 0.12);
+}
+
+/* ── 默认皮肤同色 · 亮色 paper ──
+ * 色值就取默认皮肤亮色（白底 / #24292f 字 / #1677ff 强调）：玻璃层用冷白，不抢正文对比。 */
+:root[data-workbench-skin="glass"][data-skin-accent="paper"] {
+  color-scheme: light;
+
+  --aw-shelf: color-mix(in srgb, #eceef0 70%, #ffffff);
+  --aw-deep: color-mix(in srgb, #eceef0 26%, #ffffff);
+  --aw-abyss: #f7f8f9;
+
+  --aw-glow: #1677ff;
+  --aw-glow-soft: #4f9bff;
+  --aw-ink: #24292f;
+  --aw-ink-dim: #57606a;
+  --aw-ink-faint: #666f7a;
+
+  --aw-glass: rgb(255 255 255 / 0.82);
+  --aw-glass-soft: color-mix(in srgb, var(--aw-glass) 70%, transparent);
+  --aw-glass-strong: color-mix(in srgb, var(--aw-glass) 60%, var(--aw-deep));
+  --aw-glass-solid: color-mix(in srgb, var(--aw-glass) 22%, var(--aw-deep));
+  --aw-line: rgb(36 41 47 / 0.13);
+  --aw-line-strong: rgb(36 41 47 / 0.26);
+  --aw-on-glow: #ffffff;
+  --aw-ink-strong: var(--aw-ink);
+  /* 亮色图标走墨色，选中时才压深一阶。 */
+  --aw-icon: #24292f;
+  --aw-icon-strong: #0b1017;
+  --aw-deco: #24292f;
+  --aw-on-deco: #ffffff;
+  /* 亮色的可选表面走墨色：发送键是近黑的，选中行是淡灰的。 */
+  --aw-hot: #24292f;
+  --aw-hot-soft: #454b53;
+  --aw-on-hot: #ffffff;
+  --aw-hot-fill: rgb(36 41 47 / 0.06);
+  --aw-hot-line: rgb(36 41 47 / 0.16);
+  --aw-atmo: #5f6368;
+
+  /* 浅色：高光是白玻璃的边，阴影是冷灰而不是黑 */
+  --aw-hi-1: rgb(255 255 255 / 0.94);
+  --aw-hi-2: rgb(255 255 255 / 0.6);
+  --aw-shade-1: color-mix(in srgb, var(--aw-ink) 12%, transparent);
+  --aw-shade-2: color-mix(in srgb, var(--aw-ink) 22%, transparent);
+  --aw-glass-fill: rgb(255 255 255 / 0.86);
+  --aw-glass-fill-2: rgb(255 255 255 / 0.62);
+  --aw-dot: rgb(0 0 0 / 0.03);
+  --aw-beam-a: rgb(0 0 0 / 0.02);
+  --aw-beam-b: rgb(0 0 0 / 0.008);
+  --aw-beam-c: rgb(0 0 0 / 0.014);
+  --aw-halo: rgb(0 0 0 / 0.018);
+  --aw-halo-2: transparent;
+  /* 亮色也去蓝：墙纸用白压层，背景回到白纸，不靠蓝调拉层次。 */
+  --aw-under: transparent;
+  --laji-wallpaper-scrim: color-mix(in srgb, #fafbfc 97%, transparent);
+
+  /* 浅底上的彩色半透明撑不住正文，代码块 / 引用 / 计划卡改用「白 + 一点色」 */
+  --laji-textCodeBlock-background: color-mix(in srgb, var(--aw-glow) 7%, #ffffff);
+  --laji-textBlockQuote-background: color-mix(in srgb, var(--aw-glow-soft) 10%, #ffffff);
+  --laji-button-secondaryForeground: color-mix(in srgb, var(--aw-glow) 80%, #24292f);
+  --nv-plan-accent: color-mix(in srgb, var(--aw-glow) 78%, #0b2b52);
+  --nv-plan-accent-strong: var(--aw-glow);
+  --nv-plan-soft: color-mix(in srgb, var(--aw-glow) 12%, transparent);
+  --nv-plan-soft-2: color-mix(in srgb, var(--aw-glow) 20%, transparent);
+  --nv-plan-border: color-mix(in srgb, var(--aw-glow) 42%, transparent);
+  --nv-plan-border-mix: color-mix(in srgb, var(--aw-glow) 30%, transparent);
+  --nv-plan-surface: color-mix(in srgb, var(--aw-glow) 6%, #ffffff);
+  /* 语义色用默认亮色那一套，别拿亮绿亮红画在白底上 */
+  --aw-ok: #1a7f37;
+  --aw-bad: #cf222e;
+  --aw-amber: #9a6700;
+
+  /* 天幕：中性白→浅灰，不带蓝 */
+  --aw-sky-1: #eef0f2;
+  --aw-sky-2: color-mix(in srgb, #eef0f2 68%, #fafbfc);
+  --aw-sky-3: color-mix(in srgb, #eef0f2 38%, #fafbfc);
+  --aw-sky-4: color-mix(in srgb, #eef0f2 14%, #fafbfc);
+  --aw-sky-5: #fafbfc;
+
+  /* 选中/悬停底色去蓝：白纸上选中就是一层淡墨，不是蓝框。 */
+  --laji-list-hoverBackground: rgb(17 24 39 / 0.05);
+  --laji-list-activeSelectionBackground: rgb(17 24 39 / 0.08);
+  --laji-list-inactiveSelectionBackground: rgb(17 24 39 / 0.035);
+  --laji-toolbar-hoverBackground: rgb(17 24 39 / 0.05);
+  --laji-button-secondaryBackground: rgb(17 24 39 / 0.06);
+  --laji-button-secondaryHoverBackground: rgb(17 24 39 / 0.1);
+  --laji-textCodeBlock-background: rgb(17 24 39 / 0.05);
+  --nd-bg-subtle: rgb(17 24 39 / 0.04);
+  --nd-bg-soft: rgb(17 24 39 / 0.025);
+  --nd-chip-bg: rgb(17 24 39 / 0.06);
+  --nd-accent-soft: rgb(17 24 39 / 0.08);
+}
+
+/* ── A 深海静水 calm ──
+ * 现主题的收敛版：天幕压暗一档、光晕与beam 减半，靠明暗差分层。 */
+:root[data-workbench-skin="glass"][data-skin-accent="calm"] {
+  color-scheme: dark;
+
+  --aw-shelf: color-mix(in srgb, #0f3a4a 58%, #061620);
+  --aw-deep: color-mix(in srgb, #0f3a4a 24%, #061620);
+  --aw-abyss: #061620;
+
+  --aw-glow: #5ecfd8;
+  --aw-glow-soft: #86dcc9;
+  --aw-ink: #e6f4f9;
+  --aw-ink-dim: #9db4c4;
+  --aw-ink-faint: #748f9f;
+
+  --aw-glass: rgb(10 30 40 / 0.46);
+  --aw-glass-soft: color-mix(in srgb, var(--aw-glass) 70%, transparent);
+  --aw-glass-strong: color-mix(in srgb, var(--aw-glass) 60%, var(--aw-deep));
+  --aw-glass-solid: color-mix(in srgb, var(--aw-glass) 22%, var(--aw-deep));
+  --aw-line: rgb(94 207 216 / 0.16);
+  --aw-line-strong: rgb(94 207 216 / 0.34);
+  --aw-on-glow: #04171d;
+  --aw-ink-strong: #ffffff;
+
+  --aw-hi-1: rgb(255 255 255 / 0.08);
+  --aw-hi-2: rgb(255 255 255 / 0.04);
+  --aw-shade-1: rgb(0 0 0 / 0.32);
+  --aw-shade-2: rgb(0 0 0 / 0.56);
+  --aw-glass-fill: color-mix(in srgb, var(--aw-abyss) 66%, transparent);
+  --aw-glass-fill-2: color-mix(in srgb, var(--aw-abyss) 46%, transparent);
+  --aw-dot: color-mix(in srgb, var(--aw-glow) 24%, transparent);
+  --aw-beam-a: color-mix(in srgb, var(--aw-glow) 4%, transparent);
+  --aw-beam-b: color-mix(in srgb, var(--aw-glow) 2%, transparent);
+  --aw-beam-c: color-mix(in srgb, var(--aw-glow-soft) 3%, transparent);
+  --aw-halo: color-mix(in srgb, var(--aw-glow) 18%, transparent);
+  --aw-halo-2: color-mix(in srgb, var(--aw-glow) 7%, transparent);
+  --aw-under: color-mix(in srgb, var(--aw-glow-soft) 10%, transparent);
+  --laji-wallpaper-scrim: color-mix(in srgb, var(--aw-abyss) 58%, transparent);
+
+  --aw-sky-1: #0f3a4a;
+  --aw-sky-2: color-mix(in srgb, #0f3a4a 62%, #061620);
+  --aw-sky-3: color-mix(in srgb, #0f3a4a 34%, #061620);
+  --aw-sky-4: color-mix(in srgb, #0f3a4a 12%, #061620);
+  --aw-sky-5: #061620;
+}
+
+/* ── B 极光午夜 aurora ──
+ * 底压到近黑，天幕是紫→青的双色天光；强调色青绿，选中态玻璃偏紫。 */
+:root[data-workbench-skin="glass"][data-skin-accent="aurora"] {
+  color-scheme: dark;
+
+  --aw-shelf: color-mix(in srgb, #2a2450 52%, #05070f);
+  --aw-deep: color-mix(in srgb, #2a2450 22%, #05070f);
+  --aw-abyss: #05070f;
+
+  --aw-glow: #7ee0d6;
+  --aw-glow-soft: #8b7bff;
+  --aw-ink: #eaeaf9;
+  --aw-ink-dim: #b3b8d4;
+  --aw-ink-faint: #7a81a3;
+
+  --aw-glass: rgb(14 18 34 / 0.52);
+  --aw-glass-soft: color-mix(in srgb, var(--aw-glass) 70%, transparent);
+  --aw-glass-strong: color-mix(in srgb, var(--aw-glass) 60%, var(--aw-deep));
+  --aw-glass-solid: color-mix(in srgb, var(--aw-glass) 22%, var(--aw-deep));
+  --aw-line: rgb(139 123 255 / 0.26);
+  --aw-line-strong: rgb(139 123 255 / 0.5);
+  --aw-on-glow: #070a14;
+  --aw-ink-strong: #ffffff;
+
+  --aw-hi-1: rgb(226 226 255 / 0.1);
+  --aw-hi-2: rgb(226 226 255 / 0.05);
+  --aw-shade-1: rgb(0 0 0 / 0.38);
+  --aw-shade-2: rgb(0 0 0 / 0.64);
+  --aw-glass-fill: color-mix(in srgb, #10122a 64%, transparent);
+  --aw-glass-fill-2: color-mix(in srgb, #10122a 44%, transparent);
+  --aw-dot: color-mix(in srgb, var(--aw-glow) 28%, transparent);
+  --aw-beam-a: color-mix(in srgb, var(--aw-glow) 6%, transparent);
+  --aw-beam-b: color-mix(in srgb, var(--aw-glow) 3%, transparent);
+  --aw-beam-c: color-mix(in srgb, var(--aw-glow-soft) 9%, transparent);
+  --aw-halo: color-mix(in srgb, var(--aw-glow-soft) 30%, transparent);
+  --aw-halo-2: color-mix(in srgb, var(--aw-glow) 14%, transparent);
+  --aw-under: color-mix(in srgb, var(--aw-glow-soft) 18%, transparent);
+  --laji-wallpaper-scrim: color-mix(in srgb, var(--aw-abyss) 62%, transparent);
+
+  --aw-sky-1: #2a2450;
+  --aw-sky-2: color-mix(in srgb, #2a2450 66%, #05070f);
+  --aw-sky-3: color-mix(in srgb, #1d2246 46%, #05070f);
+  --aw-sky-4: color-mix(in srgb, #101a34 30%, #05070f);
+  --aw-sky-5: #04060d;
+}
+
+/* ── C 雾面青瓷 celadon ──
+ * 低饱和青灰、天幕几乎不渐变；玻璃更实（雾面），靠亮度差分层而不是颜色。 */
+:root[data-workbench-skin="glass"][data-skin-accent="celadon"] {
+  color-scheme: dark;
+
+  --aw-shelf: color-mix(in srgb, #335052 60%, #152124);
+  --aw-deep: color-mix(in srgb, #335052 26%, #152124);
+  --aw-abyss: #152124;
+
+  --aw-glow: #b7e2d0;
+  --aw-glow-soft: #d8efe5;
+  --aw-ink: #eff5f2;
+  --aw-ink-dim: #a9bbb6;
+  --aw-ink-faint: #7d958f;
+
+  --aw-glass: rgb(32 48 50 / 0.66);
+  --aw-glass-soft: color-mix(in srgb, var(--aw-glass) 70%, transparent);
+  --aw-glass-strong: color-mix(in srgb, var(--aw-glass) 60%, var(--aw-deep));
+  --aw-glass-solid: color-mix(in srgb, var(--aw-glass) 22%, var(--aw-deep));
+  --aw-line: rgb(183 226 208 / 0.2);
+  --aw-line-strong: rgb(183 226 208 / 0.42);
+  --aw-on-glow: #0e1b18;
+  --aw-ink-strong: #ffffff;
+
+  --aw-hi-1: rgb(245 255 250 / 0.13);
+  --aw-hi-2: rgb(245 255 250 / 0.06);
+  --aw-shade-1: rgb(0 0 0 / 0.3);
+  --aw-shade-2: rgb(0 0 0 / 0.5);
+  --aw-glass-fill: color-mix(in srgb, #1e3032 64%, transparent);
+  --aw-glass-fill-2: color-mix(in srgb, #1e3032 44%, transparent);
+  --aw-dot: color-mix(in srgb, var(--aw-glow) 20%, transparent);
+  --aw-beam-a: color-mix(in srgb, var(--aw-glow) 4%, transparent);
+  --aw-beam-b: color-mix(in srgb, var(--aw-glow) 2%, transparent);
+  --aw-beam-c: color-mix(in srgb, var(--aw-glow-soft) 4%, transparent);
+  --aw-halo: color-mix(in srgb, var(--aw-glow) 12%, transparent);
+  --aw-halo-2: color-mix(in srgb, var(--aw-glow) 5%, transparent);
+  --aw-under: color-mix(in srgb, var(--aw-glow-soft) 8%, transparent);
+  --laji-wallpaper-scrim: color-mix(in srgb, var(--aw-abyss) 54%, transparent);
+
+  --aw-sky-1: #335052;
+  --aw-sky-2: color-mix(in srgb, #335052 62%, #1a2a2d);
+  --aw-sky-3: color-mix(in srgb, #335052 36%, #162225);
+  --aw-sky-4: color-mix(in srgb, #335052 14%, #131e20);
+  --aw-sky-5: #111b1d;
+}
+
+/* ── D 潮汐铜绿 verdigris ──
+ * 青绿玻璃配铜金：主强调走铜，辅助（警示/成功旁色）走青绿，像船上仪表盘。 */
+:root[data-workbench-skin="glass"][data-skin-accent="verdigris"] {
+  color-scheme: dark;
+
+  --aw-shelf: color-mix(in srgb, #1f4a3c 58%, #0a1512);
+  --aw-deep: color-mix(in srgb, #1f4a3c 24%, #0a1512);
+  --aw-abyss: #0a1512;
+
+  --aw-glow: #e6b060;
+  --aw-glow-soft: #4fc0a0;
+  --aw-ink: #eef5ee;
+  --aw-ink-dim: #a9c2b6;
+  --aw-ink-faint: #7d958a;
+
+  --aw-glass: rgb(12 30 25 / 0.5);
+  --aw-glass-soft: color-mix(in srgb, var(--aw-glass) 70%, transparent);
+  --aw-glass-strong: color-mix(in srgb, var(--aw-glass) 60%, var(--aw-deep));
+  --aw-glass-solid: color-mix(in srgb, var(--aw-glass) 22%, var(--aw-deep));
+  --aw-line: rgb(230 176 96 / 0.22);
+  --aw-line-strong: rgb(230 176 96 / 0.46);
+  --aw-on-glow: #1a1206;
+  --aw-ink-strong: #ffffff;
+
+  --aw-hi-1: rgb(236 252 244 / 0.1);
+  --aw-hi-2: rgb(236 252 244 / 0.05);
+  --aw-shade-1: rgb(0 0 0 / 0.34);
+  --aw-shade-2: rgb(0 0 0 / 0.6);
+  --aw-glass-fill: color-mix(in srgb, #0e2620 62%, transparent);
+  --aw-glass-fill-2: color-mix(in srgb, #0e2620 42%, transparent);
+  --aw-dot: color-mix(in srgb, var(--aw-glow) 22%, transparent);
+  --aw-beam-a: color-mix(in srgb, var(--aw-glow-soft) 6%, transparent);
+  --aw-beam-b: color-mix(in srgb, var(--aw-glow-soft) 3%, transparent);
+  --aw-beam-c: color-mix(in srgb, var(--aw-glow) 7%, transparent);
+  --aw-halo: color-mix(in srgb, var(--aw-glow-soft) 22%, transparent);
+  --aw-halo-2: color-mix(in srgb, var(--aw-glow) 10%, transparent);
+  --aw-under: color-mix(in srgb, var(--aw-glow) 12%, transparent);
+  --laji-wallpaper-scrim: color-mix(in srgb, var(--aw-abyss) 56%, transparent);
+
+  --aw-sky-1: #1f4a3c;
+  --aw-sky-2: color-mix(in srgb, #1f4a3c 64%, #0a1512);
+  --aw-sky-3: color-mix(in srgb, #163530 42%, #0a1512);
+  --aw-sky-4: color-mix(in srgb, #102620 26%, #0a1512);
+  --aw-sky-5: #07110f;
+}
+
+/* ── 2. 海底背景 ──
+ * 全静态：微粒层铺很稀（160px 网格、1px 点），远看是悬浮的浮游物，
+ * 不抢正文。光域固定在天顶与左下，和侧栏玻璃的高光呼应。 */
+
+:root[data-workbench-skin="glass"] body {
+  background-color: var(--aw-abyss);
+  background-image:
+    radial-gradient(circle at 50% 50%, var(--aw-dot) 0 1px, transparent 1.6px),
+    linear-gradient(104deg, transparent 20%, var(--aw-beam-a) 34%, var(--aw-beam-b) 44%, transparent 58%),
+    linear-gradient(74deg, transparent 54%, var(--aw-beam-c) 68%, transparent 82%),
+    radial-gradient(120% 86% at 50% -22%, var(--aw-halo), var(--aw-halo-2) 46%, transparent 78%),
+    radial-gradient(90% 64% at 16% 118%, var(--aw-under), transparent 70%),
+    linear-gradient(180deg, var(--aw-sky-1) 0%, var(--aw-sky-2) 18%, var(--aw-sky-3) 52%, var(--aw-sky-4) 76%, var(--aw-sky-5) 100%);
+  background-size: 160px 160px, auto, auto, auto, auto, auto;
+  background-repeat: repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat;
+  background-attachment: fixed;
+}
+
+/* ── 3. 结构层：容器让位，面板变玻璃 ──
+ * 不加 `#root` 前缀的写法会被 ui-styles.css 里那批高特异性的
+ * 硬编码浅色底（例如 .nd-body 的白色卡片底）压回去，所以这里统一带 id。 */
+
+:root[data-workbench-skin="glass"] #root,
+:root[data-workbench-skin="glass"] #root .nd-root,
+:root[data-workbench-skin="glass"] #root .nd-shell,
+:root[data-workbench-skin="glass"] #root .nd-app-chrome,
+:root[data-workbench-skin="glass"] #root .nd-main,
+:root[data-workbench-skin="glass"] #root .nd-body,
+:root[data-workbench-skin="glass"] #root .nd-column,
+:root[data-workbench-skin="glass"] #root .chat-column,
+:root[data-workbench-skin="glass"] #root .nd-conversation-scroll {
+  background-color: transparent;
+}
+
+/* 侧栏：整块毛玻璃，海从后面透上来。 */
+:root[data-workbench-skin="glass"] #root .nd-sidebar {
+  background: var(--aw-glass);
+  border-right: 1px solid var(--aw-line);
+  backdrop-filter: blur(16px) saturate(130%);
+  -webkit-backdrop-filter: blur(16px) saturate(130%);
+}
+
+/* 顶栏：整条透明。内置是悬浮胶囊式（absolute + 左右两枚胶囊），
+ * 给整条刷底色 / 下边框会在胶囊外多出一条横带，看着像掉下来的一条。
+ * 底色与底纹交给胶囊自己（见 7.2）。
+ * 同样不给 backdrop-filter：顶栏里的皮肤快切弹层是 fixed 定位，
+ * 宿主一旦带模糊，弹层坐标会改以顶栏为基准而错位。 */
+:root[data-workbench-skin="glass"] #root .nd-root.nd-ui-laji .nd-topbar {
+  background: transparent;
+  border-bottom: 0;
+  box-shadow: none;
+}
+
+:root[data-workbench-skin="glass"] #root .nd-root.nd-ui-laji .run-status,
+:root[data-workbench-skin="glass"] #root .nd-root.nd-ui-laji .chat-edge-dock-stack {
+  background: transparent;
+  box-shadow: none;
+}
+
+/* Composer：玻璃交给 ::before，本体只管定位与描边（原因见文件头）。 */
+:root[data-workbench-skin="glass"] #root .nd-root.nd-ui-laji .composer {
+  background: transparent;
+  border-top: none;
+  box-shadow: none;
+}
+
+:root[data-workbench-skin="glass"] #root .nd-root.nd-ui-laji .composer-box {
+  position: relative;
+  isolation: isolate;
+  background: transparent;
+  border: 1px solid var(--aw-line-strong);
+  box-shadow: none;
+}
+
+:root[data-workbench-skin="glass"] #root .nd-root.nd-ui-laji .composer-box::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: linear-gradient(180deg, var(--aw-glass), var(--aw-glass-strong));
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  box-shadow:
+    inset 0 1px 0 var(--aw-hi-1),
+    0 16px 42px var(--aw-shade-1);
+  pointer-events: none;
+}
+
+/* 会话内的卡片与用户气泡：薄玻璃，描边带一点生物光。 */
+:root[data-workbench-skin="glass"] #root .nd-root.nd-ui-laji .harness-card,
+:root[data-workbench-skin="glass"] #root .nd-root.nd-ui-laji .harness-panel {
+  background: var(--aw-glass-soft);
+  border: 1px solid var(--aw-line);
+  backdrop-filter: blur(8px) saturate(130%);
+  -webkit-backdrop-filter: blur(8px) saturate(130%);
+}
+
+:root[data-workbench-skin="glass"] #root .nd-root.nd-ui-laji .user-msg {
+  background: var(--aw-glass-strong);
+  border: 1px solid var(--aw-line);
+  box-shadow: 0 10px 26px var(--aw-shade-1);
+}
+
+/* ── 4. 浮层：菜单 / 下拉 / 弹层不透明 ──
+ * 上面那层模糊已经让背景很花，浮层再透就没人看得清菜单项。 */
+
+:root[data-workbench-skin="glass"] #root .nd-menu-dropdown,
+:root[data-workbench-skin="glass"] #root .nd-dialog,
+:root[data-workbench-skin="glass"] #root .nd-popover,
+:root[data-workbench-skin="glass"] #root .picker-menu-fixed,
+:root[data-workbench-skin="glass"] #root .chat-edge-dock-menu {
+  background: var(--aw-glass-solid);
+  border: 1px solid var(--aw-line-strong);
+  box-shadow: 0 18px 48px var(--aw-shade-2);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+/* 滚动条：一细条生物光，不撑出轨道底色。 */
+:root[data-workbench-skin="glass"] #root ::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+:root[data-workbench-skin="glass"] #root ::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--aw-glow) 28%, transparent);
+  border: 2px solid transparent;
+  background-clip: padding-box;
+  border-radius: 8px;
+}
+
+:root[data-workbench-skin="glass"] #root ::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--aw-glow) 45%, transparent);
+  background-clip: padding-box;
+}
+
+:root[data-workbench-skin="glass"] #root ::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* 暗色变体要跟默认暗色一致：滚动条是中性的灰，不是一道蓝光。 */
+:root[data-workbench-skin="glass"][data-skin-accent="graphite"] #root ::-webkit-scrollbar-thumb {
+  background: rgb(255 255 255 / 0.16);
+  background-clip: padding-box;
+}
+
+:root[data-workbench-skin="glass"][data-skin-accent="graphite"] #root ::-webkit-scrollbar-thumb:hover {
+  background: rgb(255 255 255 / 0.3);
+  background-clip: padding-box;
+}
+
+/* ── 5. 造型层：不只是换色 ──
+ * 侧栏从「贴边列表」变成一块悬浮玻璃舱（留边、圆角、内高光），
+ * 会话项从整行变成一张张可抬起的小卡，用户消息换成右贴气泡，
+ * Composer 变成厚玻璃盘，全屏只剩发送键一块实心色。
+ * 这里只改观感，不动 DOM 顺序，子元素滚动与拖拽行为全部保持原样。 */
+
+:root[data-workbench-skin="glass"] #root .nd-sidebar {
+  --aw-list: 262px;
+  margin: 8px 0 8px 8px;
+  border-radius: 16px;
+  border-right: none;
+  border: 1px solid var(--aw-line);
+  box-shadow:
+    inset 0 1px 0 var(--aw-hi-2),
+    0 20px 44px var(--aw-shade-1);
+  /* 两态由壳层的 data-collapsible / is-collapsed 驱动；列表列吃掉拖剩的宽度，
+     不然拖动变宽时右边会空出一条。 */
+  width: calc(var(--aw-rail) + var(--aw-list));
+  flex: none;
+  display: grid;
+  grid-template-columns: var(--aw-rail) minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  overflow: hidden;
+  transition: width 0.22s cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+
+/* 收起：只剩图标轨，正文跟着左移补上被让出的位置 */
+:root[data-workbench-skin="glass"] #root .nd-sidebar[data-collapsible="1"].is-collapsed {
+  width: var(--aw-rail);
+}
+
+:root[data-workbench-skin="glass"] #root .nd-sidebar[data-collapsible="1"].is-collapsed .nd-sidebar-brand,
+:root[data-workbench-skin="glass"] #root .nd-sidebar[data-collapsible="1"].is-collapsed .nd-sidebar-version,
+:root[data-workbench-skin="glass"] #root .nd-sidebar[data-collapsible="1"].is-collapsed .nd-sidebar-head > .nd-update-chip,
+:root[data-workbench-skin="glass"] #root .nd-sidebar[data-collapsible="1"].is-collapsed .nd-sidebar-head > .icon-btn {
+  display: none;
+}
+
+/* 收起态这一个格子里只剩 logo：吃掉左右内边距、按轨宽真居中。
+ * 基础样式里 .nd-brand-logo 的 margin-left 是给展开态「外缘对齐图标列」的补偿，
+ * 收起态没有那一列可比，留着就整体右偏 4px 多。 */
+:root[data-workbench-skin="glass"] #root .nd-sidebar[data-collapsible="1"].is-collapsed .nd-sidebar-head {
+  padding: 12px 0 6px;
+  justify-content: center;
+}
+
+/* 收起态那两个占位件会让 logo 贴左：`.spacer` 是 `flex: 1`，会把剩余空间全吃走，
+ * 旁边的 `justify-content` 使不上劲；于是先把它藏掉，再给 logo 自动外边距兑底
+ * （两种布局都能居中，以后侧栏从 flex 改成 grid 也不会重倒）。 */
+:root[data-workbench-skin="glass"] #root .nd-sidebar[data-collapsible="1"].is-collapsed .nd-sidebar-head .spacer {
+  display: none;
+}
+
+:root[data-workbench-skin="glass"] #root .nd-sidebar[data-collapsible="1"].is-collapsed .nd-brand-logo {
+  margin-inline: auto;
+}
+
+/* 收起态：图标轨最底部一颗展开键（压在用户块下方） */
+:root[data-workbench-skin="glass"] #root .nd-sidebar-expand {
+  grid-column: 1;
+  grid-row: 4;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 44px;
+  margin-bottom: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--aw-ink-faint);
+  cursor: pointer;
+  transition: color 0.14s ease, background 0.14s ease;
+}
+
+:root[data-workbench-skin="glass"] #root .nd-sidebar-expand:hover {
+  background: var(--aw-hi-2);
+  color: var(--aw-ink);
+}
+
+/* 展开态头部的收起键给一层底衷，不与旁的图标按钮混成一排 */
+:root[data-workbench-skin="glass"] #root .nd-sidebar-head > .nd-sidebar-collapse {
+  border: 1px solid var(--aw-line);
+  background: var(--aw-hi-2);
+}
+
+:root[data-workbench-skin="glass"] #root .nd-sidebar-head > .nd-sidebar-collapse:hover {
+  background: var(--aw-hi-1);
+}
+
+:root[data-workbench-skin="glass"] #root .nd-sidebar-collapse > svg {
+  transform: scaleX(-1);
+}
+
+/* 品牌区：字距拉开，标点当商标用 */
+:root[data-workbench-skin="glass"] #root .nd-sidebar-head {
+  grid-column: 1 / -1;
+  grid-row: 1;
+  padding: 12px 12px 6px;
+}
+
+/* 品牌 logo 只是一枚图形，不再套卡片坯：收起态那条 58px 窄轨里，1px 描边加投影
+ * 读起来像个不知通向哪的按钮框。 */
+:root[data-workbench-skin="glass"] #root .nd-brand-logo {
+  border-radius: 10px;
+}
+
+:root[data-workbench-skin="glass"] #root .nd-sidebar-brand {
+  letter-spacing: 0.06em;
+  font-weight: 600;
+}
+
+/* 图标 rail：竖排、居中、贴左列 */
+:root[data-workbench-skin="glass"] #root .nd-primary-nav {
+  grid-column: 1;
+  grid-row: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 4px 6px 24px;
+  min-height: 0;
+  overflow-y: auto;
+  background: linear-gradient(180deg, var(--aw-hi-2), var(--aw-hi-2));
+  border-right: 1px solid var(--aw-line);
+}
+
+/* 导航项：图标胶囊 + active 时左侧一道发光鳞片 */
+:root[data-workbench-skin="glass"] #root .nd-nav-item {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  width: 100%;
+  height: 38px;
+  padding: 0;
+  border-radius: 12px;
+  line-height: 1.1;
+  text-align: center;
+  transition: background 0.16s ease, color 0.16s ease;
+}
+
+:root[data-workbench-skin="glass"] #root .nd-nav-item svg {
+  width: 19px;
+  height: 19px;
+  flex: none;
+}
+
+:root[data-workbench-skin="glass"] #root .nd-nav-item > span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+:root[data-workbench-skin="glass"] #root .nd-nav-item:hover {
+  background: color-mix(in srgb, var(--aw-glow) 12%, transparent);
+  transform: none;
+}
+
+:root[data-workbench-skin="glass"] #root .nd-nav-item.active {
+  background: color-mix(in srgb, var(--aw-glow) 14%, transparent);
+  color: var(--aw-ink);
+}
+
+:root[data-workbench-skin="glass"] #root .nd-nav-item.active::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 2px;
+  height: 18px;
+  border-radius: 2px;
+  background: var(--aw-glow);
+  box-shadow: 0 0 10px var(--aw-glow);
+  transform: translateY(-50%);
+}
+
+/* 列表列与底部区域各回各列 */
+:root[data-workbench-skin="glass"] #root .nd-sidebar-scroll {
+  grid-column: 2;
+  grid-row: 2;
+  min-height: 0;
+  transition: opacity 0.14s ease;
+}
+
+:root[data-workbench-skin="glass"] #root .nd-sidebar-bottom {
+  grid-column: 1 / -1;
+  grid-row: 3;
+}
+
+/* 收起时隐藏（visibility 一并挡掉 tab 聚焦） */
+:root[data-workbench-skin="glass"] #root .nd-sidebar[data-collapsible="1"].is-collapsed .nd-sidebar-scroll {
+  opacity: 0;
+  visibility: hidden;
+}
+
+/* 收起态：底部用户块按原型的 rail 样式竖排 —— 齿轮在上、头像在下，不挂卡片 */
+:root[data-workbench-skin="glass"] #root .nd-sidebar[data-collapsible="1"].is-collapsed .nd-sidebar-bottom {
+  grid-column: 1;
+  grid-row: 3;
+  padding: 10px 0 12px;
+}
+
+:root[data-workbench-skin="glass"] #root .nd-sidebar[data-collapsible="1"].is-collapsed .nd-sidebar-profile {
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: center;
+  gap: 14px;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+
+:root[data-workbench-skin="glass"] #root .nd-sidebar[data-collapsible="1"].is-collapsed .nd-sidebar-profile-main {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+:root[data-workbench-skin="glass"] #root .nd-sidebar[data-collapsible="1"].is-collapsed .nd-sidebar-profile-text {
+  display: none;
+}
+
+:root[data-workbench-skin="glass"] #root .nd-sidebar[data-collapsible="1"].is-collapsed .nd-sidebar-avatar {
+  width: 34px;
+  height: 34px;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+}
+
+:root[data-workbench-skin="glass"] #root .nd-sidebar[data-collapsible="1"].is-collapsed .nd-sidebar-profile-actions {
+  margin: 0;
+  height: 34px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* 分区标题：小一号、拉开字距，像舱室标牌 */
+:root[data-workbench-skin="glass"] #root .nd-section-head {
+  padding: 12px 12px 5px;
+  font-size: 10.5px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--aw-ink-faint);
+}
+
+:root[data-workbench-skin="glass"] #root .nd-space-row {
+  margin: 0 8px;
+  padding: 5px 8px;
+  border-radius: 10px;
+}
+
+:root[data-workbench-skin="glass"] #root .nd-space-name {
+  font-size: 12px;
+  letter-spacing: 0.02em;
+}
+
+:root[data-workbench-skin="glass"] #root .nd-space-count {
+  font-size: 10.5px;
+  color: var(--aw-ink-faint);
+}
+
+/* 空间页签：选中态是一颗玻璃胶囊，下划线不再参与。
+ * 侧栏只有 200px 宽，标题栏的字距/大写必须挡掉，否则「空间」会被挤成竖排。 */
+:root[data-workbench-skin="glass"] #root .nd-space-tabs {
+  gap: 4px;
+  padding: 2px 6px 8px;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+:root[data-workbench-skin="glass"] #root .nd-space-tab {
+  flex: 0 0 auto;
+  padding: 3px 8px 4px;
+  border-radius: 999px;
+  letter-spacing: 0;
+  white-space: nowrap;
+  font-size: calc(var(--laji-font-size, 14px) * 0.8);
+  line-height: 1.5;
+  transition: color 0.16s ease, background 0.16s ease, box-shadow 0.16s ease;
+}
+
+:root[data-workbench-skin="glass"] #root .nd-space-tab:hover {
+  background: color-mix(in srgb, var(--aw-glow) 8%, transparent);
+}
+
+:root[data-workbench-skin="glass"] #root .nd-space-tab.active {
+  color: var(--aw-on-deco);
+  font-weight: 600;
+  /* 统一用纯色做底：渐变到 glow-soft 那一段在浅色变体上撑不住白字（对比不到 3:1）。 */
+  background: var(--aw-deco);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, #ffffff 26%, transparent),
+    0 4px 12px -6px var(--aw-deco);
+}
+
+:root[data-workbench-skin="glass"] #root .nd-space-tab.active::after,
+:root[data-workbench-skin="glass"] #root .nd-space-tab:focus-visible::after {
+  content: none;
+}
+
+:root[data-workbench-skin="glass"] #root .nd-space-tab-count {
+  opacity: 0.7;
+  margin-left: 3px;
+  font-size: 0.9em;
+}
+
+:root[data-workbench-skin="glass"] #root .nd-space-tasks {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 2px 8px 6px;
+  margin: 0;
+  list-style: none;
+}
+
+/* 会话项：一枚玻璃胶囊。悬停只提亮、不位移；选中行是带左缘
+ * 光条的渐变玻璃，外缘再罩一圈极淡的光晕。 */
+:root[data-workbench-skin="glass"] #root .nd-item.nd-session-row {
+  border: 1px solid transparent;
+  border-radius: 12px;
+  padding: 7px 9px;
+  transition: background 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+:root[data-workbench-skin="glass"] #root .nd-item.nd-session-row:hover {
+  background: color-mix(in srgb, var(--aw-glow) 7%, transparent);
+  border-color: var(--aw-line);
+}
+
+:root[data-workbench-skin="glass"] #root .nd-item.nd-session-row.active {
+  background: linear-gradient(
+    100deg,
+    color-mix(in srgb, var(--aw-glow) 16%, transparent),
+    color-mix(in srgb, var(--aw-glow) 4%, transparent)
+  );
+  border-color: var(--aw-line-strong);
+  box-shadow:
+    inset 3px 0 0 var(--aw-glow),
+    inset 0 1px 0 var(--aw-hi-1),
+    0 0 18px -8px var(--aw-glow);
+}
+
+:root[data-workbench-skin="glass"] #root .nd-item.nd-session-row.active .nd-item-title-text {
+  color: var(--aw-ink-strong);
+  font-weight: 600;
+}
+
+:root[data-workbench-skin="glass"] #root .nd-item.nd-session-row.active .nd-dot {
+  box-shadow: 0 0 9px var(--aw-glow);
+}
+
+:root[data-workbench-skin="glass"] #root .nd-item-title-text {
+  font-size: 12.5px;
+}
+
+:root[data-workbench-skin="glass"] #root .nd-item-meta {
+  font-size: 10.5px;
+  color: var(--aw-ink-faint);
+}
+
+/* 运行中的会话：那个小点亮起来呼吸（只有它动，别的地方都不动） */
+:root[data-workbench-skin="glass"] #root .nd-item.nd-session-row.running .nd-dot {
+  box-shadow: 0 0 8px var(--aw-glow);
+  animation: aw-breathe 1.9s ease-in-out infinite;
+}
+
+@keyframes aw-breathe {
+  50% { opacity: 0.4; }
+}
+
+/* 展开态底部：跟原型一样是一条轻行，不是一张卡片；悬停才浮起玻璃 */
+:root[data-workbench-skin="glass"] #root .nd-sidebar-bottom {
+  padding: 8px;
+}
+
+:root[data-workbench-skin="glass"] #root .nd-sidebar-profile {
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  padding: 8px 6px;
+  transition: background 0.16s ease, box-shadow 0.16s ease;
+}
+
+:root[data-workbench-skin="glass"] #root .nd-sidebar-profile:hover {
+  background: var(--aw-glass-soft);
+  box-shadow: inset 0 1px 0 var(--aw-hi-2);
+}
+
+:root[data-workbench-skin="glass"] #root .nd-sidebar-avatar.connected {
+  /* 内置那颗是整颗荧光绿，在深海里显得像一块塑料。
+   * 改成两端同色的玻璃球：深底 + 一圈发光描边，在线状态交给描边说。 */
+  background: linear-gradient(
+    158deg,
+    color-mix(in srgb, var(--aw-glow) 40%, var(--aw-glass-solid)),
+    var(--aw-glass-solid)
+  );
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--aw-glow) 48%, transparent),
+    0 0 14px color-mix(in srgb, var(--aw-glow) 26%, transparent),
+    inset 0 1px 0 var(--aw-hi-1);
+}
+
+/* 在线点：内置那颗是 #2e7d32 的绿点，跟海色无关，改成主题光点 */
+:root[data-workbench-skin="glass"] #root .nd-sidebar-avatar.connected::after {
+  background: var(--aw-glow);
+  border-color: var(--aw-glass-solid);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--aw-glow) 55%, transparent);
+}
+
+/* 齿轮：内置给的是方块底，跟旁边圆形头像不是一套语言 */
+:root[data-workbench-skin="glass"] #root .nd-sidebar-profile-actions .icon-btn {
+  border: 0;
+  background: transparent;
+  color: var(--aw-ink-dim);
+  box-shadow: none;
+}
+
+:root[data-workbench-skin="glass"] #root .nd-sidebar-profile-actions .icon-btn:hover {
+  background: color-mix(in srgb, var(--aw-glow) 12%, transparent);
+  color: var(--aw-ink);
+}
+
+/* ── 5.2 消息流 ──
+ * 阅读栏不改宽（.chat-rail-wrap 本身已居中），只把行距、气泡、
+ * 工具条重新排一遭：用户说的话靠右成气泡，助手那段保持满栏。 */
+
+:root[data-workbench-skin="glass"] #root .nd-conversation-scroll {
+  padding: 16px 0 10px;
+  /* 滚动器两侧对称：消息栏是在滚动口的 client 盒里居中，输入盘在不扣滚动条的
+     列里居中，单边滚动条就会让两者差半个条宽（实测 10px 条 → 5px）。
+     两侧都留同宽位，两个居中盒子等宽，左缘才严丝合缝。 */
+  scrollbar-gutter: stable both-edges;
+}
+
+/* 宽度轴交回宿主：基础布局用同一份 --ws-grid-columns 同时给
+ * 舞台、滚动内容（.chat-rail-wrap）和输入列（.workspace-center），
+ * 皮肤只拧一条 --nd-chat-rail-max，两边就永远同宽、同左缘。
+ * 曾经在这里给两边各写 max-width，结果是各按各自的容器居中 ——
+ * 滚动口要扣滚动条、输入列不扣，差出几十像素。 */
+:root[data-workbench-skin="glass"] #root .nd-column {
+  /* 窄窗留白：用视口宽度算常量，不能用 100% —— 百分比跟着各自父盒算，
+     消息栏父盒被两侧滚动条位置吃窄 40px，中栏就会差半条宽。 */
+  --nd-chat-rail-max: min(var(--aw-chat-w), max(420px, calc(100vw - 460px)));
+}
+
+:root[data-workbench-skin="glass"] #root .run.run-stream {
+  padding-bottom: 12px;
+}
+
+/* 用户气泡：fit-content + margin-left:auto 做右贴，不用依赖父级 flex，
+ * 也就不会动到 .run 的原有排版。 */
+:root[data-workbench-skin="glass"] #root .user-msg {
+  display: block;
+  width: fit-content;
+  max-width: 76%;
+  margin-left: auto;
+  padding: 10px 14px;
+  border: 1px solid var(--aw-line-strong);
+  border-radius: 16px 16px 5px 16px;
+  background: var(--aw-glass-strong);
+  box-shadow:
+    inset 0 1px 0 var(--aw-hi-2),
+    0 10px 26px var(--aw-shade-1);
+}
+
+:root[data-workbench-skin="glass"] #root .user-msg-body {
+  font-size: 13.5px;
+  line-height: 1.62;
+}
+
+:root[data-workbench-skin="glass"] #root .user-msg-head {
+  margin-bottom: 4px;
+}
+
+:root[data-workbench-skin="glass"] #root .user-msg-meta {
+  font-size: 10.5px;
+  color: var(--aw-ink-faint);
+}
+
+/* 消息下方那排小动作：默认隐到淡，hover 才亮，不抢正文 */
+:root[data-workbench-skin="glass"] #root .user-msg-actions {
+  opacity: 0.35;
+  transition: opacity 0.16s ease;
+}
+
+:root[data-workbench-skin="glass"] #root .user-msg:hover .user-msg-actions,
+:root[data-workbench-skin="glass"] #root .user-msg:focus-within .user-msg-actions {
+  opacity: 1;
+}
+
+:root[data-workbench-skin="glass"] #root .assistant {
+  font-size: 13.5px;
+  line-height: 1.68;
+}
+
+/* 工具行：不画框。对话卡自己已有描边，里面再套一条玻璃小条，
+ * 两层框叠在一起就显脏。改成一行淡字，前面一颗小状态灯。 */
+:root[data-workbench-skin="glass"] #root .run-work-bar {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--aw-ink-faint);
+  padding-left: 0;
+}
+
+:root[data-workbench-skin="glass"] #root .run-work-bar::before {
+  content: "";
+  flex: none;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--aw-glow) 72%, transparent);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--aw-glow) 60%, transparent);
+}
+
+/* 计划条 / 折叠条 / 占位块：只给一层极淡的玻璃底，不描边。
+ * 一旦画 1px 边，就会变成一排住按钮，和会话里的玻璃面脱节。 */
+:root[data-workbench-skin="glass"] #root .run-fold-bar,
+:root[data-workbench-skin="glass"] #root .run-placeholder {
+  border: 0;
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--aw-glass-soft) 55%, transparent);
+}
+
+:root[data-workbench-skin="glass"] #root .run-pending {
+  border-radius: 12px;
+  background: var(--aw-glass-soft);
+}
+
+/* 骨架屏那两条占位线跟着发光色走 */
+:root[data-workbench-skin="glass"] #root .run-pending-line {
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--aw-glow) 8%, transparent),
+    color-mix(in srgb, var(--aw-glow) 26%, transparent),
+    color-mix(in srgb, var(--aw-glow) 8%, transparent)
+  );
+  border-radius: 6px;
+}
+
+/* ── 5.3 Composer：厚玻璃盘，全球唯一实心色块在发送键 ── */
+
+:root[data-workbench-skin="glass"] #root .composer {
+  /* 宽度已在上面和消息栏共用同一条轴；这里只留上下留白，
+     左右不再内缩 —— 否则输入盘的玻璃边比消息卡片窄一圈。 */
+  padding: 8px 0 18px;
+}
+
+:root[data-workbench-skin="glass"] #root .composer-box {
+  border-radius: 22px;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+:root[data-workbench-skin="glass"] #root .composer-box:hover {
+  border-color: var(--aw-line-strong);
+}
+
+:root[data-workbench-skin="glass"] #root .composer-box:focus-within {
+  border-color: var(--aw-glow);
+  box-shadow:
+    0 0 0 3px color-mix(in srgb, var(--aw-glow) 14%, transparent),
+    0 18px 44px -26px var(--aw-shade-2);
+}
+
+:root[data-workbench-skin="glass"] #root .composer-box textarea {
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: var(--aw-ink);
+  caret-color: var(--aw-glow);
+}
+
+:root[data-workbench-skin="glass"] #root .composer-box textarea::placeholder {
+  color: var(--aw-ink-faint);
+}
+
+:root[data-workbench-skin="glass"] #root .composer-toolbar {
+  padding-top: 6px;
+}
+
+:root[data-workbench-skin="glass"] #root .composer-add-btn,
+:root[data-workbench-skin="glass"] #root .composer-picker,
+:root[data-workbench-skin="glass"] #root .composer-mode-pick,
+:root[data-workbench-skin="glass"] #root .picker-trigger {
+  border-radius: 9px;
+  color: var(--aw-ink-dim);
+  transition: background 0.16s ease, color 0.16s ease;
+}
+
+:root[data-workbench-skin="glass"] #root .composer-add-btn:hover,
+:root[data-workbench-skin="glass"] #root .composer-picker:hover,
+:root[data-workbench-skin="glass"] #root .composer-mode-pick:hover,
+:root[data-workbench-skin="glass"] #root .picker-trigger:hover {
+  color: var(--aw-glow);
+  background: color-mix(in srgb, var(--aw-glow) 10%, transparent);
+}
+
+:root[data-workbench-skin="glass"] #root .picker-trigger .picker-chev {
+  color: var(--aw-ink-faint);
+}
+
+:root[data-workbench-skin="glass"] #root .composer-ref-chip {
+  border: 1px solid var(--aw-line);
+  border-radius: 8px;
+  background: var(--aw-glass-soft);
+}
+
+:root[data-workbench-skin="glass"] #root .send-btn {
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--aw-hot), var(--aw-hot-soft));
+  color: var(--aw-on-hot);
+  box-shadow: 0 0 16px color-mix(in srgb, var(--aw-hot) 40%, transparent);
+  transition: box-shadow 0.16s ease, filter 0.16s ease, transform 0.12s ease;
+}
+
+:root[data-workbench-skin="glass"] #root .send-btn:hover {
+  filter: brightness(1.08);
+  color: var(--aw-on-hot);
+  box-shadow: 0 0 22px color-mix(in srgb, var(--aw-hot) 56%, transparent);
+}
+
+:root[data-workbench-skin="glass"] #root .send-btn:active {
+  transform: translateY(1px);
+}
+
+/* ── 5.4 顶栏 ── */
+
+:root[data-workbench-skin="glass"] #root .nd-topbar {
+  padding: 0 20px;
+}
+
+:root[data-workbench-skin="glass"] #root .nd-topbar .nd-topbar-title,
+:root[data-workbench-skin="glass"] #root .nd-topbar h1,
+:root[data-workbench-skin="glass"] #root .nd-topbar h2 {
+  letter-spacing: 0.02em;
+  font-weight: 600;
+}
+
+/* 顶栏胶囊里的图标：常态取主题淡墨，内置的强调淡底在深色皮里会糊成一块白片 */
+:root[data-workbench-skin="glass"] #root .nd-topbar .icon-btn {
+  border: 0;
+  background: transparent;
+  color: var(--aw-ink-dim);
+  box-shadow: none;
+}
+
+:root[data-workbench-skin="glass"] #root .nd-topbar .icon-btn svg {
+  color: inherit;
+}
+
+:root[data-workbench-skin="glass"] #root .nd-topbar .icon-btn:hover {
+  background: color-mix(in srgb, var(--aw-atmo) 13%, transparent);
+  color: var(--aw-ink);
+}
+
+:root[data-workbench-skin="glass"] #root .nd-topbar .icon-btn[aria-pressed="true"] {
+  background: var(--aw-hot-fill);
+  color: var(--aw-hot);
+  box-shadow: inset 0 0 0 1px var(--aw-hot-line);
+}
+
+/* 左侧会话栏开关只是「开着」的回读，不抢强调色 */
+:root[data-workbench-skin="glass"] #root .nd-topbar .nd-pane-toggle {
+  border: 0;
+  background: transparent;
+  color: var(--aw-ink-dim);
+  box-shadow: none;
+}
+
+:root[data-workbench-skin="glass"] #root .nd-topbar .nd-pane-toggle svg {
+  color: inherit;
+}
+
+:root[data-workbench-skin="glass"] #root .nd-topbar-zone--left .nd-pane-toggle[aria-pressed="true"] {
+  background: transparent;
+  color: var(--aw-ink-dim);
+  box-shadow: none;
+}
+
+/* ── 5.5 三处氛围件 ──
+ * 全是伪元素装饰，不参与布局，也就不可能把任何控件挤跑。 */
+
+/* 舷窗光：侧栏顶部一团弱光，呼应海底光域。挂在 head 上，
+ * 因为它自己有层级上下文，不会盖住下面的列表。 */
+:root[data-workbench-skin="glass"] #root .nd-sidebar-head {
+  position: relative;
+  overflow: hidden;
+}
+
+:root[data-workbench-skin="glass"] #root .nd-sidebar-head::after {
+  content: "";
+  position: absolute;
+  right: -46px;
+  top: -58px;
+  width: 168px;
+  height: 168px;
+  border-radius: 50%;
+  background: radial-gradient(circle, color-mix(in srgb, var(--aw-atmo) 20%, transparent), transparent 68%);
+  pointer-events: none;
+}
+
+/* 海沟线：消息栏左侧一道竖向光，消息就像沿岸排上去的。
+ * 挂在 .conversation 上而不是 .chat-rail-wrap 上：后者是整条舞台宽的
+ * 网格壳（100cqw），左缘落在窗口边上，线会飘到离正文很远的地方。 */
+:root[data-workbench-skin="glass"] #root .chat-rail-wrap > .conversation {
+  position: relative;
+}
+
+:root[data-workbench-skin="glass"] #root .chat-rail-wrap > .conversation::before {
+  content: "";
+  position: absolute;
+  left: -17px;
+  top: 4px;
+  bottom: 4px;
+  width: 1px;
+  background: linear-gradient(
+    180deg,
+    transparent,
+    color-mix(in srgb, var(--aw-atmo) 26%, transparent) 14%,
+    color-mix(in srgb, var(--aw-atmo) 26%, transparent) 86%,
+    transparent
+  );
+  pointer-events: none;
+}
+
+/* 每条对话一卷轻薄卡片：谈完一段就封一版，不是无尽长文 */
+:root[data-workbench-skin="glass"] #root .run.run-stream {
+  padding: 14px 18px 16px;
+  border: 1px solid color-mix(in srgb, var(--aw-atmo) 13%, transparent);
+  border-radius: 16px;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--aw-atmo) 4%, var(--aw-glass-fill)),
+    var(--aw-glass-fill-2)
+  );
+  box-shadow: inset 0 1px 0 var(--aw-hi-2);
+}
+
+/* Composer 上方渐隐：消息滑到输入盘下方时逐渐化进海里，不被硬切 */
+:root[data-workbench-skin="glass"] #root .composer {
+  position: relative;
+}
+
+:root[data-workbench-skin="glass"] #root .composer::before {
+  content: none;
+}
+
+/* 会话卡里的最小内距，避免文字贴卡片边 */
+:root[data-workbench-skin="glass"] #root .run.run-stream > * + * {
+  margin-top: 10px;
+}
+
+/* ── 5.6 收尾：图标、色卡、浮层圆角统一 ──
+ * 图标全是 svg 走 currentColor，染色不用改结构。 */
+
+/* 图标跟随正文/墨色（--aw-icon），不跟发光色：发光色压暗后落在深底上是一团脏灰蓝，
+ * 浅底上则直接糊掉。选中才提亮一阶（--aw-icon-strong），层级靠底色和左缘光条表达。 */
+:root[data-workbench-skin="glass"] #root .nd-nav-item svg,
+:root[data-workbench-skin="glass"] #root .nd-sidebar-head .icon-btn svg,
+:root[data-workbench-skin="glass"] #root .nd-sidebar-bottom .icon-btn svg {
+  color: var(--aw-icon);
+  opacity: 0.94;
+  transition: color 0.16s ease, opacity 0.16s ease;
+}
+
+:root[data-workbench-skin="glass"] #root .nd-nav-item:hover svg,
+:root[data-workbench-skin="glass"] #root .nd-sidebar-head .icon-btn:hover svg,
+:root[data-workbench-skin="glass"] #root .nd-sidebar-bottom .icon-btn:hover svg {
+  color: var(--aw-icon-strong);
+  opacity: 1;
+}
+
+:root[data-workbench-skin="glass"] #root .nd-nav-item.active svg {
+  color: var(--aw-icon-strong);
+  opacity: 1;
+}
+
+:root[data-workbench-skin="glass"] #root .nd-dialog,
+:root[data-workbench-skin="glass"] #root .nd-popover,
+:root[data-workbench-skin="glass"] #root .nd-menu-dropdown,
+:root[data-workbench-skin="glass"] #root .chat-edge-dock-stack {
+  border-radius: 14px;
+}
+
+:root[data-workbench-skin="glass"] #root .nd-skin-accent {
+  border-radius: 10px;
+}
+
+/* ═══════════════════════════════════════════════════════════════
+ * 6. 创意层
+ *
+ * 前五节修的是「像一套皮肤」，这一节加的是「记得住」：水面焦散、
+ * 侧栏深度标尺、极淡水印、冷暖双调、声呐环。全部是装饰层，
+ * 不碰布局，不出 nowrap，不影响任何点击。
+ * ═══════════════════════════════════════════════════════════════ */
+
+/* 6.1 水面焦散
+ * 挂在 body::before 而不是 #root::before：#root 背景透明，伪元素放它
+ * 上面会盖住全部控件；放 body 上才自然落在内容下面。
+ * 动画只动 transform（合成层跑），不碰 background-position——
+ * 后者会让长会话每帧重绘整个屏幕。 */
+:root[data-workbench-skin="glass"] body::before {
+  content: "";
+  position: fixed;
+  inset: -12% -8%;
+  z-index: 0;
+  pointer-events: none;
+  background-image:
+    repeating-linear-gradient(
+      102deg,
+      transparent 0 46px,
+      color-mix(in srgb, var(--aw-halo) 17%, transparent) 46px 47px,
+      transparent 47px 92px
+    ),
+    repeating-linear-gradient(
+      66deg,
+      transparent 0 74px,
+      color-mix(in srgb, var(--aw-under) 28%, transparent) 74px 75px,
+      transparent 75px 148px
+    ),
+    radial-gradient(58% 38% at 30% 6%, color-mix(in srgb, var(--aw-halo) 40%, transparent), transparent 72%);
+  animation: aw-caustics 82s ease-in-out infinite alternate;
+  will-change: transform;
+}
+
+@keyframes aw-caustics {
+  from { transform: translate3d(-1.2%, -0.8%, 0) scale(1.01); }
+  to { transform: translate3d(1.2%, 0.8%, 0) scale(1.04); }
+}
+
+/* 6.2 侧栏深度标尺：已撤。收起/展开两态里它都紧贴着图标列的右缘，
+ * 一列 1px 短横线读起来像渲染毛刺而不是刻度，先把位置让给留白。 */
+
+/* 6.3 水印：阅读栏右上角一行测深读数，模价牌那种小字 */
+:root[data-workbench-skin="glass"] #root .chat-rail-wrap > .conversation::after {
+  content: "ABYSS · 1240 m";
+  position: absolute;
+  right: 2px;
+  top: -4px;
+  font: 600 9.5px/1 ui-monospace, "Cascadia Mono", Consolas, monospace;
+  letter-spacing: 0.3em;
+  color: color-mix(in srgb, var(--aw-deco) 46%, transparent);
+  opacity: 0.5;
+  pointer-events: none;
+  user-select: none;
+}
+
+/* 6.4 冷暖双调：运行中 / 等审批的对话卡转暖光，和已完成的冷光拉开区别 */
+:root[data-workbench-skin="glass"] #root .run.run-executing,
+:root[data-workbench-skin="glass"] #root .run.run-awaiting {
+  border-color: color-mix(in srgb, var(--aw-amber) 30%, transparent);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--aw-amber) 5%, var(--aw-glass-fill)),
+    var(--aw-glass-fill-2)
+  );
+}
+
+:root[data-workbench-skin="glass"] #root .run.run-executing .nd-dot,
+:root[data-workbench-skin="glass"] #root .run.run-awaiting .nd-dot {
+  background: var(--aw-amber);
+  box-shadow: 0 0 10px var(--aw-amber);
+}
+
+/* 6.5 声呐环：悬停发送键时向外扩一圈，像敲了一下水面 */
+:root[data-workbench-skin="glass"] #root .send-btn {
+  position: relative;
+}
+
+:root[data-workbench-skin="glass"] #root .send-btn::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border-radius: inherit;
+  border: 1px solid color-mix(in srgb, var(--aw-deco) 50%, transparent);
+  opacity: 0;
+  transform: scale(0.92);
+  pointer-events: none;
+}
+
+:root[data-workbench-skin="glass"] #root .send-btn:hover::after {
+  animation: aw-sonar 1.7s ease-out infinite;
+}
+
+@keyframes aw-sonar {
+  0% { opacity: 0.5; transform: scale(0.92); }
+  100% { opacity: 0; transform: scale(1.38); }
+}
+
+/* 6.6 对话卡悬停：边缘亮一下，告诉人这是一卷可以拿起来的东西 */
+:root[data-workbench-skin="glass"] #root .run.run-stream {
+  transition: border-color 0.22s ease, box-shadow 0.22s ease;
+}
+
+:root[data-workbench-skin="glass"] #root .run.run-stream:hover {
+  border-color: color-mix(in srgb, var(--aw-atmo) 26%, transparent);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--aw-atmo) 10%, transparent),
+    0 16px 38px var(--aw-shade-1),
+    inset 0 1px 0 var(--aw-hi-2);
+}
+
+/* ═══════════════════════════════════════════════════════════════
+ * 7. 层次修正
+ *
+ * 截图看出来的三个毛病：顶栏是一条左右贯通的实色横带、
+ * 侧栏像块平涂的深色板、对话卡之间贴得太紧。
+ * ═══════════════════════════════════════════════════════════════ */
+
+/* 7.1 侧栏：上亮下暗的两层渐变 = 玻璃有厚度；
+ * 左右各一道内外光边，是玻璃能「立」起来的关键。 */
+:root[data-workbench-skin="glass"] #root .nd-sidebar {
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--aw-atmo) 8%, transparent), transparent 24%),
+    linear-gradient(180deg, var(--aw-glass), var(--aw-glass-strong));
+  box-shadow:
+    inset 0 1px 0 var(--aw-hi-1),
+    inset 1px 0 0 var(--aw-hi-2),
+    inset -1px 0 0 var(--aw-shade-1),
+    0 20px 44px var(--aw-shade-1),
+    0 0 64px color-mix(in srgb, var(--aw-atmo) 6%, transparent);
+}
+
+/* 7.2 顶栏不动。
+ * 内置是 absolute 悬浮在 .nd-column 的 padding-top 留白带里（A 案双角胶囊），
+ * 任何 position / background 覆盖都会把它从留白带里拉回文档流，
+ * 整条标题栏就掉到内容下面去了。这里只补一层极淡的底色让它压住背后的焦散光斑，
+ * 其余交给内置样式。 */
+:root[data-workbench-skin="glass"] #root .nd-topbar .nd-topbar-zone--left,
+:root[data-workbench-skin="glass"] #root .nd-topbar .nd-topbar-zone--right {
+  background: var(--aw-glass-solid);
+  border-color: color-mix(in srgb, var(--aw-atmo) 22%, transparent);
+  box-shadow:
+    0 10px 26px -18px var(--aw-shade-2),
+    inset 0 1px 0 var(--aw-hi-2);
+}
+
+:root[data-workbench-skin="glass"] #root .nd-topbar .nd-topbar-title {
+  color: var(--aw-ink-dim);
+  letter-spacing: 0.02em;
+}
+
+/* 7.3 对话卡：拉开间距，加一层内发光，让卡片自己亮起来而不是靠描边 */
+:root[data-workbench-skin="glass"] #root .run.run-stream {
+  padding: 16px 20px 18px;
+  border-radius: 18px;
+  border-color: color-mix(in srgb, var(--aw-atmo) 16%, transparent);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--aw-atmo) 5%, var(--aw-glass-fill)),
+    var(--aw-glass-fill-2)
+  );
+  box-shadow:
+    inset 0 1px 0 var(--aw-hi-2),
+    inset 0 0 52px color-mix(in srgb, var(--aw-atmo) 4%, transparent);
+}
+
+:root[data-workbench-skin="glass"] #root .run.run-stream + .run.run-stream {
+  margin-top: 14px;
+}
+
+/* 7.4 海沟线：挪到卡片外侧 24px 处，加刻度 + 顶端一颗探照点，
+ * 读起来像一张海底剖面图。 */
+:root[data-workbench-skin="glass"] #root .chat-rail-wrap > .conversation::before {
+  left: -24px;
+  top: 2px;
+  bottom: 2px;
+  width: 7px;
+  background-image:
+    radial-gradient(circle at 1px 3px, color-mix(in srgb, var(--aw-deco) 80%, transparent) 0 1.5px, transparent 2px),
+    repeating-linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--aw-deco) 42%, transparent) 0 1px,
+      transparent 1px 44px
+    ),
+    linear-gradient(
+      180deg,
+      transparent,
+      color-mix(in srgb, var(--aw-deco) 34%, transparent) 12%,
+      color-mix(in srgb, var(--aw-deco) 34%, transparent) 88%,
+      transparent
+    );
+  background-position: 0 0, 0 0, 3px 0;
+  background-repeat: no-repeat, repeat-y, no-repeat;
+  background-size: 7px 7px, 7px 44px, 1px 100%;
+}
+
+/* ── 中性变体：可选表面不发蓝 ──
+ * 默认皮肤的发送键是白的、选中行是一块淡灰、页签选中不是实心胶囊。
+ * 暗色/亮色两套要的就是这个观感，所以选中态整段改走 --aw-hot / ink 透明叠，
+ * 不再拿 --aw-glow 铺底、不画左缘光条、不罩光晕。 */
+
+:root[data-workbench-skin="glass"][data-skin-accent="graphite"] #root .nd-space-tab.active,
+:root[data-workbench-skin="glass"][data-skin-accent="paper"] #root .nd-space-tab.active {
+  color: var(--aw-ink-strong);
+  background: var(--aw-hot-fill);
+  box-shadow: inset 0 0 0 1px var(--aw-hot-line), inset 0 1px 0 var(--aw-hi-1);
+}
+
+:root[data-workbench-skin="glass"][data-skin-accent="graphite"] #root .nd-space-tab:hover,
+:root[data-workbench-skin="glass"][data-skin-accent="paper"] #root .nd-space-tab:hover {
+  background: color-mix(in srgb, var(--aw-ink) 7%, transparent);
+}
+
+:root[data-workbench-skin="glass"][data-skin-accent="graphite"] #root .nd-item.nd-session-row:hover,
+:root[data-workbench-skin="glass"][data-skin-accent="paper"] #root .nd-item.nd-session-row:hover {
+  background: color-mix(in srgb, var(--aw-ink) 6%, transparent);
+  border-color: var(--aw-line);
+}
+
+:root[data-workbench-skin="glass"][data-skin-accent="graphite"] #root .nd-item.nd-session-row.active,
+:root[data-workbench-skin="glass"][data-skin-accent="paper"] #root .nd-item.nd-session-row.active {
+  background: color-mix(in srgb, var(--aw-ink) 9%, transparent);
+  border-color: var(--aw-line-strong);
+  box-shadow: inset 0 1px 0 var(--aw-hi-1);
+}
+
+:root[data-workbench-skin="glass"][data-skin-accent="graphite"] #root .nd-item.nd-session-row.active .nd-dot,
+:root[data-workbench-skin="glass"][data-skin-accent="paper"] #root .nd-item.nd-session-row.active .nd-dot,
+:root[data-workbench-skin="glass"][data-skin-accent="graphite"] #root .nd-item.nd-session-row.running .nd-dot,
+:root[data-workbench-skin="glass"][data-skin-accent="paper"] #root .nd-item.nd-session-row.running .nd-dot {
+  box-shadow: 0 0 7px color-mix(in srgb, var(--aw-ink) 32%, transparent);
+}
+
+/* 头像：两端同色的玻璃球，光环改成墨/白一圈，跟旁边那颗白发送键是一套 */
+:root[data-workbench-skin="glass"][data-skin-accent="graphite"] #root .nd-sidebar-avatar,
+:root[data-workbench-skin="glass"][data-skin-accent="paper"] #root .nd-sidebar-avatar {
+  background: linear-gradient(
+    158deg,
+    color-mix(in srgb, var(--aw-ink) 10%, var(--aw-glass-solid)),
+    var(--aw-glass-solid)
+  );
+  box-shadow:
+    0 0 0 1px var(--aw-hot-line),
+    0 0 12px color-mix(in srgb, var(--aw-ink) 10%, transparent),
+    inset 0 1px 0 var(--aw-hi-1);
+}
+
+:root[data-workbench-skin="glass"][data-skin-accent="graphite"] #root .nd-sidebar-avatar.connected::after,
+:root[data-workbench-skin="glass"][data-skin-accent="paper"] #root .nd-sidebar-avatar.connected::after {
+  background: var(--aw-hot);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--aw-ink) 26%, transparent);
+}
+
+/* 动效偏好：系统开了「减少动画」就全部静止，光斑与环都收掉 */
+@media (prefers-reduced-motion: reduce) {
+  :root[data-workbench-skin="glass"] body::before,
+  :root[data-workbench-skin="glass"] #root .send-btn:hover::after,
+  :root[data-workbench-skin="glass"] #root .nd-item.nd-session-row.running .nd-dot {
+    animation: none;
+  }
+}

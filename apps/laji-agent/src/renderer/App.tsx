@@ -356,7 +356,7 @@ export function App() {
   useSkinPacks();
   const theme =
     packThemeFor(state.settings.workbenchSkin, state.settings.workbenchSkinAccent) ??
-    builtinSkinTheme(state.settings.workbenchSkin) ??
+    builtinSkinTheme(state.settings.workbenchSkin, state.settings.workbenchSkinAccent) ??
     resolveTheme(state.settings.theme, state.systemDark);
   const workspace = state.workspace?.current ?? null;
   const workspaceRoot = workspace?.path ?? null;
@@ -2743,7 +2743,7 @@ export function App() {
             onStudioModel={(modelId) => applyModel(modelId)}
             activeModelId={state.chat.modelId}
             onOpenLaunchpad={() => setLaunchpadOpen(true)}
-            collapsible={activeSkinPack?.sidebarCollapse === true}
+            collapsible={activeSkinPack?.sidebarCollapse === true || state.settings.workbenchSkin === "glass"}
           />
           <SidebarResizer skin={state.settings.workbenchSkin} />
           </>

@@ -50,7 +50,10 @@ export function EditorApp() {
   }, []);
 
   const theme =
-    builtinSkinTheme(settings?.workbenchSkin ?? DEFAULT_SETTINGS.workbenchSkin) ??
+    builtinSkinTheme(
+      settings?.workbenchSkin ?? DEFAULT_SETTINGS.workbenchSkin,
+      settings?.workbenchSkinAccent ?? DEFAULT_SETTINGS.workbenchSkinAccent,
+    ) ??
     resolveTheme(settings?.theme ?? DEFAULT_SETTINGS.theme, systemDark);
   const workspace = state.workspace?.current ?? null;
   const resolvedSettings = settings ?? DEFAULT_SETTINGS;

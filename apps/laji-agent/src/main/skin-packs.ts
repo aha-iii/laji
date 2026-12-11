@@ -20,7 +20,7 @@ import {
   type SkinPackCard,
   type SkinPackManifest,
 } from "../shared/skin-pack";
-import { setInstalledPackSkins } from "../shared/settings";
+import { setInstalledPackSkins, WORKBENCH_SKINS } from "../shared/settings";
 
 /** 皮肤包安装根：`<userData>/skins/`。 */
 export function skinPacksRoot(userDataDir: string): string {
@@ -124,6 +124,9 @@ export function packChromeColors(
   const packs: SkinPackCard[] = [];
   // 自带包与自装包同居 userData，只有这里能区分：开箱就有、且启动流程会重置。
   const bundled = bundledSkinIds();
+  // 已编译进应用的皮肤（glass 等）不再当包列出：旧版本装过它的机器，
+  // userData 里还留着同一份 skin.css，不去重就会在设置页出现两张同名卡。
+  const builtin = new Set(WORKBENCH_SKINS.filter((s) => !s.pending).map((s) => s.id));
   for (const entry of entries) {
     if (!entry.isDirectory()) continue;
     const dir = path.join(root, entry.name);
@@ -131,6 +134,7 @@ export function packChromeColors(
     try {
       const manifest = readManifest(dir);
       if (manifest.id !== entry.name) continue; // 目录名必须与清单 id 一致
+      if (builtin.has(manifest.id)) continue; // 内置皮肤：样式已随应用编译
       if (!fs.existsSync(path.join(dir, SKIN_STYLESHEET_FILE))) continue;
       packs.push({
         id: manifest.id,

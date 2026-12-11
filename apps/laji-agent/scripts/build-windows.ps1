@@ -181,7 +181,6 @@ $syncItems = @(
     # bundled skin pack. Without this row the source does not exist under the build
     # root and the installer ships no yoyo skin (the first launch has nothing to seed).
     @{ From = "samples\skin-packs\yoyo"; To = "samples\skin-packs\yoyo" },
-    @{ From = "samples\skin-packs\glass"; To = "samples\skin-packs\glass" },
     @{ From = "apps\laji-agent"; To = "apps\laji-agent" }
 )
 $excludeDirs = @("node_modules", "dist", "release", ".vscode-test", "target")

@@ -120,6 +120,9 @@ export function packSkeletonFor(skin: string): string | undefined {
  * accent 命中包的 `themeByAccent` 时优先用它（一个包里深浅混排）。
  */
 export function packThemeFor(skin: string, accent?: string): "dark" | "light" | undefined {
+  // 内置皮肤的整壳主题由 `builtinSkinTheme()` 决定（含按配色的例外）。
+  // 老版本把 glass 当包装进 userData，残留清单不能反过来盖掉内置表。
+  if (skin === "glass") return undefined;
   const pack = cache?.find((p) => p.id === skin);
   if (!pack) return undefined;
   return (accent !== undefined ? pack.themeByAccent?.[accent] : undefined) ?? pack.theme;
@@ -341,6 +344,7 @@ export async function applySkinPackCss(skin: string, rev: number): Promise<void>
   const builtin =
     skin === "default" ||
     skin === "terminal" ||
+    skin === "glass" ||
     skin === "aurora" ||
     skin === "whale-pond" ||
     skin === "mystic" ||

@@ -37,7 +37,7 @@ export function ZaomengApp() {
 
   const resolved = settings ?? DEFAULT_SETTINGS;
   const theme =
-    builtinSkinTheme(resolved.workbenchSkin) ?? resolveTheme(resolved.theme, systemDark);
+    builtinSkinTheme(resolved.workbenchSkin, resolved.workbenchSkinAccent) ?? resolveTheme(resolved.theme, systemDark);
   const i18n = useMemo(() => makeI18n(resolved.locale), [resolved.locale]);
 
   useEffect(() => {

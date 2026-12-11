@@ -519,6 +519,8 @@ function SkinCardBuiltin({ id, selected, pending, accent, onPick }: {
           <TerminalThumb accent={accent} />
         ) : id === "aurora" ? (
           <AuroraThumb accent={accent} />
+        ) : id === "glass" ? (
+          <GlassThumb accent={accent} />
         ) : id === "default" ? (
           <DefaultPreviewImg className="nd-skin-thumb-img" />
         ) : id === "whale-pond" ? (
@@ -563,6 +565,13 @@ function SkinPreview({ skin, accent, packPreview }: { skin: WorkbenchSkin; accen
     return (
       <div className="nd-skin-preview aurora" style={auroraVars(accent)}>
         <AuroraShell />
+      </div>
+    );
+  }
+  if (skin === "glass") {
+    return (
+      <div className="nd-skin-preview glass" style={glassVars(accent)}>
+        <GlassShell />
       </div>
     );
   }
@@ -744,6 +753,108 @@ function AuroraShell() {
           <span className="nsp-bubble right" />
           <span className="nsp-line w70" />
           <span className="nsp-line w66" />
+        </div>
+        <div className="nsp-rail">
+          <i className="on" />
+          <i />
+          <i />
+          <span className="nsp-rail-spacer" />
+          <i />
+        </div>
+      </div>
+      <div className="nsp-statusline">
+        <span className="mode">AUTO</span>
+        <span>⎇ main</span>
+        <span className="nsp-status-right">11:59</span>
+      </div>
+    </>
+  );
+}
+
+/* ------------------------------- */
+/* glass（玻璃态）卡片与预览        */
+/* ------------------------------- */
+
+/**
+ * 每套配色的四色：底（--aw-abyss）/ 侧壁（--aw-shelf）/ 主光（--aw-glow）/ 文字（--aw-ink）。
+ * 色值取自 glass.css 各自的变体块；浅色四套（paper / seaglass / dawn / moss）底很亮，
+ * 所以缩略图与预览的线条、边框统一用 `--gl-ink` 派生的透明色，不写死白。
+ */
+const GLASS_PALETTE: Record<string, readonly [string, string, string, string]> = {
+  abyss: ["#061729", "#174e73", "#57d7ff", "#e6f5ff"],
+  graphite: ["#1b1b1b", "#2b2b2b", "#4c8fe0", "#d4d4d4"],
+  paper: ["#f7f8f9", "#e6e9ec", "#1677ff", "#24292f"],
+  calm: ["#061620", "#0f3a4a", "#5ecfd8", "#e6f4f9"],
+  aurora: ["#05070f", "#2a2450", "#7ee0d6", "#eaeaf9"],
+  celadon: ["#152124", "#335052", "#b7e2d0", "#eff5f2"],
+  verdigris: ["#0a1512", "#1f4a3c", "#e6b060", "#eef5ee"],
+  mint: ["#04140f", "#0e4d3c", "#4fe3b0", "#e4fff4"],
+  coral: ["#180c09", "#5a2a20", "#ff8f7a", "#ffe9e2"],
+  lilac: ["#0c0918", "#3b2f6b", "#b79bff", "#efe7ff"],
+  polar: ["#050a12", "#1d3355", "#8fb6ff", "#eaf1ff"],
+  seaglass: ["#eefbfe", "#d6f0f8", "#0c9fbd", "#0b2532"],
+  dawn: ["#fff8f1", "#ffe6cf", "#f08a4b", "#33200f"],
+  moss: ["#f4faf0", "#dcecd2", "#4b8a3a", "#15260f"],
+};
+
+function glassVars(accent: string): CSSProperties {
+  const [bg, wall, glow, ink] =
+    GLASS_PALETTE[accent] ?? GLASS_PALETTE.abyss ?? ["#061729", "#174e73", "#57d7ff", "#e6f5ff"];
+  return { "--gl-bg": bg, "--gl-wall": wall, "--gl-glow": glow, "--gl-ink": ink } as CSSProperties;
+}
+
+/** 玻璃态皮肤卡缩略图：复用 `ntw-*` 骨架，底色换成缩略尺寸下仍看得出玻璃的海色渐变。 */
+export function GlassThumb({ accent }: { accent: string }) {
+  return (
+    <span className="nd-skin-thumb-win nd-gl-thumb" style={glassVars(accent)}>
+      <span className="ntw-bar">
+        <i />
+        <i />
+      </span>
+      <span className="ntw-body">
+        <span className="ntw-side" />
+        <span className="ntw-main">
+          <span className="ntw-bubble left" />
+          <span className="ntw-bubble right" />
+          <span className="nsp-line w70" />
+          <span className="nsp-line w48" />
+        </span>
+      </span>
+    </span>
+  );
+}
+
+/** 玻璃态大预览：顶栏 / 玻璃侧栏 / 两个玻璃卡 / composer 玻璃条，全跟 `--gl-*` 走。 */
+function GlassShell() {
+  return (
+    <>
+      <div className="nsp-titlebar">
+        <span className="nsp-logo" />
+        <span className="nsp-title">LAJI — GLASS</span>
+        <span className="nsp-ctrls">
+          <i />
+          <i />
+          <i />
+        </span>
+      </div>
+      <div className="nsp-main">
+        <div className="nsp-tree">
+          <span className="nsp-line w70" />
+          <span className="nsp-line w55" />
+          <span className="nsp-line w62" />
+          <span className="nsp-line w48" />
+        </div>
+        <div className="nsp-chat">
+          <span className="nsp-glass-card">
+            <span className="nsp-line w70" />
+            <span className="nsp-line w55" />
+          </span>
+          <span className="nsp-bubble right" />
+          <span className="nsp-glass-card">
+            <span className="nsp-line w62" />
+            <span className="nsp-line w48" />
+          </span>
+          <span className="nsp-glass-composer" />
         </div>
         <div className="nsp-rail">
           <i className="on" />

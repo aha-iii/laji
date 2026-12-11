@@ -80,6 +80,7 @@ export type WorkbenchSkin = "default" | "terminal" | (string & {});
 export const WORKBENCH_SKINS: readonly { id: WorkbenchSkin; pending?: true }[] = [
   { id: "default" },
   { id: "terminal" },
+  { id: "glass" },
   { id: "aurora" },
   { id: "whale-pond" },
   // 「创造模式」(studio) 本次发布不上架：条目摘掉后 normalizeWorkbenchSkin 会把
@@ -573,6 +574,22 @@ const BUILTIN_SKIN_ACCENTS: Readonly<Record<string, readonly string[]>> = {
   aurora: ["sakura", "sky", "mint", "lilac"],
   mystic: ["xuanjin", "zhusha", "ziwei"],
   food: ["tanhuo", "qingci", "lazi"],
+  glass: [
+    "abyss",
+    "graphite",
+    "paper",
+    "calm",
+    "aurora",
+    "celadon",
+    "verdigris",
+    "mint",
+    "coral",
+    "lilac",
+    "polar",
+    "seaglass",
+    "dawn",
+    "moss",
+  ],
 };
 
 /** 某皮肤下的有效配色变体表：已安装皮肤包走 skin.json 声明，内置走上表；无变体（default）返回空。 */
@@ -590,10 +607,33 @@ export function skinAccentChoices(skin: WorkbenchSkin): readonly string[] {
  */
 const BUILTIN_SKIN_THEME: Readonly<Record<string, "dark" | "light">> = {
   "whale-pond": "dark",
+  glass: "dark",
 };
 
-/** 内置皮肤强制主题；未声明 / 非内置返回 undefined（= 跟随用户主题）。 */
-export function builtinSkinTheme(skin: string): "dark" | "light" | undefined {
+/**
+ * 皮肤内深浅混排的例外表：键为皮肤 id，值为「变体 → 主题」。
+ * 与 `SKIN_PACKAGES[id].themeByAccent` 一致（同一个测试锁住两边）。
+ * glass 的四套亮色玻璃靠它拿到 `data-theme="light"`，否则浅色变体下
+ * 仍会命中 `[data-theme="dark"]` 的硬编码底色。
+ */
+const BUILTIN_SKIN_THEME_BY_ACCENT: Readonly<Record<string, Readonly<Record<string, "dark" | "light">>>> = {
+  glass: {
+    paper: "light",
+    seaglass: "light",
+    dawn: "light",
+    moss: "light",
+  },
+};
+
+/**
+ * 内置皮肤强制主题；未声明 / 非内置返回 undefined（= 跟随用户主题）。
+ * 传了 `accent` 时先查该皮肤的变体例外表，再回落到皮肤级声明。
+ */
+export function builtinSkinTheme(skin: string, accent?: string): "dark" | "light" | undefined {
+  if (accent !== undefined) {
+    const byAccent = BUILTIN_SKIN_THEME_BY_ACCENT[skin]?.[accent];
+    if (byAccent !== undefined) return byAccent;
+  }
   return BUILTIN_SKIN_THEME[skin];
 }
 

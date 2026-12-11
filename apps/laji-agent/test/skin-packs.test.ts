@@ -215,14 +215,14 @@ describe("bundled skin packs", () => {
   it("marks packs that ship under resources/skins and leaves user installs unmarked", () => {
     // 自带包与自装包同居 userData/skins，UI 靠这个标记把它们分到内置组（不可卸载）；
     // 开发态没有 resources/skins（resourcesPath 为 undefined），标记不应误伤自装包。
-    writePack(path.join(userData, "skins", "glass"), { id: "glass", name: "玻璃态" }, "/* glass */");
+    writePack(path.join(userData, "skins", "yoyo"), { id: "yoyo", name: "悠悠" }, "/* yoyo */");
     writePack(path.join(userData, "skins", "homebrew"), { id: "homebrew", name: "自装" }, "/* brew */");
     const resources = fs.mkdtempSync(path.join(os.tmpdir(), "laji-res-"));
-    fs.mkdirSync(path.join(resources, "skins", "glass"), { recursive: true });
+    fs.mkdirSync(path.join(resources, "skins", "yoyo"), { recursive: true });
     Object.defineProperty(process, "resourcesPath", { value: resources, configurable: true });
     try {
       const packs = listSkinPacks(userData);
-      expect(packs.find((p) => p.id === "glass")?.bundled).toBe(true);
+      expect(packs.find((p) => p.id === "yoyo")?.bundled).toBe(true);
       expect(packs.find((p) => p.id === "homebrew")?.bundled).toBeUndefined();
     } finally {
       Reflect.deleteProperty(process, "resourcesPath");
@@ -230,5 +230,12 @@ describe("bundled skin packs", () => {
     }
     // 无自带目录时一律不标
     expect(listSkinPacks(userData).every((p) => p.bundled === undefined)).toBe(true);
+  });
+
+  it("hides a leftover pack whose skin is now compiled into the app", () => {
+    // 老版本把玻璃态当包装在 userData 里；迁成内置皮肤后同一份目录仍在，
+    // 不跳过就会在设置页同时出现内置卡与包卡。
+    writePack(path.join(userData, "skins", "glass"), { id: "glass", name: "玻璃态" }, "/* glass */");
+    expect(listSkinPacks(userData).some((p) => p.id === "glass")).toBe(false);
   });
 });

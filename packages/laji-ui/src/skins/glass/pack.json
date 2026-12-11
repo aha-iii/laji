@@ -1,0 +1,176 @@
+{
+  "id": "glass",
+  "name": "玻璃态",
+  "description": "玻璃态皮肤：十四套配色（暗色 / 亮色 两套跟默认皮肤同色，再加静水 / 极光 / 青瓷 / 铜绿 四个方向与深海 / 薄荷 / 珊瑚 / 丁香 / 极夜 / 海雾 / 晨曦 / 苔藓），深浅混排，原生窗控条跟着配色换。",
+  "theme": "dark",
+  "accents": [
+    "graphite",
+    "paper",
+    "calm",
+    "aurora",
+    "celadon",
+    "verdigris",
+    "abyss",
+    "mint",
+    "coral",
+    "lilac",
+    "polar",
+    "seaglass",
+    "dawn",
+    "moss"
+  ],
+  "defaultAccent": "abyss",
+  "accentColors": {
+    "graphite": {
+      "bg": "#1b1b1b",
+      "fg": "#d4d4d4",
+      "accent": "#4c8fe0"
+    },
+    "paper": {
+      "bg": "#ffffff",
+      "fg": "#24292f",
+      "accent": "#1677ff"
+    },
+    "calm": {
+      "bg": "#061620",
+      "fg": "#e6f4f9",
+      "accent": "#5ecfd8"
+    },
+    "aurora": {
+      "bg": "#05070f",
+      "fg": "#eaeaf9",
+      "accent": "#7ee0d6"
+    },
+    "celadon": {
+      "bg": "#152124",
+      "fg": "#eff5f2",
+      "accent": "#b7e2d0"
+    },
+    "verdigris": {
+      "bg": "#0a1512",
+      "fg": "#eef5ee",
+      "accent": "#e6b060"
+    },
+    "mint": {
+      "bg": "#04140f",
+      "fg": "#e4fff4",
+      "accent": "#4fe3b0"
+    },
+    "coral": {
+      "bg": "#180c09",
+      "fg": "#ffe9e2",
+      "accent": "#ff8f7a"
+    },
+    "lilac": {
+      "bg": "#0c0918",
+      "fg": "#efe7ff",
+      "accent": "#b79bff"
+    },
+    "polar": {
+      "bg": "#050a12",
+      "fg": "#eaf1ff",
+      "accent": "#8fb6ff"
+    },
+    "seaglass": {
+      "bg": "#eefbfe",
+      "fg": "#0b2532",
+      "accent": "#0c9fbd"
+    },
+    "dawn": {
+      "bg": "#fff8f1",
+      "fg": "#33200f",
+      "accent": "#f08a4b"
+    },
+    "moss": {
+      "bg": "#f4faf0",
+      "fg": "#15260f",
+      "accent": "#4b8a3a"
+    }
+  },
+  "themeByAccent": {
+    "paper": "light",
+    "seaglass": "light",
+    "dawn": "light",
+    "moss": "light"
+  },
+  "accentNames": {
+    "graphite": "暗色",
+    "paper": "亮色",
+    "calm": "深海静水",
+    "aurora": "极光午夜",
+    "celadon": "雾面青瓷",
+    "verdigris": "潮汐铜绿",
+    "abyss": "深海蓝",
+    "mint": "薄荷",
+    "coral": "珊瑚",
+    "lilac": "丁香",
+    "polar": "极夜",
+    "seaglass": "海雾",
+    "dawn": "晨曦",
+    "moss": "苔藓"
+  },
+  "chrome": {
+    "color": "#061729",
+    "symbolColor": "#e6f5ff"
+  },
+  "chromeByAccent": {
+    "graphite": {
+      "color": "#1e1e1e",
+      "symbolColor": "#e4e4e4"
+    },
+    "paper": {
+      "color": "#ffffff",
+      "symbolColor": "#24292f"
+    },
+    "calm": {
+      "color": "#061620",
+      "symbolColor": "#e6f4f9"
+    },
+    "aurora": {
+      "color": "#05070f",
+      "symbolColor": "#eaeaf9"
+    },
+    "celadon": {
+      "color": "#152124",
+      "symbolColor": "#eff5f2"
+    },
+    "verdigris": {
+      "color": "#0a1512",
+      "symbolColor": "#eef5ee"
+    },
+    "abyss": {
+      "color": "#061729",
+      "symbolColor": "#e6f5ff"
+    },
+    "mint": {
+      "color": "#04140f",
+      "symbolColor": "#e4fff4"
+    },
+    "coral": {
+      "color": "#180c09",
+      "symbolColor": "#ffe9e2"
+    },
+    "lilac": {
+      "color": "#0c0918",
+      "symbolColor": "#efe7ff"
+    },
+    "polar": {
+      "color": "#050a12",
+      "symbolColor": "#eaf1ff"
+    },
+    "seaglass": {
+      "color": "#ffffff",
+      "symbolColor": "#2b3d46"
+    },
+    "dawn": {
+      "color": "#ffffff",
+      "symbolColor": "#2b3d46"
+    },
+    "moss": {
+      "color": "#ffffff",
+      "symbolColor": "#2b3d46"
+    }
+  },
+  "preview": "preview.svg",
+  "sidebarCollapse": true
+}

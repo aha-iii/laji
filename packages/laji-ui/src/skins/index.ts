@@ -12,6 +12,7 @@ export { mysticSkin } from "./mystic";
 export { foodSkin } from "./food";
 export { whalePondSkin } from "./whale-pond";
 export { studioSkin } from "./studio";
+export { glassSkin } from "./glass";
 
 import { auroraSkin } from "./aurora";
 import { mysticSkin } from "./mystic";
@@ -19,6 +20,7 @@ import { foodSkin } from "./food";
 import { terminalSkin } from "./terminal";
 import { whalePondSkin } from "./whale-pond";
 import { studioSkin } from "./studio";
+import { glassSkin } from "./glass";
 import type { WorkbenchSkinPackage } from "./types";
 
 /**
@@ -33,4 +35,5 @@ export const SKIN_PACKAGES: readonly WorkbenchSkinPackage[] = [
   foodSkin,
   whalePondSkin,
   studioSkin,
+  glassSkin,
 ];
