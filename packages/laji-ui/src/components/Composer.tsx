@@ -30,7 +30,7 @@ import { useComposerFolders } from "../composer-folders";
 import { selectionRange } from "../format";
 import { blobFromUrl } from "../image-actions";
 import { useT } from "../i18n";
-import { buildAttachmentClipboard, dataTransferFiles, dataTransferHasFiles, defaultPasteName, htmlDataImageUrls, htmlToPlainText, imageDataUrlFromElement, pastedWorkspaceAttachmentPaths, readAttachmentClipboard, stripImageAltLines, workspaceAttachmentPath } from "../paste-attach";
+import { buildAttachmentClipboard, dataTransferFilePaths, dataTransferFiles, dataTransferFilesSettled, dataTransferHasFiles, defaultPasteName, htmlDataImageUrls, htmlToPlainText, imageDataUrlFromElement, pastedWorkspaceAttachmentPaths, readAttachmentClipboard, stripImageAltLines, workspaceAttachmentPath } from "../paste-attach";
 import type { PickedFile } from "../state";
 import { useMentionSearch, useMentionSelection } from "../useMentionSearch";
 import { ComposerActivityPills } from "./ComposerActivityPills";
@@ -148,7 +148,11 @@ interface Props {
   modelContexts?: Record<string, number>;
   onModelContextChange?(modelId: string, tokens: number): void;
   onPickFile(): void;
-  onPasteAttach?: (files: File[], origin?: "paste" | "drop") => Promise<string[]>;
+  onPasteAttach?: (
+    files: File[],
+    origin?: "paste" | "drop",
+    extraPaths?: string[],
+  ) => Promise<string[]>;
   onPasteAttachError?: (message: string) => void;
   /** 拖进来的文件夹：宿主先记账，由这里的卡片问一句「引用」还是「开成工作区」。 */
   folderPrompt?: readonly string[] | null;
@@ -650,16 +654,19 @@ export function Composer({
   );
 
   const attachTransferFiles = useCallback(
-    async (files: File[], origin: "paste" | "drop" = "paste") => {
-      if (!onPasteAttach || files.length === 0 || inputBlocked) return false;
+    async (files: File[], origin: "paste" | "drop" = "paste", extraPaths: string[] = []) => {
+      if (!onPasteAttach || (files.length === 0 && extraPaths.length === 0) || inputBlocked) return false;
       refocusAfterAttach.current = document.activeElement === ref.current;
       setPasteBusy(true);
       try {
-        const paths = await onPasteAttach(files, origin);
+        const raw = await onPasteAttach(files, origin, extraPaths);
+        // 失败的那一张是空串占位：既能把本地预览对到正确的 `File`，又不会变成空附件。
+        const paths = raw.filter((path) => path !== "");
         if (paths.length === 0) return false;
         for (let i = 0; i < files.length; i++) {
           const file = files[i];
-          const path = paths[i];
+          // `extraPaths` 在宿主侧先保存，它们的路径排在前面，预览要与 `files` 整体对齐。
+          const path = raw[extraPaths.length + i];
           if (!path || !file?.type.startsWith("image/")) continue;
           releaseBlobPreview(path);
           blobPreviewRef.current.set(path, URL.createObjectURL(file));
@@ -843,10 +850,18 @@ export function Composer({
       if (!owns()) return;
       release();
       const files = dataTransferFiles(e.dataTransfer);
-      if (files.length === 0) return;
+      // 从聊天窗口拖图时可能没有 `File`，只有 `file://` 路径：交给主进程按路径复制。
+      const paths = files.length === 0 ? dataTransferFilePaths(e.dataTransfer) : [];
+      // `data.files` 只给第一张时，句柄通道能等到其余几张的真实数据。
+      // 请求必须在 drop 的同一 tick 里发起，否则用户手势结束就拿不到了。
+      const settled = dataTransferFilesSettled(e.dataTransfer, files);
+      if (files.length === 0 && paths.length === 0 && !dataTransferHasFiles(e.dataTransfer)) return;
       e.preventDefault();
       setFoldersDroppedHere(true);
-      void attachTransferFiles(files, "drop");
+      void settled.then((all) => {
+        if (all.length === 0 && paths.length === 0) return;
+        return attachTransferFiles(all, "drop", paths);
+      });
     };
     window.addEventListener("dragenter", onWindowDragEnter);
     window.addEventListener("dragover", onWindowDragOver);

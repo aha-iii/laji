@@ -22,6 +22,7 @@ import type {
   InvokeResponse,
   InvokeResult,
   McpListView,
+  SavedPasteItem,
   WorkspaceState,
 } from "../shared/desktop-messages";
 import { IPC_CHANNELS, decodeInvokeRequest } from "../shared/desktop-messages";
@@ -35,6 +36,7 @@ import { PET_SPACE_DIR_NAME } from "../shared/user-data-layout";
 import { normalizeSettings, resolveTheme } from "../shared/settings";
 import type { RunListEntry } from "../shared/run-list";
 import type { WorkspaceFiles } from "./files";
+import { readClipboardImage } from "./clipboard-image";
 import { gitStatusSummary } from "./git-diff";
 import type { StateStore } from "./state-store";
 import type { TerminalManager } from "./terminal";
@@ -452,6 +454,17 @@ export class EditorWindowManager {
       "files:write": ({ path: p, content }) => d.files.write(this.requireWorkspace(), p, content),
       "files:readBlob": ({ path: p }) => d.files.readBlob(this.requireWorkspace(), p),
       "files:savePaste": ({ items }) => d.files.savePaste(this.requireWorkspace(), items),
+      "files:saveClipboardImage": async (): Promise<SavedPasteItem> => {
+        // 读不到就报错，不能静默返回 null：渲染层只能看到「没文件」，不知道断在哪。
+        const image = await readClipboardImage();
+        if (image === null) throw new Error("clipboard has no readable image data");
+        const saved = await d.files.saveClipboardImage(this.requireWorkspace(), image.bytes, {
+          name: image.fileName,
+          mimeType: image.mimeType,
+        });
+        if (saved === null) throw new Error("clipboard image is empty or bigger than the attachment limit");
+        return saved;
+      },
       "files:openExternal": async ({ path: p }) => {
         const err = await shell.openPath(insideOrThrow(this.requireWorkspace(), p));
         if (err !== "") throw new Error(err);

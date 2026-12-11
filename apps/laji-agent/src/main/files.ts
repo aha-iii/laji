@@ -594,6 +594,34 @@ export class WorkspaceFiles {
   }
 
   /**
+   * 剪贴板位图落盘：字节由 IPC 层从系统粘贴板读出后传进来（见 `clipboard-image.ts`）。
+   *
+   * 企业微信 / 微信 / 浏览器拷出来的图，交给渲染进程的只是一个临时文件路径，那个文件在
+   * 复制动作结束后就删了（读的时候炸成 `NotReadableError`），但位图本身还在粘贴板上。
+   * 这里绕开文件系统直接写，是粘贴附件最后一条能救回来的路。
+   *
+   * 返回 `null` = 没有可用位图（空 / 超过上限），由调用方给可操作的中文提示。
+   */
+  async saveClipboardImage(
+    root: string,
+    bytes: Buffer,
+    input: { name: string; mimeType: string } = { name: "clipboard.png", mimeType: "image/png" },
+  ): Promise<SavedPasteItem | null> {
+    if (bytes.length === 0 || bytes.length > PASTE_MAX_BYTES) return null;
+    const pasteRoot = path.join(root, ...PASTE_REL_DIR.split("/"));
+    await fsp.mkdir(pasteRoot, { recursive: true });
+    const abs = uniquePastePath(pasteRoot, sanitizePasteName(input.name));
+    await fsp.writeFile(abs, bytes);
+    this.cache = null;
+    return {
+      path: toPosixRelative(root, abs),
+      name: path.basename(abs),
+      mimeType: input.mimeType,
+      binary: true,
+    };
+  }
+
+  /**
    * 大文件粘贴的起点：开一个临时文件，后续由 `appendPasteUpload` 逐块写入。
    * 一次性 base64 传输要让整份内容在渲染层与主进程各驻留一次，企业微信会话里
    * 拷出来的图片 / 视频轻易超过那个量级，分块写盘才是稳的。

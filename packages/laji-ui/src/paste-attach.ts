@@ -13,9 +13,67 @@ import { workspaceDraftScope } from "./composer-drafts";
 export function dataTransferHasFiles(data: DataTransfer | null): boolean {
   if (!data) return false;
   for (const type of Array.from(data.types)) {
-    if (type === "Files") return true;
+    if (type === "Files" || type === "text/uri-list") return true;
   }
   return false;
+}
+
+function safeGetData(data: DataTransfer, type: string): string {
+  try {
+    return data.getData(type) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+/** `file:///Users/a/企业微信截图.png` → 绝对路径；非本地文件地址给空串。 */
+function fileUrlToPath(url: string): string {
+  if (!/^file:\/\//i.test(url)) return "";
+  try {
+    const parsed = new URL(url);
+    if (parsed.hostname !== "" && parsed.hostname !== "localhost") return "";
+    const path = decodeURIComponent(parsed.pathname);
+    // `file:///C:/x` 在 Windows 上要还原成 `C:/x`。
+    return /^\/[A-Za-z]:[\\/]/.test(path) ? path.slice(1) : path;
+  } catch {
+    return "";
+  }
+}
+
+function htmlImageSrcs(html: string): string[] {
+  if (!html) return [];
+  const out: string[] = [];
+  const re = /<img[^>]+src\s*=\s*["']([^"']+)["']/gi;
+  let m = re.exec(html);
+  while (m) {
+    const url = m[1];
+    if (url && !out.includes(url)) out.push(url);
+    m = re.exec(html);
+  }
+  return out;
+}
+
+/**
+ * 拖入的本地文件路径。
+ *
+ * 从聊天窗口（企业微信、微信）把图片拖出来时，Chromium 往往不提供 `Files`，
+ * 只给一条 `text/uri-list`（`file:///var/folders/.../tmp.png`）或者带 `<img>` 的 HTML。
+ * 这类负载拿不到 `File` 对象，只能把路径交回主进程去复制。
+ */
+export function dataTransferFilePaths(data: DataTransfer | null): string[] {
+  if (!data) return [];
+  const out: string[] = [];
+  const push = (url: string) => {
+    const path = fileUrlToPath(url.trim());
+    if (path !== "" && !out.includes(path)) out.push(path);
+  };
+  for (const line of safeGetData(data, "text/uri-list").split(/\r?\n/)) {
+    const url = line.trim();
+    if (url === "" || url.startsWith("#")) continue;
+    push(url);
+  }
+  for (const src of htmlImageSrcs(safeGetData(data, "text/html"))) push(src);
+  return out;
 }
 
 /** Collect file/image entries from clipboard or drag-and-drop `DataTransfer`. */
@@ -37,6 +95,55 @@ export function dataTransferFiles(data: DataTransfer | null): File[] {
     }
   }
   return out;
+}
+
+/**
+ * 拖入的文件，包括「promise 文件」。
+ *
+ * 从外部应用（企业微信、微信、访达）拖入时，`data.files` 常常只交出第一张，
+ * 其余的要在 `DataTransferItem.getAsFileSystemHandle()` 兑现之后才有数据。
+ * 这必须在 `drop` 的同一 tick 里发起（用户手势一旦结束，句柄就拿不到了），
+ * 所以调用方要同步拿到返回值再 await。
+ */
+export function dataTransferFilesSettled(
+  data: DataTransfer | null,
+  immediate: File[] = dataTransferFiles(data),
+): Promise<File[]> {
+  const items = data?.items ? Array.from(data.items).filter((item) => item.kind === "file") : [];
+  // 0 字节的占位（外部应用还没把数据交出来）也算「没给全」，要再问一次句柄。
+  const incomplete = immediate.length === 0 || immediate.some((file) => file.size === 0);
+  if (items.length === 0 || (!incomplete && immediate.length >= items.length)) {
+    return Promise.resolve(immediate);
+  }
+  const pending = items.map(async (item) => {
+    const withHandle = item as DataTransferItem & {
+      getAsFileSystemHandle?: () => Promise<FileSystemFileHandle | null>;
+    };
+    try {
+      const handle = await withHandle.getAsFileSystemHandle?.();
+      if (!handle) return null;
+      return await handle.getFile();
+    } catch {
+      return null;
+    }
+  });
+  return Promise.all(pending).then((settled) => {
+    const out = [...immediate];
+    const indexByName = new Map<string, number>();
+    out.forEach((file, index) => indexByName.set(file.name, index));
+    for (const file of settled) {
+      if (!file) continue;
+      const at = indexByName.get(file.name);
+      if (at !== undefined) {
+        // 同名位子上的空占位被真实数据替掉，不另外多挂一份。
+        if (out[at]!.size === 0 || out[at]!.size === file.size) out[at] = file;
+        continue;
+      }
+      indexByName.set(file.name, out.length);
+      out.push(file);
+    }
+    return out;
+  });
 }
 
 /**

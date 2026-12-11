@@ -206,6 +206,19 @@ describe("WorkspaceFiles.savePaste", () => {
     ).rejects.toThrow(/not a readable file/);
   });
 
+  it("writes the pasteboard bitmap when the clipboard file itself is gone", async () => {
+    const files = new WorkspaceFiles();
+    const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x01]);
+    const saved = await files.saveClipboardImage(root, png);
+    expect(saved?.path.startsWith(".laji/paste/")).toBe(true);
+    expect(saved?.path.endsWith(".png")).toBe(true);
+    expect(fs.readFileSync(path.join(root, saved!.path))).toEqual(png);
+
+    // 空位图 / 超上限（这里用大写占位宿主数组避免真的吃内存）直接返回 null，
+    // 由渲染层报可操作的中文提示。
+    expect(await files.saveClipboardImage(root, Buffer.alloc(0))).toBeNull();
+  });
+
   it("snapshots clipboard files from outside the workspace", async () => {
     const files = new WorkspaceFiles();
     const cacheDir = fs.mkdtempSync(path.join(os.tmpdir(), "wecom-cache-"));
