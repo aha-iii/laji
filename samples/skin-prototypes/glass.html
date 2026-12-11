@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>玻璃态 · 八套配色验收图</title>
+<style>
+  :root { color-scheme: dark; --bg: #0b1117; --line: rgb(255 255 255 / .1); --ink: #e8f1f8; --dim: #8ea3b4; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 22px; background: var(--bg); color: var(--ink); font: 13px/1.6 system-ui, "Microsoft YaHei", sans-serif; }
+  h1 { font-size: 15px; font-weight: 600; letter-spacing: .02em; margin: 0 0 4px; }
+  p.note { margin: 0 0 16px; color: var(--dim); font-size: 12px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+  button.card { padding: 0; border: 1px solid var(--line); background: #121a22; border-radius: 12px; overflow: hidden; cursor: pointer; text-align: left; font: inherit; color: inherit; transition: border-color .16s ease, transform .16s ease; }
+  button.card:hover { border-color: rgb(120 200 255 / .45); transform: translateY(-1px); }
+  button.card[aria-selected="true"] { border-color: #57d7ff; box-shadow: 0 0 0 1px #57d7ff, 0 0 22px -8px #57d7ff; }
+  button.card img { display: block; width: 100%; aspect-ratio: 1500 / 940; object-fit: cover; background: #0e151c; }
+  .cap { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 7px 10px 8px; }
+  .cap b { font-weight: 600; font-size: 12.5px; }
+  .cap span { font-size: 11px; color: var(--dim); font-family: ui-monospace, monospace; }
+  .big { margin-top: 16px; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+  .big img { display: block; width: 100%; }
+</style>
+</head>
+<body>
+<h1>玻璃态 · 一包八色</h1>
+<p class="note">点缩略图看大图。深色五套（深海 / 薄荷 / 珊瑚 / 丁香 / 极夜）+ 浅色三套（海雾 / 晨曦 / 苔藓）；浅色三套连原生窗控条一起换成白条。</p>
+<div class="grid" id="grid"></div>
+<div class="big"><img id="big" alt="" /></div>
+<script>
+  const P = [
+    ["abyss", "深海鲸屿", "dark"],
+    ["mint", "薄荷深海", "dark"],
+    ["coral", "珊瑚海沟", "dark"],
+    ["lilac", "丁香深海", "dark"],
+    ["polar", "极夜冰原", "dark"],
+    ["seaglass", "海雾玻璃", "light"],
+    ["dawn", "晨曦雾白", "light"],
+    ["moss", "苔藓浅滩", "light"],
+  ];
+  const grid = document.getElementById("grid");
+  const big = document.getElementById("big");
+  function select(id) {
+    [...grid.children].forEach((b) => b.setAttribute("aria-selected", String(b.dataset.id === id)));
+    big.src = "glass-shots/" + id + ".png";
+    big.alt = id;
+  }
+  P.forEach(([id, name, theme]) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "card";
+    b.dataset.id = id;
+    b.innerHTML = `<img src="glass-shots/${id}.png" alt="${name}" loading="lazy" /><div class="cap"><b>${name}</b><span>${theme === "light" ? "浅" : "深"}</span></div>`;
+    b.onclick = () => select(id);
+    grid.appendChild(b);
+  });
+  select((location.hash || "#abyss").slice(1));
+</script>
+</body>
+</html>

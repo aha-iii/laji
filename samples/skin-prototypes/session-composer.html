@@ -1,0 +1,486 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>深海鲸屿 · 会话列表 × 输入盘 四个变体</title>
+<style>
+  :root {
+    --glow: #57d7ff;
+    --glow-2: #7ef0d0;
+    --ink: #dfeaf4;
+    --ink-dim: #93aec4;
+    --ink-faint: #6d8798;
+    --line: rgb(87 215 255 / 0.22);
+    --line-strong: rgb(87 215 255 / 0.46);
+    --glass: rgb(9 28 46 / 0.46);
+    --glass-soft: rgb(11 34 53 / 0.34);
+    --glass-strong: rgb(10 30 48 / 0.68);
+    --dot-run: #6ee7a8;
+    --dot-bad: #ff8080;
+    --dot-warn: #ffc861;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 26px 24px 34px;
+    display: grid;
+    align-content: center;
+    font: 13px/1.5 "Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif;
+    color: var(--ink);
+    background:
+      radial-gradient(1100px 620px at 16% -10%, rgb(38 122 168 / 0.42), transparent 62%),
+      radial-gradient(900px 520px at 96% 108%, rgb(20 138 126 / 0.30), transparent 60%),
+      linear-gradient(168deg, #06141f 0%, #071b28 45%, #05121c 100%);
+    min-height: 100vh;
+  }
+
+  /* ── 变体切换 ───────────────────────────────────── */
+  .picker { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 6px; }
+  .picker button {
+    appearance: none;
+    font: inherit;
+    font-size: 12.5px;
+    color: var(--ink-dim);
+    padding: 7px 14px;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    background: var(--glass-soft);
+    cursor: pointer;
+    transition: color .16s, background .16s, border-color .16s, box-shadow .16s;
+  }
+  .picker button:hover { color: var(--ink); border-color: var(--line-strong); }
+  .picker button[aria-selected="true"] {
+    color: #04141f;
+    font-weight: 600;
+    background: linear-gradient(135deg, var(--glow), var(--glow-2));
+    border-color: transparent;
+    box-shadow: 0 0 18px rgb(87 215 255 / 0.42);
+  }
+  .caption { font-size: 12px; color: var(--ink-faint); margin: 0 0 18px; min-height: 18px; }
+  .caption b { color: var(--ink-dim); font-weight: 600; }
+
+  /* ── 舞台：左会话列表 + 右输入盘 ─────────────────── */
+  .stage {
+    display: grid;
+    grid-template-columns: 268px minmax(0, 1fr);
+    gap: 14px;
+    align-items: stretch;
+  }
+  .side {
+    border-radius: 16px;
+    background: var(--glass);
+    border: 1px solid var(--line);
+    padding: 10px 0 8px;
+    backdrop-filter: blur(14px);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06);
+    min-height: 420px;
+  }
+  .main {
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    gap: 16px;
+    padding: 6px 2px 2px;
+    min-width: 0;
+  }
+
+  /* 空间切换段 */
+  .segs { display: flex; gap: 14px; padding: 2px 14px 8px; font-size: 12px; color: var(--ink-faint); position: relative; }
+  .segs span { cursor: default; }
+  .segs .on { color: var(--ink); font-weight: 600; }
+  .segs em { margin-left: auto; font-style: normal; font-size: 11px; opacity: .6; }
+
+  /* 分组标题 */
+  .grp { display: flex; align-items: center; gap: 6px; padding: 12px 14px 6px; font-size: 12px; color: var(--ink-dim); }
+  .grp svg { flex: none; opacity: .7; }
+  .grp em { margin-left: auto; font-style: normal; font-size: 10.5px; color: var(--ink-faint); }
+
+  /* 会话行 */
+  .rows { list-style: none; margin: 0; padding: 0; }
+  .row { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+  .row .dot { width: 5px; height: 5px; border-radius: 50%; flex: none; opacity: .85; }
+  .dot.g { background: var(--dot-run); }
+  .dot.b { background: var(--dot-bad); }
+  .dot.w { background: var(--dot-warn); }
+  .row .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; }
+  .row .when { flex: none; font-size: 10.5px; color: var(--ink-faint); font-variant-numeric: tabular-nums; }
+  .more { display: flex; align-items: center; gap: 4px; padding: 9px 14px 2px; font-size: 11.5px; color: var(--ink-faint); cursor: pointer; }
+  .more:hover { color: var(--ink-dim); }
+
+  /* 右侧消息 */
+  .msg { display: flex; gap: 10px; font-size: 13px; color: var(--ink-dim); }
+  .msg .av { width: 22px; height: 22px; border-radius: 50%; flex: none; background: linear-gradient(140deg, rgb(87 215 255 / .5), rgb(126 240 208 / .22)); }
+  .msg p { margin: 0; }
+  .msg .who { color: var(--ink); font-weight: 600; font-size: 12px; margin-bottom: 2px; }
+
+  /* 输入盘基座（各变体覆盖） */
+  .composer { position: relative; }
+  .ph { color: var(--ink-faint); font-size: 13px; }
+  .tools { display: flex; align-items: center; gap: 10px; font-size: 11.5px; color: var(--ink-dim); }
+  .tools .chip { display: inline-flex; align-items: center; gap: 5px; }
+  .tools .grow { flex: 1; }
+  .send { display: grid; place-items: center; cursor: pointer; }
+  .kbd { font-size: 10px; color: var(--ink-faint); }
+
+  /* ═══ A 玻璃胶囊 ═════════════════════════════════ */
+  .v-pill .row {
+    margin: 1px 8px;
+    padding: 7px 10px;
+    border: 1px solid transparent;
+    border-radius: 12px;
+    transition: background .16s, border-color .16s, box-shadow .16s;
+  }
+  .v-pill .row:hover { background: rgb(255 255 255 / 0.05); border-color: rgb(255 255 255 / 0.07); }
+  .v-pill .row.on {
+    background: linear-gradient(100deg, rgb(87 215 255 / 0.14), rgb(87 215 255 / 0.04));
+    border-color: var(--line-strong);
+    box-shadow: inset 3px 0 0 var(--glow), inset 0 1px 0 rgb(255 255 255 / 0.10), 0 0 18px -8px var(--glow);
+  }
+  .v-pill .row.on .t { color: #fff; font-weight: 600; }
+  .v-pill .row.on .when { color: var(--ink-dim); }
+  .v-pill .row.on .dot { opacity: 1; box-shadow: 0 0 9px currentColor; }
+  .v-pill .segs .on {
+    color: #04141f;
+    background: linear-gradient(135deg, var(--glow), var(--glow-2));
+    padding: 1px 9px;
+    margin: -1px -9px 0 0;
+    border-radius: 999px;
+  }
+  .v-pill .more {
+    justify-content: center;
+    margin: 6px 10px 0;
+    padding: 6px 0;
+    border-top: 1px solid rgb(255 255 255 / 0.06);
+    border-radius: 0;
+  }
+  .v-pill .composer {
+    border: 1px solid var(--line);
+    border-radius: 22px;
+    background: linear-gradient(180deg, rgb(13 38 58 / 0.82), rgb(7 24 38 / 0.86));
+    backdrop-filter: blur(16px);
+    padding: 16px 18px 12px;
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.10), 0 18px 44px -26px #000;
+    transition: border-color .18s, box-shadow .18s;
+  }
+  .v-pill .composer:focus-within,
+  .v-pill .composer:hover {
+    border-color: var(--line-strong);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.12), 0 0 0 3px rgb(87 215 255 / 0.10), 0 20px 48px -26px #000;
+  }
+  .v-pill .ph { margin-bottom: 16px; }
+  .v-pill .send {
+    width: 28px; height: 28px;
+    border-radius: 50%;
+    color: #04141f;
+    background: linear-gradient(135deg, var(--glow), var(--glow-2));
+    box-shadow: 0 0 16px rgb(87 215 255 / 0.55);
+  }
+  .v-pill .send:hover { box-shadow: 0 0 22px rgb(87 215 255 / 0.75); }
+
+  /* ═══ B 水下刻度 ═════════════════════════════════ */
+  .v-line .side { border-radius: 12px; border-color: rgb(255 255 255 / 0.06); }
+  .v-line .segs { padding-bottom: 12px; border-bottom: 1px solid rgb(255 255 255 / 0.05); }
+  .v-line .segs .on {
+    position: relative;
+    color: var(--glow);
+  }
+  .v-line .segs .on::after {
+    content: '';
+    position: absolute;
+    left: 0; right: 0; bottom: -13px;
+    height: 1px;
+    background: var(--glow);
+    box-shadow: 0 0 8px var(--glow);
+  }
+  .v-line .grp {
+    position: relative;
+    padding-top: 16px;
+    font-size: 11px;
+    letter-spacing: 0.06em;
+    text-transform: none;
+  }
+  .v-line .grp::after {
+    content: '';
+    position: absolute;
+    left: 34px; right: 14px; bottom: 0;
+    height: 1px;
+    background: linear-gradient(90deg, rgb(255 255 255 / 0.12), transparent);
+  }
+  .v-line .row {
+    position: relative;
+    padding: 8px 14px 8px 26px;
+    transition: color .16s;
+  }
+  .v-line .row::before {
+    content: '';
+    position: absolute;
+    left: 11px; top: 50%;
+    width: 1px; height: 13px;
+    transform: translateY(-50%);
+    border-radius: 1px;
+    background: linear-gradient(180deg, transparent, rgb(255 255 255 / 0.20), transparent);
+    transition: height .2s, background .2s, box-shadow .2s;
+  }
+  .v-line .row::after {
+    content: '';
+    position: absolute;
+    left: 9px; top: 50%;
+    width: 5px; height: 5px;
+    margin-top: -2.5px;
+    border-radius: 50%;
+    background: var(--glow);
+    opacity: 0;
+    transition: opacity .2s;
+  }
+  .v-line .row .dot { display: none; }
+  .v-line .row .when { opacity: 0; transition: opacity .18s; }
+  .v-line .row:hover .when { opacity: 1; }
+  .v-line .row:hover::before { height: 20px; background: linear-gradient(180deg, transparent, var(--line-strong), transparent); }
+  .v-line .row.on::before {
+    height: 24px;
+    width: 2px;
+    left: 11px;
+    background: linear-gradient(180deg, transparent, var(--glow), transparent);
+    box-shadow: 0 0 10px var(--glow);
+  }
+  .v-line .row.on::after { opacity: 1; }
+  .v-line .row.on .t { color: #fff; }
+  .v-line .row.on .when { opacity: 1; color: var(--ink-dim); }
+  .v-line .more { padding-left: 26px; }
+  .v-line .composer {
+    padding: 16px 18px 10px;
+    border-radius: 14px;
+    background: linear-gradient(180deg, rgb(8 26 41 / 0.24), rgb(5 18 29 / 0.88));
+    box-shadow: none;
+  }
+  .v-line .composer::before {
+    content: '';
+    position: absolute;
+    left: 2px; right: 2px; top: 0;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, var(--glow), rgb(126 240 208 / 0.7), transparent);
+    box-shadow: 0 0 12px rgb(87 215 255 / 0.5);
+  }
+  .v-line .ph { margin-bottom: 14px; }
+  .v-line .tools { color: var(--ink-faint); }
+  .v-line .tools .chip:hover { color: var(--ink); }
+  .v-line .send {
+    width: 26px; height: 26px;
+    border-radius: 50%;
+    border: 1px solid var(--line-strong);
+    color: var(--glow);
+    background: none;
+    transition: background .16s, box-shadow .16s;
+  }
+  .v-line .send:hover { background: rgb(87 215 255 / 0.14); box-shadow: 0 0 14px rgb(87 215 255 / 0.35); }
+
+  /* ═══ C 气泡层 ══════════════════════════════════ */
+  .v-bubble .side {
+    padding-top: 12px;
+    border-color: rgb(255 255 255 / 0.07);
+    background: linear-gradient(180deg, rgb(12 34 52 / 0.52), rgb(7 22 35 / 0.36));
+  }
+  .v-bubble .segs { padding-bottom: 10px; }
+  .v-bubble .row {
+    position: relative;
+    margin: 3px 8px;
+    padding: 8px 10px 8px 13px;
+    border-radius: 14px;
+    border: 1px solid rgb(255 255 255 / 0.055);
+    background: rgb(255 255 255 / 0.035);
+    transition: transform .18s ease, box-shadow .18s ease, background .18s, border-color .18s;
+  }
+  .v-bubble .row::before {
+    content: '';
+    position: absolute;
+    left: 0; top: 50%;
+    width: 2px; height: 0;
+    margin-top: 0;
+    border-radius: 0 2px 2px 0;
+    background: transparent;
+    transition: height .18s, background .18s;
+  }
+  .v-bubble .row:has(.dot.g) { --bar: var(--dot-run); }
+  .v-bubble .row:has(.dot.b) { --bar: var(--dot-bad); }
+  .v-bubble .row:has(.dot.w) { --bar: var(--dot-warn); }
+  .v-bubble .row:hover {
+    transform: translateY(-1px);
+    background: rgb(255 255 255 / 0.07);
+    border-color: rgb(255 255 255 / 0.10);
+    box-shadow: 0 8px 18px -12px #000, inset 0 1px 0 rgb(255 255 255 / 0.10);
+  }
+  .v-bubble .row:hover::before { height: 18px; margin-top: -9px; background: var(--bar, var(--line)); }
+  .v-bubble .row.on {
+    background: linear-gradient(140deg, rgb(87 215 255 / 0.16), rgb(126 240 208 / 0.06));
+    border-color: var(--line-strong);
+    box-shadow: 0 10px 24px -16px #000, inset 0 1px 0 rgb(255 255 255 / 0.16);
+  }
+  .v-bubble .row.on::before { height: 22px; margin-top: -11px; background: var(--bar, var(--glow)); box-shadow: 0 0 10px var(--bar, var(--glow)); }
+  .v-bubble .row.on .t { color: #fff; font-weight: 600; }
+  .v-bubble .row .dot { box-shadow: 0 0 8px currentColor; }
+  .v-bubble .more {
+    justify-content: center;
+    margin: 8px 10px 2px;
+    padding: 6px 0;
+    border-radius: 10px;
+    background: rgb(255 255 255 / 0.03);
+  }
+  .v-bubble .more:hover { background: rgb(255 255 255 / 0.07); }
+  .v-bubble .composer {
+    border: 1px solid rgb(255 255 255 / 0.09);
+    border-radius: 20px;
+    padding: 18px 18px 12px;
+    overflow: hidden;
+    background:
+      radial-gradient(120% 80% at 50% 0%, rgb(87 215 255 / 0.10), transparent 58%),
+      linear-gradient(180deg, rgb(11 32 49 / 0.78), rgb(6 20 32 / 0.92));
+    box-shadow:
+      inset 0 2px 14px rgb(0 0 0 / 0.40),
+      inset 0 -1px 0 rgb(255 255 255 / 0.05),
+      0 22px 50px -30px #000;
+    transition: box-shadow .2s, border-color .2s;
+  }
+  .v-bubble .composer::before {
+    content: '';
+    position: absolute;
+    left: 18%; right: 18%; top: 0;
+    height: 34px;
+    border-radius: 0 0 50% 50%;
+    background: radial-gradient(60% 100% at 50% 0%, rgb(220 250 255 / 0.30), transparent 72%);
+    pointer-events: none;
+  }
+  .v-bubble .composer:focus-within {
+    border-color: var(--line-strong);
+    box-shadow: inset 0 2px 14px rgb(0 0 0 / 0.45), 0 0 0 3px rgb(87 215 255 / 0.10), 0 22px 50px -30px #000;
+  }
+  .v-bubble .ph { margin-bottom: 16px; color: var(--ink-faint); }
+  .v-bubble .send {
+    width: 30px; height: 30px;
+    border-radius: 50%;
+    color: #041820;
+    background: radial-gradient(circle at 34% 28%, #d6f8ff, var(--glow) 52%, #2b87ab 100%);
+    box-shadow: 0 0 0 3px rgb(87 215 255 / 0.14), 0 0 20px rgb(87 215 255 / 0.50);
+    transition: box-shadow .18s, transform .18s;
+  }
+  .v-bubble .send:hover { transform: scale(1.06); box-shadow: 0 0 0 4px rgb(87 215 255 / 0.20), 0 0 26px rgb(87 215 255 / 0.72); }
+
+  /* ═══ D 极简深水 ════════════════════════════════ */
+  .v-min .side {
+    border-radius: 10px;
+    border-color: rgb(255 255 255 / 0.06);
+    background: rgb(8 25 39 / 0.40);
+    box-shadow: none;
+  }
+  .v-min .segs { padding-bottom: 10px; }
+  .v-min .segs .on { color: var(--ink); }
+  .v-min .grp { padding-top: 16px; color: var(--ink-faint); font-size: 11.5px; }
+  .v-min .row {
+    padding: 7px 14px;
+    border-radius: 8px;
+    transition: background .14s;
+  }
+  .v-min .row:hover { background: rgb(255 255 255 / 0.035); }
+  .v-min .row.on { background: rgb(255 255 255 / 0.075); }
+  .v-min .row.on .t { color: #fff; font-weight: 600; }
+  .v-min .row .dot { width: 5px; height: 5px; opacity: .8; }
+  .v-min .more { padding-top: 12px; }
+  .v-min .composer {
+    border: 1px solid rgb(255 255 255 / 0.10);
+    border-radius: 14px;
+    padding: 16px 18px 12px;
+    background: rgb(255 255 255 / 0.028);
+    transition: border-color .16s, background .16s;
+  }
+  .v-min .composer:hover { border-color: rgb(255 255 255 / 0.16); background: rgb(255 255 255 / 0.04); }
+  .v-min .ph { margin-bottom: 16px; }
+  .v-min .send {
+    width: 26px; height: 26px;
+    border-radius: 8px;
+    color: #04141f;
+    background: var(--glow);
+    transition: filter .16s;
+  }
+  .v-min .send:hover { filter: brightness(1.15); }
+</style>
+</head>
+<body>
+
+<div class="picker" role="tablist"></div>
+<p class="caption" id="caption"></p>
+
+<div class="stage" id="stage">
+  <aside class="side">
+    <div class="segs"><span class="on">空间</span><span>运行中</span><span>最近</span><em>ed</em></div>
+
+    <div class="grp">
+      <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M1.8 4.2a1 1 0 0 1 1-1h3.1l1.3 1.6h6a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H2.8a1 1 0 0 1-1-1z"/></svg>
+      <span>默认工作区</span><em>44</em>
+    </div>
+    <ul class="rows">
+      <li class="row on"><i class="dot g"></i><span class="t">1=1</span><em class="when">22 小时前</em></li>
+      <li class="row"><i class="dot g"></i><span class="t">给我三个输入框方案</span><em class="when">1 天前</em></li>
+      <li class="row"><i class="dot g"></i><span class="t">给我三个输入框方…</span><em class="when">1 天前</em></li>
+    </ul>
+    <div class="more">查看更多 (41) <svg width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 6.5 8 10.5l4-4"/></svg></div>
+
+    <div class="grp">
+      <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M1.8 4.2a1 1 0 0 1 1-1h3.1l1.3 1.6h6a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H2.8a1 1 0 0 1-1-1z"/></svg>
+      <span>source</span><em>4</em>
+    </div>
+    <ul class="rows">
+      <li class="row"><i class="dot b"></i><span class="t">SG_P008_CPQ_…</span><em class="when">6 小时前</em></li>
+      <li class="row"><i class="dot b"></i><span class="t">这个需求是什么…</span><em class="when">6 小时前</em></li>
+      <li class="row"><i class="dot w"></i><span class="t">帮我做一下这个需…</span><em class="when">1 天前</em></li>
+    </ul>
+    <div class="more">查看更多 (1) <svg width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 6.5 8 10.5l4-4"/></svg></div>
+  </aside>
+
+  <main class="main">
+    <div class="msg"><div class="av"></div><div><div class="who">Laji</div><p>会话列表和输入盘都可以再收一点，先看四个方向。</p></div></div>
+    <div class="msg"><div class="av"></div><div><div class="who">Laji</div><p>挑一个我再落到 <code>abyss-whale/skin.css</code> 里。</p></div></div>
+
+    <div class="composer">
+      <div class="ph">写点什么</div>
+      <div class="tools">
+        <span class="chip"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 3.2v9.6M3.2 8h9.6"/></svg></span>
+        <span class="chip"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M3 5.5h5.5a2.5 2.5 0 0 1 0 5H6"/><circle cx="12.5" cy="11.5" r="1.6"/></svg> 工作区读写</span>
+        <span class="chip">✦ Auto</span>
+        <span class="grow"></span>
+        <span class="kbd">⏎ 发送</span>
+        <span class="send"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M8 12.5V4M4 7.5 8 3.5l4 4"/></svg></span>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script>
+const VARIANTS = [
+  { id: 'pill', label: 'A 玻璃胶囊', note: '<b>会话行</b>做成一枚圆角胶囊：选中态是玻璃底 + 左侧光条 + 描边，hover 只提亮不位移。<b>输入盘</b>双层玻璃，聚焦时外框整圈亮起，发送键是发光的圆。' },
+  { id: 'line', label: 'B 水下刻度', note: '<b>会话行</b>去掉卡片，只留左侧一根刻度线：选中刻度变亮变长并挤出一颗光点，时间更淡地靠右。<b>输入盘</b>无外框，顶边一道渐变水光线，漂在背景上。' },
+  { id: 'bubble', label: 'C 气泡层', note: '<b>会话行</b>是独立气泡：悬停上浮 1px 带阴影，左侧 2px 彩色状态条区分运行/失败/等待。<b>输入盘</b>做成潜水舱，内凹 + 顶部高光弧，发送键是内外双环的光球。' },
+  { id: 'min', label: 'D 极简深水', note: '<b>会话行</b>几乎无装饰：靠字号与灰度分层，选中只是 8% 淡底块。<b>输入盘</b>单线框、单色，发送键一个实心方块，最安静也最耐看。' }
+];
+
+const tabs = document.querySelector('.picker');
+const stage = document.getElementById('stage');
+const caption = document.getElementById('caption');
+
+VARIANTS.forEach((v, i) => {
+  const b = document.createElement('button');
+  b.textContent = v.label;
+  b.setAttribute('role', 'tab');
+  b.setAttribute('aria-selected', String(i === 0));
+  b.onclick = () => select(i);
+  tabs.appendChild(b);
+});
+
+function select(i) {
+  [...tabs.children].forEach((b, j) => b.setAttribute('aria-selected', String(i === j)));
+  stage.className = 'stage v-' + VARIANTS[i].id;
+  caption.innerHTML = VARIANTS[i].note;
+}
+const start = VARIANTS.findIndex(v => '#' + v.id === location.hash);
+select(start < 0 ? 0 : start);
+</script>
+</body>
+</html>

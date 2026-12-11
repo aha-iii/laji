@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>输入框左下 · 插件入口 方案对比</title>
+<style>
+  :root{
+    --bg:#f4f4f5; --surface:#fff; --border:#e6e8eb; --fg:#1f2328; --desc:#7d8590;
+    --brand:#cc3e79; --hover:#f2f3f5;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; padding:28px 32px 40px; background:#fff; color:var(--fg);
+    font:14px/1.55 -apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  h1{font-size:16px;margin:0 0 4px;font-weight:600}
+  .sub{color:var(--desc);font-size:12.5px;margin:0 0 18px}
+  .tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px}
+  .tab{
+    border:1px solid var(--border);background:#fff;color:var(--desc);
+    padding:6px 12px;border-radius:999px;font:inherit;font-size:12.5px;cursor:pointer;
+  }
+  .tab:hover{background:var(--hover);color:var(--fg)}
+  .tab[aria-selected="true"]{background:var(--fg);border-color:var(--fg);color:#fff}
+
+  .stage{
+    position:relative; background:var(--bg); border-radius:16px;
+    padding:52px 64px 56px 88px; min-height:300px;
+  }
+  .wrap{position:relative;max-width:620px}
+  .composer{
+    background:var(--surface);border:1px solid var(--border);border-radius:18px;
+    padding:16px 18px 10px;box-shadow:0 1px 2px rgba(16,24,40,.04);
+  }
+  .ph{color:#a3a9b1;font-size:15px;margin-bottom:26px}
+  .row{display:flex;align-items:center;gap:16px;color:#5b616b;font-size:13px}
+  .row .ic{display:grid;place-items:center;width:26px;height:26px;border-radius:7px;cursor:pointer}
+  .row .ic:hover{background:var(--hover)}
+  .row .pill{display:flex;align-items:center;gap:6px;padding:4px 8px;border-radius:8px;cursor:pointer}
+  .row .pill:hover{background:var(--hover)}
+  .row .spacer{flex:1}
+  .row .send{width:30px;height:30px;border-radius:9px;background:#1f2328;color:#fff;display:grid;place-items:center}
+
+  /* ── 插件入口：默认贴在 composer 左下外侧 ── */
+  .entry{position:absolute;left:-56px;bottom:6px;z-index:5}
+  .entry .btn{
+    display:grid;place-items:center;cursor:pointer;border:0;font:inherit;
+    transition:background .14s,border-color .14s,color .14s,transform .14s;
+  }
+  .entry .btn:active{transform:scale(.95)}
+  .rail{
+    position:absolute;left:50%;bottom:calc(100% + 8px);transform:translateX(-50%) translateY(4px);
+    min-width:132px;padding:5px;border-radius:13px;background:#fff;border:1px solid var(--border);
+    box-shadow:0 10px 28px rgba(16,24,40,.14);opacity:0;pointer-events:none;
+    transition:opacity .12s,transform .12s;
+  }
+  .entry.open .rail{opacity:1;pointer-events:auto;transform:translateX(-50%) translateY(0)}
+  .rail .item{
+    display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:8px;white-space:nowrap;
+    color:#3d434b;font-size:12.5px;cursor:pointer;
+  }
+  .rail .item:hover{background:var(--hover)}
+  .rail .dot{width:18px;height:18px;border-radius:50%;display:grid;place-items:center;color:#fff;flex:none}
+  .dot i{display:block;width:10px;height:10px;background:currentColor;
+    -webkit-mask:var(--spark) center/contain no-repeat; mask:var(--spark) center/contain no-repeat}
+  .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+
+  /* ── 现状 ── */
+  .v-now .btn{
+    width:30px;height:30px;padding:0 9px 0 6px;border-radius:999px;background:#fff;
+    border:1px solid var(--border);box-shadow:0 4px 14px rgba(0,0,0,.1);
+  }
+  .v-now .dot{width:20px;height:20px;border-radius:50%;background:var(--brand);
+    display:grid;place-items:center;box-shadow:0 0 0 2px #fff;color:#fff}
+
+  /* ── A：幽灵圆形 ── */
+  .v-a .btn{
+    width:32px;height:32px;border-radius:50%;background:#fff;border:1px solid var(--border);
+    color:#6b7280;box-shadow:0 1px 2px rgba(16,24,40,.06);
+  }
+  .v-a .btn:hover{color:var(--brand);border-color:rgba(204,62,121,.45);background:#fff}
+  .v-a .btn svg{width:16px;height:16px}
+
+  /* ── B：图标 + 数量 ── */
+  .v-b .btn{
+    height:30px;padding:0 10px 0 8px;border-radius:999px;display:flex;gap:6px;
+    background:#fff;border:1px solid var(--border);color:#4b5158;font-size:12px;
+    box-shadow:0 1px 2px rgba(16,24,40,.05);
+  }
+  .v-b .btn:hover{border-color:#cfd3d8}
+  .v-b .btn svg{width:14px;height:14px;flex:none}
+  .v-b .n{min-width:16px;height:16px;border-radius:999px;background:#eef0f2;color:#5b616b;
+    font-size:10.5px;line-height:16px;text-align:center;padding:0 4px}
+
+  /* ── C：三点指示灯 ── */
+  .v-c .btn{
+    width:14px;padding:8px 0;border-radius:999px;background:transparent;gap:3px;
+    display:flex;flex-direction:column;align-items:center;
+  }
+  .v-c .btn:hover{background:rgba(16,24,40,.05)}
+  .v-c .pip{width:6px;height:6px;border-radius:50%;background:#b9bec5}
+  .v-c .btn:hover .pip{background:var(--brand)}
+  .v-c .pip:nth-child(2){opacity:.72}
+  .v-c .pip:nth-child(3){opacity:.46}
+
+  /* ── D：并入输入框工具条 ── */
+  .v-d .entry{display:none}
+  .v-d .inline{color:#6b7280;border:1px solid transparent}
+  .v-d .inline:hover{color:var(--brand);background:#fdf2f6}
+  .v-d .inline svg{width:16px;height:16px}
+
+  /* ── E：品牌淡底胶囊 ── */
+  .v-e .btn{
+    height:30px;padding:0 11px 0 9px;border-radius:10px;display:flex;gap:7px;
+    background:#fdf0f5;color:#b33267;font-size:12px;border:1px solid transparent;
+  }
+  .v-e .btn:hover{background:#fbe4ee;border-color:rgba(204,62,121,.25)}
+  .v-e .btn svg{width:15px;height:15px}
+
+  .note{margin-top:16px;display:flex;gap:14px;align-items:flex-start;min-height:56px}
+  .note b{display:block;font-size:13px;margin-bottom:2px}
+  .note p{margin:0;color:var(--desc);font-size:12.5px;max-width:640px}
+  .pick{
+    margin-left:auto;flex:none;border:1px solid var(--border);background:#fff;color:var(--fg);
+    border-radius:9px;padding:7px 14px;font:inherit;font-size:12.5px;cursor:pointer;
+  }
+  .pick:hover{background:var(--hover)}
+  .toast{position:fixed;left:50%;bottom:26px;transform:translate(-50%,10px);background:#1f2328;color:#fff;
+    padding:8px 16px;border-radius:9px;font-size:12.5px;opacity:0;transition:.2s;pointer-events:none}
+  .toast.on{opacity:1;transform:translate(-50%,0)}
+</style>
+</head>
+<body>
+<h1>输入框左下 · 插件入口</h1>
+<p class="sub">点左侧入口可展开工具条；每个方案保持同样的展开行为，只改收起态的样子。</p>
+
+<div class="tabs" role="tablist" id="tabs"></div>
+
+<div class="stage" id="stage">
+  <div class="wrap">
+    <div class="entry" id="entry"></div>
+    <div class="composer">
+      <div class="ph">发送后续指令，@ 引用文件</div>
+      <div class="row">
+        <span class="ic" title="附件">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+        </span>
+        <span class="ic" title="上下文">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#6d5ce7" stroke-width="1.7" stroke-linecap="round"><path d="M6 9h9a3 3 0 0 1 0 6H9"/><path d="M6 9v6"/></svg>
+        </span>
+        <span class="pill">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="8.5"/><path d="M9 12.5l2 2 4-4.5"/></svg>
+          工作区读写
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg>
+        </span>
+        <span class="inline ic" id="inlineSlot" title="插件"></span>
+        <span class="spacer"></span>
+        <span class="send">⏹</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="note">
+  <div>
+    <b id="noteTitle"></b>
+    <p id="noteText"></p>
+  </div>
+  <button class="pick" id="pick" type="button">选这一套</button>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const SPARK = "M9.9 2.5 11 6l3.1.9L11 7.8 9.9 11 9 7.8 5.9 6.9 9 6 9.9 2.5zM18 14l.9 2.7L21.6 18l-2.7.9L18 21.6l-.9-2.7L14.4 18l2.7-.9L18 14.4zM5 14l.7 2.1L7.8 17l-2.1.7L5 19.8l-.7-2.1L2.2 17l2.1-.7L5 14.3z";
+document.documentElement.style.setProperty("--spark", 'url("data:image/svg+xml,' + encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="#000" d="' + SPARK + '"/></svg>') + '")');
+
+const spark = (s=16) => '<svg width="'+s+'" height="'+s+'" viewBox="0 0 24 24" fill="currentColor"><path d="'+SPARK+'"/></svg>';
+const PLUGINS = [
+  { name: "造梦工作室", hue: 330 },
+  { name: "技能市场",   hue: 205 },
+  { name: "工具面板",   hue: 145 },
+];
+
+const VARIANTS = [
+  { id:"now", tab:"现状", title:"现状 · 彩色圆点胶囊", text:"白胶囊 + 一枚品牌色圆点（颜色由插件 id 哈希得出），单个插件时看起来像一颗孤零零的球。" },
+  { id:"a", tab:"A 幽灵圆形", title:"A · 幽灵圆形按钮", text:"跟输入框里的 + 号同一套语言：白底、细描边、灰色线性图标，悬停才染品牌色。中性、不抢话。" },
+  { id:"b", tab:"B 图标+数量", title:"B · 图标 + 数量胶囊", text:"去掉彩色圆点，只留一颗灰色插件图标和一个数量角标。多插件时不会出现一串彩球。" },
+  { id:"c", tab:"C 三点指示灯", title:"C · 三点指示灯", text:"没有底色的极简指示条，贴边竖排三颗小点；插件再多也不变胖，最不打扰。" },
+  { id:"d", tab:"D 并入输入框", title:"D · 取消悬浮，并入工具条", text:"把入口搬到输入框底部工具条里，和 + / 工作区读写 并排。浮动球彻底消失，代价是离左侧工具栏更远一点。" },
+  { id:"e", tab:"E 品牌淡底", title:"E · 品牌淡底胶囊", text:"保留品牌识别，但换成淡粉底 + 深粉图标 + 文字，不用重阴影，和输入框的白色圆角同族。" },
+];
+
+const state = { id: "now", open: false };
+
+function railHTML(){
+  return '<div class="rail">' + PLUGINS.map(p =>
+    '<div class="item"><span class="dot" style="background:hsl('+p.hue+' 58% 52%)">'
+    + '<svg width="10" height="10" viewBox="0 0 24 24" fill="#fff"><path d="'+SPARK+'"/></svg>'
+    + '</span>' + p.name + '</div>').join("") + '</div>';
+}
+
+function renderEntry(){
+  const el = document.getElementById("entry");
+  el.className = "entry v-" + state.id + (state.open ? " open" : "");
+  const n = PLUGINS.length;
+  let inner = "";
+  if (state.id === "now") {
+    inner = '<span class="dot">' + spark(12) + '</span>';
+  } else if (state.id === "a") {
+    inner = spark(16);
+  } else if (state.id === "b") {
+    inner = spark(14) + '<span class="n">' + n + '</span>';
+  } else if (state.id === "c") {
+    inner = '<span class="pip"></span><span class="pip"></span><span class="pip"></span>';
+  } else if (state.id === "d") {
+    return;
+  } else {
+    inner = spark(15) + '<span>插件</span>';
+  }
+  el.innerHTML = '<button class="btn" type="button" aria-label="插件" aria-expanded="' + state.open + '">' + inner + '</button>' + railHTML();
+  el.querySelector(".btn").onclick = () => { state.open = !state.open; renderEntry(); };
+  el.querySelector(".rail").onclick = (e) => e.stopPropagation();
+}
+
+function renderInline(){
+  const slot = document.getElementById("inlineSlot");
+  slot.innerHTML = state.id === "d" ? spark(16) : "";
+}
+
+function renderTabs(){
+  document.getElementById("tabs").innerHTML = VARIANTS.map(v =>
+    '<button class="tab" role="tab" data-id="'+v.id+'" aria-selected="'+(v.id===state.id)+'">'+v.tab+'</button>').join("");
+  document.querySelectorAll(".tab").forEach(t => t.onclick = () => {
+    state.id = t.dataset.id; state.open = false; render();
+  });
+}
+
+function render(){
+  const v = VARIANTS.find(x => x.id === state.id);
+  document.getElementById("stage").className = "stage v-" + state.id;
+  document.getElementById("noteTitle").textContent = v.title;
+  document.getElementById("noteText").textContent = v.text;
+  renderTabs(); renderEntry(); renderInline();
+}
+
+document.getElementById("pick").onclick = () => {
+  const v = VARIANTS.find(x => x.id === state.id);
+  const t = document.getElementById("toast");
+  t.textContent = "已选定：" + v.title;
+  t.classList.add("on");
+  setTimeout(() => t.classList.remove("on"), 1600);
+};
+
+render();
+</script>
+</body>
+</html>

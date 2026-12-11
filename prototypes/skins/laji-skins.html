@@ -1,0 +1,1059 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Laji 皮肤原型 · 8 套主题</title>
+<style>
+  :root {
+    --blur: 24px;
+    --radius: 16px;
+    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+      "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    font-family: var(--font);
+    background: #05070b;
+    color: var(--fg);
+    -webkit-font-smoothing: antialiased;
+    overflow: hidden;
+  }
+
+  .stage {
+    height: 100%;
+    display: grid;
+    grid-template-rows: auto 1fr;
+    gap: 12px;
+    padding: 14px;
+  }
+
+  /* ── 皮肤选择条 ─────────────────────────────── */
+  .picker {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    padding: 9px 12px;
+    border-radius: 14px;
+    background: rgba(18, 21, 28, .74);
+    border: 1px solid rgba(255, 255, 255, .08);
+    box-shadow: 0 8px 30px rgba(0, 0, 0, .45);
+  }
+  .picker .tag {
+    font-size: 11px;
+    letter-spacing: .14em;
+    color: #7d8798;
+  }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    height: 30px;
+    padding: 0 12px 0 9px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, .1);
+    background: rgba(255, 255, 255, .04);
+    color: #c3cad6;
+    font-size: 12.5px;
+    font-family: inherit;
+    cursor: pointer;
+    transition: background .18s, color .18s, border-color .18s, transform .18s;
+  }
+  .chip:hover { transform: translateY(-1px); color: #fff; }
+  .chip .dot {
+    width: 11px; height: 11px; border-radius: 50%;
+    border: 1px solid rgba(255, 255, 255, .3);
+  }
+  .chip[aria-selected="true"] {
+    background: rgba(255, 255, 255, .15);
+    border-color: rgba(255, 255, 255, .34);
+    color: #fff;
+  }
+
+  /* ── 应用窗口 ──────────────────────────────── */
+  .app {
+    position: relative;
+    overflow: hidden;
+    border-radius: 20px;
+    border: 1px solid var(--shell-border, rgba(255,255,255,.12));
+    box-shadow: var(--shell-shadow, 0 30px 90px rgba(0,0,0,.7));
+    display: grid;
+    grid-template-rows: 42px 1fr;
+    isolation: isolate;
+    color: var(--fg);
+    background: var(--bg);
+  }
+
+  .wallpaper {
+    position: absolute;
+    inset: -12%;
+    z-index: 0;
+    background: var(--wallpaper);
+    filter: saturate(var(--wp-sat, 1.1));
+    animation: drift 44s ease-in-out infinite alternate;
+  }
+  .wallpaper::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: var(--wp-veil, radial-gradient(120% 90% at 50% 0%, transparent, rgba(0,0,0,.35)));
+  }
+  @keyframes drift {
+    from { transform: scale(1.02) translate3d(-1.2%, -1%, 0); }
+    to   { transform: scale(1.1) translate3d(1.6%, 1.4%, 0); }
+  }
+
+  .glow {
+    position: absolute;
+    border-radius: 50%;
+    filter: blur(60px);
+    z-index: 0;
+    opacity: var(--glow-op, .8);
+  }
+  .glow.g1 {
+    width: 46vmax; height: 46vmax; left: -12vmax; top: -14vmax;
+    background: var(--glow1);
+    animation: float1 30s ease-in-out infinite alternate;
+  }
+  .glow.g2 {
+    width: 40vmax; height: 40vmax; right: -14vmax; bottom: -16vmax;
+    background: var(--glow2);
+    animation: float2 36s ease-in-out infinite alternate;
+  }
+  @keyframes float1 { to { transform: translate3d(8%, 10%, 0) scale(1.15); } }
+  @keyframes float2 { to { transform: translate3d(-10%, -8%, 0) scale(1.1); } }
+
+  .bubbles {
+    position: absolute; inset: 0; z-index: 0; overflow: hidden;
+    pointer-events: none; opacity: var(--bubble-op, 0);
+  }
+  .bubbles i {
+    position: absolute; bottom: -8%;
+    border-radius: 50%;
+    background: radial-gradient(circle at 32% 30%,
+      rgba(255,255,255,.9) 0%,
+      color-mix(in srgb, var(--accent-2) 55%, transparent) 58%,
+      transparent 72%);
+    box-shadow: 0 0 12px color-mix(in srgb, var(--accent-2) 32%, transparent);
+    animation: rise linear infinite;
+  }
+  @keyframes rise {
+    from { transform: translateY(0) translateX(0); opacity: 0; }
+    12%  { opacity: .8; }
+    to   { transform: translateY(-108vh) translateX(var(--sway, 18px)); opacity: 0; }
+  }
+
+  .glass {
+    background: var(--glass);
+    backdrop-filter: blur(var(--blur)) saturate(150%);
+    -webkit-backdrop-filter: blur(var(--blur)) saturate(150%);
+    border: 1px solid var(--glass-border);
+  }
+
+  /* ── 标题栏 ────────────────────────────────── */
+  .titlebar {
+    position: relative;
+    z-index: 3;
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+    gap: 12px;
+    padding: 0 12px;
+    background: var(--titlebar);
+    backdrop-filter: blur(calc(var(--blur) * .7)) saturate(140%);
+    -webkit-backdrop-filter: blur(calc(var(--blur) * .7)) saturate(140%);
+    border-bottom: 1px solid var(--glass-border);
+  }
+  .tb-left { display: flex; align-items: center; gap: 9px; font-size: 12.5px; color: var(--fg-dim); }
+  .logo {
+    width: 20px; height: 20px; border-radius: 7px;
+    background: var(--logo-bg, linear-gradient(140deg, var(--accent), var(--accent-2)));
+    box-shadow: 0 0 0 1px var(--glass-border), 0 4px 12px var(--accent-glow, transparent);
+  }
+  .tb-crumb { justify-self: center; font-size: 12px; color: var(--fg-dim); letter-spacing: .04em; }
+  .tb-crumb b { color: var(--fg); font-weight: 600; }
+  .wincontrols { display: flex; gap: 6px; }
+  .wincontrols span { width: 11px; height: 11px; border-radius: 50%; }
+  .wincontrols span:nth-child(1) { background: #ff5f57; }
+  .wincontrols span:nth-child(2) { background: #febc2e; }
+  .wincontrols span:nth-child(3) { background: #28c840; }
+
+  /* ── 三栏主体 ──────────────────────────────── */
+  .body {
+    position: relative;
+    z-index: 2;
+    display: grid;
+    grid-template-columns: 58px 234px 1fr 318px;
+    min-height: 0;
+  }
+
+  /* ── 图标栏 ────────────────────────────────── */
+  .rail {
+    display: flex; flex-direction: column; align-items: center; gap: 8px;
+    padding: 12px 0;
+    background: var(--rail);
+    backdrop-filter: blur(calc(var(--blur) * .8));
+    -webkit-backdrop-filter: blur(calc(var(--blur) * .8));
+    border-right: 1px solid var(--glass-border);
+  }
+  .rail .ico {
+    width: 34px; height: 34px; border-radius: 10px;
+    display: grid; place-items: center;
+    color: var(--fg-dim); font-size: 15px;
+    border: 1px solid transparent; cursor: pointer;
+    transition: background .16s, color .16s;
+  }
+  .rail .ico:hover { background: var(--hover); color: var(--fg); }
+  .rail .ico.on {
+    color: var(--accent-ink, #fff);
+    background: var(--accent);
+    border-color: var(--accent-edge, transparent);
+    box-shadow: 0 6px 18px var(--accent-glow, transparent);
+  }
+  .rail .spacer { flex: 1; }
+  .rail .avatar {
+    width: 28px; height: 28px; border-radius: 50%;
+    background: conic-gradient(from 210deg, var(--accent), var(--accent-2), var(--accent));
+    border: 1px solid var(--glass-border);
+  }
+
+  /* ── 会话列表 ──────────────────────────────── */
+  .sidebar {
+    display: flex; flex-direction: column; gap: 10px;
+    padding: 12px 10px;
+    background: var(--sidebar);
+    backdrop-filter: blur(calc(var(--blur) * .85)) saturate(140%);
+    -webkit-backdrop-filter: blur(calc(var(--blur) * .85)) saturate(140%);
+    border-right: 1px solid var(--glass-border);
+    min-height: 0;
+  }
+  .sh {
+    font-size: 11px; letter-spacing: .13em; text-transform: uppercase;
+    color: var(--fg-mute); padding: 2px 6px;
+  }
+  .newchat {
+    height: 34px; border-radius: 10px;
+    display: flex; align-items: center; gap: 8px; padding: 0 10px;
+    background: var(--accent); color: var(--accent-ink, #fff);
+    font: 600 12.5px/1 var(--font);
+    border: 1px solid var(--accent-edge, transparent);
+    cursor: pointer;
+    box-shadow: 0 8px 22px var(--accent-glow, transparent);
+  }
+  .newchat:hover { filter: brightness(1.06); }
+  .threads { flex: 1; overflow: hidden; display: flex; flex-direction: column; gap: 2px; }
+  .thread {
+    display: flex; flex-direction: column; gap: 3px;
+    padding: 8px 9px; border-radius: 9px;
+    cursor: pointer; border: 1px solid transparent;
+  }
+  .thread:hover { background: var(--hover); }
+  .thread.on { background: var(--sel); border-color: var(--glass-border); }
+  .thread .t {
+    font-size: 12.5px; color: var(--fg);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .thread .m { font-size: 11px; color: var(--fg-mute); }
+  .side-foot {
+    display: flex; align-items: center; gap: 8px;
+    padding: 8px 9px; border-radius: 10px;
+    background: var(--glass); border: 1px solid var(--glass-border);
+    font-size: 11.5px; color: var(--fg-dim);
+  }
+  .side-foot .sw {
+    width: 18px; height: 18px; border-radius: 6px;
+    background: linear-gradient(140deg, var(--accent), var(--accent-2));
+  }
+
+  /* ── 会话区 ────────────────────────────────── */
+  .chat {
+    position: relative;
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+    min-width: 0; min-height: 0;
+    background: var(--chat-bg);
+    backdrop-filter: blur(calc(var(--blur) * .45));
+    -webkit-backdrop-filter: blur(calc(var(--blur) * .45));
+  }
+  .chat-head {
+    display: flex; align-items: center; gap: 10px;
+    padding: 11px 18px;
+    border-bottom: 1px solid var(--glass-border);
+    background: var(--chat-head);
+    backdrop-filter: blur(calc(var(--blur) * .6));
+    -webkit-backdrop-filter: blur(calc(var(--blur) * .6));
+  }
+  .chat-head .ttl { font-size: 13px; font-weight: 600; }
+  .chat-head .sub { font-size: 11.5px; color: var(--fg-mute); }
+  .chat-head .grow { flex: 1; }
+  .pill {
+    height: 24px; padding: 0 10px; border-radius: 999px;
+    display: inline-flex; align-items: center; gap: 6px;
+    font-size: 11px; color: var(--fg-dim);
+    background: var(--chip); border: 1px solid var(--glass-border);
+  }
+  .pill.ok { color: var(--ok); }
+  .pill .led {
+    width: 6px; height: 6px; border-radius: 50%;
+    background: currentColor; box-shadow: 0 0 8px currentColor;
+  }
+
+  .stream {
+    overflow: hidden;
+    padding: 18px 20px 10px;
+    display: flex; flex-direction: column; justify-content: flex-end; gap: 14px;
+  }
+  .msg { display: flex; gap: 10px; max-width: 100%; }
+  .msg.me { flex-direction: row-reverse; }
+  .ava {
+    flex: none; width: 26px; height: 26px; border-radius: 8px;
+    display: grid; place-items: center; font-size: 12px;
+    background: var(--chip); border: 1px solid var(--glass-border); color: var(--fg-dim);
+  }
+  .msg.ai .ava {
+    background: linear-gradient(140deg, var(--accent), var(--accent-2));
+    color: var(--accent-ink, #fff);
+    border-color: var(--accent-edge, transparent);
+  }
+  .bubble {
+    padding: 10px 13px; border-radius: 13px;
+    font-size: 13px; line-height: 1.62; color: var(--fg);
+    background: var(--bubble);
+    border: 1px solid var(--glass-border);
+    backdrop-filter: blur(calc(var(--blur) * .6));
+    -webkit-backdrop-filter: blur(calc(var(--blur) * .6));
+    max-width: 78%;
+  }
+  .msg.me .bubble {
+    background: var(--bubble-me);
+    color: var(--bubble-me-fg, var(--fg));
+    border-color: var(--bubble-me-edge, var(--glass-border));
+  }
+  .bubble .q { color: var(--accent-2); font-weight: 600; }
+
+  .card {
+    margin-top: 10px; width: 100%;
+    border-radius: 11px; overflow: hidden;
+    background: var(--card); border: 1px solid var(--glass-border);
+  }
+  .card-h {
+    display: flex; align-items: center; gap: 8px;
+    padding: 8px 11px;
+    font: 600 11.5px/1 var(--mono); color: var(--fg-dim);
+    border-bottom: 1px solid var(--glass-border);
+    background: var(--card-h);
+  }
+  .card-h .mono { color: var(--accent-2); }
+  .card-b { padding: 9px 11px; display: flex; flex-direction: column; gap: 6px; }
+  .row {
+    display: flex; align-items: center; gap: 8px;
+    font: 11.5px/1.5 var(--mono); color: var(--fg-dim);
+  }
+  .row .k { color: var(--fg-mute); width: 86px; flex: none; white-space: nowrap; overflow: hidden; }
+  .picks { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; }
+  .pick { display: flex; flex-direction: column; gap: 5px; font: 11px/1.3 var(--font); color: var(--fg-dim); }
+  .pick .mini {
+    height: 34px; border-radius: 7px;
+    border: 1px solid var(--glass-border);
+    background: var(--mini);
+  }
+  .row .v { color: var(--fg); }
+  .bar { height: 4px; border-radius: 999px; background: var(--track); flex: 1; overflow: hidden; }
+  .bar > i {
+    display: block; height: 100%; width: var(--p, 60%);
+    background: linear-gradient(90deg, var(--accent), var(--accent-2));
+    border-radius: inherit;
+  }
+
+  .typing { display: inline-flex; gap: 4px; padding: 3px 0; }
+  .typing i {
+    width: 5px; height: 5px; border-radius: 50%;
+    background: var(--fg-mute); animation: blink 1.3s infinite;
+  }
+  .typing i:nth-child(2) { animation-delay: .18s; }
+  .typing i:nth-child(3) { animation-delay: .36s; }
+  @keyframes blink {
+    0%, 60%, 100% { opacity: .25; transform: translateY(0); }
+    30% { opacity: 1; transform: translateY(-2px); }
+  }
+
+  /* ── 输入区 ──────────────────────────────── */
+  .composer { padding: 8px 16px 14px; }
+  .composer-in {
+    border-radius: 14px;
+    background: var(--glass);
+    border: 1px solid var(--glass-border);
+    backdrop-filter: blur(var(--blur)) saturate(150%);
+    -webkit-backdrop-filter: blur(var(--blur)) saturate(150%);
+    box-shadow: var(--composer-shadow, 0 12px 34px rgba(0,0,0,.35));
+    padding: 10px 11px 8px;
+  }
+  .composer-in .field { font-size: 13px; color: var(--fg); min-height: 34px; }
+  .composer-in .field .ph { color: var(--fg-mute); }
+  .caret {
+    display: inline-block; width: 1.5px; height: 14px; vertical-align: -2px;
+    background: var(--accent-2); margin-left: 1px;
+    animation: caret 1.1s steps(1) infinite;
+  }
+  @keyframes caret { 50% { opacity: 0; } }
+  .composer-bar { display: flex; align-items: center; gap: 7px; margin-top: 6px; }
+  .tool {
+    height: 24px; padding: 0 9px; border-radius: 7px;
+    display: inline-flex; align-items: center; gap: 5px;
+    font-size: 11px; color: var(--fg-dim);
+    background: var(--chip); border: 1px solid var(--glass-border);
+    cursor: pointer;
+  }
+  .tool:hover { color: var(--fg); background: var(--hover); }
+  .send {
+    margin-left: auto;
+    height: 26px; padding: 0 13px; border-radius: 8px;
+    background: var(--accent); color: var(--accent-ink, #fff);
+    font: 600 11.5px/1 var(--font);
+    border: 1px solid var(--accent-edge, transparent);
+    box-shadow: 0 8px 20px var(--accent-glow, transparent);
+    cursor: pointer;
+  }
+
+  /* ── 右侧皮肤详情 ──────────────────────────── */
+  .inspector {
+    display: flex; flex-direction: column; gap: 12px;
+    padding: 14px 14px 12px;
+    background: var(--inspector);
+    backdrop-filter: blur(calc(var(--blur) * .95)) saturate(150%);
+    -webkit-backdrop-filter: blur(calc(var(--blur) * .95)) saturate(150%);
+    border-left: 1px solid var(--glass-border);
+    overflow: hidden; min-height: 0;
+  }
+  .insp-head { display: flex; align-items: flex-start; gap: 9px; }
+  .insp-preview {
+    width: 44px; height: 44px; border-radius: 12px; flex: none;
+    background: var(--preview);
+    border: 1px solid var(--glass-border);
+    box-shadow: 0 8px 20px rgba(0,0,0,.3);
+  }
+  .insp-name { font-size: 14.5px; font-weight: 650; letter-spacing: .01em; }
+  .insp-meta {
+    font-size: 11px; color: var(--fg-mute); margin-top: 3px;
+    display: flex; gap: 7px; align-items: center; flex-wrap: wrap;
+  }
+  .badge {
+    padding: 1.5px 6px; border-radius: 5px;
+    font-size: 10px; letter-spacing: .06em; text-transform: uppercase;
+    background: var(--chip); border: 1px solid var(--glass-border); color: var(--fg-dim);
+  }
+  .insp-desc { font-size: 12.5px; line-height: 1.62; color: var(--fg-dim); margin: 0; }
+  .block-title {
+    font-size: 10.5px; letter-spacing: .12em; text-transform: uppercase;
+    color: var(--fg-mute);
+  }
+
+  .swatches { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .swatches .s {
+    height: 38px; border-radius: 9px; position: relative; overflow: hidden;
+    border: 1px solid var(--glass-border);
+  }
+  .swatches .s span {
+    position: absolute; left: 4px; bottom: 3px;
+    font: 9.5px/1.3 var(--mono); color: #fff;
+    background: rgba(6, 10, 16, .62);
+    padding: 1px 4px; border-radius: 4px;
+    letter-spacing: .02em;
+  }
+
+  .glass-lab { display: grid; gap: 8px; }
+  .glass-lab .lab {
+    display: flex; align-items: center; gap: 8px;
+    font-size: 11.5px; color: var(--fg-dim);
+  }
+  .glass-lab .lab b { width: 58px; font-weight: 500; color: var(--fg-mute); }
+  .glass-lab .lab output {
+    width: 42px; text-align: right;
+    font-family: var(--mono); font-size: 10.5px; color: var(--accent-2);
+  }
+  input[type="range"] {
+    -webkit-appearance: none; appearance: none;
+    flex: 1; height: 3px; border-radius: 999px;
+    background: var(--track); outline: none;
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 12px; height: 12px; border-radius: 50%;
+    background: var(--accent-2);
+    border: 1px solid var(--glass-border);
+    box-shadow: 0 0 10px var(--accent-glow, transparent);
+    cursor: pointer;
+  }
+
+  .tokens {
+    flex: 0 1 auto; min-height: 0; max-height: 290px; overflow: hidden;
+    margin: 0; padding: 9px 10px; border-radius: 10px;
+    background: var(--card); border: 1px solid var(--glass-border);
+    font: 10.5px/1.68 var(--mono); color: var(--fg-dim);
+    white-space: pre;
+  }
+  .tokens .sel { color: var(--accent-2); }
+  .tokens .val { color: var(--fg); }
+
+  .insp-actions { display: flex; gap: 7px; }
+  .btn {
+    flex: 1; height: 30px; border-radius: 9px;
+    font: 600 11.5px/1 var(--font);
+    background: var(--chip); color: var(--fg);
+    border: 1px solid var(--glass-border);
+    cursor: pointer;
+  }
+  .btn.primary {
+    background: var(--accent); color: var(--accent-ink, #fff);
+    border-color: var(--accent-edge, transparent);
+    box-shadow: 0 8px 20px var(--accent-glow, transparent);
+  }
+  .btn:hover { filter: brightness(1.08); }
+  .hint { font-size: 10.5px; color: var(--fg-mute); line-height: 1.5; }
+  .inspector .push { flex: 1; }
+
+  @media (max-width: 1180px) {
+    .body { grid-template-columns: 58px 210px 1fr; }
+    .inspector { display: none; }
+  }
+  @media (max-width: 860px) {
+    .body { grid-template-columns: 58px 1fr; }
+    .sidebar { display: none; }
+  }
+
+  /* ─═════════  皮肤 token 层  ═════════ */
+  /* 面板各层都由 --glass-base + --ga 派生，所以透明度滑块一拉全身跟。 */
+  .app {
+    --glass: color-mix(in srgb, var(--glass-base) var(--ga), transparent);
+    --titlebar: color-mix(in srgb, var(--glass-base) calc(var(--ga) * .95), transparent);
+    --rail: color-mix(in srgb, var(--glass-base) calc(var(--ga) * .70), transparent);
+    --sidebar: color-mix(in srgb, var(--glass-base) calc(var(--ga) * .92), transparent);
+    --chat-bg: color-mix(in srgb, var(--glass-base) calc(var(--ga) * .34), transparent);
+    --chat-head: color-mix(in srgb, var(--glass-base) calc(var(--ga) * .78), transparent);
+    --inspector: color-mix(in srgb, var(--glass-base) calc(var(--ga) * 1.06), transparent);
+    --card: color-mix(in srgb, var(--glass-base) calc(var(--ga) * 1.12), transparent);
+    --card-h: color-mix(in srgb, var(--glass-base) calc(var(--ga) * 1.2), transparent);
+    --bubble: color-mix(in srgb, var(--glass-base) calc(var(--ga) * 1.16), transparent);
+    --chip: color-mix(in srgb, var(--glass-base) calc(var(--ga) * 1.15), transparent);
+    --hover: color-mix(in srgb, var(--glass-base) calc(var(--ga) * 1.3), transparent);
+    --sel: color-mix(in srgb, var(--glass-base) calc(var(--ga) * 1.55), transparent);
+    --glass-border: color-mix(in srgb, var(--fg) 18%, transparent);
+    --glass-strong: var(--glass-base);
+  }
+
+  /* 01 海雾玻璃 */
+  [data-skin="sea-glass"] {
+    color-scheme: light;
+    --glass-base: #ffffff; --ga: 56%;
+    --fg: #0b2532; --fg-dim: #2f5c70; --fg-mute: #6f90a1;
+    --accent: #0c9fbd; --accent-2: #23cdb0; --accent-ink: #02252d;
+    --accent-edge: rgba(255,255,255,.5); --accent-glow: rgba(20,170,196,.42);
+    --ok: #0f9e68; --track: rgba(11,37,50,.15);
+    --bubble-me: #0c9fbd; --bubble-me-fg: #02282f; --bubble-me-edge: rgba(255,255,255,.4);
+    --wallpaper:
+      radial-gradient(60% 50% at 20% 12%, #eafcff 0%, transparent 60%),
+      radial-gradient(55% 60% at 88% 22%, #c8f7ee 0%, transparent 62%),
+      linear-gradient(155deg, #b7e6fb 0%, #84d4ef 32%, #5cc6e5 58%, #8fefdd 80%, #ddf8f1 100%);
+    --wp-sat: 1.18; --wp-veil: radial-gradient(110% 80% at 50% 4%, rgba(255,255,255,.22), rgba(6,44,60,.16));
+    --glow1: rgba(130,232,255,.85); --glow2: rgba(110,248,214,.7); --glow-op: .9; --bubble-op: 0;
+    --preview: linear-gradient(140deg,#8fd6f0,#2bd0b4);
+    --shell-border: rgba(255,255,255,.62);
+    --shell-shadow: 0 30px 80px rgba(6,54,74,.45);
+    --composer-shadow: 0 14px 34px rgba(6,54,74,.16);
+  }
+
+  /* 02 深海鲸屿 */
+  [data-skin="abyss-whale"] {
+    color-scheme: dark;
+    --glass-base: #0d2140; --ga: 62%;
+    --fg: #e8f4ff; --fg-dim: #a7c4e2; --fg-mute: #7391b4;
+    --accent: #4ea8ff; --accent-2: #6fe6d8; --accent-ink: #04121f;
+    --accent-edge: rgba(160,220,255,.45); --accent-glow: rgba(70,150,255,.55);
+    --ok: #4ce0a8; --track: rgba(180,215,255,.16);
+    --bubble-me: #1c5f9e; --bubble-me-fg: #eaf6ff; --bubble-me-edge: rgba(120,200,255,.4);
+    --wallpaper:
+      radial-gradient(52% 40% at 22% 18%, #2a6bb5 0%, transparent 65%),
+      radial-gradient(46% 44% at 78% 70%, #1a6d94 0%, transparent 68%),
+      radial-gradient(60% 50% at 50% 106%, #0d4d6e 0%, transparent 72%),
+      linear-gradient(165deg, #071228 0%, #0b2347 40%, #0d3350 68%, #061726 100%);
+    --wp-sat: 1.12; --wp-veil: radial-gradient(120% 90% at 50% 0%, rgba(90,160,255,.2), rgba(2,7,16,.48));
+    --glow1: rgba(60,140,255,.8); --glow2: rgba(30,210,210,.5); --glow-op: 1; --bubble-op: .95;
+    --preview: linear-gradient(150deg,#0a1e3d,#1b5f8f 55%,#6fe6d8);
+    --shell-border: rgba(130,190,255,.24);
+    --shell-shadow: 0 30px 90px rgba(0,0,0,.8);
+    --composer-shadow: 0 16px 40px rgba(0,0,0,.5);
+  }
+
+  /* 03 霜白磨砂 */
+  [data-skin="frost"] {
+    color-scheme: light;
+    --glass-base: #ffffff; --ga: 66%;
+    --fg: #14181d; --fg-dim: #4b545f; --fg-mute: #8a949f;
+    --accent: #2f6bff; --accent-2: #6f8cff; --accent-ink: #ffffff;
+    --accent-edge: rgba(255,255,255,.35); --accent-glow: rgba(47,107,255,.28);
+    --ok: #16a34a; --track: rgba(20,24,29,.12);
+    --bubble-me: #eff3ff; --bubble-me-fg: #16305e; --bubble-me-edge: rgba(47,107,255,.32);
+    --wallpaper:
+      radial-gradient(70% 60% at 12% 8%, #ffffff 0%, transparent 62%),
+      radial-gradient(60% 55% at 92% 86%, #dfe9ff 0%, transparent 66%),
+      linear-gradient(170deg, #eef2f7 0%, #dde5ee 44%, #eceff4 74%, #f7f9fb 100%);
+    --wp-sat: .9; --wp-veil: radial-gradient(120% 80% at 50% 0%, rgba(255,255,255,.35), rgba(40,55,75,.1));
+    --glow1: rgba(255,255,255,.9); --glow2: rgba(180,205,255,.55); --glow-op: .55; --bubble-op: 0;
+    --preview: linear-gradient(140deg,#f7f9fb,#a9c2f0);
+    --shell-border: rgba(255,255,255,.7);
+    --shell-shadow: 0 30px 80px rgba(40,55,80,.35);
+    --composer-shadow: 0 14px 34px rgba(40,55,80,.12);
+  }
+
+  /* 04 霜虹夜行 */
+  [data-skin="neon-drive"] {
+    color-scheme: dark;
+    --glass-base: #180d2c; --ga: 58%;
+    --fg: #f4ebff; --fg-dim: #c3b0e0; --fg-mute: #8b78ad;
+    --accent: #b14cff; --accent-2: #22e0ff; --accent-ink: #0b0316;
+    --accent-edge: rgba(220,170,255,.5); --accent-glow: rgba(177,76,255,.6);
+    --ok: #3df5b0; --track: rgba(220,190,255,.18);
+    --bubble-me: #6a2bb5; --bubble-me-fg: #f8f0ff; --bubble-me-edge: rgba(200,140,255,.5);
+    --wallpaper:
+      radial-gradient(50% 42% at 82% 10%, #6d1a8f 0%, transparent 64%),
+      radial-gradient(52% 46% at 14% 84%, #0d5f88 0%, transparent 66%),
+      linear-gradient(150deg, #0d0518 0%, #1c0a33 38%, #2a0c44 62%, #08040f 100%);
+    --wp-sat: 1.3; --wp-veil: radial-gradient(110% 80% at 50% 0%, rgba(180,80,255,.18), rgba(3,0,8,.8));
+    --glow1: rgba(170,60,255,.6); --glow2: rgba(20,220,255,.45); --glow-op: 1; --bubble-op: 0;
+    --preview: linear-gradient(140deg,#b14cff,#22e0ff);
+    --shell-border: rgba(190,120,255,.3);
+    --shell-shadow: 0 30px 90px rgba(90,0,160,.5);
+    --composer-shadow: 0 16px 40px rgba(90,0,160,.4);
+  }
+
+  /* 05 晨曦暖砂 */
+  [data-skin="amber-dawn"] {
+    color-scheme: light;
+    --glass-base: #fff7ec; --ga: 60%;
+    --fg: #3a2416; --fg-dim: #6b4a31; --fg-mute: #a08268;
+    --accent: #d8732f; --accent-2: #f0a14a; --accent-ink: #fffaf3;
+    --accent-edge: rgba(255,255,255,.4); --accent-glow: rgba(216,115,47,.36);
+    --ok: #4f9a52; --track: rgba(58,36,22,.14);
+    --bubble-me: #d8732f; --bubble-me-fg: #fff8ef; --bubble-me-edge: rgba(255,220,180,.5);
+    --wallpaper:
+      radial-gradient(58% 46% at 18% 10%, #fff4e0 0%, transparent 62%),
+      radial-gradient(52% 52% at 86% 76%, #ffcfa8 0%, transparent 66%),
+      linear-gradient(160deg, #ffe9d0 0%, #ffd0a8 38%, #f6b489 66%, #ffe6cf 100%);
+    --wp-sat: 1.05; --wp-veil: radial-gradient(110% 80% at 50% 2%, rgba(255,252,240,.3), rgba(120,60,20,.14));
+    --glow1: rgba(255,226,190,.9); --glow2: rgba(255,170,120,.6); --glow-op: .7; --bubble-op: 0;
+    --preview: linear-gradient(140deg,#ffd9b0,#e0863c);
+    --shell-border: rgba(255,240,225,.7);
+    --shell-shadow: 0 30px 80px rgba(120,60,20,.36);
+    --composer-shadow: 0 14px 34px rgba(120,60,20,.15);
+  }
+
+  /* 06 墨玉 */
+  [data-skin="ink-jade"] {
+    color-scheme: dark;
+    --glass-base: #0c1f1b; --ga: 62%;
+    --fg: #e6f3ee; --fg-dim: #a3c2b7; --fg-mute: #6f8f85;
+    --accent: #2fbf9b; --accent-2: #c9e6a8; --accent-ink: #04150f;
+    --accent-edge: rgba(160,240,215,.4); --accent-glow: rgba(47,191,155,.45);
+    --ok: #58d69f; --track: rgba(200,240,225,.16);
+    --bubble-me: #17564a; --bubble-me-fg: #e9fff7; --bubble-me-edge: rgba(120,230,200,.36);
+    --wallpaper:
+      radial-gradient(48% 40% at 76% 14%, #17544a 0%, transparent 64%),
+      radial-gradient(54% 46% at 16% 82%, #123c3a 0%, transparent 68%),
+      linear-gradient(160deg, #04100d 0%, #0a2420 40%, #0d3a32 66%, #05110f 100%);
+    --wp-sat: 1.05; --wp-veil: radial-gradient(120% 90% at 50% 0%, rgba(70,220,180,.14), rgba(1,6,5,.78));
+    --glow1: rgba(40,210,170,.62); --glow2: rgba(190,230,150,.34); --glow-op: .9; --bubble-op: .5;
+    --preview: linear-gradient(150deg,#071a16,#1f7a63 60%,#c9e6a8);
+    --shell-border: rgba(120,220,190,.22);
+    --shell-shadow: 0 30px 90px rgba(0,0,0,.78);
+    --composer-shadow: 0 16px 40px rgba(0,0,0,.5);
+  }
+
+  /* 07 纸感素白 */
+  [data-skin="paper"] {
+    color-scheme: light;
+    --glass-base: #fdfaf1; --ga: 74%;
+    --fg: #26221c; --fg-dim: #5c5347; --fg-mute: #948a7c;
+    --accent: #b1362b; --accent-2: #8a6a3f; --accent-ink: #fff8f2;
+    --accent-edge: rgba(255,255,255,.4); --accent-glow: rgba(177,54,43,.22);
+    --ok: #5c7c42; --track: rgba(38,34,28,.14);
+    --bubble-me: #f3e6d2; --bubble-me-fg: #4a2f1c; --bubble-me-edge: rgba(138,106,63,.28);
+    --wallpaper:
+      radial-gradient(60% 50% at 14% 6%, #fffdf6 0%, transparent 62%),
+      radial-gradient(52% 48% at 88% 88%, #f0e3c8 0%, transparent 66%),
+      linear-gradient(168deg, #f7f2e4 0%, #efe6d2 46%, #f6efdf 78%, #fbf7ec 100%);
+    --wp-sat: .95; --wp-veil: radial-gradient(120% 80% at 50% 0%, rgba(255,253,245,.4), rgba(90,70,40,.1));
+    --glow1: rgba(255,255,245,.85); --glow2: rgba(230,210,170,.5); --glow-op: .5; --bubble-op: 0;
+    --preview: linear-gradient(140deg,#fbf7ec,#c9a97c 62%,#b1362b);
+    --shell-border: rgba(190,170,140,.5);
+    --shell-shadow: 0 30px 80px rgba(90,70,40,.35);
+    --composer-shadow: 0 14px 30px rgba(90,70,40,.12);
+  }
+
+  /* 08 极光 */
+  [data-skin="aurora"] {
+    color-scheme: dark;
+    --glass-base: #101a33; --ga: 56%;
+    --fg: #eaf2ff; --fg-dim: #b2c3e4; --fg-mute: #7d90b5;
+    --accent: #7a5cff; --accent-2: #35e0c8; --accent-ink: #060a18;
+    --accent-edge: rgba(180,170,255,.45); --accent-glow: rgba(122,92,255,.55);
+    --ok: #45e0b0; --track: rgba(190,210,255,.16);
+    --bubble-me: #3b2e8f; --bubble-me-fg: #eef0ff; --bubble-me-edge: rgba(160,160,255,.45);
+    --wallpaper:
+      radial-gradient(46% 38% at 20% 16%, #4a2bb0 0%, transparent 62%),
+      radial-gradient(44% 40% at 74% 26%, #0f7f8f 0%, transparent 62%),
+      radial-gradient(52% 46% at 54% 104%, #1a2a6b 0%, transparent 68%),
+      linear-gradient(165deg, #060a18 0%, #0d1330 42%, #101a3f 70%, #05070f 100%);
+    --wp-sat: 1.15; --wp-veil: radial-gradient(120% 90% at 50% 0%, rgba(120,90,255,.2), rgba(2,3,10,.8));
+    --glow1: rgba(120,90,255,.75); --glow2: rgba(40,230,200,.5); --glow-op: 1; --bubble-op: .6;
+    --preview: linear-gradient(150deg,#0d1330,#7a5cff 55%,#35e0c8);
+    --shell-border: rgba(140,150,255,.28);
+    --shell-shadow: 0 30px 90px rgba(20,10,90,.7);
+    --composer-shadow: 0 16px 40px rgba(20,10,90,.5);
+  }
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="picker">
+    <span class="tag">皮肤</span>
+    <div class="chips" id="chips" role="tablist"></div>
+  </div>
+
+  <div class="app" id="app" data-skin="sea-glass">
+    <div class="wallpaper"></div>
+    <div class="glow g1"></div>
+    <div class="glow g2"></div>
+    <div class="bubbles" id="bubbles"></div>
+
+    <header class="titlebar">
+      <div class="tb-left">
+        <div class="logo"></div>
+        <span>Laji</span>
+      </div>
+      <div class="tb-crumb">工作台 / <b>皮肤</b></div>
+      <div class="wincontrols"><span></span><span></span><span></span></div>
+    </header>
+
+    <div class="body">
+      <nav class="rail">
+        <div class="ico on" title="会话">◍</div>
+        <div class="ico" title="技能">✦</div>
+        <div class="ico" title="文件">⌸</div>
+        <div class="ico" title="终端">❯</div>
+        <div class="ico" title="创意工坊">✧</div>
+        <div class="spacer"></div>
+        <div class="ico" title="设置">⚙</div>
+        <div class="avatar"></div>
+      </nav>
+
+      <aside class="sidebar">
+        <div class="sh">会话</div>
+        <button class="newchat"><span>＋</span><span>新建会话</span></button>
+        <div class="threads">
+          <div class="thread on">
+            <div class="t">皮肤主题设计</div>
+            <div class="m">刚刚 · 3 个工具调用</div>
+          </div>
+          <div class="thread">
+            <div class="t">把侧栏改成毛玻璃</div>
+            <div class="m">14 分钟前</div>
+          </div>
+          <div class="thread">
+            <div class="t">鲸鱼壁纸适配调研</div>
+            <div class="m">1 小时前</div>
+          </div>
+          <div class="thread">
+            <div class="t">发布 v0.9.4 变更日志</div>
+            <div class="m">昨天</div>
+          </div>
+          <div class="thread">
+            <div class="t">CSS 变量 token 对照</div>
+            <div class="m">昨天</div>
+          </div>
+        </div>
+        <div class="side-foot">
+          <span class="sw"></span>
+          <span>当前皮肤 · <b id="footSkin">海雾玻璃</b></span>
+        </div>
+      </aside>
+
+      <main class="chat">
+        <div class="chat-head">
+          <span class="ttl">皮肤主题设计</span>
+          <span class="sub">deepseek · v3.2</span>
+          <span class="grow"></span>
+          <span class="pill ok"><i class="led"></i>已连接</span>
+          <span class="pill">预览模式</span>
+        </div>
+
+        <div class="stream">
+          <div class="msg me">
+            <div class="ava">我</div>
+            <div class="bubble">给我设计几套皮肤，玻璃态那种，要能看出背景透上来的质感。</div>
+          </div>
+
+          <div class="msg ai">
+            <div class="ava">◈</div>
+            <div class="bubble">
+              先给一个可切换的预览器：<span class="q">8 套主题</span>共用一个 DOM，换的是
+              <code>--nd-*</code> token 与壁纸层，玻璃强度和模糊半径可以现场拉。
+              <div class="card">
+                <div class="card-h"><span class="mono">⏵</span><span>skin.css · 已写入</span></div>
+                <div class="card-b">
+                  <div class="row"><span class="k">--nd-bg</span><span class="v" id="tBg">#0e1622</span></div>
+                  <div class="row"><span class="k">--nd-accent</span><span class="v" id="tAccent">#7fd8ff</span></div>
+                  <div class="row"><span class="k">--laji-glass</span><span class="v" id="tGlass">blur(24px)</span></div>
+                  <div class="row"><span class="k">--laji-skin-wp</span><span class="v">assets/whale.webp</span></div>
+                  <div class="row"><span class="k">构建</span><span class="bar"><i style="--p:100%"></i></span><span class="v">ok</span></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="msg ai">
+            <div class="ava">◈</div>
+            <div class="bubble">
+              玻璃态的关键不是 blur，而是「壁纸要够艳 + 面板要够透明 + 描边要够细」。右边滑块拉到
+              12px 以下就会变塑料，拉到 32px 以上会发雾。
+              <div class="typing"><i></i><i></i><i></i></div>
+            </div>
+          </div>
+
+          <div class="msg ai">
+            <div class="ava">◈</div>
+            <div class="bubble">
+              八个方向里我最看好三个：
+              <div class="card">
+                <div class="card-h"><span class="mono">✧</span><span>候选方案 · 3/8</span></div>
+                <div class="card-b">
+                  <div class="picks">
+                    <div class="pick">
+                      <span class="mini" style="--mini:linear-gradient(150deg,#cdefff,#78cfe9 60%,#2bd0b4)"></span>
+                      <span>海雾玻璃</span>
+                    </div>
+                    <div class="pick">
+                      <span class="mini" style="--mini:linear-gradient(150deg,#0a1e3d,#1b5f8f 58%,#6fe6d8)"></span>
+                      <span>深海鲸屿</span>
+                    </div>
+                    <div class="pick">
+                      <span class="mini" style="--mini:linear-gradient(150deg,#f7f9fb,#c9d8ef 60%,#6f8cff)"></span>
+                      <span>霜白磨砂</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="composer">
+          <div class="composer-in">
+            <div class="field"><span class="caret"></span></div>
+            <div class="composer-bar">
+              <span class="tool">＋ 附件</span>
+              <span class="tool">◍ 技能</span>
+              <span class="tool">⌘K 命令</span>
+              <button class="send">发送 ⇧⏎</button>
+            </div>
+          </div>
+        </div>
+      </main>
+
+      <aside class="inspector">
+        <div class="insp-head">
+          <div class="insp-preview"></div>
+          <div>
+            <div class="insp-name" id="skinName">海雾玻璃</div>
+            <div class="insp-meta">
+              <span class="badge" id="skinScheme">light</span>
+              <span id="skinTag">玻璃态 · 冷调</span>
+            </div>
+          </div>
+        </div>
+        <p class="insp-desc" id="skinDesc"></p>
+        <div class="block-title">色板 token</div>
+        <div class="swatches" id="swatches"></div>
+        <div class="block-title">玻璃参数（实时）</div>
+        <div class="glass-lab">
+          <div class="lab"><b>模糊</b><input id="rBlur" type="range" min="0" max="40" value="24" /><output id="oBlur">24px</output></div>
+          <div class="lab"><b>透明度</b><input id="rAlpha" type="range" min="30" max="130" value="100" /><output id="oAlpha">100%</output></div>
+        </div>
+        <div class="block-title">skin.css</div>
+        <pre class="tokens" id="tokens"></pre>
+        <div class="push"></div>
+        <div class="insp-actions">
+          <button class="btn">重置</button>
+          <button class="btn primary">应用皮肤</button>
+        </div>
+        <div class="hint">原型：切顶部标签看 8 套方案，滑块调玻璃质感，右侧是真实的 token 名。</div>
+      </aside>
+    </div>
+  </div>
+</div>
+
+<script>
+  const SKINS = [
+    { id: "sea-glass",  name: "海雾玻璃", scheme: "light", tag: "玻璃态 · 冷调",
+      desc: "海水蓝渐变壁纸打底，面板是 56% 白玻璃。强调色取青蓝，适合白天长时间看代码。" },
+    { id: "abyss-whale", name: "深海鲸屿", scheme: "dark", tag: "玻璃态 · 深色壁纸",
+      desc: "你截图那种质感：靛蓝深海、鲸群与气泡上浮，面板压到 62% 深底，只让光透进来。" },
+    { id: "frost",      name: "霜白磨砂", scheme: "light", tag: "磨砂 · 极简",
+      desc: "几乎无彩的冷白壁纸，玻璃占比最高（66%），靠 1px 描边分层，像 macOS 设置面板。" },
+    { id: "neon-drive", name: "霓虹夜行", scheme: "dark", tag: "发光 · 赛博",
+      desc: "紫洋红 + 青蓝双灯管，按钮带外发光。夜猫子模式，对比强、看久的眼睛会累。" },
+    { id: "amber-dawn", name: "晨曦暖砂", scheme: "light", tag: "暖调 · 柔光",
+      desc: "奶油色玻璃配陶土橙强调色，暖光不刺眼，写文档、改稿时比纯白舒服很多。" },
+    { id: "ink-jade",  name: "墨玉", scheme: "dark", tag: "东方 · 深色",
+      desc: "墨绿底 + 玉青高光，描边压得很淡，安静得像纸质笔记本，适合长时间阅读。" },
+    { id: "paper",     name: "纸感素白", scheme: "light", tag: "拟物 · 浅色",
+      desc: "米黄纸色 + 朱砂强调色，玻璃透明度拉到 74% 接近不透明，当成一页纸在用。" },
+    { id: "aurora",    name: "极光", scheme: "dark", tag: "流光 · 深色",
+      desc: "紫青极光在底部缓慢游动，面板透明度最低（56%），壁纸质量全看得到。" },
+  ];
+
+  const app = document.getElementById("app");
+  const chips = document.getElementById("chips");
+  const state = { id: "sea-glass", baseGa: 56, alpha: 100 };
+  const DOTS = {
+    "sea-glass": "linear-gradient(140deg,#8fd6f0,#2bd0b4)",
+    "abyss-whale": "linear-gradient(150deg,#2f74c8,#6fe6d8)",
+    "frost": "linear-gradient(140deg,#f7f9fb,#a9c2f0)",
+    "neon-drive": "linear-gradient(140deg,#b14cff,#22e0ff)",
+    "amber-dawn": "linear-gradient(140deg,#ffd9b0,#e0863c)",
+    "ink-jade": "linear-gradient(150deg,#2fbf9b,#c9e6a8)",
+    "paper": "linear-gradient(140deg,#fbf7ec,#c9a97c 62%,#b1362b)",
+    "aurora": "linear-gradient(150deg,#7a5cff,#35e0c8)",
+  };
+
+  /* 气泡（深海 / 墨玉 / 极光 皮肤可见） */
+  const bubbles = document.getElementById("bubbles");
+  for (let i = 0; i < 22; i++) {
+    const b = document.createElement("i");
+    const size = 4 + Math.random() * 13;
+    b.style.cssText = `
+      left:${Math.random() * 100}%;
+      width:${size}px; height:${size}px;
+      animation-duration:${11 + Math.random() * 15}s;
+      animation-delay:${-Math.random() * 20}s;
+      --sway:${(Math.random() * 60 - 30).toFixed(0)}px;`;
+    bubbles.appendChild(b);
+  }
+
+  chips.innerHTML = SKINS.map((s) => `
+    <button class="chip" role="tab" data-id="${s.id}">
+      <span class="dot" style="background:${DOTS[s.id]}"></span>${s.name}
+    </button>`).join("");
+
+  const q = (id) => document.getElementById(id);
+
+  function readTokens() {
+    const cs = getComputedStyle(app);
+    const g = (n) => cs.getPropertyValue(n).trim();
+    return {
+      glassBase: g("--glass-base"), ga: g("--ga"),
+      fg: g("--fg"), accent: g("--accent"), accent2: g("--accent-2"),
+      ok: g("--ok"), mute: g("--fg-mute"),
+      wallpaper: g("--wallpaper"),
+    };
+  }
+
+  function render() {
+    const skin = SKINS.find((s) => s.id === state.id);
+    const t = readTokens();
+
+    document.querySelectorAll(".chip").forEach((c) => {
+      c.setAttribute("aria-selected", String(c.dataset.id === state.id));
+    });
+
+    q("skinName").textContent = skin.name;
+    q("skinScheme").textContent = skin.scheme;
+    q("skinTag").textContent = skin.tag;
+    q("skinDesc").textContent = skin.desc;
+    q("footSkin").textContent = skin.name;
+    q("tBg").textContent = t.glassBase;
+    q("tAccent").textContent = t.accent;
+    q("tGlass").textContent = `blur(${q("rBlur").value}px)`;
+
+    const sw = [
+      ["主色", t.accent], ["副色", t.accent2],
+      ["玻璃底", t.glassBase], ["壁纸", "var(--wallpaper)"],
+    ];
+    q("swatches").innerHTML = sw.map(([k, v]) =>
+      `<div class="s" style="background:${v}"><span>${k}</span></div>`).join("");
+
+    q("tokens").innerHTML =
+      `<span class="sel">[data-workbench-skin="${state.id}"]</span> {\n` +
+      `  <span class="sel">--nd-bg</span>: <span class="val">${t.glassBase}</span>;\n` +
+      `  <span class="sel">--nd-fg</span>: <span class="val">${t.fg}</span>;\n` +
+      `  <span class="sel">--nd-accent</span>: <span class="val">${t.accent}</span>;\n` +
+      `  <span class="sel">--nd-accent-soft</span>: <span class="val">${t.accent2}</span>;\n` +
+      `  <span class="sel">--laji-glass</span>: <span class="val">${t.glassBase} / ${t.ga}</span>;\n` +
+      `  <span class="sel">--laji-blur</span>: <span class="val">${q("rBlur").value}px</span>;\n` +
+      `  <span class="sel">--nd-ok</span>: <span class="val">${t.ok}</span>;\n` +
+      `  <span class="sel">--nd-muted</span>: <span class="val">${t.mute}</span>;\n` +
+      `  <span class="sel">--laji-skin-wallpaper</span>: <span class="val">url(…) / 4 层渐变</span>;\n` +
+      `}`;
+  }
+
+  function applyAlpha() {
+    app.style.setProperty("--ga", (state.baseGa * state.alpha / 100).toFixed(1) + "%");
+    q("oAlpha").textContent = state.alpha + "%";
+  }
+
+  function select(id) {
+    state.id = id;
+    app.dataset.skin = id;
+    app.style.removeProperty("--ga");
+    const base = parseFloat(getComputedStyle(app).getPropertyValue("--ga"));
+    state.baseGa = Number.isFinite(base) ? base : 60;
+    applyAlpha();
+    render();
+  }
+
+  chips.addEventListener("click", (e) => {
+    const chip = e.target.closest(".chip");
+    if (chip) select(chip.dataset.id);
+  });
+
+  q("rBlur").addEventListener("input", (e) => {
+    const v = e.target.value;
+    document.documentElement.style.setProperty("--blur", v + "px");
+    q("oBlur").textContent = v + "px";
+    q("tGlass").textContent = `blur(${v}px)`;
+    render();
+  });
+
+  q("rAlpha").addEventListener("input", (e) => {
+    state.alpha = Number(e.target.value);
+    applyAlpha();
+    render();
+  });
+
+  document.querySelectorAll(".btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      if (!btn.classList.contains("primary")) {
+        q("rBlur").value = 24;
+        q("rAlpha").value = 100;
+        state.alpha = 100;
+        document.documentElement.style.setProperty("--blur", "24px");
+        q("oBlur").textContent = "24px";
+        applyAlpha();
+        render();
+        return;
+      }
+      const old = btn.textContent;
+      btn.textContent = "已应用 ✓";
+      setTimeout(() => { btn.textContent = old; }, 1400);
+    });
+  });
+
+  const initial = new URLSearchParams(location.search).get("skin");
+  select(SKINS.some((s) => s.id === initial) ? initial : "sea-glass");
+</script>
+</body>
+</html>

@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>玻璃态皮肤 · 一套造型 N 套配色</title>
+<style>
+  :root {
+    --ink: #dfeaf4; --ink-dim: #93aec4; --ink-faint: #6d8798;
+    --glow: #57d7ff; --glow2: #7ef0d0;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 26px 24px 30px;
+    font: 13px/1.5 "Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif;
+    color: #dfeaf4;
+    background: #0a0f16;
+  }
+
+  /* ── 预览舞台：由 data-palette 驱动整套变量 ───────── */
+  .app {
+    --bg-a: #174e73; --bg-b: #061729;
+    --glass: rgb(9 28 46 / .46);
+    --line: rgb(87 215 255 / .22);
+    --line-strong: rgb(87 215 255 / .46);
+    --ink: #e6f5ff; --ink-dim: #93aec4; --ink-faint: #6d8798;
+    --glow: #57d7ff; --glow2: #79f0d8;
+    --send-ink: #03121a;
+    --row-on: rgb(255 255 255 / .075);
+    display: grid;
+    grid-template-columns: 250px minmax(0, 1fr);
+    gap: 14px;
+    padding: 16px;
+    border-radius: 18px;
+    background:
+      radial-gradient(120% 80% at 50% -20%, color-mix(in srgb, var(--glow) 26%, transparent), transparent 70%),
+      linear-gradient(180deg, var(--bg-a), var(--bg-b));
+    border: 1px solid color-mix(in srgb, var(--glow) 18%, transparent);
+    min-height: 320px;
+    transition: background .25s ease;
+  }
+
+  .side {
+    border-radius: 14px;
+    background: var(--glass);
+    border: 1px solid var(--line);
+    padding: 10px 0;
+    backdrop-filter: blur(14px) saturate(140%);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / .10);
+    display: flex; flex-direction: column;
+  }
+  .tabs { display: flex; gap: 5px; padding: 0 12px 10px; font-size: 11.5px; }
+  .tabs b {
+    padding: 2px 9px 3px; border-radius: 999px; font-weight: 600; color: var(--send-ink);
+    background: linear-gradient(135deg, var(--glow), var(--glow2));
+    box-shadow: 0 0 12px -3px var(--glow);
+  }
+  .tabs span { padding: 2px 6px; color: var(--ink-faint); }
+
+  .row { display: flex; align-items: center; gap: 7px; margin: 2px 8px; padding: 6px 9px; border-radius: 11px; border: 1px solid transparent; }
+  .row i { width: 5px; height: 5px; border-radius: 50%; background: var(--glow); flex: none; }
+  .row em { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-style: normal; font-size: 12px; color: var(--ink-dim); }
+  .row i.m { background: #6ee7a8; }
+  .row i.f { background: #ff8080; }
+  .row.on {
+    background: linear-gradient(100deg, color-mix(in srgb, var(--glow) 16%, transparent), color-mix(in srgb, var(--glow) 4%, transparent));
+    border-color: var(--line-strong);
+    box-shadow: inset 3px 0 0 var(--glow), inset 0 1px 0 rgb(255 255 255 / .10), 0 0 18px -8px var(--glow);
+  }
+  .row.on em { color: var(--ink); font-weight: 600; }
+
+  .main { display: flex; flex-direction: column; justify-content: flex-end; gap: 12px; min-width: 0; }
+  .msg { font-size: 12.5px; color: var(--ink-dim); }
+  .msg b { display: block; color: var(--ink); font-size: 11.5px; margin-bottom: 2px; }
+
+  .composer {
+    border: 1px solid var(--line);
+    border-radius: 20px;
+    padding: 14px 16px 10px;
+    background: linear-gradient(180deg, color-mix(in srgb, var(--glass) 82%, transparent), var(--glass));
+    backdrop-filter: blur(16px) saturate(140%);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / .10), 0 18px 44px -28px #000;
+  }
+  .composer .ph { color: var(--ink-faint); font-size: 12.5px; margin-bottom: 14px; }
+  .tools { display: flex; align-items: center; gap: 9px; font-size: 11px; color: var(--ink-dim); }
+  .tools .grow { flex: 1; }
+  .send {
+    width: 26px; height: 26px; border-radius: 50%;
+    display: grid; place-items: center;
+    color: var(--send-ink);
+    background: linear-gradient(135deg, var(--glow), var(--glow2));
+    box-shadow: 0 0 15px color-mix(in srgb, var(--glow) 55%, transparent);
+  }
+
+  /* ── 色卡 ──────────────────────────────────────── */
+  .palettes { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 16px; }
+  .palettes button {
+    appearance: none; font: inherit; cursor: pointer;
+    display: flex; align-items: center; gap: 9px;
+    padding: 6px 13px 6px 7px; border-radius: 999px;
+    border: 1px solid rgb(255 255 255 / .10);
+    background: rgb(255 255 255 / .04);
+    color: #a9c0d2; font-size: 12px;
+    transition: border-color .16s, background .16s, color .16s;
+  }
+  .palettes button:hover { background: rgb(255 255 255 / .08); color: #e6f5ff; }
+  .palettes button[aria-selected="true"] { border-color: rgb(255 255 255 / .34); background: rgb(255 255 255 / .12); color: #fff; font-weight: 600; }
+  .dot { width: 16px; height: 16px; border-radius: 50%; flex: none; border: 1px solid rgb(255 255 255 / .2); }
+  .note { font-size: 11.5px; color: #6d8798; margin-top: 12px; line-height: 1.7; }
+  .note b { color: #a9c0d2; font-weight: 600; }
+</style>
+</head>
+<body>
+
+<div class="app" id="app" data-palette="abyss">
+  <aside class="side">
+    <div class="tabs"><b>空间</b><span>运行中</span><span>最近</span></div>
+    <div class="row on"><i></i><em>1=1</em></div>
+    <div class="row"><i class="m"></i><em>给我三个输入框方案</em></div>
+    <div class="row"><i class="m"></i><em>这个需求是什么…</em></div>
+    <div class="row"><i class="f"></i><em>SG_P008_CPQ_…</em></div>
+    <div class="row"><i class="m"></i><em>帮我做一下这个需…</em></div>
+  </aside>
+  <main class="main">
+    <div class="msg"><b>Laji</b>一套造型，八套配色：海底、玻璃与排版都不动，只换生物光与底色。</div>
+    <div class="composer">
+      <div class="ph">写点什么</div>
+      <div class="tools"><span>+</span><span>工作区读写</span><span>✦ Auto</span><span class="grow"></span><span class="send">↑</span></div>
+    </div>
+  </main>
+</div>
+
+<div class="palettes" id="palettes"></div>
+<p class="note">
+  <b>合并代价</b>：原生窗口标题栏的颜色写在 <code>skin.json</code> 的 <code>chrome</code>，是包级固定值，不跟配色走（<code>main/window.ts:82</code>）。
+  所以「深海 + 海雾」合进一个包时，浅色配色会顶着一条深色标题栏 —— 要么给清单加 <code>chromeByAccent</code>，要么两包分开。
+</p>
+
+<script>
+const PALETTES = [
+  { id: 'abyss',  name: '深海鲸屿', dot: '#57d7ff', v: { 'bg-a': '#174e73', 'bg-b': '#061729', glass: 'rgb(9 28 46 / .46)', line: 'rgb(87 215 255 / .22)', 'line-strong': 'rgb(87 215 255 / .46)', ink: '#e6f5ff', 'ink-dim': '#93aec4', 'ink-faint': '#6d8798', glow: '#57d7ff', glow2: '#79f0d8', 'send-ink': '#03121a' } },
+  { id: 'seaglass', name: '海雾玻璃', dot: '#0c9fbd', light: true, v: { 'bg-a': '#d6f0f8', 'bg-b': '#eefbfe', glass: 'rgb(255 255 255 / .72)', line: 'rgb(12 159 189 / .26)', 'line-strong': 'rgb(12 159 189 / .52)', ink: '#0b2532', 'ink-dim': '#3c6478', 'ink-faint': '#6f8d9d', glow: '#0c9fbd', glow2: '#23cdb0', 'send-ink': '#02252d' } },
+  { id: 'mint',    name: '薄荷深海', dot: '#4fe3b0', v: { 'bg-a': '#0e4d3c', 'bg-b': '#04140f', glass: 'rgb(9 36 30 / .46)', line: 'rgb(79 227 176 / .22)', 'line-strong': 'rgb(79 227 176 / .46)', ink: '#e4fff4', 'ink-dim': '#8fc8b4', 'ink-faint': '#6b9a89', glow: '#4fe3b0', glow2: '#a8f5c8', 'send-ink': '#03150f' } },
+  { id: 'coral',   name: '珊瑚海沟', dot: '#ff8f7a', v: { 'bg-a': '#5a2a20', 'bg-b': '#180c09', glass: 'rgb(44 18 14 / .48)', line: 'rgb(255 143 122 / .22)', 'line-strong': 'rgb(255 143 122 / .46)', ink: '#ffe9e2', 'ink-dim': '#c9a09a', 'ink-faint': '#9b7a74', glow: '#ff8f7a', glow2: '#ffb9a3', 'send-ink': '#1d0a06' } },
+  { id: 'lilac',   name: '丁香深海', dot: '#b79bff', v: { 'bg-a': '#3b2f6b', 'bg-b': '#0c0918', glass: 'rgb(26 20 48 / .48)', line: 'rgb(183 155 255 / .22)', 'line-strong': 'rgb(183 155 255 / .46)', ink: '#efe7ff', 'ink-dim': '#b3a6cf', 'ink-faint': '#877da3', glow: '#b79bff', glow2: '#d9c6ff', 'send-ink': '#0f0a1e' } },
+  { id: 'polar',   name: '极夜冰原', dot: '#8fb6ff', v: { 'bg-a': '#1d3355', 'bg-b': '#050a12', glass: 'rgb(12 22 38 / .52)', line: 'rgb(143 182 255 / .20)', 'line-strong': 'rgb(143 182 255 / .44)', ink: '#eaf1ff', 'ink-dim': '#9aabc9', 'ink-faint': '#6d7d99', glow: '#8fb6ff', glow2: '#cfe0ff', 'send-ink': '#06101f' } },
+  { id: 'dawn',    name: '晨曦雾白', dot: '#f08a4b', light: true, v: { 'bg-a': '#ffe6cf', 'bg-b': '#fff8f1', glass: 'rgb(255 255 255 / .74)', line: 'rgb(240 138 75 / .26)', 'line-strong': 'rgb(240 138 75 / .52)', ink: '#33200f', 'ink-dim': '#7a5b41', 'ink-faint': '#a2856b', glow: '#f08a4b', glow2: '#ffc27a', 'send-ink': '#2a1403' } },
+  { id: 'moss',    name: '苔藓浅滩', dot: '#4b8a3a', light: true, v: { 'bg-a': '#dcecd2', 'bg-b': '#f4faf0', glass: 'rgb(255 255 255 / .70)', line: 'rgb(75 138 58 / .26)', 'line-strong': 'rgb(75 138 58 / .52)', ink: '#15260f', 'ink-dim': '#4a6440', 'ink-faint': '#7b9070', glow: '#4b8a3a', glow2: '#8fc96a', 'send-ink': '#f4faf0' } }
+];
+
+const app = document.getElementById('app');
+const box = document.getElementById('palettes');
+
+function select(id) {
+  const p = PALETTES.find((x) => x.id === id) ?? PALETTES[0];
+  app.dataset.palette = p.id;
+  for (const [k, v] of Object.entries(p.v)) app.style.setProperty('--' + k, v);
+  [...box.children].forEach((b) => b.setAttribute('aria-selected', String(b.dataset.id === p.id)));
+  app.style.setProperty('--row-on', p.light ? 'rgb(0 0 0 / .07)' : 'rgb(255 255 255 / .075)');
+}
+
+PALETTES.forEach((p) => {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.dataset.id = p.id;
+  b.innerHTML = `<span class="dot" style="background:${p.dot}"></span>${p.name}`;
+  b.onclick = () => select(p.id);
+  box.appendChild(b);
+});
+
+select(location.hash.slice(1) || 'abyss');
+</script>
+</body>
+</html>

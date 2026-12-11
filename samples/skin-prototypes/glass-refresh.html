@@ -1,0 +1,478 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Glass 玻璃态皮肤 · 十四套配色</title>
+<style>
+  :root { color-scheme: dark; --font: -apple-system, "Segoe UI", "Microsoft YaHei", system-ui, sans-serif; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: transparent; font-family: var(--font); }
+  body { padding: 4px 2px 8px; }
+
+  .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+  .tab {
+    appearance: none; cursor: pointer; border: 0; border-radius: 10px;
+    padding: 6px 11px; font: 500 12px/1 var(--font);
+    color: #9db4c4; background: rgba(140, 190, 210, 0.10);
+    transition: background .16s ease, color .16s ease, box-shadow .16s ease;
+  }
+  .tab:hover { color: #d6ecf6; background: rgba(140, 190, 210, 0.18); }
+  .tab[aria-selected="true"] {
+    color: #eaf9ff; background: rgba(120, 210, 235, 0.26);
+    box-shadow: inset 0 0 0 1px rgba(150, 230, 250, 0.35), 0 6px 16px -8px rgba(0, 0, 0, .8);
+  }
+
+  .stage { position: relative; border-radius: 16px; overflow: hidden; }
+
+  .app {
+    display: grid; grid-template-columns: 54px 208px minmax(0, 1fr);
+    height: 470px; background: var(--bg); color: var(--ink);
+    font-size: 12.5px; position: relative; isolation: isolate;
+  }
+  .app::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--wash); }
+  .app::after { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--grain); opacity: .55; pointer-events: none; }
+
+  .rail, .list, .main { min-width: 0; }
+  .rail {
+    display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 0 8px;
+    background: var(--rail-bg); backdrop-filter: blur(18px) saturate(140%);
+  }
+  .mark {
+    width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center;
+    background: var(--mark-bg); color: var(--mark-ink); font: 700 12px/1 var(--font); margin-bottom: 10px;
+  }
+  .ric { width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; color: var(--dim); font-size: 13px; }
+  .ric[data-on] { color: var(--accent); background: var(--chip); box-shadow: inset 0 0 0 1px var(--edge); }
+  .rail .sp { flex: 1; }
+  .av {
+    width: 26px; height: 26px; border-radius: 50%;
+    background: linear-gradient(150deg, var(--accent), var(--accent-2));
+    color: var(--accent-ink); display: grid; place-items: center; font: 700 10px/1 var(--font);
+  }
+
+  .list { display: flex; flex-direction: column; padding: 8px 6px 8px 0; background: var(--list-bg); backdrop-filter: blur(20px) saturate(150%); }
+  .brand { display: flex; align-items: center; gap: 7px; padding: 2px 6px 10px; }
+  .brand b { font-size: 15px; letter-spacing: .3px; color: var(--ink); }
+  .brand span { font-size: 10px; color: var(--dim); }
+  .search {
+    display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; margin: 0 4px 8px;
+    border-radius: 9px; background: var(--field); color: var(--dim); font-size: 11.5px;
+  }
+  .items { display: flex; flex-direction: column; gap: 2px; overflow: hidden; }
+  .it { display: flex; align-items: center; gap: 7px; padding: 7px 9px; border-radius: 9px; color: var(--ink-soft); font-size: 12px; }
+  .it .dot { width: 5px; height: 5px; border-radius: 50%; background: var(--accent); flex: none; }
+  .it .t { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .it .ago { font-size: 10px; color: var(--faint); flex: none; }
+  .it[data-on] { background: var(--sel-bg); color: var(--ink); box-shadow: inset 0 0 0 1px var(--edge); }
+  .it[data-on] .dot { box-shadow: 0 0 8px var(--glow); }
+
+  .main { display: flex; flex-direction: column; min-width: 0; }
+  .top { display: flex; align-items: center; gap: 8px; padding: 11px 14px; font-size: 12px; color: var(--dim); }
+  .top .ttl { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tool { width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; color: var(--dim); }
+
+  .stream { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 9px; padding: 4px 16px 6px; overflow: hidden; }
+  .say { color: var(--ink-soft); line-height: 1.65; }
+  .me {
+    align-self: flex-end; max-width: 78%; background: var(--me-bg); color: var(--ink);
+    padding: 8px 12px; border-radius: 13px; box-shadow: 0 10px 24px -16px var(--shadow);
+  }
+  .soft { background: var(--soft-bg); border-radius: 12px; padding: 10px 12px; line-height: 1.7; color: var(--ink-soft); }
+  .soft mark { background: var(--accent-soft); color: var(--accent-ink); padding: 1px 4px; border-radius: 4px; }
+  .fold { display: flex; align-items: center; gap: 7px; padding: 6px 9px; border-radius: 9px; background: var(--fold-bg); font-size: 11.5px; color: var(--dim); }
+  .fold b { color: var(--ink-soft); font-weight: 500; }
+  .fold .tail { margin-left: auto; font-variant-numeric: tabular-nums; }
+  .file { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-radius: 9px; background: var(--file-bg); font-size: 11.5px; color: var(--ink-soft); }
+  .file .m { color: var(--accent); font-weight: 600; font-size: 11px; }
+
+  .composer { padding: 6px 16px 14px; }
+  .box {
+    display: flex; flex-direction: column; gap: 8px; padding: 11px 13px 9px; border-radius: 16px;
+    background: var(--box-bg);
+    box-shadow: inset 0 0 0 1px var(--box-edge), 0 18px 40px -26px var(--shadow), inset 0 1px 0 var(--hi);
+    backdrop-filter: blur(18px) saturate(150%);
+  }
+  .box .ph { color: var(--faint); font-size: 12.5px; }
+  .box .bar { display: flex; align-items: center; gap: 10px; font-size: 11.5px; color: var(--dim); }
+  .box .bar .send {
+    margin-left: auto; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center;
+    background: var(--accent); color: var(--accent-ink); font-size: 12px; box-shadow: 0 8px 20px -8px var(--glow);
+  }
+
+  .cap { margin: 9px 2px 0; font-size: 11.5px; color: #8ba3b2; line-height: 1.6; }
+  .ric .ic, .tool .ic, .bar .ic, .search .ic, .send .ic { width: 15px; height: 15px; }
+  .ic { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; display: block; }
+  .cap b { color: #cfe6f2; font-weight: 600; }
+  .search .ic { color: var(--faint); flex: none; }
+  .spaces { display: flex; gap: 4px; padding: 0 4px 8px; flex-wrap: nowrap; }
+  .spc {
+    white-space: nowrap; padding: 4px 9px; border-radius: 999px; font-size: 11px;
+    color: var(--dim); background: transparent;
+  }
+  .spc[data-on] { color: var(--accent); background: var(--chip); box-shadow: inset 0 0 0 1px var(--edge); }
+  .spc em { font-style: normal; opacity: .6; margin-left: 4px; }
+
+  /* abyss 深海蓝（皮肤默认）：深海军蓝玻璃 + 青色天光 */
+  [data-v="abyss"] {
+    --bg: #061729;
+    --wash: radial-gradient(130% 95% at 10% -12%, #174e73 0%, #0a2135 46%, #061729 100%);
+    --grain: radial-gradient(80% 60% at 78% 6%, rgba(87, 215, 255, .12), transparent 62%);
+    --rail-bg: rgba(6, 23, 41, .78); --list-bg: rgba(9, 28, 46, .56);
+    --ink: #e6f5ff; --ink-soft: #bed8e8; --dim: #93aec4; --faint: #6d8798;
+    --accent: #57d7ff; --accent-2: #79f0d8;
+    --accent-soft: rgba(87, 215, 255, .16); --accent-ink: #03121a; --glow: rgba(87, 215, 255, .42);
+    --field: rgba(150, 200, 230, .08); --chip: rgba(87, 215, 255, .12); --edge: rgba(120, 200, 235, .16);
+    --sel-bg: rgba(87, 215, 255, .14); --me-bg: rgba(87, 215, 255, .12);
+    --soft-bg: rgba(140, 190, 220, .07); --fold-bg: rgba(140, 190, 220, .06); --file-bg: rgba(140, 190, 220, .05);
+    --box-bg: rgba(9, 28, 46, .66); --box-edge: rgba(130, 205, 240, .18); --hi: rgba(200, 240, 255, .10);
+    --shadow: rgba(0, 8, 18, .85);
+    --mark-bg: linear-gradient(150deg, #79f0d8, #1f7fa8); --mark-ink: #03121a;
+  }
+
+  /* calm 深海静水：与深海蓝同族，去光晕、降饱和的收敛版 */
+  [data-v="calm"] {
+    --bg: #061620;
+    --wash: linear-gradient(180deg, #0d3446 0%, #081f2b 52%, #05121a 100%);
+    --grain: radial-gradient(90% 70% at 50% -10%, rgba(94, 207, 216, .09), transparent 64%);
+    --rail-bg: rgba(6, 22, 32, .82); --list-bg: rgba(8, 28, 38, .60);
+    --ink: #e6f4f9; --ink-soft: #b6cfdb; --dim: #7e9cac; --faint: #5d7b8b;
+    --accent: #5ecfd8; --accent-2: #3f9aa8;
+    --accent-soft: rgba(94, 207, 216, .14); --accent-ink: #04171d; --glow: rgba(94, 207, 216, .26);
+    --field: rgba(140, 190, 210, .08); --chip: rgba(94, 207, 216, .10); --edge: rgba(150, 220, 235, .12);
+    --sel-bg: rgba(120, 205, 220, .11); --me-bg: rgba(120, 200, 215, .11);
+    --soft-bg: rgba(120, 190, 210, .065); --fold-bg: rgba(120, 190, 210, .055); --file-bg: rgba(120, 190, 210, .045);
+    --box-bg: rgba(10, 32, 42, .62); --box-edge: rgba(150, 220, 235, .13); --hi: rgba(200, 240, 250, .08);
+    --shadow: rgba(0, 8, 12, .78);
+    --mark-bg: linear-gradient(150deg, #8fdfe5, #2e8593); --mark-ink: #04171d;
+  }
+
+  /* aurora 极光午夜：近黑底，青紫两道天光 */
+  [data-v="aurora"] {
+    --bg: #05070f;
+    --wash: radial-gradient(90% 70% at 88% -10%, rgba(120, 96, 255, .30), transparent 60%),
+            radial-gradient(80% 60% at 6% 8%, rgba(46, 222, 208, .18), transparent 58%),
+            linear-gradient(180deg, #080c18, #04060d);
+    --grain: radial-gradient(70% 50% at 50% 110%, rgba(126, 224, 214, .14), transparent 60%);
+    --rail-bg: rgba(9, 12, 24, .80); --list-bg: rgba(10, 14, 26, .58);
+    --ink: #eaeaf9; --ink-soft: #bdc2da; --dim: #7d84a6; --faint: #5c6382;
+    --accent: #7ee0d6; --accent-2: #8b7bff;
+    --accent-soft: rgba(139, 123, 255, .18); --accent-ink: #070a14; --glow: rgba(126, 224, 214, .40);
+    --field: rgba(150, 160, 220, .09); --chip: rgba(126, 224, 214, .13); --edge: rgba(160, 160, 230, .16);
+    --sel-bg: rgba(139, 123, 255, .16); --me-bg: rgba(139, 123, 255, .14);
+    --soft-bg: rgba(140, 150, 220, .07); --fold-bg: rgba(140, 150, 220, .06); --file-bg: rgba(140, 150, 220, .05);
+    --box-bg: rgba(12, 14, 28, .66); --box-edge: rgba(160, 160, 235, .18); --hi: rgba(220, 220, 255, .10);
+    --shadow: rgba(2, 3, 10, .85);
+    --mark-bg: linear-gradient(150deg, #7ee0d6, #8b7bff); --mark-ink: #070a14;
+  }
+
+  /* celadon 雾面青瓷：低饱和、几乎无渐变，只靠明暗分层 */
+  [data-v="celadon"] {
+    --bg: #152124;
+    --wash: linear-gradient(180deg, #1e2e31 0%, #162225 55%, #111b1d 100%);
+    --grain: radial-gradient(90% 70% at 50% -10%, rgba(205, 235, 228, .10), transparent 62%);
+    --rail-bg: rgba(30, 46, 48, .84); --list-bg: rgba(32, 48, 50, .64);
+    --ink: #eff5f2; --ink-soft: #ccd9d4; --dim: #93a5a0; --faint: #74908a;
+    --accent: #b7e2d0; --accent-2: #86b8a5;
+    --accent-soft: rgba(183, 226, 208, .22); --accent-ink: #0e1b18; --glow: rgba(183, 226, 208, .30);
+    --field: rgba(205, 230, 220, .10); --chip: rgba(205, 230, 220, .13); --edge: rgba(215, 240, 230, .14);
+    --sel-bg: rgba(205, 230, 220, .14); --me-bg: rgba(205, 230, 220, .11);
+    --soft-bg: rgba(205, 230, 220, .075); --fold-bg: rgba(205, 230, 220, .07); --file-bg: rgba(205, 230, 220, .06);
+    --box-bg: rgba(34, 50, 52, .72); --box-edge: rgba(220, 245, 235, .16); --hi: rgba(245, 255, 250, .10);
+    --shadow: rgba(4, 12, 12, .8);
+    --mark-bg: linear-gradient(150deg, #d8efe5, #86b8a5); --mark-ink: #0e1b18;
+  }
+
+  /* verdigris 潮汐铜绿：青绿玻璃 + 铜金强调 */
+  [data-v="verdigris"] {
+    --bg: #0a1512;
+    --wash: radial-gradient(100% 80% at 8% -6%, rgba(94, 200, 168, .18), transparent 58%),
+            radial-gradient(80% 70% at 94% 4%, rgba(230, 176, 96, .16), transparent 56%),
+            linear-gradient(180deg, #0b1a16, #07110f);
+    --grain: radial-gradient(60% 50% at 50% 110%, rgba(230, 176, 96, .10), transparent 60%);
+    --rail-bg: rgba(10, 22, 19, .78); --list-bg: rgba(12, 26, 22, .58);
+    --ink: #eef5ee; --ink-soft: #c2d4c8; --dim: #86a094; --faint: #647d73;
+    --accent: #e6b060; --accent-2: #4fc0a0;
+    --accent-soft: rgba(230, 176, 96, .18); --accent-ink: #1a1206; --glow: rgba(230, 176, 96, .40);
+    --field: rgba(160, 210, 190, .08); --chip: rgba(230, 176, 96, .12); --edge: rgba(190, 225, 205, .13);
+    --sel-bg: rgba(79, 192, 160, .14); --me-bg: rgba(79, 192, 160, .12);
+    --soft-bg: rgba(160, 210, 190, .06); --fold-bg: rgba(160, 210, 190, .05); --file-bg: rgba(160, 210, 190, .045);
+    --box-bg: rgba(12, 30, 25, .66); --box-edge: rgba(190, 225, 205, .15); --hi: rgba(230, 250, 240, .09);
+    --shadow: rgba(2, 10, 8, .82);
+    --mark-bg: linear-gradient(150deg, #f0c883, #4fc0a0); --mark-ink: #12100a;
+  }
+
+  /* mint 薄荷：冷绿薄荷底，强调色即底色更亮一档 */
+  [data-v="mint"] {
+    --bg: #04140f;
+    --wash: radial-gradient(125% 90% at 12% -12%, #0e4d3c 0%, #062018 46%, #04140f 100%);
+    --grain: radial-gradient(80% 60% at 80% 4%, rgba(79, 227, 176, .13), transparent 62%);
+    --rail-bg: rgba(4, 20, 15, .80); --list-bg: rgba(9, 36, 30, .58);
+    --ink: #e4fff4; --ink-soft: #b9e8d8; --dim: #8fc8b4; --faint: #6b9a89;
+    --accent: #4fe3b0; --accent-2: #a8f5c8;
+    --accent-soft: rgba(79, 227, 176, .16); --accent-ink: #03150f; --glow: rgba(79, 227, 176, .40);
+    --field: rgba(150, 220, 195, .08); --chip: rgba(79, 227, 176, .12); --edge: rgba(120, 220, 190, .16);
+    --sel-bg: rgba(79, 227, 176, .14); --me-bg: rgba(79, 227, 176, .12);
+    --soft-bg: rgba(140, 210, 185, .07); --fold-bg: rgba(140, 210, 185, .06); --file-bg: rgba(140, 210, 185, .05);
+    --box-bg: rgba(9, 36, 30, .66); --box-edge: rgba(130, 225, 195, .18); --hi: rgba(210, 255, 240, .10);
+    --shadow: rgba(0, 10, 7, .85);
+    --mark-bg: linear-gradient(150deg, #a8f5c8, #1f8f6a); --mark-ink: #03150f;
+  }
+
+  /* coral 珊瑚：暖珊瑚底，深色上像傍晚的余温 */
+  [data-v="coral"] {
+    --bg: #180c09;
+    --wash: radial-gradient(125% 90% at 84% -10%, rgba(255, 143, 122, .18), transparent 56%),
+            linear-gradient(180deg, #2a1510 0%, #1c0e0a 52%, #150a07 100%);
+    --grain: radial-gradient(70% 55% at 20% 105%, rgba(255, 143, 122, .12), transparent 62%);
+    --rail-bg: rgba(24, 12, 9, .80); --list-bg: rgba(38, 20, 16, .58);
+    --ink: #ffe9e2; --ink-soft: #e8c4bb; --dim: #c9a09a; --faint: #9b7a74;
+    --accent: #ff8f7a; --accent-2: #ffb9a3;
+    --accent-soft: rgba(255, 143, 122, .16); --accent-ink: #1d0a06; --glow: rgba(255, 143, 122, .40);
+    --field: rgba(220, 170, 160, .08); --chip: rgba(255, 143, 122, .12); --edge: rgba(240, 175, 160, .15);
+    --sel-bg: rgba(255, 143, 122, .14); --me-bg: rgba(255, 143, 122, .12);
+    --soft-bg: rgba(210, 160, 150, .06); --fold-bg: rgba(210, 160, 150, .05); --file-bg: rgba(210, 160, 150, .045);
+    --box-bg: rgba(38, 20, 16, .66); --box-edge: rgba(240, 180, 165, .17); --hi: rgba(255, 225, 215, .10);
+    --shadow: rgba(12, 3, 2, .86);
+    --mark-bg: linear-gradient(150deg, #ffb9a3, #b8513c); --mark-ink: #1d0a06;
+  }
+
+  /* lilac 丁香：紫壹底色，强调色亮一号 */
+  [data-v="lilac"] {
+    --bg: #0c0918;
+    --wash: radial-gradient(125% 90% at 14% -12%, #3b2f6b 0%, #161029 46%, #0c0918 100%);
+    --grain: radial-gradient(80% 60% at 82% 4%, rgba(183, 155, 255, .13), transparent 62%);
+    --rail-bg: rgba(12, 9, 24, .80); --list-bg: rgba(24, 18, 44, .58);
+    --ink: #efe7ff; --ink-soft: #d2c6ee; --dim: #b3a6cf; --faint: #877da3;
+    --accent: #b79bff; --accent-2: #d9c6ff;
+    --accent-soft: rgba(183, 155, 255, .16); --accent-ink: #0f0a1e; --glow: rgba(183, 155, 255, .40);
+    --field: rgba(180, 165, 225, .08); --chip: rgba(183, 155, 255, .12); --edge: rgba(195, 175, 245, .16);
+    --sel-bg: rgba(183, 155, 255, .14); --me-bg: rgba(183, 155, 255, .12);
+    --soft-bg: rgba(175, 160, 220, .07); --fold-bg: rgba(175, 160, 220, .06); --file-bg: rgba(175, 160, 220, .05);
+    --box-bg: rgba(24, 18, 44, .66); --box-edge: rgba(195, 175, 245, .18); --hi: rgba(230, 220, 255, .10);
+    --shadow: rgba(4, 2, 12, .86);
+    --mark-bg: linear-gradient(150deg, #d9c6ff, #6b4fc0); --mark-ink: #0f0a1e;
+  }
+
+  /* polar 极夜：深夜蓝，最冷的一套 */
+  [data-v="polar"] {
+    --bg: #050a12;
+    --wash: radial-gradient(125% 90% at 50% -14%, #1d3355 0%, #0a1524 48%, #050a12 100%);
+    --grain: radial-gradient(80% 60% at 22% 106%, rgba(143, 182, 255, .11), transparent 62%);
+    --rail-bg: rgba(5, 10, 18, .82); --list-bg: rgba(14, 24, 38, .58);
+    --ink: #eaf1ff; --ink-soft: #c3d2ea; --dim: #9aabc9; --faint: #6d7d99;
+    --accent: #8fb6ff; --accent-2: #cfe0ff;
+    --accent-soft: rgba(143, 182, 255, .16); --accent-ink: #06101f; --glow: rgba(143, 182, 255, .38);
+    --field: rgba(160, 185, 230, .08); --chip: rgba(143, 182, 255, .12); --edge: rgba(170, 195, 240, .15);
+    --sel-bg: rgba(143, 182, 255, .14); --me-bg: rgba(143, 182, 255, .12);
+    --soft-bg: rgba(155, 180, 225, .07); --fold-bg: rgba(155, 180, 225, .06); --file-bg: rgba(155, 180, 225, .05);
+    --box-bg: rgba(14, 24, 38, .66); --box-edge: rgba(170, 195, 240, .17); --hi: rgba(215, 235, 255, .10);
+    --shadow: rgba(0, 4, 10, .86);
+    --mark-bg: linear-gradient(150deg, #cfe0ff, #3a63a8); --mark-ink: #06101f;
+  }
+
+  /* seaglass 海雾：浅青玻璃，白底上靠青色描边 */
+  [data-v="seaglass"] {
+    color-scheme: light;
+    --bg: #eefbfe;
+    --wash: linear-gradient(180deg, #ffffff 0%, #edfafe 52%, #e2f4f9 100%);
+    --grain: radial-gradient(90% 65% at 78% -8%, rgba(12, 159, 189, .14), transparent 62%);
+    --rail-bg: rgba(255, 255, 255, .86); --list-bg: rgba(255, 255, 255, .70);
+    --ink: #0b2532; --ink-soft: #2f5468; --dim: #3c6478; --faint: #6f8d9d;
+    --accent: #0c9fbd; --accent-2: #23cdb0;
+    --accent-soft: rgba(12, 159, 189, .14); --accent-ink: #02252d; --glow: rgba(12, 159, 189, .26);
+    --field: rgba(12, 159, 189, .09); --chip: rgba(12, 159, 189, .10); --edge: rgba(12, 159, 189, .22);
+    --sel-bg: rgba(12, 159, 189, .12); --me-bg: rgba(12, 159, 189, .10);
+    --soft-bg: rgba(60, 140, 160, .08); --fold-bg: rgba(60, 140, 160, .07); --file-bg: rgba(60, 140, 160, .06);
+    --box-bg: rgba(255, 255, 255, .88); --box-edge: rgba(12, 159, 189, .24); --hi: rgba(255, 255, 255, .95);
+    --shadow: rgba(11, 37, 50, .18);
+    --mark-bg: linear-gradient(150deg, #3fd8c0, #0c9fbd); --mark-ink: #02252d;
+  }
+
+  /* dawn 晨曦：暖白底 + 晒橙，白天最舒服 */
+  [data-v="dawn"] {
+    color-scheme: light;
+    --bg: #fff8f1;
+    --wash: linear-gradient(180deg, #ffffff 0%, #fff6ec 52%, #ffefdf 100%);
+    --grain: radial-gradient(95% 70% at 12% -10%, rgba(240, 138, 75, .16), transparent 62%);
+    --rail-bg: rgba(255, 255, 255, .86); --list-bg: rgba(255, 255, 255, .70);
+    --ink: #33200f; --ink-soft: #5c4126; --dim: #7a5b41; --faint: #a2856b;
+    --accent: #f08a4b; --accent-2: #ffc27a;
+    --accent-soft: rgba(240, 138, 75, .14); --accent-ink: #2a1403; --glow: rgba(240, 138, 75, .28);
+    --field: rgba(196, 150, 120, .12); --chip: rgba(240, 138, 75, .10); --edge: rgba(200, 155, 120, .24);
+    --sel-bg: rgba(240, 138, 75, .10); --me-bg: rgba(240, 138, 75, .09);
+    --soft-bg: rgba(196, 150, 120, .10); --fold-bg: rgba(196, 150, 120, .09); --file-bg: rgba(196, 150, 120, .08);
+    --box-bg: rgba(255, 255, 255, .9); --box-edge: rgba(200, 155, 120, .26); --hi: rgba(255, 255, 255, .95);
+    --shadow: rgba(80, 45, 20, .16);
+    --mark-bg: linear-gradient(150deg, #ffc27a, #e07a3a); --mark-ink: #2a1403;
+  }
+
+  /* moss 苔藓：浅绿底 + 深绿强调，安静 */
+  [data-v="moss"] {
+    color-scheme: light;
+    --bg: #f4faf0;
+    --wash: linear-gradient(180deg, #fbfdf8 0%, #f3f9ee 52%, #e9f3e1 100%);
+    --grain: radial-gradient(95% 70% at 82% -10%, rgba(75, 138, 58, .14), transparent 62%);
+    --rail-bg: rgba(255, 255, 255, .86); --list-bg: rgba(255, 255, 255, .70);
+    --ink: #15260f; --ink-soft: #33492a; --dim: #4a6440; --faint: #7b9070;
+    --accent: #4b8a3a; --accent-2: #8fc96a;
+    --accent-soft: rgba(75, 138, 58, .14); --accent-ink: #f4faf0; --glow: rgba(75, 138, 58, .24);
+    --field: rgba(120, 160, 100, .12); --chip: rgba(75, 138, 58, .10); --edge: rgba(120, 165, 100, .24);
+    --sel-bg: rgba(75, 138, 58, .10); --me-bg: rgba(75, 138, 58, .09);
+    --soft-bg: rgba(120, 160, 100, .10); --fold-bg: rgba(120, 160, 100, .09); --file-bg: rgba(120, 160, 100, .08);
+    --box-bg: rgba(255, 255, 255, .9); --box-edge: rgba(120, 165, 100, .26); --hi: rgba(255, 255, 255, .95);
+    --shadow: rgba(30, 55, 20, .16);
+    --mark-bg: linear-gradient(150deg, #8fc96a, #3d7530); --mark-ink: #f4faf0;
+  }
+
+  /* graphite 暗色：就是默认皮肤的暗色值，玻璃只加光不换色调 */
+  [data-v="graphite"] {
+    --bg: #1b1b1b;
+    --wash: linear-gradient(180deg, #262626 0%, #1e1e1e 52%, #171717 100%);
+    --grain: radial-gradient(85% 62% at 50% -8%, rgba(255, 255, 255, .07), transparent 62%);
+    --rail-bg: rgba(24, 24, 24, .86); --list-bg: rgba(30, 30, 30, .62);
+    --ink: #e4e4e4; --ink-soft: #c6c6c6; --dim: #9d9d9d; --faint: #8b8b8b;
+    --accent: #4c8fe0; --accent-2: #79b0f0;
+    --accent-soft: rgba(76, 143, 224, .16); --accent-ink: #06121f; --glow: rgba(76, 143, 224, .32);
+    --field: rgba(200, 205, 215, .08); --chip: rgba(255, 255, 255, .07); --edge: rgba(200, 205, 215, .14);
+    --sel-bg: rgba(255, 255, 255, .07); --me-bg: rgba(255, 255, 255, .06);
+    --soft-bg: rgba(200, 205, 215, .06); --fold-bg: rgba(200, 205, 215, .05); --file-bg: rgba(200, 205, 215, .045);
+    --box-bg: rgba(30, 30, 30, .74); --box-edge: rgba(200, 210, 225, .16); --hi: rgba(255, 255, 255, .09);
+    --shadow: rgba(0, 0, 0, .86);
+    --mark-bg: linear-gradient(150deg, #ededed, #8e8e8e); --mark-ink: #0d0d0d;
+  }
+
+  /* paper 亮色：默认皮肤亮色值，玻璃层用冷白压反光 */
+  [data-v="paper"] {
+    color-scheme: light;
+    --bg: #f6f7f9;
+    --wash: linear-gradient(180deg, #ffffff 0%, #f7f8fa 54%, #eceff3 100%);
+    --grain: radial-gradient(85% 65% at 50% -10%, rgba(36, 41, 47, .06), transparent 62%);
+    --rail-bg: rgba(255, 255, 255, .9); --list-bg: rgba(255, 255, 255, .72);
+    --ink: #24292f; --ink-soft: #4a525b; --dim: #6b7480; --faint: #6a7380;
+    --accent: #1677ff; --accent-2: #3c8cff;
+    --accent-soft: rgba(22, 119, 255, .14); --accent-ink: #ffffff; --glow: rgba(22, 119, 255, .26);
+    --field: rgba(140, 155, 175, .12); --chip: rgba(36, 41, 47, .07); --edge: rgba(120, 135, 155, .22);
+    --sel-bg: rgba(36, 41, 47, .06); --me-bg: rgba(36, 41, 47, .05);
+    --soft-bg: rgba(140, 155, 175, .10); --fold-bg: rgba(140, 155, 175, .09); --file-bg: rgba(140, 155, 175, .08);
+    --box-bg: rgba(255, 255, 255, .9); --box-edge: rgba(120, 135, 155, .24); --hi: rgba(255, 255, 255, .95);
+    --shadow: rgba(30, 41, 55, .18);
+    --mark-bg: linear-gradient(150deg, #2b2f36, #0b1017); --mark-ink: #ffffff;
+  }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 7a3 3 0 0 1 3-3h10a3 3 0 0 1 3 3v6a3 3 0 0 1-3 3H9l-4 3v-3H7a3 3 0 0 1-3-3z"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v4.5l3 1.5"/></symbol>
+  <symbol id="i-bot" viewBox="0 0 24 24"><rect x="4" y="8" width="16" height="11" rx="3"/><path d="M12 4v4M9 13h.01M15 13h.01M9.5 16h5"/></symbol>
+  <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 3 5 13.5h5l-1 7.5 8-10.5h-5z"/></symbol>
+  <symbol id="i-grid" viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/></symbol>
+  <symbol id="i-pen" viewBox="0 0 24 24"><path d="M4 20h4l10-10a2.5 2.5 0 0 0-3.5-3.5L4.5 16.5z"/></symbol>
+  <symbol id="i-share" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-8.5 8.5"/><path d="M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4"/></symbol>
+  <symbol id="i-panel" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M15 4v16"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-at" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M16 8v5a3 3 0 0 0 3 3M8 8v5a4 4 0 0 0 8 0"/></symbol>
+</svg>
+<div class="tabs" role="tablist">
+  <button class="tab" role="tab" data-go="abyss">深海蓝</button>
+  <button class="tab" role="tab" data-go="calm">深海静水</button>
+  <button class="tab" role="tab" data-go="aurora">极光午夜</button>
+  <button class="tab" role="tab" data-go="celadon">雾面青瓷</button>
+  <button class="tab" role="tab" data-go="verdigris">潮汐铜绿</button>
+  <button class="tab" role="tab" data-go="mint">薄荷</button>
+  <button class="tab" role="tab" data-go="coral">珊瑚</button>
+  <button class="tab" role="tab" data-go="lilac">丁香</button>
+  <button class="tab" role="tab" data-go="polar">极夜</button>
+  <button class="tab" role="tab" data-go="seaglass">海雾</button>
+  <button class="tab" role="tab" data-go="dawn">晨曦</button>
+  <button class="tab" role="tab" data-go="moss">苔藓</button>
+  <button class="tab" role="tab" data-go="graphite">暗色</button>
+  <button class="tab" role="tab" data-go="paper">亮色</button>
+</div>
+
+<div class="stage">
+  <div class="app" data-v="abyss" id="app">
+    <div class="rail">
+      <div class="mark">L</div>
+      <div class="ric" data-on><svg class="ic"><use href="#i-chat"/></svg></div>
+      <div class="ric"><svg class="ic"><use href="#i-clock"/></svg></div>
+      <div class="ric"><svg class="ic"><use href="#i-bot"/></svg></div>
+      <div class="ric"><svg class="ic"><use href="#i-bolt"/></svg></div>
+      <div class="ric"><svg class="ic"><use href="#i-grid"/></svg></div>
+      <div class="sp"></div>
+      <div class="av">ED</div>
+    </div>
+
+    <div class="list">
+      <div class="brand"><b>Laji</b><span>v2.2.1</span></div>
+      <div class="search"><svg class="ic"><use href="#i-search"/></svg>搜索会话</div>
+      <div class="spaces"><div class="spc" data-on>全部<em>6</em></div><div class="spc">工作<em>12</em></div><div class="spc">收藏<em>3</em></div></div>
+      <div class="items">
+        <div class="it" data-on><i class="dot"></i><span class="t">给我设计几个皮肤主题</span><span class="ago">3h</span></div>
+        <div class="it"><i class="dot"></i><span class="t">.laji 加到 .gitignore</span><span class="ago">3h</span></div>
+        <div class="it"><i class="dot"></i><span class="t">暗色侧边栏会闪一下</span><span class="ago">4h</span></div>
+        <div class="it"><i class="dot"></i><span class="t">加个归档功能</span><span class="ago">4h</span></div>
+        <div class="it"><i class="dot"></i><span class="t">这个接口是不是该缓存</span><span class="ago">5h</span></div>
+        <div class="it"><i class="dot"></i><span class="t">SG_P008_CPQ 数据</span><span class="ago">9h</span></div>
+      </div>
+    </div>
+
+    <div class="main">
+      <div class="top">
+        <span class="ttl">给我设计几个皮肤主题，好看点的，比…</span>
+        <span class="tool"><svg class="ic"><use href="#i-pen"/></svg></span>
+        <span class="tool"><svg class="ic"><use href="#i-share"/></svg></span>
+        <span class="tool"><svg class="ic"><use href="#i-panel"/></svg></span>
+      </div>
+      <div class="stream">
+        <div class="say">玻璃面只在面板这一层：卡片、输入框、侧栏。正文区始终是干净底色。</div>
+        <div class="me">横竖都要能看清字，不要太透明</div>
+        <div class="fold"><span>⌄</span><b>Files · 文件变更</b><span>1 个文件</span><span class="tail">+4 −3</span></div>
+        <div class="file"><span class="m">M</span>skin.css</div>
+        <div class="soft">层次不靠 1px 描边，改用 <mark>亮度差 + 内高光</mark> 分开面板与正文。</div>
+      </div>
+      <div class="composer">
+        <div class="box">
+          <span class="ph">写点什么</span>
+          <div class="bar"><span><svg class="ic"><use href="#i-plus"/></svg></span><span><svg class="ic"><use href="#i-at"/></svg></span><span>◎ 工作区读写</span><span>✦ Auto</span><span class="send"><svg class="ic" style="stroke-width:2"><path d="M12 19V6M6 11l6-6 6 6"/></svg></span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="cap" id="cap"></div>
+
+<script>
+  const notes = {
+    abyss: "<b>深海蓝（默认）</b>：深海军蓝玻璃 + 青色天光，强调色青蓝双调 — 已发布版本就是这个色，最熟悉、最稳。",
+    calm: "<b>深海静水</b>：和深海蓝同族但收掉光晕、降饱和，靠明暗差分层 — 想要玻璃感但不想发光时选它。",
+    aurora: "<b>极光午夜</b>：近黑底，青、紫两道天光从角落透进来，选中态偏紫 — 最潮，适合长时间暗光使用。",
+    celadon: "<b>雾面青瓷</b>：低饱和青灰，几乎不用渐变，只靠磨砂明暗分层，正文对比最高 — 最克制、最耐看。",
+    verdigris: "<b>潮汐铜绿</b>：青绿玻璃配铜金强调，暖冷对撞 — 最有性格，像船上仪表盘。",
+    mint: "<b>薄荷</b>：冷绿底 + 亮薄荷强调，清爽不刺眼 — 代码、表格多的工作区看着轻松。",
+    coral: "<b>珊瑚</b>：暖珊瑚底、偏焦块的深色 — 傍晚暖光里看最舒服，和薄荷是一对冷暖对照。",
+    lilac: "<b>丁香</b>：紫壹深底 + 亮紫强调 — 夜里偏柔，截图发出去辨识度高。",
+    polar: "<b>极夜</b>：深夜蓝，全系最冷的一套 — 想要纯情冰感、屏幕发蓝也不怕时用。",
+    seaglass: "✧ <b>海雾</b>（浅色）：白底 + 海青强调，玻璃用冷白描边 — 白天、投屏、截图都稳。",
+    dawn: "<b>晨曦</b>（浅色）：暖白底 + 晒橙强调 — 白天最舒服的浅色，不刺眼也不发冷。",
+    moss: "<b>苔藓</b>（浅色）：浅绿底 + 深绿强调，安静、专注 — 适合长文档与写作。",
+    graphite: "<b>暗色</b>：色值就是默认皮肤的暗色，玻璃只加光不换色调 — 想用玻璃态但不想改变观感时选它。",
+    paper: "<b>亮色</b>：色值就是默认皮肤的亮色，玻璃层用冷白压反光 — 需求归档、对外演示都稳。"
+  };
+  const app = document.getElementById("app");
+  const cap = document.getElementById("cap");
+  const tabs = [...document.querySelectorAll(".tab")];
+  function pick(v) {
+    app.dataset.v = v;
+    cap.innerHTML = notes[v];
+    tabs.forEach(t => t.setAttribute("aria-selected", String(t.dataset.go === v)));
+  }
+  tabs.forEach(t => t.addEventListener("click", () => pick(t.dataset.go)));
+  const seed = new URLSearchParams(location.search).get("v");
+  pick(seed && notes[seed] ? seed : "abyss");
+</script>
+</body>
+</html>
