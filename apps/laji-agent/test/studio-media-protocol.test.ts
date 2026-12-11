@@ -88,9 +88,14 @@ describe("laji-media protocol", () => {
       expect(csp).toContain("sandbox allow-scripts");
       expect(csp).toContain("default-src 'none'");
       expect(csp).not.toContain("allow-same-origin");
+      expect(csp).toContain("img-src data: laji-media:");
       const html = await res.text();
       expect(html).toContain("<button>切换</button>");
       expect(html).toContain("laji:prototype-height");
+      // 量高时要先压掉 min-height：否则 100vh 跟着 iframe 长高，报高会一路自增。
+      expect(html).toContain("'min-height', '0', 'important'");
+      // 还有一道兜底：贴着视口却要继续变高的上报（内层 height:100vh 的回授）直接丢掉。
+      expect(html).toContain("Math.abs(height - window.innerHeight) <= 4");
       const filePreview = await request(await prototypePreviewUrl(workspace, file, "file"));
       expect(await filePreview.text()).toBe("<button>切换</button>");
       expect(filePreview.headers.get("content-security-policy")).toBe(csp);
@@ -98,7 +103,10 @@ describe("laji-media protocol", () => {
       expect(await draftPreview.text()).toContain("laji:html-file-content");
       expect(draftPreview.headers.get("content-security-policy")).toBe(csp);
       expect((await request(await prototypePreviewUrl(workspace, "missing.html"))).status).toBe(404);
-      expect((await request(await prototypePreviewUrl(workspace, "data.json"))).status).toBe(403);
+      // 预览页里的相对截图/字体落在同一个 host 上，按工作区素材读取（以前一律 403，页面破图）。
+      const asset = await request("laji-media://prototype/glass-shots/abyss.png");
+      expect(asset.status).toBe(200);
+      expect(asset.headers.get("content-type")).toBe("image/png");
       expect((await request(await prototypePreviewUrl(WORKSPACE, file))).status).toBe(403);
     } finally {
       await rm(path.join(workspace, file), { force: true });

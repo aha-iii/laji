@@ -942,15 +942,6 @@
   background: transparent;
 }
 
-.rc-prototype-stage--mobile .rc-prototype-frame {
-  width: 390px;
-  max-width: 100%;
-  margin: 10px auto;
-  border: 1px solid var(--nv-border);
-  border-radius: 12px;
-  box-shadow: 0 8px 24px rgb(0 0 0 / 12%);
-}
-
 .rc-prototype-fullscreen-stage {
   flex: 1;
   width: 100%;

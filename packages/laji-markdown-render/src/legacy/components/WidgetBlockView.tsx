@@ -7,9 +7,8 @@ import { PrototypeActionContext } from "../../prototype-preview";
 import type { RichContentRenderProps } from "../types";
 import { CodeBlockView } from "./CodeBlockView";
 import { RichMediaFullscreenOverlay } from "./RichMediaFullscreenOverlay";
+import { MAX_PREVIEW_HEIGHT, usePrototypeHeightGate } from "../prototype-height";
 import { RichMediaFrame } from "./RichMediaFrame";
-
-const MAX_PREVIEW_HEIGHT = 1200;
 
 const WIDGET_BRIDGE_SCRIPT = `<script>
 (function(){
@@ -78,6 +77,7 @@ export function WidgetBlockView({ block, streaming }: RichContentRenderProps<Wid
   const labels = useMarkdownLabels();
   const onAction = useContext(PrototypeActionContext);
   const frame = useRef<HTMLIFrameElement>(null);
+  const gate = usePrototypeHeightGate(block.id);
   const fullscreenFrame = useRef<HTMLIFrameElement>(null);
   const [height, setHeight] = useState<number>();
   const [viewport, setViewport] = useState<"desktop" | "mobile">("desktop");
@@ -106,6 +106,8 @@ export function WidgetBlockView({ block, streaming }: RichContentRenderProps<Wid
         const h = message.height;
         if (typeof h !== "number" || !Number.isFinite(h) || h <= 0) return;
         const clamped = Math.min(Math.ceil(h), MAX_PREVIEW_HEIGHT);
+        // 视口回授（min-height:100vh / scrollHeight 自报）在这里被吃掉。
+        if (gate.current.accept(clamped) === undefined) return;
         setHeight((prev) => (prev !== undefined && Math.abs(prev - clamped) < 2 ? prev : clamped));
         return;
       }

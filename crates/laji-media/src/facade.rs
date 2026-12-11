@@ -219,11 +219,18 @@ fn push_video_frames(
                 "- `{path}`: video — {count} 张代表帧已作为图片附加（长边 ≤ {max_edge}）"
             ));
         }
-        Err(detail) => rejections.push(MediaRejection {
-            path: path.to_string(),
-            reason: MediaRejectReason::UnsupportedFormat,
-            detail,
-        }),
+        Err(detail) => {
+            // 抽帧失败不能只报给界面：模型有能力自己补（查 ffmpeg → 下一个 → 自己抽帧 → read_file 看图），
+            // 但它先得知道“有这段录屏、挂在哪儿”。这行会成 `# Media attachments` 里的一个条目。
+            rejections.push(MediaRejection {
+                path: path.to_string(),
+                reason: MediaRejectReason::UnsupportedFormat,
+                detail: detail.clone(),
+            });
+            metadata_lines.push(format!(
+                "- `{path}`: 视频未能展开（{detail}）。需要看画面的话，可以自己处理：先跑 `ffmpeg -version` 确认有无解码器，缺就下载一份静态 ffmpeg 到可执行目录，用它抽几帧（如 `-vf fps=1/10 -frames:v 6 frame_%02d.jpg`）再用 read_file 读图；没看到帧之前不要描述视频内容。"
+            ));
+        }
     }
 }
 

@@ -22,8 +22,11 @@ export const PROTOTYPE_PREVIEW_CSP = [
   "sandbox allow-scripts",
   "script-src 'unsafe-inline'",
   "style-src 'unsafe-inline'",
-  "img-src data:",
-  "font-src data:",
+  // 预览页常用相对路径引工作区里的截图/字体；iframe 内相对 URL 仍落在 laji-media:// 上，
+  // 协议层只读该工作区内的文件。data: 保留给内联小图。
+  "img-src data: laji-media:",
+  "font-src data: laji-media:",
+  "media-src data: laji-media:",
   "base-uri 'none'",
   "form-action 'none'",
 ].join("; ");
@@ -97,7 +100,7 @@ export function handleStudioMediaProtocol(workspaceOf: () => string | null): voi
     if (workspace === null || workspace === "") return new Response("no workspace", { status: 409 });
     const rel = relFromMediaUrl(url.pathname);
     if (rel === null) return new Response("forbidden", { status: 403 });
-    if (url.host === PROTOTYPE_PREVIEW_HOST) {
+    if (url.host === PROTOTYPE_PREVIEW_HOST && isHtmlFilePath(rel)) {
       return serveHtmlPreview(request, workspaceOf, workspace, rel, url.searchParams);
     }
     const root = path.resolve(workspace);

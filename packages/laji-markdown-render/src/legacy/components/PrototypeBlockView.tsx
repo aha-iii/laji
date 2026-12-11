@@ -5,10 +5,8 @@ import type { PrototypeRichBlock } from "@laji/markdown-contract";
 import { useMarkdownLabels } from "../../labels-context";
 import { PrototypeActionContext, PrototypePreviewContext } from "../../prototype-preview";
 import type { RichContentRenderProps } from "../types";
+import { MAX_PREVIEW_HEIGHT, usePrototypeHeightGate } from "../prototype-height";
 import { RichMediaFrame } from "./RichMediaFrame";
-import type { ToolbarAction } from "./RichMediaToolbar";
-
-const MAX_PREVIEW_HEIGHT = 1200;
 
 export function PrototypeBlockView({ block, onOpenFile }: RichContentRenderProps<PrototypeRichBlock>) {
   const labels = useMarkdownLabels();
@@ -18,7 +16,6 @@ export function PrototypeBlockView({ block, onOpenFile }: RichContentRenderProps
   const frame = useRef<HTMLIFrameElement>(null);
   const fullscreenFrame = useRef<HTMLIFrameElement>(null);
   const [size, setSize] = useState<{ url: string; height: number }>();
-  const [viewport, setViewport] = useState<"desktop" | "mobile">("desktop");
 
   useEffect(() => {
     if (!resolve) return;
@@ -30,6 +27,7 @@ export function PrototypeBlockView({ block, onOpenFile }: RichContentRenderProps
   }, [block.path, resolve]);
 
   const url = result && result.resolve === resolve && result.path === block.path ? result.url : undefined;
+  const gate = usePrototypeHeightGate(url);
 
   useLayoutEffect(() => {
     if (!url) return;
@@ -43,6 +41,8 @@ export function PrototypeBlockView({ block, onOpenFile }: RichContentRenderProps
         const { height } = message;
         if (typeof height !== "number" || !Number.isFinite(height) || height <= 0) return;
         const frameHeight = Math.min(Math.ceil(height) + 2, MAX_PREVIEW_HEIGHT);
+        // 视口回授（100vh / scrollHeight 自报）在这里被吃掉，不往上抬预览框。
+        if (gate.current.accept(frameHeight) === undefined) return;
         setSize((previous) => (
           previous?.url === url && previous.height === frameHeight ? previous : { url, height: frameHeight }
         ));
@@ -68,27 +68,12 @@ export function PrototypeBlockView({ block, onOpenFile }: RichContentRenderProps
   }, [block.path, onAction, url]);
 
   if (url) {
-    const toolbarActions: ToolbarAction[] = [
-      {
-        key: "viewport",
-        label: viewport === "desktop" ? "Mobile (390px)" : "Desktop (100%)",
-        onClick: () => setViewport((v) => (v === "desktop" ? "mobile" : "desktop")),
-      },
-      ...(onOpenFile
-        ? [{
-            key: "open-file",
-            label: labels.showSource,
-            onClick: () => onOpenFile(block.path, undefined, undefined, "file"),
-          }]
-        : []),
-    ];
-
     return (
       <RichMediaFrame
         label={block.path}
         kind="prototype"
+        showToolbar={false}
         allowFullscreen={true}
-        toolbarActions={toolbarActions}
         fullscreenContent={
           <div className="rc-prototype-fullscreen-stage">
             <iframe
@@ -103,7 +88,7 @@ export function PrototypeBlockView({ block, onOpenFile }: RichContentRenderProps
           </div>
         }
       >
-        <div className={`rc-prototype-stage${viewport === "mobile" ? " rc-prototype-stage--mobile" : ""}`}>
+        <div className="rc-prototype-stage">
           <iframe
             key={url}
             ref={frame}

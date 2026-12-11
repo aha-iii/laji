@@ -16,7 +16,8 @@ Use this skill when an explanation, design review, or UI proposal is clearer as 
 2. **Compact, content-driven layout**:
    - Avoid bloated full-screen chrome or fake marketing headers. Focus immediately on the actual UI controls, data, or interactive concept being demonstrated.
    - Make controls respond in place with realistic sample data; never leave dead buttons or placeholder `TODO` handlers.
-   - Post `window.parent.postMessage({ type: "laji:prototype-height", height: document.documentElement.scrollHeight }, "*")` on load/resize so the host fits the height cleanly, and optionally post `{ type: "laji:prototype-action", event: "...", prompt: "..." }` when a button triggers a host/chat action.
+   - Do **not** report your own height: both `widget` and `prototype` previews already measure the content and fit the frame on load/resize. Only post `{ type: "laji:prototype-action", event: "...", prompt: "..." }` when a button should trigger a host/chat action.
+   - Drive height from content, never from the viewport: `min-height: 100vh` (or `height: 100vh` on a wrapper) inside a preview frame feeds the measured height back into the frame and makes it grow. Use content-driven height (`min-height: 0`, padding, auto rows); if the design needs a full canvas, give the stage an explicit `px` height.
 3. **Variant comparisons**:
    - When comparing 2+ design options for the same UI, provide labeled tabs above a shared preview stage so the user can switch live between variants using the same sample task.
    - Use a side-by-side grid only when the user explicitly asks to view variants simultaneously.

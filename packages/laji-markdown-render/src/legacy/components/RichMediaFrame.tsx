@@ -9,6 +9,8 @@ interface Props {
   label: string;
   kind: string;
   toolbarActions?: ToolbarAction[];
+  /** 关掉头部工具条：路径标签和「视图/源码/全屏」按钮一起不渲染（原型预览用）。 */
+  showToolbar?: boolean;
   allowFullscreen?: boolean;
   fullscreenZoom?: boolean;
   children: ReactNode;
@@ -19,6 +21,7 @@ export function RichMediaFrame({
   label,
   kind,
   toolbarActions = [],
+  showToolbar = true,
   allowFullscreen = true,
   fullscreenZoom = false,
   children,
@@ -52,7 +55,7 @@ export function RichMediaFrame({
   return (
     <>
       <div className={`rc-block rc-${kind}`}>
-        <RichMediaToolbar label={label} actions={actions} />
+        {showToolbar ? <RichMediaToolbar label={label} actions={actions} /> : null}
         <div
           className={allowFullscreen ? "rc-body rc-body-zoomable" : "rc-body"}
           onDoubleClick={allowFullscreen ? openFullscreen : undefined}
