@@ -20,7 +20,7 @@ param(
     # also restarts its daemon, which fails whatever run is in flight.
     [switch]$NoAutoRestart,
     [string]$DevRoot = "",
-    [string]$Registry = "https://registry.npmmirror.com"
+    [string]$Registry = "https://registry.npmjs.org/"
 )
 
 $ErrorActionPreference = "Stop"
@@ -53,20 +53,6 @@ function Fail($msg) {
 function Invoke-Checked($what, [scriptblock]$block) {
     & $block
     if ($LASTEXITCODE -ne 0) { Fail "$what exited $LASTEXITCODE" }
-}
-
-# npm writes warnings to stderr; with $ErrorActionPreference Stop that becomes a terminating error.
-function Invoke-Npm {
-    param([scriptblock]$Block)
-    $prevEap = $ErrorActionPreference
-    $ErrorActionPreference = "Continue"
-    try {
-        & $Block
-        return $LASTEXITCODE
-    }
-    finally {
-        $ErrorActionPreference = $prevEap
-    }
 }
 
 . (Join-Path $scriptDir "lib\stop-agent-daemon.ps1")
@@ -322,12 +308,8 @@ Push-Location $DevRoot
 try {
     if (-not $SkipInstall) {
         Step "npm ci (win32 dependencies, registry $Registry)"
-        $ciExit = Invoke-Npm { npm ci --no-audit --no-fund --registry $Registry 2>&1 | Out-Host }
-        if ($ciExit -ne 0) {
-            Write-Host "  npm ci failed (exit $ciExit); retrying npm install to repair lockfile..." -ForegroundColor DarkYellow
-            $installExit = Invoke-Npm { npm install --no-audit --no-fund --registry $Registry 2>&1 | Out-Host }
-            if ($installExit -ne 0) { Fail "npm install exited $installExit" }
-        }
+        & npm.cmd ci --no-audit --no-fund --prefer-offline --registry $Registry
+        if ($LASTEXITCODE -ne 0) { Fail "npm ci exited $LASTEXITCODE (registry $Registry)" }
     }
     elseif (-not (Test-Path (Join-Path $DevRoot "node_modules"))) {
         Fail "-SkipInstall but $DevRoot\node_modules missing; run without -SkipInstall once"

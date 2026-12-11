@@ -4,6 +4,7 @@
 # Prerequisite (once): npm run vscode:dist → vendor/VSCode-win32-x64
 # Usage: npm run build:win
 #        npm run build:win -- -SkipInstall   (faster re-sync when node_modules exists)
+#        npm run build:win -- -Registry <url> (override the npm registry)
 #        npm run build:win -- -NoAutoRestart (main-process edits rebuild only; app keeps running)
 #        npm run build:win -- -WithPet       (also rebuild laji-pet frozen exe into <DevRoot>\dsh-pet;
 #                                             ~2-3 min extra, stops a running pet first)
@@ -16,7 +17,8 @@ param(
     # run in flight is not killed by the app's own restart.
     [switch]$NoAutoRestart,
     # Also build the laji-pet frozen pack (delegates to scripts/build-pet.ps1) before starting dev.
-    [switch]$WithPet
+    [switch]$WithPet,
+    [string]$Registry
 )
 
 $ErrorActionPreference = "Stop"
@@ -81,11 +83,8 @@ if ($WithPet) {
     if (-not $?) { Fail "build-pet.ps1 failed" }
 }
 
-$repoRootForDev = Split-Path -Parent (Split-Path -Parent $desktopDir)
-$dev = Join-Path $repoRootForDev "scripts\dev-windows.ps1"
-if ($SkipInstall) {
-    & $dev -SkipCross -SkipInstall -NoAutoRestart:$NoAutoRestart
-} else {
-    & $dev -SkipCross -NoAutoRestart:$NoAutoRestart
-}
+$dev = Join-Path $repoRoot "scripts\dev-windows.ps1"
+$devParams = @{ SkipCross = $true; SkipInstall = $SkipInstall; NoAutoRestart = $NoAutoRestart }
+if ($PSBoundParameters.ContainsKey("Registry")) { $devParams.Registry = $Registry }
+& $dev @devParams
 if ($LASTEXITCODE -ne 0) { Fail "dev-windows.ps1 exited $LASTEXITCODE" }
