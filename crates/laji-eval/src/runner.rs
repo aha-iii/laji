@@ -559,6 +559,7 @@ async fn run_task_inner(fixture: &Fixture, opts: &RunOptions) -> EvalResult<RunR
             sandbox_policy: laji_core::SandboxPolicy::Unspecified,
             memory_policy: laji_core::MemoryMode::Inherit,
             parent_run_id: None,
+            fork_from_run_id: None,
             preset: None,
             mcp_servers: Vec::new(),
             run_mode: 1,

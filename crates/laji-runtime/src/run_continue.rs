@@ -46,6 +46,7 @@ mod tests {
             budget: RunBudget::default(),
             model: ModelConfig::direct("openai_compatible", "test", ""),
             parent_run_id: None,
+            fork_from_run_id: None,
             approval_mode: ApprovalMode::Auto,
             kind: RunKind::Root,
             todos: vec![],

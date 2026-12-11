@@ -49,6 +49,11 @@ enum PolicyConfig {
     static let envKey = "LAJI_CU_DISTURB"
     /// 徽标只允许画在任务虚拟屏内（主屏永不绘制）；默认开。
     static let defaultBadgeOnTaskDisplay = true
+    /// 人接管暂停：默认关——人和 agent 各干各的，不互相打断。
+    /// 想要「人一动就暂停」的老行为，文件里写 `"pause_on_human": true`，
+    /// 或环境变量 `LAJI_CU_PAUSE_ON_HUMAN=1`。
+    static let pauseEnvKey = "LAJI_CU_PAUSE_ON_HUMAN"
+    static let defaultPauseOnHuman = false
 
     static func defaultURL() -> URL {
         let home = FileManager.default.homeDirectoryForCurrentUser
@@ -61,6 +66,8 @@ enum PolicyConfig {
         let levelInvalid: Bool
         /// 徽标开关；文件缺字段时取默认 true。
         let badgeOnTaskDisplay: Bool
+        /// 人接管暂停；文件缺字段时取默认 false（不暂停）。
+        let pauseOnHuman: Bool
         /// app 审批白名单：key=bundle 或 app 名，value=always/denied；once 不落盘。
         let approvals: [String: String]
     }
@@ -70,7 +77,8 @@ enum PolicyConfig {
         guard let data = try? Data(contentsOf: url),
               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             return FileRow(level: nil, levelRaw: nil, levelInvalid: false,
-                           badgeOnTaskDisplay: defaultBadgeOnTaskDisplay, approvals: [:])
+                           badgeOnTaskDisplay: defaultBadgeOnTaskDisplay,
+                           pauseOnHuman: defaultPauseOnHuman, approvals: [:])
         }
         let raw = json["disturb"] as? String
         let level = DisturbLevel(loose: raw)
@@ -79,19 +87,25 @@ enum PolicyConfig {
         else if let n = json["badge_on_task_display"] as? Int { badge = n != 0 }
         else { badge = defaultBadgeOnTaskDisplay }
         let approvals = (json["approvals"] as? [String: String]) ?? [:]
+        let pause: Bool
+        if let b = json["pause_on_human"] as? Bool { pause = b }
+        else if let n = json["pause_on_human"] as? Int { pause = n != 0 }
+        else { pause = defaultPauseOnHuman }
         return FileRow(level: level, levelRaw: raw,
                         levelInvalid: raw != nil && level == nil,
-                        badgeOnTaskDisplay: badge, approvals: approvals)
+                        badgeOnTaskDisplay: badge, pauseOnHuman: pause, approvals: approvals)
     }
 
     /// 原子落盘：先写临时文件再 rename，避免半截 JSON。
     static func write(level: DisturbLevel, badgeOnTaskDisplay: Bool,
+                      pauseOnHuman: Bool = PolicyConfig.defaultPauseOnHuman,
                       approvals: [String: String] = [:], at url: URL) {
         let dir = url.deletingLastPathComponent()
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         var row: [String: Any] = [
             "disturb": level.rawValue,
             "badge_on_task_display": badgeOnTaskDisplay,
+            "pause_on_human": pauseOnHuman,
             "updatedAt": TaskState.iso(Date()),
         ]
         if !approvals.isEmpty { row["approvals"] = approvals }
@@ -120,6 +134,7 @@ final class FocusPolicy {
     private let lock = NSLock()
     private var _level: DisturbLevel = .fallback
     private var _badgeOnTaskDisplay = PolicyConfig.defaultBadgeOnTaskDisplay
+    private var _pauseOnHuman = PolicyConfig.defaultPauseOnHuman
     private var _approvals: [String: ApprovalDecision] = [:]
     private let configURL: URL
     private let envProvider: () -> String?
@@ -132,6 +147,17 @@ final class FocusPolicy {
         self.configURL = configURL
         self.envProvider = env
         reload()
+    }
+
+    /// 宽松解析布尔：1/true/on/yes 与 0/false/off/no；其他返回 nil 由调用方回落。
+    static func parseBool(_ raw: String?) -> Bool? {
+        guard let s = raw?.lowercased().trimmingCharacters(in: .whitespacesAndNewlines),
+              !s.isEmpty else { return nil }
+        switch s {
+        case "1", "true", "on", "yes", "y": return true
+        case "0", "false", "off", "no", "n": return false
+        default: return nil
+        }
     }
 
     // MARK: 门控属性（契约 2.4）
@@ -153,6 +179,13 @@ final class FocusPolicy {
     var badgeOnTaskDisplay: Bool {
         lock.lock(); defer { lock.unlock() }
         return _badgeOnTaskDisplay
+    }
+
+    /// 人接管暂停开关：默认 false（人操作不打断 agent，write 不会被拦）。
+    /// true 时恢复旧行为：人一动鼠标/键盘就 paused，write 回 user_took_over。
+    var pauseOnHuman: Bool {
+        lock.lock(); defer { lock.unlock() }
+        return _pauseOnHuman
     }
 
     // MARK: app 审批白名单
@@ -178,9 +211,9 @@ final class FocusPolicy {
         case .once: _approvals.removeValue(forKey: key)
         }
         let snapshot = approvalsSnapshot()
-        let level = _level, badge = _badgeOnTaskDisplay
+        let level = _level, badge = _badgeOnTaskDisplay, pause = _pauseOnHuman
         lock.unlock()
-        PolicyConfig.write(level: level, badgeOnTaskDisplay: badge,
+        PolicyConfig.write(level: level, badgeOnTaskDisplay: badge, pauseOnHuman: pause,
                            approvals: snapshot, at: configURL)
     }
 
@@ -189,9 +222,9 @@ final class FocusPolicy {
         lock.lock()
         _approvals.removeValue(forKey: key)
         let snapshot = approvalsSnapshot()
-        let level = _level, badge = _badgeOnTaskDisplay
+        let level = _level, badge = _badgeOnTaskDisplay, pause = _pauseOnHuman
         lock.unlock()
-        PolicyConfig.write(level: level, badgeOnTaskDisplay: badge,
+        PolicyConfig.write(level: level, badgeOnTaskDisplay: badge, pauseOnHuman: pause,
                            approvals: snapshot, at: configURL)
     }
 
@@ -231,9 +264,14 @@ final class FocusPolicy {
         else if file.levelInvalid { invalid = true }
         else { invalid = false }
 
+        // 环境变量优先于文件；两者都没给就走默认（false，不暂停）。
+        let envPause = Self.parseBool(ProcessInfo.processInfo.environment[PolicyConfig.pauseEnvKey])
+        let resolvedPause = envPause ?? file.pauseOnHuman
+
         lock.lock()
         _level = resolved
         _badgeOnTaskDisplay = file.badgeOnTaskDisplay
+        _pauseOnHuman = resolvedPause
         _approvals = file.approvals.compactMapValues { ApprovalDecision(rawValue: $0) }
         lock.unlock()
 
@@ -244,11 +282,12 @@ final class FocusPolicy {
             "envRaw": envRaw ?? NSNull(),
             "invalid": invalid,
             "badgeOnTaskDisplay": file.badgeOnTaskDisplay,
+            "pauseOnHuman": resolvedPause,
             "configURL": configURL.path,
         ]
-        NSLog("[policy] reload resolved=%@ source=%@ invalid=%@ badge=%@",
+        NSLog("[policy] reload resolved=%@ source=%@ invalid=%@ badge=%@ pauseOnHuman=%@",
               resolved.rawValue, source, invalid ? "true" : "false",
-              file.badgeOnTaskDisplay ? "on" : "off")
+              file.badgeOnTaskDisplay ? "on" : "off", resolvedPause ? "on" : "off")
         notify(resolved)
         return lastDiagnostics
     }
@@ -258,9 +297,9 @@ final class FocusPolicy {
     func setLevel(_ newValue: DisturbLevel, persist: Bool = true) {
         lock.lock()
         _level = newValue
-        let badge = _badgeOnTaskDisplay
+        let badge = _badgeOnTaskDisplay, pause = _pauseOnHuman
         lock.unlock()
-        if persist { PolicyConfig.write(level: newValue, badgeOnTaskDisplay: badge, at: configURL) }
+        if persist { PolicyConfig.write(level: newValue, badgeOnTaskDisplay: badge, pauseOnHuman: pause, at: configURL) }
         // 同步刷新诊断：status / policy status 读到的来源与当前内存档位一致。
         lastDiagnostics = [
             "resolved": newValue.rawValue,
@@ -279,11 +318,28 @@ final class FocusPolicy {
     func setBadgeOnTaskDisplay(_ on: Bool, persist: Bool = true) {
         lock.lock()
         _badgeOnTaskDisplay = on
-        let level = _level
+        let level = _level, pause = _pauseOnHuman
         lock.unlock()
-        if persist { PolicyConfig.write(level: level, badgeOnTaskDisplay: on, at: configURL) }
+        if persist { PolicyConfig.write(level: level, badgeOnTaskDisplay: on, pauseOnHuman: pause, at: configURL) }
         NSLog("[policy] setBadgeOnTaskDisplay=%@ persist=%@", on ? "on" : "off", persist ? "true" : "false")
         notify(level)
+    }
+
+    /// 切换「人接管暂停」：false（默认）时人操作不拦，true 时人一动就 paused。
+    /// 环境变量给了值就以环境变量为准，不回写文件（否则会把临时覆盖写死）。
+    func setPauseOnHuman(_ on: Bool, persist: Bool = true) {
+        lock.lock()
+        _pauseOnHuman = on
+        let level = _level, badge = _badgeOnTaskDisplay
+        let approvals = approvalsSnapshot()
+        lock.unlock()
+        let envPinned = Self.parseBool(ProcessInfo.processInfo.environment[PolicyConfig.pauseEnvKey]) != nil
+        if persist && !envPinned {
+            PolicyConfig.write(level: level, badgeOnTaskDisplay: badge, pauseOnHuman: on,
+                               approvals: approvals, at: configURL)
+        }
+        NSLog("[policy] setPauseOnHuman=%@ persist=%@ envPinned=%@",
+              on ? "on" : "off", persist ? "true" : "false", envPinned ? "true" : "false")
     }
 
     // MARK: 观察者

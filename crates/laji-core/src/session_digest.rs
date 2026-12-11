@@ -623,6 +623,7 @@ mod tests {
             budget: RunBudget::default(),
             model: ModelConfig::direct("openai_compatible", "test", ""),
             parent_run_id: parent.map(str::to_string),
+            fork_from_run_id: None,
             approval_mode: ApprovalMode::Auto,
             sandbox_policy: crate::SandboxPolicy::Unspecified,
             kind: RunKind::Root,

@@ -878,6 +878,8 @@ final class MonitorDock: NSObject {
     private var panicHandler: EventHandlerRef?
 
     private var expanded = true
+    /// 空坞正常不显示；菜单「打开监视器坞」这类显式来意才放行一次，收一次即复位。
+    private var forceIdleShow = false
     private var selectedID: String?
     private var modalID: String?
     private var takeoverID: String?
@@ -1468,6 +1470,7 @@ final class MonitorDock: NSObject {
     private func refreshOnMain() {
         let all = TaskRegistry.shared.snapshot().sorted { $0.code < $1.code }
         snapshotCache = all
+        if !all.isEmpty { forceIdleShow = false }
         guard FocusPolicy.shared.canShowDock else {
             stripPanel?.orderOut(nil); miniPanel?.orderOut(nil)
             return
@@ -1503,14 +1506,18 @@ final class MonitorDock: NSObject {
             return
         }
         let hidden = modalID != nil || takeoverID != nil
-        stripPanel?.hideState = hidden || !expanded
-        miniPanel?.hideState = hidden || expanded
+        // 任务清空后不该在屏幕上留一块空坞：没人接手它就自己收走，下次有任务再出来。
+        let idle = snapshotCache.isEmpty && !forceIdleShow
+        stripPanel?.hideState = hidden || idle || !expanded
+        miniPanel?.hideState = hidden || idle || expanded
         scrimPanel?.hideState = modalID == nil && takeoverID == nil
         modalPanel?.hideState = modalID == nil
         takePanel?.hideState = takeoverID == nil
         if hidden {
             if modalID != nil { scrimPanel?.orderFront(nil); modalPanel?.orderFront(nil) }
             if takeoverID != nil { scrimPanel?.orderFront(nil); takePanel?.orderFront(nil) }
+        } else if idle {
+            stripPanel?.orderOut(nil); miniPanel?.orderOut(nil)
         } else if expanded {
             stripPanel?.orderFront(nil)
         } else {
@@ -2481,8 +2488,12 @@ final class MonitorDock: NSObject {
     func fold() { DispatchQueue.main.async { self.applyExpanded(false) } }
     func unfold() { DispatchQueue.main.async { self.applyExpanded(true) } }
 
+    /// 空态下的显式打开（菜单入口）：放行一次空坞，有任务或用户收起后复位。
+    func openIdle() { DispatchQueue.main.async { self.forceIdleShow = true; self.applyExpanded(true) } }
+
     private func applyExpanded(_ value: Bool) {
         expanded = value
+        if !value { forceIdleShow = false }
         refreshOnMain()
     }
 
@@ -2814,6 +2825,10 @@ final class MonitorMenu: NSObject {
         let openItem = NSMenuItem(title: "打开监视器坞", action: #selector(openDock), keyEquivalent: "")
         openItem.target = self
         menu.addItem(openItem)
+        let pauseItem = NSMenuItem(title: "人操作时暂停", action: #selector(togglePauseOnHuman), keyEquivalent: "")
+        pauseItem.target = self
+        pauseItem.state = FocusPolicy.shared.pauseOnHuman ? .on : .off
+        menu.addItem(pauseItem)
         menu.addItem(.separator())
 
         if snapshotCache.isEmpty {
@@ -2832,7 +2847,12 @@ final class MonitorMenu: NSObject {
         item.menu = menu
     }
 
-    @objc private func openDock() { MonitorDock.shared.refresh() }
+    @objc private func openDock() { MonitorDock.shared.openIdle() }
+
+    @objc private func togglePauseOnHuman() {
+        FocusPolicy.shared.setPauseOnHuman(!FocusPolicy.shared.pauseOnHuman)
+        rebuild()
+    }
 
     @objc private func openTask(_ sender: NSMenuItem) {
         guard sender.tag >= 0, sender.tag < snapshotCache.count else { return }
@@ -2946,7 +2966,7 @@ func opMonitor(_ args: [String: Any]) throws -> Any {
         MonitorDock.shared.fold()
         return ["folded": true]
     case "unfold":
-        MonitorDock.shared.unfold()
+        MonitorDock.shared.openIdle()
         return ["folded": false]
     case "status":
         return MonitorDock.shared.statusSnapshot()

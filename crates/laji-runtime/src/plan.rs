@@ -400,6 +400,7 @@ mod tests {
             budget: RunBudget::default(),
             model: ModelConfig::direct("mock", "mock", "http://127.0.0.1"),
             parent_run_id: None,
+            fork_from_run_id: None,
             approval_mode: ApprovalMode::Auto,
             kind: RunKind::Root,
             todos: Vec::new(),

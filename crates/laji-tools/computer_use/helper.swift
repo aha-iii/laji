@@ -559,6 +559,7 @@ func opStatus() -> [String: Any] {
         "os": "\(os.majorVersion).\(os.minorVersion).\(os.patchVersion)",
         "snapshots": snapshotOrder,
         "paused": InputGate.shared.isPaused,
+        "pause_on_human": FocusPolicy.shared.pauseOnHuman,
         "human_idle_ms": InputGate.shared.humanIdleMs as Any? ?? NSNull(),
         "input_tap": InputGate.shared.tapInstalled,
         "policy": [
@@ -1172,6 +1173,12 @@ final class InputGate {
     }
 
     func noteHuman() {
+        // 默认不接管（pause_on_human=false）：人和 agent 各干各的，只记一下手时间，
+        // 模型可以据此判断该不该等；不置 paused、不拦 write。
+        guard FocusPolicy.shared.pauseOnHuman else {
+            lock.lock(); lastHuman = Date(); lock.unlock()
+            return
+        }
         lock.lock()
         let now = Date()
         lastHuman = now
@@ -1211,6 +1218,11 @@ final class InputGate {
     }
 
     private func tickIdle() {
+        // 开关被关掉（菜单 / 配置改成 false）后不该再挂着暂停，立刻放行。
+        if !FocusPolicy.shared.pauseOnHuman {
+            if isPaused { resumeFromUser() }
+            return
+        }
         lock.lock()
         let paused = pausedAt
         let last = lastHuman ?? paused

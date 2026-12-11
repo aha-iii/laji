@@ -453,6 +453,7 @@ impl LoopSubagentService {
                 sandbox_policy: self.parent.sandbox_policy,
                 memory_policy: self.parent.memory_policy,
                 parent_run_id: Some(self.parent.run_id.clone()),
+                fork_from_run_id: None,
                 history,
                 kind: RunKind::Subagent,
                 depth,

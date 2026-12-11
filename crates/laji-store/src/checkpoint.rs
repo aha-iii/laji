@@ -222,6 +222,7 @@ mod tests {
                 budget: RunBudget::default(),
                 model: ModelConfig::direct("x", "y", ""),
                 parent_run_id: None,
+                fork_from_run_id: None,
                 approval_mode: ApprovalMode::Ask,
                 kind: laji_core::RunKind::Root,
                 todos: Vec::new(),

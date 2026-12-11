@@ -142,6 +142,15 @@ user_took_over：你正在操作这台电脑，laji-cu 已暂停，这一次没�
 要硬推就 `write ...,"force":true`。`{"op":"resume"}` 或点 UI 都能清掉暂停；`status` 里有
 `paused` / `human_idle_ms` / `input_tap` 三个字段，模型据此决定是等还是问。
 
+**开关（2026-12 加）**：抢占保护默认**关**——人和 agent 各干各的，你动鼠标不会打断 agent 的
+`write`。要恢复「人一动就暂停」的老行为，三处任选其一：
+
+- `~/.laji/cu.json` 写 `"pause_on_human": true`；
+- 环境变量 `LAJI_CU_PAUSE_ON_HUMAN=1`（优先级高于文件）；
+- 菜单栏 Laji 监视器 → 勾「人操作时暂停」（即时生效并落盘）。
+
+当前值看 `status.pause_on_human`。开关开着时人停手 4 秒自动恢复；改回关会让已经挂着的暂停立刻解除。
+
 **3. 指示器（`Indicator`）**
 `NSApplication` 以 `.accessory` 起（菜单栏常驻，不进 Dock），`NSStatusItem` 显示 `Laji` /
 `Laji 已暂停`；`NSPanel`（`.borderless` + `.nonactivatingPanel` + `level = .statusBar`，

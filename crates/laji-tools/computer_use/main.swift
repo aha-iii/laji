@@ -117,9 +117,20 @@ func runSelfTest(_ suite: String) -> Int32 {
         p5.setLevel(.none, persist: false)
         let badgeBlockedInNone = !p5.canShowBadge
 
-        emit(["self_test": "policy", "rounds": [r1, r2, r3, r4, r5],
+        // 轮 6：人接管暂停开关落盘往返（默认关 → 打开 → 再关）。
+        p5.setPauseOnHuman(true)
+        let p6 = FocusPolicy(configURL: url, env: { nil })
+        let r6 = p6.reload()
+        p6.setPauseOnHuman(false)
+        let p7 = FocusPolicy(configURL: url, env: { nil })
+        let r7 = p7.reload()
+
+        emit(["self_test": "policy", "rounds": [r1, r2, r3, r4, r5, r6, r7],
               "badge_check": ["persisted_off": !(r5["badgeOnTaskDisplay"] as? Bool ?? true),
-                              "none_blocks_badge": badgeBlockedInNone]])
+                              "none_blocks_badge": badgeBlockedInNone],
+              "pause_check": ["default_off": !(r1["pauseOnHuman"] as? Bool ?? true),
+                              "persisted_on": (r6["pauseOnHuman"] as? Bool ?? false),
+                              "back_to_off": !(r7["pauseOnHuman"] as? Bool ?? true)]])
         return 0
 
     case "cpu":

@@ -314,9 +314,14 @@ pub fn resolve_in_workspace(workspace: &Path, user_path: &str) -> AgentResult<Pa
 /// **写 / 编辑 / patchset 一律不适用** —— 那些仍然只认工作区。
 fn extra_read_roots(workspace: &Path) -> Vec<PathBuf> {
     let mut roots = Vec::new();
-    let skills = crate::config::config_dir().join(crate::user_rules::LAJI_SKILLS_DIR);
-    if simplify_verbatim(skills.clone()) != simplify_verbatim(workspace.to_path_buf()) {
-        roots.push(skills);
+    let ws_verbatim = simplify_verbatim(workspace.to_path_buf());
+    for candidate in [
+        crate::config::config_dir().join(crate::user_rules::LAJI_SKILLS_DIR),
+        crate::config::config_dir().join(crate::user_rules::LAJI_BUILTIN_SKILLS_DIR),
+    ] {
+        if simplify_verbatim(candidate.clone()) != ws_verbatim && !roots.contains(&candidate) {
+            roots.push(candidate);
+        }
     }
     for root in declared_read_roots(workspace) {
         if !roots.contains(&root) {
