@@ -20,26 +20,51 @@ pub struct SkillEntry {
 pub enum SkillScope {
     Workspace,
     Global,
+    Builtin,
 }
 
 /// 收集所有生效技能（已过滤 disabled）。
 ///
-/// 来源两处：工作区 `<ws>/.laji/skills` 与全局 `<config_dir>/skills`（桌面端
-/// `globalSkillsDir()`）。同名技能以工作区为准，全局副本被丢弃。
+/// 来源三处：工作区 `<ws>/.laji/skills`、全局 `<config_dir>/skills` 与客户端内置隐藏
+/// `<config_dir>/builtin-skills`。同名技能优先级：`Workspace > Global > Builtin`。
 pub fn discover_skills(workspace: &Path) -> Vec<SkillEntry> {
-    discover_skills_in(workspace, Some(&laji_core::global_laji_skills_dir()))
+    let builtin_dir = laji_core::builtin_laji_skills_dir();
+    let builtin = crate::builtin_skills::sync_builtin_skills(&builtin_dir).then_some(builtin_dir);
+    discover_skills_with_builtin_in(
+        workspace,
+        Some(&laji_core::global_laji_skills_dir()),
+        builtin.as_deref(),
+    )
 }
 
+#[cfg(test)]
 fn discover_skills_in(workspace: &Path, global_dir: Option<&Path>) -> Vec<SkillEntry> {
+    discover_skills_with_builtin_in(workspace, global_dir, None)
+}
+
+fn discover_skills_with_builtin_in(
+    workspace: &Path,
+    global_dir: Option<&Path>,
+    builtin_dir: Option<&Path>,
+) -> Vec<SkillEntry> {
     let overrides = load_registry_overrides();
     let mut out = Vec::new();
     let ws_dir = laji_core::workspace_laji_skills_dir(workspace);
     out.extend(scan_skills_dir(&ws_dir, SkillScope::Workspace, &overrides));
+    let mut seen: std::collections::HashSet<String> =
+        out.iter().map(|e| e.name.clone()).collect();
     if let Some(gdir) = global_dir {
         if gdir != ws_dir.as_path() {
-            let mut seen: std::collections::HashSet<String> =
-                out.iter().map(|e| e.name.clone()).collect();
             for entry in scan_skills_dir(gdir, SkillScope::Global, &overrides) {
+                if seen.insert(entry.name.clone()) {
+                    out.push(entry);
+                }
+            }
+        }
+    }
+    if let Some(bdir) = builtin_dir {
+        if bdir != ws_dir.as_path() && global_dir != Some(bdir) {
+            for entry in scan_skills_dir(bdir, SkillScope::Builtin, &overrides) {
                 if seen.insert(entry.name.clone()) {
                     out.push(entry);
                 }
@@ -50,6 +75,21 @@ fn discover_skills_in(workspace: &Path, global_dir: Option<&Path>) -> Vec<SkillE
     out
 }
 
+/// 仅格式化客户端内置隐藏技能（用于 Lazy 模式下不注入用户可插拔技能时兜底注入）。
+pub fn load_builtin_skills_catalog(max_chars: usize) -> Option<String> {
+    let builtin_dir = laji_core::builtin_laji_skills_dir();
+    if !crate::builtin_skills::sync_builtin_skills(&builtin_dir) {
+        return None;
+    }
+    let overrides = load_registry_overrides();
+    let mut entries = scan_skills_dir(&builtin_dir, SkillScope::Builtin, &overrides);
+    if entries.is_empty() {
+        return None;
+    }
+    entries.sort_by(|a, b| a.name.cmp(&b.name));
+    format_skills_catalog(entries, Vec::new(), max_chars)
+}
+
 /// 格式化为 system prompt 的 `# Available skills` 段；无技能返回 None。
 pub fn load_skills_catalog(
     workspace: &Path,
@@ -57,18 +97,40 @@ pub fn load_skills_catalog(
     preset: Option<&laji_core::ResolvedPreset>,
     active_skills: Option<&[String]>,
 ) -> Option<String> {
-    load_skills_catalog_in(
+    let builtin_dir = laji_core::builtin_laji_skills_dir();
+    let builtin = crate::builtin_skills::sync_builtin_skills(&builtin_dir).then_some(builtin_dir);
+    load_skills_catalog_with_builtin_in(
         workspace,
         Some(&laji_core::global_laji_skills_dir()),
+        builtin.as_deref(),
         max_chars,
         preset,
         active_skills,
     )
 }
 
+#[cfg(test)]
 fn load_skills_catalog_in(
     workspace: &Path,
     global_dir: Option<&Path>,
+    max_chars: usize,
+    preset: Option<&laji_core::ResolvedPreset>,
+    active_skills: Option<&[String]>,
+) -> Option<String> {
+    load_skills_catalog_with_builtin_in(
+        workspace,
+        global_dir,
+        None,
+        max_chars,
+        preset,
+        active_skills,
+    )
+}
+
+fn load_skills_catalog_with_builtin_in(
+    workspace: &Path,
+    global_dir: Option<&Path>,
+    builtin_dir: Option<&Path>,
     max_chars: usize,
     preset: Option<&laji_core::ResolvedPreset>,
     active_skills: Option<&[String]>,
@@ -77,7 +139,7 @@ fn load_skills_catalog_in(
         .filter(|names| !names.is_empty())
         .map(<[String]>::to_vec)
         .unwrap_or_default();
-    let discovered = discover_skills_in(workspace, global_dir);
+    let discovered = discover_skills_with_builtin_in(workspace, global_dir, builtin_dir);
     // 被点名但本次发现里根本没有（工作区没装、全局目录也没有）：在 prompt 里说明，
     // 否则用户的勾选会静默消失。门控（preset / 专家名单）不在此列 —— 它们照旧过滤。
     let missing: Vec<String> = explicit
@@ -90,8 +152,20 @@ fn load_skills_catalog_in(
         entries.retain(|e| p.skill_allowed(&e.name));
     }
     if !explicit.is_empty() {
-        entries.retain(|e| explicit.iter().any(|n| n == &e.name));
+        // 客户端内置技能不受「手动挂载筛选」误伤，始终保留。
+        entries.retain(|e| e.scope == SkillScope::Builtin || explicit.iter().any(|n| n == &e.name));
     }
+    if entries.is_empty() && missing.is_empty() {
+        return None;
+    }
+    format_skills_catalog(entries, missing, max_chars)
+}
+
+fn format_skills_catalog(
+    entries: Vec<SkillEntry>,
+    missing: Vec<String>,
+    max_chars: usize,
+) -> Option<String> {
     if entries.is_empty() && missing.is_empty() {
         return None;
     }
@@ -133,6 +207,7 @@ fn scope_label(scope: SkillScope) -> &'static str {
     match scope {
         SkillScope::Workspace => "workspace",
         SkillScope::Global => "global",
+        SkillScope::Builtin => "builtin",
     }
 }
 
@@ -187,6 +262,7 @@ fn scope_key(scope: SkillScope) -> &'static str {
     match scope {
         SkillScope::Workspace => "workspace",
         SkillScope::Global => "global",
+        SkillScope::Builtin => "builtin",
     }
 }
 
@@ -384,5 +460,44 @@ mod tests {
     fn empty_catalog_is_none_without_selection() {
         let ws = tempfile::tempdir().unwrap();
         assert!(load_skills_catalog_in(ws.path(), None, 4000, None, None).is_none());
+    }
+
+    #[test]
+    fn builtin_skills_sync_and_shadowing() {
+        let ws = tempfile::tempdir().unwrap();
+        let builtin = tempfile::tempdir().unwrap();
+        assert!(crate::builtin_skills::sync_builtin_skills(builtin.path()));
+
+        let entries = discover_skills_with_builtin_in(ws.path(), None, Some(builtin.path()));
+        assert!(entries.iter().any(|e| e.name == "generative-ui" && e.scope == SkillScope::Builtin));
+        assert!(entries.iter().any(|e| e.name == "architecture-visual" && e.scope == SkillScope::Builtin));
+        assert!(entries.iter().any(|e| e.name == "grill-me" && e.scope == SkillScope::Builtin));
+
+        // 同名工作区技能覆盖内置技能
+        let ws_override = ws.path().join(".laji/skills/generative-ui");
+        std::fs::create_dir_all(&ws_override).unwrap();
+        std::fs::write(
+            ws_override.join("SKILL.md"),
+            "---\nname: generative-ui\ndescription: custom ws override\n---\n",
+        )
+        .unwrap();
+        let shadowed = discover_skills_with_builtin_in(ws.path(), None, Some(builtin.path()));
+        let gen_ui = shadowed.iter().find(|e| e.name == "generative-ui").unwrap();
+        assert_eq!(gen_ui.scope, SkillScope::Workspace);
+        assert_eq!(gen_ui.description, "custom ws override");
+
+        // 显式选择其他技能时，内置技能依然保留
+        let selected = vec!["other-skill".to_string()];
+        let catalog = load_skills_catalog_with_builtin_in(
+            ws.path(),
+            None,
+            Some(builtin.path()),
+            8000,
+            None,
+            Some(&selected),
+        )
+        .unwrap();
+        assert!(catalog.contains("architecture-visual"));
+        assert!(catalog.contains("(builtin)"));
     }
 }

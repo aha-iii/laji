@@ -186,9 +186,10 @@ pub use transport::{
     ListenMode, Transport,
 };
 pub use user_rules::{
-    global_laji_skills_dir, global_user_rules_default_file, global_user_rules_dir,
-    workspace_laji_skills_dir, workspace_user_rules_default_file, workspace_user_rules_dir,
-    GLOBAL_USER_RULES_DIR, LAJI_DIR, LAJI_SKILLS_DIR, USER_RULES_DEFAULT_FILE, USER_RULES_DIR,
+    builtin_laji_skills_dir, global_laji_skills_dir, global_user_rules_default_file,
+    global_user_rules_dir, workspace_laji_skills_dir, workspace_user_rules_default_file,
+    workspace_user_rules_dir, GLOBAL_USER_RULES_DIR, LAJI_BUILTIN_SKILLS_DIR, LAJI_DIR,
+    LAJI_SKILLS_DIR, USER_RULES_DEFAULT_FILE, USER_RULES_DIR,
 };
 pub use workspace::{
     path_escapes_workspace, relative_to_workspace, resolve_in_workspace, resolve_read_path,

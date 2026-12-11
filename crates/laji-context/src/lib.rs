@@ -26,6 +26,7 @@
 pub mod attachments;
 pub mod breakdown;
 pub mod budget;
+mod builtin_skills;
 mod chat_surface;
 pub mod context_ref;
 pub mod diagnostics;
@@ -436,8 +437,7 @@ pub fn build_prompt_envelope(
     let inject_skills = opts.injection_mode != ContextInjectionMode::Lazy
         || expert_forces_skills
         || user_selected_skills;
-    if inject_skills
-        && !companion
+    if !companion
         && !matches!(
             opts.expert_skill_filter,
             laji_expert::ExpertSkillFilter::DenyAll
@@ -445,24 +445,28 @@ pub fn build_prompt_envelope(
     {
         let cap = alloc.grant(budget.rules_chars / 4);
         if cap > 0 {
-            let active_skills: Option<Vec<String>> = match &opts.expert_skill_filter {
-                laji_expert::ExpertSkillFilter::Allowlist(ids) => Some(ids.clone()),
-                laji_expert::ExpertSkillFilter::Inherit => {
-                    if selected_skills.is_empty() {
-                        None
-                    } else {
-                        Some(selected_skills.clone())
+            let catalog = if inject_skills {
+                let active_skills: Option<Vec<String>> = match &opts.expert_skill_filter {
+                    laji_expert::ExpertSkillFilter::Allowlist(ids) => Some(ids.clone()),
+                    laji_expert::ExpertSkillFilter::Inherit => {
+                        if selected_skills.is_empty() {
+                            None
+                        } else {
+                            Some(selected_skills.clone())
+                        }
                     }
-                }
-                laji_expert::ExpertSkillFilter::DenyAll => None,
+                    laji_expert::ExpertSkillFilter::DenyAll => None,
+                };
+                skills::load_skills_catalog(
+                    workspace,
+                    cap,
+                    opts.skill_preset.as_ref(),
+                    active_skills.as_deref(),
+                )
+            } else {
+                skills::load_builtin_skills_catalog(cap)
             };
-            let active_skills = active_skills.as_deref();
-            if let Some(skills) = skills::load_skills_catalog(
-                workspace,
-                cap,
-                opts.skill_preset.as_ref(),
-                active_skills,
-            ) {
+            if let Some(skills) = catalog {
                 alloc.charge_str(&skills);
                 static_parts.push(format!("# Available skills\n\n{skills}"));
             }
@@ -1927,7 +1931,10 @@ mod tests {
             &opts,
             "hi",
         );
-        assert!(!system.contains("The following skills are available"));
+        // 工作区未勾选的技能在 Lazy 模式下不注入，但客户端内置隐藏技能始终可用。
+        assert!(!system.contains("demo-skill"));
+        assert!(system.contains("generative-ui"));
+        assert!(system.contains("architecture-visual"));
     }
 
     /// composer 的 `skill:<name>` wire token 必须经归一化变成 skill ref 并注入目录 —— 这是

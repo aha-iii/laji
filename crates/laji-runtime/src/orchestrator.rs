@@ -48,6 +48,7 @@ mod tests {
                         ..ModelConfig::direct("mock", "mock", "")
                     },
                     parent_run_id: parent.map(str::to_string),
+                    fork_from_run_id: None,
                     approval_mode: Default::default(),
                     kind: RunKind::Root,
                     todos: Vec::new(),
