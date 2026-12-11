@@ -232,7 +232,6 @@ function unionSvgBounds(svg: SVGSVGElement): DOMRect | null {
     if (!b) return;
     // Full-canvas backdrop. Drop it so the viewBox can shrink to the drawing.
     if (b.width * b.height > viewArea * 0.72) return;
-    if (b.width > 900 || b.height > 700) return;
     rects.push(b);
   };
   svg.querySelectorAll(MERMAID_CONTENT_SELECTORS).forEach(collect);
@@ -259,6 +258,11 @@ function unionSvgBounds(svg: SVGSVGElement): DOMRect | null {
 /** Mermaid often emits a huge viewBox; crop to content so chat fit does not shrink the graphic. */
 export function tightenMermaidSvgViewBox(svg: SVGSVGElement, padding = 10): boolean {
   try {
+    // Sequence diagrams already compute tight participant/message margins;
+    // cropping via getBBox() can clip wide participant boxes or arrow labels.
+    if (svg.querySelector(".actor, .actor-line")) {
+      return false;
+    }
     const before = readSvgExtent(svg);
     const box = unionSvgBounds(svg);
     if (!box || box.width < 8 || box.height < 8) {
@@ -472,9 +476,11 @@ function MermaidSvg({ svg, layout = "fit-once" }: { svg: string; layout?: Mermai
     if (mountedSvg.current !== svg) {
       host.innerHTML = svg;
       mountedSvg.current = svg;
-      const el = host.querySelector("svg");
-      if (el instanceof SVGSVGElement) {
-        tightenMermaidSvgViewBox(el);
+      if (layout !== "css") {
+        const el = host.querySelector("svg");
+        if (el instanceof SVGSVGElement) {
+          tightenMermaidSvgViewBox(el);
+        }
       }
     }
 

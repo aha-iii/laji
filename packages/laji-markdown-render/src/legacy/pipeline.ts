@@ -3,6 +3,7 @@
 
 import DOMPurify from "dompurify";
 import hljs from "highlight.js/lib/core";
+import katex from "katex";
 
 import { renderDiffFenceHtml } from "./diff-fence-html";
 import bash from "highlight.js/lib/languages/bash";
@@ -21,7 +22,7 @@ import sql from "highlight.js/lib/languages/sql";
 import typescript from "highlight.js/lib/languages/typescript";
 import xml from "highlight.js/lib/languages/xml";
 import yaml from "highlight.js/lib/languages/yaml";
-import { Marked } from "marked";
+import { Lexer, Marked } from "marked";
 
 import { copyIconHtml } from "../copy-icon-html";
 import { enhanceMarkdownFileChips } from "./enhance-markdown-file-chips";
@@ -87,15 +88,118 @@ const PURIFY_OPTIONS = {
     "data-file-line",
     "data-file-end-line",
     "rel",
+    "aria-hidden",
   ],
   ADD_TAGS: ["div"],
   FORBID_TAGS: ["style", "form", "input", "iframe", "video", "object", "embed"],
 };
 
+type AlertKind = "note" | "tip" | "important" | "warning" | "caution";
+
+const ALERT_META: Record<AlertKind, { label: string; icon: string }> = {
+  note: { label: "Note", icon: "ℹ" },
+  tip: { label: "Tip", icon: "💡" },
+  important: { label: "Important", icon: "❗" },
+  warning: { label: "Warning", icon: "⚠" },
+  caution: { label: "Caution", icon: "🛑" },
+};
+
+const RE_ALERT_MARKER = /^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\](?:[ \t]*\r?\n|[ \t]+|$)/i;
+
+function renderMathHtml(expr: string, displayMode: boolean): string {
+  try {
+    return katex.renderToString(expr.trim(), {
+      displayMode,
+      throwOnError: false,
+      output: "html",
+    });
+  } catch {
+    return escapeHtml(expr);
+  }
+}
+
 const marked = new Marked({
   gfm: true,
   breaks: false,
+  extensions: [
+    {
+      name: "mathBlock",
+      level: "block",
+      start(src: string) {
+        const i1 = src.indexOf("$$");
+        const i2 = src.indexOf("\\[");
+        if (i1 === -1) return i2;
+        if (i2 === -1) return i1;
+        return Math.min(i1, i2);
+      },
+      tokenizer(src: string) {
+        const dollar = /^\$\$([\s\S]+?)\$\$(?:\n+|$)/.exec(src);
+        if (dollar) {
+          return { type: "mathBlock", raw: dollar[0], text: dollar[1] ?? "" };
+        }
+        const bracket = /^\\\[([\s\S]+?)\\\](?:\n+|$)/.exec(src);
+        if (bracket) {
+          return { type: "mathBlock", raw: bracket[0], text: bracket[1] ?? "" };
+        }
+        return undefined;
+      },
+      renderer(token) {
+        const expr = typeof token.text === "string" ? token.text : "";
+        return `<div class="md-math-block">${renderMathHtml(expr, true)}</div>\n`;
+      },
+    },
+    {
+      name: "mathInline",
+      level: "inline",
+      start(src: string) {
+        const i1 = src.indexOf("$");
+        const i2 = src.indexOf("\\(");
+        if (i1 === -1) return i2;
+        if (i2 === -1) return i1;
+        return Math.min(i1, i2);
+      },
+      tokenizer(src: string) {
+        const paren = /^\\\((.+?)\\\)/.exec(src);
+        if (paren) {
+          return { type: "mathInline", raw: paren[0], text: paren[1] ?? "" };
+        }
+        // Require non-space right after opening `$` and right before closing `$` so `$100` stays literal.
+        const dollar = /^\$(?!\s)((?:\\\$|[^$\n])+?)(?<!\s)\$(?!\d)/.exec(src);
+        if (dollar) {
+          return { type: "mathInline", raw: dollar[0], text: dollar[1] ?? "" };
+        }
+        return undefined;
+      },
+      renderer(token) {
+        const expr = typeof token.text === "string" ? token.text : "";
+        return `<span class="md-math-inline">${renderMathHtml(expr, false)}</span>`;
+      },
+    },
+  ],
   renderer: {
+    blockquote({ tokens }) {
+      const first = tokens[0];
+      if (first && first.type === "paragraph" && typeof first.raw === "string") {
+        const m = RE_ALERT_MARKER.exec(first.raw.trimStart());
+        if (m) {
+          const kind = m[1].toLowerCase() as AlertKind;
+          const meta = ALERT_META[kind];
+          const strippedFirstRaw = first.raw.trimStart().slice(m[0].length);
+          const restTokens = tokens.slice(1);
+          const firstHtml = strippedFirstRaw.trim()
+            ? `<p>${this.parser.parseInline(Lexer.lexInline(strippedFirstRaw))}</p>\n`
+            : "";
+          const restHtml = restTokens.length > 0 ? this.parser.parse(restTokens) : "";
+          return (
+            `<div class="md-alert md-alert--${kind}" role="note">` +
+            `<div class="md-alert-title"><span class="md-alert-icon" aria-hidden="true">${meta.icon}</span><span>${meta.label}</span></div>` +
+            `<div class="md-alert-body">${firstHtml}${restHtml}</div>` +
+            `</div>\n`
+          );
+        }
+      }
+      return `<blockquote>\n${this.parser.parse(tokens)}</blockquote>\n`;
+    },
     code({ text, lang }) {
       const language = (lang ?? "").trim().split(/\s+/)[0] ?? "";
       const langLower = language.toLowerCase();

@@ -1,3 +1,4 @@
+import { CarouselBlockView } from "../components/CarouselBlockView";
 import { CitationCodeBlockView } from "../components/CitationCodeBlockView";
 import { CodeBlockView } from "../components/CodeBlockView";
 import { FlowBlockView } from "../components/FlowBlockView";
@@ -6,6 +7,7 @@ import { MermaidBlockView } from "../components/MermaidBlockView";
 import { PrototypeBlockView } from "../components/PrototypeBlockView";
 import { VideoBlockView } from "../components/VideoBlockView";
 import { WebPageBlockView } from "../components/WebPageBlockView";
+import { WidgetBlockView } from "../components/WidgetBlockView";
 import { parseCitationLang } from "../parse-citation";
 import { looksLikeArrowPill, looksLikeFlowCompare, looksLikeFlowText, looksLikeTextTree } from "../parse-flow";
 import { shouldTreatFenceAsTable } from "../repair-markdown";
@@ -79,6 +81,34 @@ export const webpageHandler: RichContentHandler = {
   Component: WebPageBlockView,
 } as RichContentHandler;
 
+export const carouselHandler: RichContentHandler = {
+  kind: "carousel",
+  matchCodeBlock: (lang) => lang.trim().toLowerCase() === "carousel",
+  createFromCodeBlock(text, _lang, id) {
+    const slides = text
+      .split(/^[ \t]*<!--\s*slide\s*-->[ \t]*$/gim)
+      .map((s) => s.trim())
+      .filter((s) => s.length > 0);
+    if (slides.length === 0) return null;
+    return { kind: "carousel", id, slides };
+  },
+  Component: CarouselBlockView,
+} as RichContentHandler;
+
+export const widgetHandler: RichContentHandler = {
+  kind: "widget",
+  matchCodeBlock(lang) {
+    const t = lang.trim().toLowerCase();
+    return t === "widget" || t === "html-widget" || t === "generative-ui";
+  },
+  createFromCodeBlock(text, _lang, id) {
+    const html = text.trim();
+    if (!html) return null;
+    return { kind: "widget", id, html };
+  },
+  Component: WidgetBlockView,
+} as RichContentHandler;
+
 export const prototypeHandler: RichContentHandler = {
   kind: "prototype",
   matchCodeBlock: (lang) => lang.trim().toLowerCase() === "prototype",
@@ -128,6 +158,8 @@ export const builtinHandlers: RichContentHandler[] = [
   citationHandler,
   flowHandler,
   mermaidHandler,
+  carouselHandler,
+  widgetHandler,
   prototypeHandler,
   webpageHandler,
   videoHandler,

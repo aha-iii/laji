@@ -1,5 +1,6 @@
 /* @laji/markdown-render — Markdown + rich blocks (answer / interim / thought).
    Depends on host :root tokens (--nv-fg, --nv-border, --nv-mono, --nv-code-bg, …). */
+@import "katex/dist/katex.min.css";
 
 :root {
   --nv-answer-font: var(--laji-font-family, -apple-system, BlinkMacSystemFont, "Segoe WPC", "Segoe UI", system-ui, sans-serif);
@@ -844,6 +845,202 @@
   border-left: 2px solid color-mix(in srgb, var(--nv-muted) 55%, var(--nv-border));
   background: transparent;
   color: var(--nv-fg);
+}
+
+.md .md-alert {
+  --md-alert-accent: var(--nv-accent, #3b82f6);
+  margin: 10px 0 12px;
+  padding: 10px 14px;
+  border-left: 3px solid var(--md-alert-accent);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--md-alert-accent) 8%, transparent);
+}
+
+.md .md-alert--note { --md-alert-accent: #3b82f6; }
+.md .md-alert--tip { --md-alert-accent: #10b981; }
+.md .md-alert--important { --md-alert-accent: #8b5cf6; }
+.md .md-alert--warning { --md-alert-accent: #f59e0b; }
+.md .md-alert--caution { --md-alert-accent: #ef4444; }
+
+.md .md-alert-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--md-alert-accent);
+  margin-bottom: 4px;
+}
+
+.md .md-alert-body > :first-child { margin-top: 0; }
+.md .md-alert-body > :last-child { margin-bottom: 0; }
+
+.md .md-math-block {
+  margin: 10px 0;
+  overflow-x: auto;
+  padding: 4px 0;
+}
+
+.md .md-math-inline .katex {
+  font-size: 1em;
+}
+
+.rc-block.rc-prototype {
+  margin: 10px 0 12px;
+  border: 1px solid var(--nv-border);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--nv-code-bg, transparent) 50%, transparent);
+  overflow: hidden;
+}
+
+.rc-block.rc-prototype .rc-toolbar {
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--nv-border);
+}
+
+.rc-widget-seamless {
+  position: relative;
+  width: 100%;
+  margin: 10px 0 12px;
+}
+
+.rc-widget-floating-tools {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 6px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--nv-border) 75%, transparent);
+  background: color-mix(in srgb, var(--nv-bg) 86%, transparent);
+  backdrop-filter: blur(8px);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 150ms ease;
+}
+
+.rc-widget-seamless:hover .rc-widget-floating-tools,
+.rc-widget-seamless:focus-within .rc-widget-floating-tools {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.rc-prototype-stage {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  background: transparent;
+}
+
+.rc-prototype-stage .rc-prototype-frame {
+  border: none;
+  border-radius: 0;
+  margin: 0;
+  background: transparent;
+}
+
+.rc-prototype-stage--mobile .rc-prototype-frame {
+  width: 390px;
+  max-width: 100%;
+  margin: 10px auto;
+  border: 1px solid var(--nv-border);
+  border-radius: 12px;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 12%);
+}
+
+.rc-prototype-fullscreen-stage {
+  flex: 1;
+  width: 100%;
+  height: 100%;
+  min-height: 75vh;
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+}
+
+.rc-prototype-frame--fullscreen {
+  flex: 1;
+  width: 100%;
+  height: 100%;
+  min-height: 75vh;
+  margin: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+}
+
+.rc-block.rc-carousel {
+  margin: 10px 0 12px;
+  border: 1px solid var(--nv-border);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--nv-code-bg, transparent) 50%, transparent);
+  overflow: hidden;
+  outline: none;
+}
+
+.rc-block.rc-carousel:focus-visible {
+  border-color: var(--nv-accent, #3b82f6);
+}
+
+.rc-carousel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--nv-border);
+  font-size: 12px;
+  color: var(--nv-muted);
+}
+
+.rc-carousel-nav {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.rc-carousel-btn {
+  min-width: 24px;
+  height: 22px;
+  padding: 0 6px;
+  font-size: 14px;
+  line-height: 1;
+}
+
+.rc-carousel-dots {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.rc-carousel-dot {
+  width: 6px;
+  height: 6px;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--nv-muted) 40%, transparent);
+  cursor: pointer;
+  transition: width 120ms ease, background 120ms ease;
+}
+
+.rc-carousel-dot.is-active {
+  width: 16px;
+  background: var(--nv-accent, #3b82f6);
+}
+
+.rc-carousel-body {
+  padding: 12px 14px;
+}
+
+.rc-carousel-body > :first-child {
+  margin-top: 0;
+}
+
+.rc-carousel-body > :last-child {
+  margin-bottom: 0;
 }
 
 /* Legacy bare tables (pre-wrap fallback) inherit card styles via enhance-markdown-tables. */

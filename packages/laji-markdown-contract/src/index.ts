@@ -1,5 +1,6 @@
 export type { MarkdownRendererPort } from "./port";
 export type {
+  CarouselRichBlock,
   CitationRichBlock,
   CodeRichBlock,
   FlowRichBlock,
@@ -20,4 +21,5 @@ export type {
   TextPart,
   VideoRichBlock,
   WebPageRichBlock,
+  WidgetRichBlock,
 } from "./types";

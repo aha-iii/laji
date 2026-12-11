@@ -38,7 +38,7 @@ export interface PauseHarnessTailProps {
    * Stage clipboard / dropped files under `.laji/paste/`; resolved to workspace paths.
    * Same host call the main composer uses. Omitted → the box stays text-only.
    */
-  onPasteAttach?(files: File[]): Promise<string[]>;
+  onPasteAttach?(files: File[], origin?: "paste" | "drop"): Promise<string[]>;
   onPasteAttachError?(message: string): void;
   onOpenAttachment?(path: string): void;
   loadAttachmentPreview?(path: string): Promise<string | null>;
@@ -135,15 +135,17 @@ export function PauseHarnessTail({
   );
 
   const attachTransferFiles = useCallback(
-    async (files: File[]) => {
+    async (files: File[], origin: "paste" | "drop" = "paste") => {
       if (!onPasteAttach || files.length === 0 || followUpLocked) return;
       setAttachBusy(true);
       try {
-        const paths = await onPasteAttach(files);
+        const raw = await onPasteAttach(files, origin);
+        // 失败的那一张是空串占位（宿主侧多张里允许部分失败）。
+        const paths = raw.filter((path) => path !== "");
         if (paths.length === 0) return;
         for (let i = 0; i < files.length; i++) {
           const file = files[i];
-          const path = paths[i];
+          const path = raw[i];
           if (!path || !file?.type.startsWith("image/")) continue;
           releaseBlobPreview(path);
           blobPreviewRef.current.set(path, URL.createObjectURL(file));
@@ -190,7 +192,7 @@ export function PauseHarnessTail({
       const files = dataTransferFiles(e.dataTransfer);
       if (files.length === 0) return;
       e.preventDefault();
-      void attachTransferFiles(files);
+      void attachTransferFiles(files, "drop");
     },
     [attachEnabled, attachTransferFiles],
   );

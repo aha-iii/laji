@@ -1,6 +1,6 @@
 /** Data model shared by all Markdown renderer implementations. */
 
-export type RichContentKind = "code" | "citation" | "flow" | "mermaid" | "image" | "webpage" | "video" | "prototype";
+export type RichContentKind = "code" | "citation" | "flow" | "mermaid" | "image" | "webpage" | "video" | "prototype" | "carousel" | "widget";
 
 export type TextPart = { kind: "markdown"; text: string } | { kind: "rich"; block: RichContentBlock };
 
@@ -60,6 +60,17 @@ export interface PrototypeRichBlock extends RichContentBlockBase {
   path: string;
 }
 
+export interface CarouselRichBlock extends RichContentBlockBase {
+  kind: "carousel";
+  slides: readonly string[];
+}
+
+export interface WidgetRichBlock extends RichContentBlockBase {
+  kind: "widget";
+  html: string;
+  title?: string;
+}
+
 export type RichContentBlock =
   | CodeRichBlock
   | CitationRichBlock
@@ -68,7 +79,9 @@ export type RichContentBlock =
   | ImageRichBlock
   | WebPageRichBlock
   | VideoRichBlock
-  | PrototypeRichBlock;
+  | PrototypeRichBlock
+  | CarouselRichBlock
+  | WidgetRichBlock;
 
 export type LoadMediaFn = (path: string) => Promise<string | null>;
 

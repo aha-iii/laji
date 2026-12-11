@@ -3,7 +3,8 @@ export { prepareMarkdownDocument } from "./prepare-document";
 export { DefaultMarkdownView } from "./DefaultMarkdownView";
 export { MarkdownLabelsProvider, useMarkdownLabels, defaultMarkdownLabels } from "./labels-context";
 export type { MarkdownLabels } from "./labels-context";
-export { PrototypePreviewContext } from "./prototype-preview";
+export { PrototypePreviewContext, PrototypeActionContext } from "./prototype-preview";
+export type { PrototypeActionPayload } from "./prototype-preview";
 export { MarkdownFileLinksContext } from "./file-links";
 export { MarkdownWebLinksContext } from "./web-links";
 

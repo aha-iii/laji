@@ -25,6 +25,7 @@
     "@laji/markdown-contract": "*",
     "dompurify": "^3.2.0",
     "highlight.js": "^11.10.0",
+    "katex": "^0.16.47",
     "marked": "^15.0.0",
     "mermaid": "^11.17.2",
     "react-zoom-pan-pinch": "^3.7.0",
