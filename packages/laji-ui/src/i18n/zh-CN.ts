@@ -671,6 +671,8 @@ export const zhCN: Partial<Record<MessageKey, string>> = {
   "runStatusBar.chip.reconnecting": "连接中断，正在重连…",
   "runStatusBar.chip.reconnectingAttempt": "连接中断，正在重连 {attempt}/{max}…",
   "runStatusBar.tokens.title": "已消耗 {total} tokens · 输入 {input} · 输出 {output}",
+  // 右键状态条 → 隐藏：与「设置 → 对话 → 运行状态条」是同一个开关。
+  "runStatusBar.menu.hide": "隐藏运行状态条",
 
   "tool.running": "运行中",
   "tool.approval": "待审批",

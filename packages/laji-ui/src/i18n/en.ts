@@ -677,6 +677,7 @@ export const en = {
   "runStatusBar.chip.reconnecting": "Connection lost, reconnecting…",
   "runStatusBar.chip.reconnectingAttempt": "Connection lost, reconnecting {attempt}/{max}…",
   "runStatusBar.tokens.title": "Consumed {total} tokens · in {input} · out {output}",
+  "runStatusBar.menu.hide": "Hide run status bar",
 
   // tool card
   "tool.running": "running",

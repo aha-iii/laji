@@ -114,6 +114,7 @@ export function AgentWorkspacePane(props: AgentWorkspacePaneProps) {
       picking={session.filePickerOpen}
       showFloatToolRail={floatToolsAvailable() && props.settings.showFloatToolRail}
       onHideFloatToolRail={() => props.onPatchSettings?.({ showFloatToolRail: false })}
+      onHideRunStatusBar={() => props.onPatchSettings?.({ showRunStatusBar: false })}
       showTurnNav={props.settings.showTurnNav}
       planApproveAutoExecute={props.settings.planApproveAutoExecute}
       {...composerUiFromSettings(props.settings)}

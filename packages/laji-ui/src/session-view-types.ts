@@ -142,6 +142,8 @@ export interface SessionViewProps {
   showCompactRows?: boolean;
   /** 输入框上方运行状态条开关；`false` = 隐藏（设置 → 对话 → 显示）。 */
   showRunStatusBar?: boolean;
+  /** 右键状态条 → 隐藏（桌面）：与上面那个开关同一条设置，不是独立的会话状态。 */
+  onHideRunStatusBar?: () => void;
   /** 历史轮次懒加载（设置 → 对话 → 显示）：更早的轮次滚到顶部再向主机按需回放。 */
   lazyHistoryRuns?: boolean;
 }

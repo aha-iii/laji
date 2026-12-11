@@ -39,7 +39,14 @@ const CHIP_KEY: Record<RunStatusScenario, MessageKey> = {
   compact: "runStatusBar.chip.compact",
 };
 
-export function RunStatusBar({ run }: { run: RunView | null }) {
+export function RunStatusBar({
+  run,
+  onContextMenu,
+}: {
+  run: RunView | null;
+  /** 右键状态条（桌面用来弹「隐藏运行状态条」）；不传 = 无菜单。 */
+  onContextMenu?: (e: React.MouseEvent<HTMLDivElement>) => void;
+}) {
   const { t, locale } = useI18n();
   const [now, setNow] = useState(Date.now());
   const scenario = useMemo(() => (run ? deriveRunStatusScenario(run.items) : null), [run]);
@@ -110,6 +117,7 @@ export function RunStatusBar({ run }: { run: RunView | null }) {
       className="run-status-bar"
       data-scenario={scenario}
       data-stream-state={reconnecting ? "reconnecting" : undefined}
+      onContextMenu={onContextMenu}
     >
       <span className="run-status-bar-spinner" aria-hidden />
       <span className="run-status-bar-chip">{chipText}</span>

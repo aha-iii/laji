@@ -48,6 +48,7 @@ import { registerRunLocateHandler } from "@laji/ui/run-locate-bus";
 import { publishActiveTurn } from "@laji/ui/active-turn-bus";
 
 import { ErrorBoundary } from "./ErrorBoundary";
+import { ContextMenu } from "./ContextMenu";
 import type { SessionViewProps } from "@laji/ui/session-view-types";
 
 /** Fence languages a browser renders itself (ext used for the temp snippet file). */
@@ -93,6 +94,8 @@ function reportShellFailure(action: string, error: unknown): void {
 export function ChatView(props: Props) {
   const { chat } = props;
   const t = useT();
+  /** 右键运行状态条的落点：菜单只有「隐藏」一项，点了就等于关掉设置里那个开关。 */
+  const [statusBarMenu, setStatusBarMenu] = useState<{ x: number; y: number } | null>(null);
   const lazyHistory = props.lazyHistoryRuns === true;
   const lazyRequestAtRef = useRef(0);
   /**
@@ -527,7 +530,34 @@ export function ChatView(props: Props) {
         }
         composer={
       <>
-      {props.showRunStatusBar ?? true ? <RunStatusBar run={current} /> : null}
+      {props.showRunStatusBar ?? true ? (
+        <RunStatusBar
+          run={current}
+          // 没接隐藏回调的宿主（如 Studio 舞台）就别弹菜单：点下去什么也不会发生。
+          onContextMenu={
+            props.onHideRunStatusBar
+              ? (e) => {
+                  e.preventDefault();
+                  setStatusBarMenu({ x: e.clientX, y: e.clientY });
+                }
+              : undefined
+          }
+        />
+      ) : null}
+      {statusBarMenu ? (
+        <ContextMenu
+          x={statusBarMenu.x}
+          y={statusBarMenu.y}
+          items={[
+            {
+              id: "hide-run-status-bar",
+              label: t("runStatusBar.menu.hide"),
+              onClick: () => props.onHideRunStatusBar?.(),
+            },
+          ]}
+          onClose={() => setStatusBarMenu(null)}
+        />
+      ) : null}
       <Composer
         mode={chat.mode}
         sandboxScope={chat.sandboxScope}
