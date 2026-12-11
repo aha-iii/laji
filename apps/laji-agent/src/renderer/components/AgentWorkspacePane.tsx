@@ -169,6 +169,9 @@ export function AgentWorkspacePane(props: AgentWorkspacePaneProps) {
         post({ type: "continueFrom", runId });
         session.setHistoryOpen(false);
       }}
+      onForkRun={(runId, opts) => {
+        post({ type: "forkRun", runId, worktree: opts?.worktree === true });
+      }}
       onContinueWorking={(runId, followUpText, mediaPaths) => {
         post({ type: "resumeRun", runId, followUpText, mediaPaths });
       }}

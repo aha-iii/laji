@@ -45,7 +45,11 @@ export interface SessionViewProps {
   globalEffort?: number;
   onGlobalEffortChange?(budget: number): void;
   onPickFile(): void;
-  onPasteAttach?: (files: File[]) => Promise<string[]>;
+  onPasteAttach?(
+    files: File[],
+    origin?: "paste" | "drop",
+    extraPaths?: string[],
+  ): Promise<string[]>;
   onPasteAttachError?: (message: string) => void;
   onOpenAttachment?: (path: string) => void;
   loadAttachmentPreview?: (path: string) => Promise<string | null>;
@@ -88,6 +92,10 @@ export interface SessionViewProps {
   onRefreshHistory(): void;
   onReplay(runId: string): void;
   onContinue(runId: string): void;
+  /** 从这一轮分叉出新会话：新会话根，上下文取自该 Run 的历史。 */
+  onForkRun?(runId: string, opts?: { worktree: boolean }): void;
+  /** 当前工作区是 git 仓库时才给「创建工作树」入口。 */
+  forkWorktreeAvailable?: boolean;
   onContinueWorking?(runId: string, followUpText?: string, mediaPaths?: string[]): void;
   onToggleCheckpoints(runId: string, open: boolean): void;
   onCompactionArchiveClosed(): void;

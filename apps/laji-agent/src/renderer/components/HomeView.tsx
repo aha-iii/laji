@@ -48,7 +48,7 @@ interface Props {
   globalEffort?: number;
   onGlobalEffortChange?(budget: number): void;
   onPickFile(): void;
-  onPasteAttach?: (files: File[]) => Promise<string[]>;
+  onPasteAttach?: (files: File[], origin?: "paste" | "drop") => Promise<string[]>;
   onPasteAttachError?: (message: string) => void;
   onOpenAttachment?: (path: string) => void;
   loadAttachmentPreview?: (path: string) => Promise<string | null>;

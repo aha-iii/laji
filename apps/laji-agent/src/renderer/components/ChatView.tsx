@@ -486,6 +486,8 @@ export function ChatView(props: Props) {
             onRecoverConnection={props.onReconnect}
             onOpenSettings={onOpenSettingsModel}
             onReusePrompt={onReusePrompt}
+            onForkRun={props.onForkRun}
+            forkWorktreeAvailable={props.forkWorktreeAvailable}
             onContinueWorking={props.onContinueWorking}
             loadMedia={props.loadAttachmentPreview}
             conversationUsageSummary={props.conversationUsageSummary}
