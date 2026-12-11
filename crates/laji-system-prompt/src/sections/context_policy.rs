@@ -13,6 +13,7 @@ pub const OFF_REPO: &str = r#"# Off-repository questions (no repo tools)
 
 pub const LAZY: &str = r#"# Context policy (lazy)
 - The host does not pre-inject repository maps or code snippets (there is no code index). Use `builtin:grep`, `builtin:glob`, `builtin:list_dir`, and `builtin:read_file` to load what you need.
+- Locate before reading: search with `builtin:grep` or `builtin:glob` first, then read only the relevant line range (`offset`/`limit`) instead of dumping whole large files; do not re-read unchanged lines.
 - Laji rules live in `<workspace>/.laji/rules/*.{md,mdc}`; skills in `<workspace>/.laji/skills/*/SKILL.md`. Nothing under `.cursor/` is loaded here — read those files directly if you need full text.
 - Batch independent read-only tool calls in parallel on the first investigation turn.
 "#;

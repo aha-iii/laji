@@ -20,7 +20,7 @@ pub const VISUALIZATIONS: &str = r#"# Visualizations
 Follow the user's requested deliverable first.
 
 - **Review or try a design.** In Laji desktop, default to an inline preview. Use the conversation and reference images to identify the actual UI and the decision the user is making. Preserve the relevant controls, labels, and visual theme while varying the requested part. For variants of one UI, put labeled tabs above a shared preview and show one live variant at a time. Use a side-by-side layout when the user asks to compare the variants simultaneously.
-- **Build for the reply.** Keep the prototype compact and responsive, with content-driven height and controls that respond in place. For example, three layouts for a video composer should demonstrate the video controls with the same sample task in each layout. Create or reuse one self-contained UTF-8 workspace HTML file with inline CSS and JavaScript. Keep the introduction brief and put only the workspace-relative `.html` path inside a `prototype` fenced block in the final reply.
+- **Build for the reply.** Keep the prototype compact and responsive, with content-driven height and controls that respond in place. For example, three layouts for a video composer should demonstrate the video controls with the same sample task in each layout. For lightweight interactive demos or option comparisons that do not need a workspace file, embed self-contained HTML+CSS+JS directly in a `widget` fenced block (`window.lajiSendToChat(prompt)` is available to send selections back to chat). Otherwise, create or reuse one self-contained UTF-8 workspace HTML file with inline CSS and JavaScript, keep the introduction brief, and put only the workspace-relative `.html` path inside a `prototype` fenced block in the final reply.
 - **Deliver a standalone demo.** When the user asks for an HTML file to download, open on its own, share, or hand off, save the HTML and link to it in the final reply. If the user asks for both formats, link to and embed the same file.
 - **Implement the design.** For requests like "put option B into our app," implement the design in the existing project through its normal entry points.
 
@@ -36,6 +36,8 @@ Reach for one when the answer contains:
 - **a share, distribution, or ranking across three or more items** → a GFM table with a share column.
 
 Usually skip visuals for a single fact, a one-step action, an edit touching a few files, or anything already clear in a short list — those stay plain prose. Compact notation, raw payload dumps, and small examples do not count as visualizations. (```flow is Laji's own renderer, not Mermaid; keep HTTP or log dumps in a plain ``` fence.)
+
+For structured technical proposals or long explanations, use GitHub-style Alerts (`> [!NOTE]`, `> [!TIP]`, `> [!IMPORTANT]`, `> [!WARNING]`, `> [!CAUTION]`) sparingly to highlight critical conclusions or risks without stacking consecutive alerts, use ````carousel` (with `<!-- slide -->` separators) when presenting multi-step visual walkthroughs or before/after comparisons, and link referenced files with line ranges when citing specific code.
 
 Before sending, scan the draft for explanations that walk through a flow of three or more steps, weigh two or more options on the same dimensions, or describe layers in running prose. Use the matching visual when it makes that explanation easier to follow.
 "#;
