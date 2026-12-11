@@ -28,7 +28,7 @@ function toBase64(bytes: Uint8Array): string {
  * Electron 32 起 `File.path` 被移除，只能通过 preload 的 `webUtils.getPathForFile` 取回；
  * 取不到时返回空串，调用方回退到字节传输（粘贴、浏览器宿主都是这种情况）。
  */
-function droppedFilePath(file: File): string {
+export function droppedFilePath(file: File): string {
   const bridgePath = window.nerve?.getPathForFile;
   if (typeof bridgePath !== "function") return "";
   try {

@@ -38,12 +38,23 @@ export interface SkinPackManifest {
    * （省略项按主色 + 包 theme 派生）。未声明的变体在设置 UI 用通用兜底色。
    */
   accentColors?: Record<string, { bg: string; fg: string; accent: string }>;
+  /**
+   * 配色变体 → 显示名（可选，键必须在 accents 内）。声明后快切弹层的配色卡
+   * 显示这里的名字，而不是变体 id（"calm" 这类 id 对用户没意义）。
+   */
+  accentNames?: Record<string, string>;
   /** 缺省配色变体（可选）；缺省 = accents 第一项。必须在 accents 内。 */
   defaultAccent?: string;
   /** 一句话描述（可选，设置页卡片副文案）。 */
   description?: string;
   /** 组件骨架 id（"mystic" | "food" | "terminal"），缺省 = default（内置 ChatView）。 */
   skeleton?: string;
+  /**
+   * 侧栏可折叠（可选）：声明后内置侧栏变成「图标轨 ↔ 完整列表」两态，
+   * 收起时点击品牌位展开、展开时头部右侧出现收起键，状态留在 localStorage。
+   * 只在 default 骨架上生效；包用 CSS 控制两态外观。
+   */
+  sidebarCollapse?: boolean;
   /** 原生窗控条配色（可选）；缺省按主题兜底。 */
   chrome?: { color: string; symbolColor: string };
   /**
@@ -52,6 +63,16 @@ export interface SkinPackManifest {
    * 缺省 = 跟随用户主题（适合做成两套 token 都兼容的包，或 default 骨架浅色包）。
    */
   theme?: "dark" | "light";
+  /**
+   * 按配色变体覆盖整壳主题（可选，键必须在 accents 内）。缺省回落到 `theme`。
+   * 一个包里深浅混排时用：浅色变体声明 light，其余跟包级 theme。
+   */
+  themeByAccent?: Record<string, "dark" | "light">;
+  /**
+   * 按配色变体覆盖原生窗控条配色（可选，键必须在 accents 内）。缺省回落到 `chrome`。
+   * 给「一个包多套底色」用：深色变体一条深海色，浅色变体一条白条。
+   */
+  chromeByAccent?: Record<string, { color: string; symbolColor: string }>;
   /** 预览图路径（可选，包根目录相对路径，可为子目录；png/jpg/webp/gif/svg，≤2MB）。设置页卡片与大预览直接展示。 */
   preview?: string;
   /** 按背景图的预览（可选）：键 = backgrounds 项或 ""（显式无背景），值 = 预览图路径。 */
@@ -106,15 +127,23 @@ export interface SkinPackCard {
   accents: string[];
   /** 已解析的变体色板（accentColors 声明 → {bg,fg,accent} 全量）；未声明的变体不在表里。 */
   accentColors?: Record<string, { bg: string; fg: string; accent: string }>;
+  /** 已解析的变体显示名（键必定是 accents 成员）；未声明 = 配色卡显示变体 id。 */
+  accentNames?: Record<string, string>;
   /** 包声明的缺省变体；缺省 = accents 第一项（App/settings 两侧回落用）。 */
   defaultAccent?: string;
   description?: string;
   /** 组件骨架 id；缺省 = default 骨架。 */
   skeleton?: string;
+  /** 侧栏可折叠；缺省 = 不折叠（侧栏宽度固定）。 */
+  sidebarCollapse?: boolean;
   /** 原生窗控条配色；缺省 = 主题兜底。 */
   chrome?: { color: string; symbolColor: string };
   /** 包要求的整壳主题；缺省 = 跟随用户主题。 */
   theme?: "dark" | "light";
+  /** 按配色变体覆盖整壳主题；缺省回落到 `theme`。 */
+  themeByAccent?: Record<string, "dark" | "light">;
+  /** 按配色变体覆盖原生窗控条配色；缺省回落到 `chrome`。 */
+  chromeByAccent?: Record<string, { color: string; symbolColor: string }>;
   /** 预览图文件名（包根目录内）；缺省 = 无，UI 画默认示意图。 */
   preview?: string;
   /**
@@ -132,6 +161,11 @@ export interface SkinPackCard {
   mascotPool?: SkinPackMascotPick[];
   /** 目录 mtime（ms）。重复安装同一 id 后数值变化，renderer 用它作 CSS 缓存键。 */
   rev: number;
+  /**
+   * 随安装包自带（`<resources>/skins`）：开箱铺到 userData，UI 里与内置皮肤同组、
+   * 不提供卸载。用户自装的同 id 包会被启动流程重置回自带版本，因此不能当普通包删。
+   */
+  bundled?: boolean;
 }
 
 /** 用户壁纸库中的一张（`userData/skin-wallpapers/` 扁平文件）。 */
@@ -187,6 +221,7 @@ export function parseSkinPackManifest(raw: unknown): SkinPackManifest | null {
   const description = typeof o.description === "string" && o.description.trim() !== "" ? o.description.trim() : undefined;
   const skeleton =
     typeof o.skeleton === "string" && /^[a-z0-9_-]{1,32}$/.test(o.skeleton) ? o.skeleton : undefined;
+  const sidebarCollapse = o.sidebarCollapse === true ? true : undefined;
   let chrome: SkinPackManifest["chrome"];
   if (
     o.chrome !== null &&
@@ -203,6 +238,32 @@ export function parseSkinPackManifest(raw: unknown): SkinPackManifest | null {
   }
   const preview = typeof o.preview === "string" && isValidSkinPreviewName(o.preview) ? o.preview : undefined;
   const theme = o.theme === "dark" || o.theme === "light" ? o.theme : undefined;
+  // 按变体的主题 / 窗控配色：键必须是 accents 成员，值形态同包级声明。
+  const parseTheme = (v: unknown) => (v === "dark" || v === "light" ? v : undefined);
+  const parseChrome = (v: unknown) => {
+    if (v === null || typeof v !== "object") return undefined;
+    const co = v as Record<string, unknown>;
+    const HEX = /^#[0-9a-fA-F]{6}$/;
+    if (typeof co.color !== "string" || !HEX.test(co.color)) return undefined;
+    if (typeof co.symbolColor !== "string" || !HEX.test(co.symbolColor)) return undefined;
+    return { color: co.color, symbolColor: co.symbolColor };
+  };
+  let themeByAccent: Record<string, "dark" | "light"> | undefined;
+  if (o.themeByAccent !== null && typeof o.themeByAccent === "object") {
+    const entries = Object.entries(o.themeByAccent as Record<string, unknown>)
+      .filter(([k]) => accents.includes(k))
+      .map(([k, v]) => [k, parseTheme(v)] as const)
+      .filter((e): e is readonly [string, "dark" | "light"] => e[1] !== undefined);
+    if (entries.length > 0) themeByAccent = Object.fromEntries(entries) as Record<string, "dark" | "light">;
+  }
+  let chromeByAccent: Record<string, { color: string; symbolColor: string }> | undefined;
+  if (o.chromeByAccent !== null && typeof o.chromeByAccent === "object") {
+    const entries = Object.entries(o.chromeByAccent as Record<string, unknown>)
+      .filter(([k]) => accents.includes(k))
+      .map(([k, v]) => [k, parseChrome(v)] as const)
+      .filter((e): e is readonly [string, { color: string; symbolColor: string }] => e[1] !== undefined);
+    if (entries.length > 0) chromeByAccent = Object.fromEntries(entries);
+  }
   const backgrounds = Array.isArray(o.backgrounds)
     ? [...new Set(o.backgrounds.filter((b): b is string => isValidSkinPreviewName(b)))]
     : [];
@@ -234,6 +295,14 @@ export function parseSkinPackManifest(raw: unknown): SkinPackManifest | null {
       }
     }
     if (entries.length > 0) accentColors = Object.fromEntries(entries);
+  }
+  // 变体显示名：键必须是 accents 成员，值非空且不过长；否则忽略（配色卡回落 id）。
+  let accentNames: Record<string, string> | undefined;
+  if (o.accentNames !== null && typeof o.accentNames === "object") {
+    const entries = Object.entries(o.accentNames as Record<string, unknown>)
+      .filter(([k, v]) => accents.includes(k) && typeof v === "string" && v.trim().length > 0)
+      .map(([k, v]) => [k, (v as string).trim().slice(0, 24)] as const);
+    if (entries.length > 0) accentNames = Object.fromEntries(entries);
   }
   // 按背景图的预览映射：键必须是 backgrounds 成员或 ""（无背景），值必须是合法预览文件名。
   let previewByBackground: Record<string, string> | undefined;
@@ -281,12 +350,16 @@ export function parseSkinPackManifest(raw: unknown): SkinPackManifest | null {
     name,
     accents: [...new Set(accents)],
     accentColors,
+    accentNames,
     defaultAccent,
     description,
     skeleton,
+    sidebarCollapse,
     chrome,
     preview,
     theme,
+    themeByAccent,
+    chromeByAccent,
     backgrounds: backgrounds.length > 0 ? backgrounds : undefined,
     defaultBackground,
     previewByBackground,

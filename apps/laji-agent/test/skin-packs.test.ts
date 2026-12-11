@@ -107,6 +107,21 @@ describe("skin pack manifest", () => {
       parseSkinPackManifest({ id: "x", name: "x", accents: ["a"], accentColors: { a: "red" } })?.accentColors,
     ).toBeUndefined();
   });
+
+  it("keeps accent display names only for declared accents", () => {
+    const m = parseSkinPackManifest({
+      id: "x",
+      name: "x",
+      accents: ["calm", "aurora"],
+      accentNames: { calm: " 深海静水 ", aurora: "极光午夜", ghost: "幽灵" },
+    });
+    // 非成员键丢弃，两端空白裁掉。
+    expect(m?.accentNames).toEqual({ calm: "深海静水", aurora: "极光午夜" });
+    // 全是非法值 → 不声明（配色卡回落变体 id）。
+    expect(
+      parseSkinPackManifest({ id: "x", name: "x", accents: ["a"], accentNames: { a: "  " } })?.accentNames,
+    ).toBeUndefined();
+  });
 });
 
 describe("skin pack installer", () => {
@@ -193,5 +208,27 @@ describe("skin pack installer", () => {
     expect(listSkinPacks(userData)).toEqual([]);
     expect(readSkinCss(userData, "gone")).toBeNull();
     expect(() => deleteSkinPack(userData, "../escape")).toThrow(/invalid skin pack id/);
+  });
+});
+
+describe("bundled skin packs", () => {
+  it("marks packs that ship under resources/skins and leaves user installs unmarked", () => {
+    // 自带包与自装包同居 userData/skins，UI 靠这个标记把它们分到内置组（不可卸载）；
+    // 开发态没有 resources/skins（resourcesPath 为 undefined），标记不应误伤自装包。
+    writePack(path.join(userData, "skins", "glass"), { id: "glass", name: "玻璃态" }, "/* glass */");
+    writePack(path.join(userData, "skins", "homebrew"), { id: "homebrew", name: "自装" }, "/* brew */");
+    const resources = fs.mkdtempSync(path.join(os.tmpdir(), "laji-res-"));
+    fs.mkdirSync(path.join(resources, "skins", "glass"), { recursive: true });
+    Object.defineProperty(process, "resourcesPath", { value: resources, configurable: true });
+    try {
+      const packs = listSkinPacks(userData);
+      expect(packs.find((p) => p.id === "glass")?.bundled).toBe(true);
+      expect(packs.find((p) => p.id === "homebrew")?.bundled).toBeUndefined();
+    } finally {
+      Reflect.deleteProperty(process, "resourcesPath");
+      fs.rmSync(resources, { recursive: true, force: true });
+    }
+    // 无自带目录时一律不标
+    expect(listSkinPacks(userData).every((p) => p.bundled === undefined)).toBe(true);
   });
 });

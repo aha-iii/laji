@@ -117,9 +117,20 @@ export function packSkeletonFor(skin: string): string | undefined {
 /**
  * 包要求的整壳主题（"dark" | "light"）。非包皮肤 / 未知包 / 未声明返回 undefined
  * （= 跟随用户主题）。App 用它覆盖 dataset.theme，防止暗色包在亮色主题下漏白。
+ * accent 命中包的 `themeByAccent` 时优先用它（一个包里深浅混排）。
  */
-export function packThemeFor(skin: string): "dark" | "light" | undefined {
-  return cache?.find((p) => p.id === skin)?.theme;
+export function packThemeFor(skin: string, accent?: string): "dark" | "light" | undefined {
+  const pack = cache?.find((p) => p.id === skin);
+  if (!pack) return undefined;
+  return (accent !== undefined ? pack.themeByAccent?.[accent] : undefined) ?? pack.theme;
+}
+
+/**
+ * 包是否要求侧栏可折叠（skin.json `sidebarCollapse: true`）。
+ * 非包皮肤 / 未知包 / 未声明返回 false（侧栏宽度固定，与改动前一致）。
+ */
+export function packSidebarCollapseFor(skin: string): boolean {
+  return cache?.find((p) => p.id === skin)?.sidebarCollapse === true;
 }
 
 /* ── 预览图（包声明 skin.json preview → data URL） ────────────────── */

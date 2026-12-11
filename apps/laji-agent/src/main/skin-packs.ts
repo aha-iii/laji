@@ -27,6 +27,30 @@ export function skinPacksRoot(userDataDir: string): string {
   return path.join(userDataDir, "skins");
 }
 
+/** `<resourcesPath>/skins`：随安装包自带的皮肤包源目录；开发态通常不存在。 */
+export function bundledSkinsDir(): string | null {
+  const root = process.resourcesPath;
+  if (!root) return null;
+  const dir = path.join(root, "skins");
+  return fs.existsSync(dir) ? dir : null;
+}
+
+/** 自带包 id 集合（`<resources>/skins` 下的一级目录名）；无自带包时为空。 */
+function bundledSkinIds(): ReadonlySet<string> {
+  const src = bundledSkinsDir();
+  if (!src) return new Set();
+  try {
+    return new Set(
+      fs
+        .readdirSync(src, { withFileTypes: true })
+        .filter((entry) => entry.isDirectory())
+        .map((entry) => entry.name),
+    );
+  } catch {
+    return new Set();
+  }
+}
+
 /**
  * 主进程侧包注册表同步：`normalizeSettings` 靠它放行 / 拦截包皮肤 id。
  *
@@ -65,23 +89,28 @@ function readManifest(packDir: string): SkinPackManifest {
   return manifest;
 }
 
-/** 包清单 chrome 配色缓存（id → 声明值 / undefined）。install/delete 时清空。 */
+/** 包清单 chrome 配色缓存（`id::accent` → 解析后值 / undefined）。install/delete 时清空。 */
 const chromeCache = new Map<string, { color: string; symbolColor: string } | undefined>();
 
-/** 皮肤包声明的原生窗控配色；未知包 / 未声明 / 非法 id 返回 undefined（走主题兜底）。 */
+/** 皮肤包声明的原生窗控配色；未知包 / 未声明 / 非法 id 返回 undefined（走主题兜底）。
+ *  accent 命中 `chromeByAccent` 时优先用它 —— 一个包多套底色时，深色变体用深海条、
+ *  浅色变体用白条，不能都跟包级 `chrome`。 */
 export function packChromeColors(
   userDataDir: string,
   id: string,
+  accent = "",
 ): { color: string; symbolColor: string } | undefined {
   if (!isValidSkinPackId(id)) return undefined;
-  if (!chromeCache.has(id)) {
+  const key = `${id}::${accent}`;
+  if (!chromeCache.has(key)) {
     try {
-      chromeCache.set(id, readManifest(path.join(skinPacksRoot(userDataDir), id)).chrome);
+      const manifest = readManifest(path.join(skinPacksRoot(userDataDir), id));
+      chromeCache.set(key, manifest.chromeByAccent?.[accent] ?? manifest.chrome);
     } catch {
-      chromeCache.set(id, undefined);
+      chromeCache.set(key, undefined);
     }
   }
-  return chromeCache.get(id);
+  return chromeCache.get(key);
 }
 
 /** 扫描安装根，返回合法皮肤包卡片（目录 mtime 作 rev）。非法目录跳过，不抛错。 */export function listSkinPacks(userDataDir: string): SkinPackCard[] {
@@ -93,6 +122,8 @@ export function packChromeColors(
     return [];
   }
   const packs: SkinPackCard[] = [];
+  // 自带包与自装包同居 userData，只有这里能区分：开箱就有、且启动流程会重置。
+  const bundled = bundledSkinIds();
   for (const entry of entries) {
     if (!entry.isDirectory()) continue;
     const dir = path.join(root, entry.name);
@@ -109,10 +140,13 @@ export function packChromeColors(
         defaultAccent: manifest.defaultAccent,
         description: manifest.description,
         skeleton: manifest.skeleton,
+        sidebarCollapse: manifest.sidebarCollapse,
         chrome: manifest.chrome,
+        chromeByAccent: manifest.chromeByAccent,
         preview: manifest.preview,
         previewByBackground: manifest.previewByBackground,
         theme: manifest.theme,
+        themeByAccent: manifest.themeByAccent,
         backgrounds: manifest.backgrounds ?? [],
         defaultBackground: manifest.defaultBackground,
         mascots: manifest.mascots ?? [],
@@ -124,6 +158,7 @@ export function packChromeColors(
           fs.statSync(dir).mtimeMs +
           fs.statSync(manifestPath(dir)).mtimeMs +
           fs.statSync(path.join(dir, SKIN_STYLESHEET_FILE)).mtimeMs,
+        bundled: bundled.has(manifest.id) || undefined,
       });
     } catch {
       /* 半包 / 损坏清单：扫描 fail-silent，安装路径才报错 */

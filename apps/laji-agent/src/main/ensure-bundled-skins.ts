@@ -11,7 +11,7 @@ import * as path from "node:path";
 
 import type { Logger } from "@laji/client-core/daemon/lifecycle";
 
-import { skinPacksRoot } from "./skin-packs";
+import { bundledSkinsDir, skinPacksRoot } from "./skin-packs";
 
 const MARKER_NAME = ".bundled-skins.json";
 const MARKER_VERSION = 1;
@@ -20,14 +20,6 @@ interface BundleMarker {
   version: number;
   /** 包 id → `<fileCount>:<totalBytes>`，上次落盘时的自带内容签名。 */
   packs: Record<string, string>;
-}
-
-/** `<resourcesPath>/skins`；开发态通常不存在。 */
-export function bundledSkinsDir(): string | null {
-  const root = process.resourcesPath;
-  if (!root) return null;
-  const dir = path.join(root, "skins");
-  return fs.existsSync(dir) ? dir : null;
 }
 
 /** Sorted POSIX-relative paths of every file under `root`. */

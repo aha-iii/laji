@@ -8,10 +8,11 @@ import { THEMES, WALLPAPER_ROTATE_MIN, WORKBENCH_SKINS, skinOwnerPlugin, type De
 import { SKIN_PACKAGES } from "@laji/ui/skins";
 import { useT } from "../i18n";
 import type { MessageKey } from "../i18n";
+import { accentLabel } from "../skin-accent-label";
 import type { SkinPackCard } from "../../shared/skin-pack";
 import { useSkinPacks } from "../skin-packs-client";
 import { invoke } from "../bridge";
-import { DefaultPreviewImg, PackThumb, TerminalThumb } from "./SkinSettings";
+import { DefaultPreviewImg, PackTile, TerminalThumb } from "./SkinSettings";
 import { SkinBgPicker } from "./SkinBgPicker";
 
 interface Props {
@@ -112,27 +113,17 @@ export function SkinQuickPopover({ settings, onCommit, onOpenSettings, onClose }
             <span className="nd-skin-name">{t(`settings.workbenchSkin.${sk.id}` as MessageKey)}</span>
           </button>
         ))}
-        {packs.map((p) => (
-          <button
-            key={p.id}
-            type="button"
-            className={`nd-skin-card ${settings.workbenchSkin === p.id ? "selected" : ""}`}
-            onClick={() => pickSkin(p.id, p.accents)}
-            title={p.description ?? p.name}
-          >
-            <span className="nd-skin-thumb">
-              <PackThumb id={p.id} rev={p.rev} />
-              {settings.workbenchSkin === p.id ? (
-                <span className="nd-skin-check" aria-hidden>
-                  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M4 12.5l5 5L20 6.5" />
-                  </svg>
-                </span>
-              ) : null}
-            </span>
-            <span className="nd-skin-name">{p.name}</span>
-          </button>
-        ))}
+        {/* 自带包（随安装包装下的）排在内置皮肤后面、自装包前面：卡面一致，无删除键。 */}
+        {[...packs]
+          .sort((a, b) => Number(Boolean(b.bundled)) - Number(Boolean(a.bundled)))
+          .map((p) => (
+            <PackTile
+              key={p.id}
+              pack={p}
+              selected={settings.workbenchSkin === p.id}
+              onPick={() => pickSkin(p.id, p.accents)}
+            />
+          ))}
       </div>
       {/* 配色行跟随当前皮肤声明的 accents：内置走组件包注册表，皮肤包走 skin.json。 */}
       {accents.length > 0 ? (
@@ -153,8 +144,8 @@ export function SkinQuickPopover({ settings, onCommit, onOpenSettings, onClose }
                     } as React.CSSProperties)
                   : undefined
               }
-              aria-label={selectedPack ? a : t(`settings.skin.accent.${a}` as MessageKey)}
-              title={selectedPack ? a : t(`settings.skin.accent.${a}` as MessageKey)}
+              aria-label={accentLabel(a, selectedPack, t)}
+              title={accentLabel(a, selectedPack, t)}
               onClick={() => onCommit({ workbenchSkinAccent: a })}
             >
               <span className="nd-skin-swatch" aria-hidden>
@@ -163,7 +154,9 @@ export function SkinQuickPopover({ settings, onCommit, onOpenSettings, onClose }
                 <i className="sw-line short" />
                 <i className="sw-bar" />
               </span>
-              <span className="nd-skin-accent-name">{selectedPack ? a : t(`settings.skin.accent.${a}` as MessageKey)}</span>
+              <span className="nd-skin-accent-name">
+                {accentLabel(a, selectedPack, t)}
+              </span>
             </button>
           ))}
         </div>

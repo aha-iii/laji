@@ -4,7 +4,7 @@
 // 的固定磷光配色），与真实换肤共用同一视觉语言：选卡即 `saveAppearance`
 // 立即生效，App.tsx 挂 `data-workbench-skin` 全壳切换。
 
-import { useMemo, useState, useEffect } from "react";
+import { useCallback, useMemo, useRef, useState, useEffect } from "react";
 import type { CSSProperties } from "react";
 
 import { THEMES, WALLPAPER_ROTATE_MIN, WORKBENCH_SKINS, skinOwnerPlugin, type DesktopSettings, type ThemePreference, type WorkbenchSkin } from "../../shared/settings";
@@ -16,7 +16,9 @@ import { SKIN_PACKAGES } from "@laji/ui/skins";
 import { useT } from "../i18n";
 import type { MessageKey } from "../i18n";
 import { invoke } from "../bridge";
+import { accentLabel } from "../skin-accent-label";
 import { useSkinPacks, useSkinPreview } from "../skin-packs-client";
+import { droppedFilePath } from "../paste-attach";
 import { SkinBgPicker } from "./SkinBgPicker";
 import previewDefaultLight from "../assets/preview-default-light.png";
 import previewDefaultDark from "../assets/preview-default-dark.png";
@@ -26,6 +28,21 @@ interface Props {
   draft: DesktopSettings;
   onCommit(patch: Partial<DesktopSettings>): void;
   onNotify(level: "info" | "error", message: string): void;
+}
+
+/** 皮肤包字节上限：与主进程 `skins:install` 的 base64 校验对齐（≈17MB 原始 zip）。 */
+const SKIN_PACK_MAX_BYTES = 16 * 1024 * 1024;
+
+function isZipName(name: string): boolean {
+  return /\.zip$/i.test(name.trim());
+}
+
+/** 拖入 / 粘贴的文件只有字节，转 base64 交给主进程写临时 zip（与 `paste-attach` 同一做法）。 */
+function bytesToBase64(bytes: Uint8Array): string {
+  const chunk = 0x8000;
+  let out = "";
+  for (let i = 0; i < bytes.length; i += chunk) out += String.fromCharCode(...bytes.subarray(i, i + chunk));
+  return btoa(out);
 }
 
 export function SkinSettings({ draft, onCommit, onNotify }: Props) {
@@ -120,6 +137,86 @@ export function SkinSettings({ draft, onCommit, onNotify }: Props) {
     }
   }
 
+  /**
+   * 拖入 / 粘贴安装：能把文件换回真实路径就交给主进程直读（不受大小限制）；
+   * 剪贴板里的「文件」常常只有虚拟路径，这时把字节传给主进程写临时 zip 再装。
+   */
+  const installFrom = useCallback(
+    async (src: { path?: string; file?: File; name: string }) => {
+      if (busy) return;
+      if (!isZipName(src.name)) {
+        onNotify("error", t("settings.skin.installNotZip", { name: src.name }));
+        return;
+      }
+      setBusy(true);
+      try {
+        const res = src.path
+          ? await invoke("skins:install", { sourcePath: src.path })
+          : await (async () => {
+              const file = src.file;
+              if (file === undefined || file.size === 0) throw new Error(t("settings.skin.installEmpty"));
+              if (file.size > SKIN_PACK_MAX_BYTES) throw new Error(t("settings.skin.installTooBig"));
+              const bytes = new Uint8Array(await file.arrayBuffer());
+              return invoke("skins:install", { name: src.name, dataBase64: bytesToBase64(bytes) });
+            })();
+        if (res.ok) {
+          refresh();
+          onNotify("info", t("settings.skin.installOk", { name: res.name }));
+        } else {
+          onNotify("error", `${t("settings.skin.installFail")}${res.error}`);
+        }
+      } catch (e) {
+        onNotify("error", `${t("settings.skin.installFail")}${e instanceof Error ? e.message : String(e)}`);
+      } finally {
+        setBusy(false);
+      }
+    },
+    [busy, onNotify, refresh, t],
+  );
+
+  // 拖拽 / 粘贴监听挂在 window 上：只要还停在设置页，丢在哪一格都能装，
+  // 同时把默认行为拦下来 —— 不拦的话 Electron 会把 zip 当成导航目标，整页跳去 file://。
+  const [dragging, setDragging] = useState(false);
+  const installRef = useRef(installFrom);
+  useEffect(() => {
+    installRef.current = installFrom;
+  }, [installFrom]);
+  useEffect(() => {
+    const onDragOver = (e: DragEvent) => {
+      if (!e.dataTransfer?.types.includes("Files")) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = "copy";
+      setDragging(true);
+    };
+    const onDragLeave = (e: DragEvent) => {
+      // relatedTarget 为 null = 真的离开了窗口；在子元素间移动不算。
+      if (e.relatedTarget === null) setDragging(false);
+    };
+    const onDrop = (e: DragEvent) => {
+      const file = e.dataTransfer?.files?.[0];
+      if (file === undefined) return;
+      e.preventDefault();
+      setDragging(false);
+      void installRef.current({ path: droppedFilePath(file) || undefined, file, name: file.name });
+    };
+    const onPaste = (e: ClipboardEvent) => {
+      const file = Array.from(e.clipboardData?.files ?? []).find((f) => isZipName(f.name));
+      if (file === undefined) return;
+      e.preventDefault();
+      void installRef.current({ path: droppedFilePath(file) || undefined, file, name: file.name });
+    };
+    window.addEventListener("dragover", onDragOver);
+    window.addEventListener("dragleave", onDragLeave);
+    window.addEventListener("drop", onDrop);
+    window.addEventListener("paste", onPaste);
+    return () => {
+      window.removeEventListener("dragover", onDragOver);
+      window.removeEventListener("dragleave", onDragLeave);
+      window.removeEventListener("drop", onDrop);
+      window.removeEventListener("paste", onPaste);
+    };
+  }, []);
+
   async function handleDelete(card: SkinPackCard) {
     try {
       await invoke("skins:delete", { id: card.id });
@@ -131,6 +228,11 @@ export function SkinSettings({ draft, onCommit, onNotify }: Props) {
       onNotify("error", `${t("settings.skin.installFail")}${e instanceof Error ? e.message : String(e)}`);
     }
   }
+
+  // 自带包（随安装包装下的 glass 等）与自装包分开：前者跟内置皮肤同组、不可卸载，
+  // 后者才是「自定义」页签里的东西。
+  const bundledPacks = packs.filter((p: SkinPackCard) => p.bundled);
+  const customPacks = packs.filter((p: SkinPackCard) => !p.bundled);
 
   return (
     <>
@@ -157,7 +259,7 @@ export function SkinSettings({ draft, onCommit, onNotify }: Props) {
                 onClick={() => setTab(k)}
               >
                 {t(key as MessageKey)}
-                {k === "custom" && packs.length > 0 ? <span className="nd-skin-tab-count">{packs.length}</span> : null}
+                {k === "custom" && customPacks.length > 0 ? <span className="nd-skin-tab-count">{customPacks.length}</span> : null}
               </button>
             ))}
           </div>
@@ -168,46 +270,19 @@ export function SkinSettings({ draft, onCommit, onNotify }: Props) {
                 <SkinCardBuiltin key={sk.id} id={sk.id} selected={draft.workbenchSkin === sk.id} pending={sk.pending} accent={draft.workbenchSkinAccent} onPick={() => pickSkin(sk.id)} />
               ))
             : null}
+          {/* 自带包跟在后面：同一个网格、同一套卡面，不开「上传 zip」这条路也能切。 */}
+          {tab !== "custom"
+            ? bundledPacks.map((p) => (
+                <PackTile key={p.id} pack={p} selected={draft.workbenchSkin === p.id} onPick={() => pickSkin(p.id, p.accents)} />
+              ))
+            : null}
           {tab !== "builtin"
-            ? packs.map((p) => (
-                <div key={p.id} className={`nd-skin-card nd-skin-card-pack ${draft.workbenchSkin === p.id ? "selected" : ""}`}>
-                  <button
-                    type="button"
-                    className="nd-skin-card-pick"
-                    onClick={() => pickSkin(p.id, p.accents)}
-                    title={p.description ?? p.name}
-                  >
-                    <span className="nd-skin-thumb">
-                      <PackThumb id={p.id} rev={p.rev} />
-                      {draft.workbenchSkin === p.id ? (
-                        <span className="nd-skin-check" aria-hidden>
-                          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round">
-                            <path d="M4 12.5l5 5L20 6.5" />
-                          </svg>
-                        </span>
-                      ) : null}
-                    </span>
-                    <span className="nd-skin-name">{p.name}</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="nd-skin-card-del"
-                    title={t("settings.skin.packDelete")}
-                    aria-label={t("settings.skin.packDelete")}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      void handleDelete(p);
-                    }}
-                  >
-                    <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round">
-                      <path d="M5 5l14 14M19 5L5 19" />
-                    </svg>
-                  </button>
-                </div>
+            ? customPacks.map((p) => (
+                <PackTile key={p.id} pack={p} selected={draft.workbenchSkin === p.id} onPick={() => pickSkin(p.id, p.accents)} onDelete={() => void handleDelete(p)} />
               ))
             : null}
         </div>
-        {tab === "custom" && packs.length === 0 ? <p className="nd-skin-empty">{t("settings.skin.packEmpty")}</p> : null}
+        {tab === "custom" && customPacks.length === 0 ? <p className="nd-skin-empty">{t("settings.skin.packEmpty")}</p> : null}
       </section>
 
       {/* 亮色/暗色只属于 default 皮肤（terminal / 皮肤包有自己的固定配色，不跟主题走）。
@@ -273,8 +348,8 @@ export function SkinSettings({ draft, onCommit, onNotify }: Props) {
                     </svg>
                   </span>
                 </span>
-                {/* 内置变体与包变体走同一张译名表；包内自由命名（如 abyss）没条目时回落原文。 */}
-                {t(`settings.skin.accent.${a}` as MessageKey)}
+                {/* 皮肤包可自报变体显示名（accentNames），再回落到内置译名表，最后才是 id。 */}
+                {accentLabel(a, selectedPack, t)}
               </button>
             ))}
           </div>
@@ -339,7 +414,7 @@ export function SkinSettings({ draft, onCommit, onNotify }: Props) {
           </div>
           <button
             type="button"
-            className="nd-skin-upload"
+            className={`nd-skin-upload ${dragging ? "is-dragover" : ""}`}
             disabled={busy}
             onClick={() => void handleInstall()}
           >
@@ -351,6 +426,7 @@ export function SkinSettings({ draft, onCommit, onNotify }: Props) {
             </span>
             <span>
               <span className="nd-skin-upload-title">{t("settings.skin.customUpload")}</span>
+              <span className="nd-skin-upload-hint">{t("settings.skin.customUploadHint")}</span>
             </span>
           </button>
           <button
@@ -371,6 +447,55 @@ export function PackThumb({ id, rev }: { id: string; rev: number }) {
   const url = useSkinPreview(id, rev, true);
   if (url) return <img className="nd-skin-thumb-img" src={url} alt="" draggable={false} />;
   return <DefaultThumb />;
+}
+
+/**
+ * 皮肤包卡：设置页与快切弹层共用。`onDelete` 缺省 = 自带包（随安装包装的 glass 等）——
+ * 与内置皮肤同组展示，不给卸载键（删了下次启动也会被 ensureBundledSkins 重铺），
+ * 右下角标「内置」而不是删除键。
+ */
+export function PackTile({ pack, selected, onPick, onDelete }: {
+  pack: SkinPackCard;
+  selected: boolean;
+  onPick(): void;
+  onDelete?: () => void;
+}) {
+  const t = useT();
+  return (
+    <div className={`nd-skin-card nd-skin-card-pack ${selected ? "selected" : ""}`}>
+      <button type="button" className="nd-skin-card-pick" onClick={onPick} title={pack.description ?? pack.name}>
+        <span className="nd-skin-thumb">
+          <PackThumb id={pack.id} rev={pack.rev} />
+          {selected ? (
+            <span className="nd-skin-check" aria-hidden>
+              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M4 12.5l5 5L20 6.5" />
+              </svg>
+            </span>
+          ) : null}
+        </span>
+        <span className="nd-skin-name">{pack.name}</span>
+      </button>
+      {onDelete ? (
+        <button
+          type="button"
+          className="nd-skin-card-del"
+          title={t("settings.skin.packDelete")}
+          aria-label={t("settings.skin.packDelete")}
+          onClick={(e) => {
+            e.stopPropagation();
+            onDelete();
+          }}
+        >
+          <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round">
+            <path d="M5 5l14 14M19 5L5 19" />
+          </svg>
+        </button>
+      ) : (
+        <span className="nd-skin-card-tag">{t("settings.skin.packBundled")}</span>
+      )}
+    </div>
+  );
 }
 
 /** 内置皮肤卡（default / terminal / aurora / whale-pond / mystic / food）。 */

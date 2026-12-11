@@ -79,7 +79,7 @@ export function titleBarOverlayColors(
   } else if (builtinChrome) {
     base = builtinChrome;
   } else if (workbenchSkin !== "default" && workbenchSkin !== "food") {
-    base = packChromeColors(app.getPath("userData"), workbenchSkin) ?? fallback;
+    base = packChromeColors(app.getPath("userData"), workbenchSkin, accent) ?? fallback;
   } else {
     base = fallback;
   }

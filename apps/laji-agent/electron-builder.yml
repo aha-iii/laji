@@ -127,6 +127,11 @@ win:
       to: skins/yoyo
       filter:
         - "**/*"
+    # 玻璃态：与 yoyo 同一条自带包链路，装完就有、不需要装 zip。
+    - from: ../../samples/skin-packs/glass
+      to: skins/glass
+      filter:
+        - "**/*"
     - from: pack/internal-test
       to: internal-test
   # Laji Code (vendor/vscode) is shipped separately — see scripts/pack-laji-vscode-zip.ps1
@@ -219,6 +224,10 @@ mac:
       to: skins/yoyo
       filter:
         - "**/*"
+    - from: ../../samples/skin-packs/glass
+      to: skins/glass
+      filter:
+        - "**/*"
     - from: pack/internal-test
       to: internal-test
 
@@ -260,6 +269,10 @@ linux:
       to: templates
     - from: ../../samples/skin-packs/yoyo
       to: skins/yoyo
+      filter:
+        - "**/*"
+    - from: ../../samples/skin-packs/glass
+      to: skins/glass
       filter:
         - "**/*"
   desktop:
