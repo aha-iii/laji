@@ -9,10 +9,13 @@ Use this skill when producing technical architecture proposals, refactoring plan
 
 ## Document Structure
 
+0. **Long Design Docs as Artifacts (`.laji/artifacts/`)**:
+   - When producing a full architecture design, RFC, or multi-phase implementation plan (> ~40 lines), write it to `.laji/artifacts/<topic>.md` (include `executable: true` in YAML front-matter if ready for `Proceed`) and link it in chat (e.g., `[topic.md](.laji/artifacts/topic.md)`).
+   - **After creating or updating the Artifact, do NOT re-summarize its contents in chat** — only point the user to the link and highlight key open questions or decisions that need their input.
 1. **Executive Summary & Key Trade-offs First**:
    - Lead with the conclusion, recommended option, and core trade-offs in 3-5 bullets or a comparison table before diving into implementation details.
 2. **Information Layering with Alerts**:
-   - Use GitHub-style Alerts (`> [!NOTE]`, `> [!TIP]`, `> [!IMPORTANT]`, `> [!WARNING]`, `> [!CAUTION]`) to separate critical risks, breaking changes, and background context from the main flow. Do not nest or stack consecutive alerts.
+   - Use GitHub-style Alerts (`> [!NOTE]`, `> [!TIP]`, `> [!IMPORTANT]`, `> [!WARNING]`, `> [!CAUTION]`) for critical risks or breaking changes only: **at most 2–3 short alerts (1–3 lines each)** per document, and never nest or stack consecutive alerts.
 3. **Visualizing Flows & Boundaries**:
    - Use standard `mermaid` fenced blocks (`flowchart TD`/`LR`, `sequenceDiagram`, `stateDiagram-v2`, `classDiagram`, `erDiagram`) when explaining multi-component interactions, state machines, or data ownership.
    - Quote node labels containing parentheses or brackets (e.g. `id["Label (Detail)"]`) and avoid raw HTML tags inside Mermaid labels so diagrams render reliably.
