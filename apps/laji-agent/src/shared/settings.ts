@@ -249,6 +249,11 @@ export interface DesktopSettings {
   showTurnNav: boolean;
   /** Right-edge tool activity bar — the permanent strip with 目录/文件/终端/变更/提交/Git (View → Activity Bar). */
   showActivityStrip: boolean;
+  /**
+   * 右侧文件面板左栏（工作区目录树）是否展开。默认收起，点文件只看内容；
+   * 这里记住用户手动开合的选择，跨重启、跨工作区都不重置。
+   */
+  panelFileTreeOpen: boolean;
   /** 记忆画像归纳：daemon 空闲时用 LLM 从历史会话归纳跨项目偏好。 */
   memoryInductionEnabled: boolean;
   /** 攒够多少个已终结会话才允许跑一次归纳。 */
@@ -441,6 +446,7 @@ export const DEFAULT_SETTINGS: DesktopSettings = {
   showFloatToolRail: true,
   showTurnNav: true,
   showActivityStrip: true,
+  panelFileTreeOpen: false,
   memoryInductionEnabled: false,
   memoryInductionMinSessions: 20,
   memoryInductionIntervalHours: 24,
@@ -803,6 +809,7 @@ export function normalizeSettings(raw: unknown): DesktopSettings {
     showFloatToolRail: bool(o.showFloatToolRail, DEFAULT_SETTINGS.showFloatToolRail),
     showTurnNav: bool(o.showTurnNav, DEFAULT_SETTINGS.showTurnNav),
     showActivityStrip: bool(o.showActivityStrip, DEFAULT_SETTINGS.showActivityStrip),
+    panelFileTreeOpen: bool(o.panelFileTreeOpen, DEFAULT_SETTINGS.panelFileTreeOpen),
     memoryInductionEnabled: bool(o.memoryInductionEnabled, DEFAULT_SETTINGS.memoryInductionEnabled),
     memoryInductionMinSessions: clampInt(
       o.memoryInductionMinSessions,

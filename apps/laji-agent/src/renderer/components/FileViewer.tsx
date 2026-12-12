@@ -4,9 +4,17 @@
 // Editors are created once per mount and disposed on unmount; content and theme
 // changes update the existing models so scroll position survives re-renders.
 
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import type { EditorContext } from "@laji/client-core/shared/model";
+import {
+  addFileComment,
+  formatLineRange,
+  removeFileComment,
+  updateFileComment,
+  useFileComments,
+  type FileComment,
+} from "@nerve-ext/webview/file-comments";
 
 import { attachTabCompletion, editorContextFromMonaco } from "../monaco/tabCompletion";
 import { languageForPath, monaco, monacoTheme, useEditorScheme } from "../monaco/setup";
@@ -62,12 +70,31 @@ export function FileEditor({
   const host = useRef<HTMLDivElement>(null);
   const editor = useRef<monaco.editor.IStandaloneCodeEditor | null>(null);
   const stampCol = useRef<{ ed: monaco.editor.IStandaloneCodeEditor; col: monaco.editor.IEditorDecorationsCollection } | null>(null);
+  const commentCol = useRef<{ ed: monaco.editor.IStandaloneCodeEditor; col: monaco.editor.IEditorDecorationsCollection } | null>(null);
+  const commentZones = useRef<string[]>([]);
   const onEditorContextRef = useRef(onEditorContext);
   const onChangeRef = useRef(onChange);
   const onSaveRef = useRef(onSave);
   const applyingExternal = useRef(false);
   // 主题/皮肤挂在 <html> dataset 上不触发重渲染；订阅后皮肤切换才能即时重应用 Monaco 主题。
   const scheme = useEditorScheme();
+  const allComments = useFileComments();
+  const fileComments = useMemo(() => allComments.filter((c) => c.path === path), [allComments, path]);
+
+  const [selAnchor, setSelAnchor] = useState<{
+    startLine: number;
+    endLine: number;
+    snippet: string;
+    top: number;
+    left: number;
+  } | null>(null);
+  const [commentOpen, setCommentOpen] = useState(false);
+  const [commentDraft, setCommentDraft] = useState("");
+  const [editingComment, setEditingComment] = useState<FileComment | null>(null);
+  const [layoutTick, setLayoutTick] = useState(0);
+  const commentOpenRef = useRef(false);
+  commentOpenRef.current = commentOpen;
+
   onEditorContextRef.current = onEditorContext;
   onChangeRef.current = onChange;
   onSaveRef.current = onSave;
@@ -95,7 +122,47 @@ export function FileEditor({
         cb(editorContextFromMonaco(path, instance));
       }, 120);
     };
-    const selSub = instance.onDidChangeCursorSelection(pushContext);
+    const updateSelectionAnchor = () => {
+      if (commentOpenRef.current) return;
+      const sel = instance.getSelection();
+      const model = instance.getModel();
+      if (!sel || sel.isEmpty() || !model) {
+        setSelAnchor(null);
+        return;
+      }
+      const snippet = model.getValueInRange(sel);
+      if (!snippet.trim()) {
+        setSelAnchor(null);
+        return;
+      }
+      const pos = instance.getScrolledVisiblePosition(sel.getEndPosition());
+      const hostRect = host.current?.getBoundingClientRect();
+      if (!pos || !hostRect) {
+        setSelAnchor(null);
+        return;
+      }
+      setSelAnchor({
+        startLine: sel.startLineNumber,
+        endLine: sel.endLineNumber,
+        snippet: snippet.slice(0, 1200),
+        top: Math.max(8, Math.min(hostRect.height - 36, pos.top + pos.height + 4)),
+        left: Math.max(12, Math.min(hostRect.width - 120, pos.left)),
+      });
+    };
+    const selSub = instance.onDidChangeCursorSelection(() => {
+      pushContext();
+      updateSelectionAnchor();
+    });
+    const scrollSub = instance.onDidScrollChange(() => {
+      if (!commentOpenRef.current) setSelAnchor(null);
+    });
+    const layoutSub = instance.onDidLayoutChange(() => {
+      setLayoutTick((t) => t + 1);
+    });
+    const ro = new ResizeObserver(() => {
+      setLayoutTick((t) => t + 1);
+    });
+    ro.observe(host.current);
     const modelSub = instance.onDidChangeModelContent(() => {
       if (!applyingExternal.current) onChangeRef.current?.(instance.getValue());
       pushContext();
@@ -104,12 +171,17 @@ export function FileEditor({
     return () => {
       if (ctxTimer) clearTimeout(ctxTimer);
       selSub.dispose();
+      scrollSub.dispose();
+      layoutSub.dispose();
+      ro.disconnect();
       modelSub.dispose();
       tabReg.dispose();
       instance.getModel()?.dispose();
       instance.dispose();
       editor.current = null;
       stampCol.current = null;
+      commentCol.current = null;
+      commentZones.current = [];
     };
     // The editor is created once per mount; content, language and theme are
     // applied to the live instance by the effects below.
@@ -168,6 +240,116 @@ export function FileEditor({
     col.set(decos);
   }, [addedHighlight, content]);
 
+  useEffect(() => {
+    const instance = editor.current;
+    if (!instance) return;
+    if (!commentCol.current || commentCol.current.ed !== instance) {
+      commentCol.current = { ed: instance, col: instance.createDecorationsCollection() };
+    }
+    const decos: monaco.editor.IModelDeltaDecoration[] = fileComments.map((c) => ({
+      range: new monaco.Range(c.startLine, 1, c.endLine, 1),
+      options: {
+        isWholeLine: true,
+        className: "nd-commented-line",
+        linesDecorationsClassName: "nd-comment-gutter",
+        hoverMessage: { value: `**${formatLineRange(c.startLine, c.endLine)}**: ${c.comment}` },
+      },
+    }));
+    commentCol.current.col.set(decos);
+
+    const openEditComment = (c: FileComment) => {
+      const pos = instance.getScrolledVisiblePosition({ lineNumber: c.endLine, column: 1 });
+      const hostRect = host.current?.getBoundingClientRect();
+      const top = pos && hostRect ? Math.max(12, Math.min(hostRect.height - 150, pos.top + pos.height + 6)) : 48;
+      setEditingComment(c);
+      setSelAnchor({
+        startLine: c.startLine,
+        endLine: c.endLine,
+        snippet: c.snippet,
+        top,
+        left: 16,
+      });
+      setCommentDraft(c.comment);
+      setCommentOpen(true);
+    };
+
+    const layout = instance.getLayoutInfo();
+    const hostWidth = host.current?.clientWidth || layout.width;
+    const zoneWidth = Math.max(160, hostWidth - layout.contentLeft - layout.verticalScrollbarWidth - 10);
+    instance.changeViewZones((accessor) => {
+      for (const id of commentZones.current) accessor.removeZone(id);
+      commentZones.current = [];
+      for (const c of fileComments) {
+        const domNode = document.createElement("div");
+        domNode.className = "nd-code-inline-zone";
+
+        const card = document.createElement("div");
+        card.className = "nd-code-inline-card";
+        card.style.width = `${zoneWidth}px`;
+        card.style.maxWidth = `${zoneWidth}px`;
+
+        const badge = document.createElement("span");
+        badge.className = "nd-code-inline-badge";
+        badge.textContent = formatLineRange(c.startLine, c.endLine);
+
+        const body = document.createElement("span");
+        body.className = "nd-code-inline-text";
+        body.textContent = c.comment;
+        body.title = "点击修改批注";
+        body.onclick = (e) => {
+          e.stopPropagation();
+          openEditComment(c);
+        };
+
+        const editBtn = document.createElement("button");
+        editBtn.type = "button";
+        editBtn.className = "nd-code-inline-edit";
+        editBtn.title = "修改批注";
+        editBtn.innerHTML = `<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>`;
+        editBtn.onpointerdown = (e) => e.stopPropagation();
+        editBtn.onmousedown = (e) => e.stopPropagation();
+        editBtn.onclick = (e) => {
+          e.stopPropagation();
+          openEditComment(c);
+        };
+
+        const delBtn = document.createElement("button");
+        delBtn.type = "button";
+        delBtn.className = "nd-code-inline-del";
+        delBtn.title = "删除批注";
+        delBtn.innerHTML = `<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>`;
+        delBtn.onpointerdown = (e) => e.stopPropagation();
+        delBtn.onmousedown = (e) => e.stopPropagation();
+        delBtn.onclick = (e) => {
+          e.stopPropagation();
+          removeFileComment(c.id);
+        };
+
+        card.append(badge, body, editBtn, delBtn);
+        domNode.append(card);
+
+        const charsPerLine = Math.max(24, Math.floor((zoneWidth - 150) / 7.5));
+        const wrappedLines = c.comment
+          .split("\n")
+          .reduce((sum, ln) => sum + Math.max(1, Math.ceil(ln.length / charsPerLine)), 0);
+        const zoneId = accessor.addZone({
+          afterLineNumber: Math.max(1, c.endLine),
+          heightInPx: 22 + wrappedLines * 18,
+          domNode,
+          suppressMouseDown: true,
+        });
+        commentZones.current.push(zoneId);
+      }
+    });
+  }, [fileComments, content, path, layoutTick]);
+
+  useEffect(() => {
+    setCommentOpen(false);
+    setCommentDraft("");
+    setEditingComment(null);
+    setSelAnchor(null);
+  }, [path]);
+
   // The standalone theme is global to Monaco; setting it once covers both viewers.
   useEffect(() => {
     monaco.editor.setTheme(monacoTheme(theme));
@@ -197,7 +379,95 @@ export function FileEditor({
     onEditorContextRef.current?.(editorContextFromMonaco(path, instance));
   }, [line, endLine, revealSeq, content, path]);
 
-  return <div className="nd-monaco" ref={host} />;
+  const submitComment = () => {
+    const text = commentDraft.trim();
+    if (!text) return;
+    if (editingComment) {
+      updateFileComment(editingComment.id, text);
+    } else if (selAnchor) {
+      addFileComment({
+        path,
+        startLine: selAnchor.startLine,
+        endLine: selAnchor.endLine,
+        snippet: selAnchor.snippet,
+        comment: text,
+      });
+    }
+    setCommentOpen(false);
+    setCommentDraft("");
+    setEditingComment(null);
+    setSelAnchor(null);
+  };
+
+  return (
+    <div className="nd-monaco-wrap">
+      <div className="nd-monaco" ref={host} />
+      {selAnchor && !commentOpen ? (
+        <button
+          type="button"
+          className="nd-code-comment-pill"
+          style={{ top: selAnchor.top, left: selAnchor.left }}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => {
+            setEditingComment(null);
+            setCommentDraft("");
+            setCommentOpen(true);
+          }}
+        >
+          + 添加批注
+        </button>
+      ) : null}
+      {selAnchor && commentOpen ? (
+        <div
+          className="nd-code-comment-popover"
+          style={{ top: Math.min(selAnchor.top, 260) }}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") {
+              e.stopPropagation();
+              setCommentOpen(false);
+              setEditingComment(null);
+            } else if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+              e.preventDefault();
+              submitComment();
+            }
+          }}
+        >
+          <div className="nd-code-comment-meta">
+            <span>{formatLineRange(selAnchor.startLine, selAnchor.endLine)}</span>
+            {editingComment ? <span> · 修改批注</span> : null}
+          </div>
+          <textarea
+            className="nd-code-comment-input"
+            rows={2}
+            autoFocus
+            placeholder="输入对这段代码的修改意见（⌘+Enter 添加）"
+            value={commentDraft}
+            onChange={(e) => setCommentDraft(e.target.value)}
+          />
+          <div className="nd-code-comment-actions">
+            <button
+              type="button"
+              className="btn-ghost"
+              onClick={() => {
+                setCommentOpen(false);
+                setEditingComment(null);
+              }}
+            >
+              取消
+            </button>
+            <button
+              type="button"
+              className="btn-primary"
+              disabled={!commentDraft.trim()}
+              onClick={submitComment}
+            >
+              {editingComment ? "保存修改" : "Add Comment"}
+            </button>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
 }
 
 /** IDEA-style gutter change markers: one small colored bar per changed block —
@@ -355,5 +625,93 @@ export function DiffViewer({
     monaco.editor.setTheme(monacoTheme(theme));
   }, [theme, scheme]);
 
-  return <div className="nd-monaco" ref={host} />;
+  const submitComment = () => {
+    const text = commentDraft.trim();
+    if (!text) return;
+    if (editingComment) {
+      updateFileComment(editingComment.id, text);
+    } else if (selAnchor) {
+      addFileComment({
+        path,
+        startLine: selAnchor.startLine,
+        endLine: selAnchor.endLine,
+        snippet: selAnchor.snippet,
+        comment: text,
+      });
+    }
+    setCommentOpen(false);
+    setCommentDraft("");
+    setEditingComment(null);
+    setSelAnchor(null);
+  };
+
+  return (
+    <div className="nd-monaco-wrap">
+      <div className="nd-monaco" ref={host} />
+      {selAnchor && !commentOpen ? (
+        <button
+          type="button"
+          className="nd-code-comment-pill"
+          style={{ top: selAnchor.top, left: selAnchor.left }}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => {
+            setEditingComment(null);
+            setCommentDraft("");
+            setCommentOpen(true);
+          }}
+        >
+          + 添加批注
+        </button>
+      ) : null}
+      {selAnchor && commentOpen ? (
+        <div
+          className="nd-code-comment-popover"
+          style={{ top: Math.min(selAnchor.top, 260) }}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") {
+              e.stopPropagation();
+              setCommentOpen(false);
+              setEditingComment(null);
+            } else if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+              e.preventDefault();
+              submitComment();
+            }
+          }}
+        >
+          <div className="nd-code-comment-meta">
+            <span>{formatLineRange(selAnchor.startLine, selAnchor.endLine)}</span>
+            {editingComment ? <span> · 修改批注</span> : null}
+          </div>
+          <textarea
+            className="nd-code-comment-input"
+            rows={2}
+            autoFocus
+            placeholder="输入对这段代码的修改意见（⌘+Enter 添加）"
+            value={commentDraft}
+            onChange={(e) => setCommentDraft(e.target.value)}
+          />
+          <div className="nd-code-comment-actions">
+            <button
+              type="button"
+              className="btn-ghost"
+              onClick={() => {
+                setCommentOpen(false);
+                setEditingComment(null);
+              }}
+            >
+              取消
+            </button>
+            <button
+              type="button"
+              className="btn-primary"
+              disabled={!commentDraft.trim()}
+              onClick={submitComment}
+            >
+              {editingComment ? "保存修改" : "Add Comment"}
+            </button>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
 }

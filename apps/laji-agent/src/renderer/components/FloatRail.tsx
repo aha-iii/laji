@@ -14,6 +14,7 @@ import { Icon } from "@nerve-ext/webview/components/Icon";
 import { useT } from "../i18n";
 import { hueOf } from "./PluginBar";
 import { STRIP_ITEMS } from "./PanelStrip";
+import type { StripItem } from "./PanelStrip";
 import type { RailStore } from "./rail-store";
 
 export interface FloatRailProps {
@@ -26,6 +27,8 @@ export interface FloatRailProps {
   pillWhenHidden?: boolean;
   /** 隐藏态胶囊被点击时，先解掉「隐藏」（默认皮肤写回 settings）。 */
   onRestore?(): void;
+  /** 收起态弧上的工具球点击：直接把对应工具窗口开出来（不传则退化成「展开整条轨」）。 */
+  onTool?(item: StripItem): void;
   /** 轨道本体（通常是 <PanelStrip />）。 */
   children: ReactNode;
 }
@@ -51,15 +54,20 @@ export function FloatRail({
   visible,
   pillWhenHidden = false,
   onRestore,
+  onTool,
   children,
 }: FloatRailProps) {
   const t = useT();
   const rail = store.use();
   const [dragging, setDragging] = useState(false);
+  /** 鲸尾扣被指着时展开弧上的三枚工具球（CSS 在 whale-pond 作用域下才画）。 */
+  const [fanned, setFanned] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
   /** 胶囊实测宽度（挂载后更新）：吸附右缘 = innerWidth - 宽 - inset，拍脑袋估值会留缝或越界。
    *  初值按皮肤给：终端胶囊 ≈80，默认皮肤的工具 logo 胶囊 ≈64（测量后修正）。 */
   const pillWRef = useRef(variant === "tty" ? 80 : 64);
+  /** 收起态实测高度：皮肤把把手做成 50px 圆球时，贴底/钳制按实测算而不是 PILL_H。 */
+  const pillHRef = useRef(variant === "tty" ? 22 : 30);
   /** 拖动起点快照：docked→float 切渲染分支时布局矩形会变，
    *  按下时就把基准坐标（bx/by）算好，move 只做加法。source 区分把手/胶囊。 */
   const dragRef = useRef<{
@@ -92,6 +100,7 @@ export function FloatRail({
   };
 
   const expand = () => {
+    setFanned(false);
     const s = store.get();
     const unset = s.px === undefined || s.py === undefined;
     // 展开态宽度固定：按胶囊所在半边吸附回左/右竖缘（右下角胶囊 → 贴右缘），
@@ -111,12 +120,13 @@ export function FloatRail({
       ...store.get(),
       collapsed: true,
       px: window.innerWidth - pw - PILL_INSET,
-      py: window.innerHeight - PILL_H - PILL_INSET,
+      py: window.innerHeight - pillHRef.current - PILL_INSET,
     });
   };
 
   const startDrag = (e: React.PointerEvent, source: "grip" | "pill") => {
     if (e.button !== 0) return;
+    setFanned(false); // 一拖就走，弧上的球不能跟着手飘
     alignBottomRef.current = false; // 用户接管位置，底部锚定失效
     const r = wrapRef.current?.getBoundingClientRect();
     if (!r) return;
@@ -207,6 +217,7 @@ export function FloatRail({
 
   /* float 态（含收起/展开）：实测尺寸 + 校正越界的存量坐标（收起钳 px/py、展开钳 x/y） */
   const [pillW, setPillW] = useState(variant === "tty" ? 80 : 64);
+  const [pillH, setPillH] = useState(PILL_H);
   useEffect(() => {
     if (rail.mode !== "float") return;
     const measure = () => {
@@ -220,7 +231,9 @@ export function FloatRail({
         // 离谱宽（>200，整屏宽级别）说明量到了样式未生效的裸 div，丢弃不采信
         if (w > 200) return;
         pillWRef.current = w;
+        pillHRef.current = h;
         setPillW(w); // 默认位贴右缘按实测宽算，测量后重渲染修正估算值
+        setPillH(h);
         // 未设胶囊坐标（undefined）是「默认右下角」的哨兵值，钳制会破坏判定——跳过
         if (s.px === undefined || s.py === undefined) return;
         const x = clamp(s.px, PILL_INSET, window.innerWidth - w - PILL_INSET);
@@ -256,22 +269,34 @@ export function FloatRail({
     // 兜 `max-content`：默认皮肤的圆球要 30px 定宽（悬停才展开），内联会把它锁死展开不了。
     const unset = rail.px === undefined || rail.py === undefined;
     const pillLeft = Math.min(rail.px ?? 0, window.innerWidth - pillW - PILL_INSET);
+    const pillTop = Math.min(rail.py ?? 0, window.innerHeight - pillH - PILL_INSET);
     const width: React.CSSProperties["width"] = variant === "tty" ? "max-content" : undefined;
+    /* 收起态弧的朝向：球沿 `--fan-x` / `--fan-y` 两个方向乘出来，胶囊在右半屏就往左张、
+       下半屏就往上张，拖到左上角也不会把球甩到窗口外。 */
+    const centerX = unset ? window.innerWidth - PILL_INSET - pillW / 2 : pillLeft + pillW / 2;
+    const centerY = unset ? window.innerHeight - PILL_INSET - pillH / 2 : pillTop + pillH / 2;
+    const fanStyle = {
+      "--fan-x": centerX > window.innerWidth / 2 ? "-1" : "1",
+      "--fan-y": centerY > window.innerHeight / 2 ? "-1" : "1",
+    } as CSSProperties;
     const style: React.CSSProperties = unset
-      ? { position: "fixed", right: PILL_INSET, bottom: PILL_INSET, width }
+      ? { position: "fixed", right: PILL_INSET, bottom: PILL_INSET, width, ...fanStyle }
       : {
           position: "fixed",
           left: pillLeft,
-          top: Math.min(rail.py ?? 0, window.innerHeight - PILL_H - PILL_INSET),
+          top: pillTop,
           width,
+          ...fanStyle,
         };
     return createPortal(
       <div
         ref={wrapRef}
-        className={`${prefix}-pill${dragging ? " is-dragging" : ""}`}
+        className={`${prefix}-pill${dragging ? " is-dragging" : ""}${fanned ? " is-fanned" : ""}`}
         style={style}
         title={t("rail.pillHint")}
         onPointerDown={(e) => startDrag(e, "pill")}
+        onPointerEnter={() => setFanned(true)}
+        onPointerLeave={() => setFanned(false)}
         onDoubleClick={dock}
       >
         {variant === "tty" ? (
@@ -291,6 +316,37 @@ export function FloatRail({
               <Icon name={item.icon} size={11} />
             </span>
           ))
+        )}
+        {variant !== "tty" && (
+          /* 鲸池·深海皮肤的收起态：三颗彩色 logo 在这套皮肤里让位给一枚轻摆的鲸尾，
+             logo 仍留在 DOM 里（其余皮肤靠它认工具），只由皮肤 CSS 隐藏。 */
+          <span className={`${prefix}-pill__fin`} aria-hidden="true" />
+        )}
+        {variant !== "tty" && (
+          /* 鲸尾扣被指着时，三枚工具球沿 1/4 弧张出来（← ↖ ↑ 或按象限翻转）：点球只开
+             那一个工具窗口，鲸尾扣本身的「原地展开整条轨」不受影响。 */
+          <div className={`${prefix}-pill__arc`}>
+            {STRIP_ITEMS.slice(0, 3).map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                className={`${prefix}-pill__ball`}
+                aria-label={t(item.labelKey)}
+                title={t(item.labelKey)}
+                /* 球在胶囊盒外，不挡住这一下，否则整颗扣子会以为是拖拽 */
+                onPointerDown={(e) => e.stopPropagation()}
+                onDoubleClick={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setFanned(false);
+                  if (onTool) onTool(item);
+                  else expand();
+                }}
+              >
+                <Icon name={item.icon} size={13} />
+              </button>
+            ))}
+          </div>
         )}
       </div>,
       document.body,

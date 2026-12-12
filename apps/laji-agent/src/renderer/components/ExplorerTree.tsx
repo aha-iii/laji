@@ -174,6 +174,8 @@ export function ExplorerTree(props: Props) {
         template.label.title = entry.path === "" ? entry.name : entry.path;
         if (entry.kind === "dir") {
           template.icon.className = `laji-tree-icon folder ${node.collapsed ? "" : "open"}`;
+          template.icon.textContent = "";
+          template.icon.style.color = "";
         } else {
           const glyph = setiIconFor(entry.path, mode as DocTheme);
           template.icon.className = "laji-tree-icon seti-ico";

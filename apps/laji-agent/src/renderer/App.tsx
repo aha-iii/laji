@@ -4,6 +4,8 @@
 
 import { Profiler, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from "react";
 
+import { setFileCommentsScope } from "@nerve-ext/webview/file-comments";
+import { setQuoteScope } from "@nerve-ext/webview/quote-selection";
 import { Icon } from "@nerve-ext/webview/components/Icon";
 import type { IconName } from "@nerve-ext/webview/components/Icon";
 import type { ApprovalChoice, PlanChoice, SendOptions } from "@laji/client-core/shared/messages";
@@ -2073,11 +2075,17 @@ export function App() {
     void invoke("editor:context", { editor });
   }, []);
 
+  const activeSessionScope = isSessionDraft(state.sessionView)
+    ? `draft:${state.sessionView.draftId}`
+    : `session:${state.sessionView.sessionRootRunId ?? ""}`;
+
   useEffect(() => {
-    if (!isSessionDraft(state.sessionView)) return;
+    setFileCommentsScope(activeSessionScope);
+    setQuoteScope(activeSessionScope);
+    dispatch({ type: "desktop", event: { type: "editorContext", editor: EMPTY_EDITOR_CONTEXT } });
     pushEditorContext(EMPTY_EDITOR_CONTEXT);
     setPickedFile(null);
-  }, [state.sessionView.phase, state.sessionView.draftId, pushEditorContext]);
+  }, [activeSessionScope, pushEditorContext]);
 
   // ---------------------------------------------------------------- keyboard
 
@@ -3250,9 +3258,21 @@ export function App() {
                 tab={state.panelTab}
                 docs={state.docs}
                 activeDocId={state.activeDocId}
+                onSubmitPrompt={(text) => {
+                  void send(text, state.chat.mode, state.chat.modelId, {
+                    attachActiveFile: false,
+                    attachSelection: false,
+                  }).then((ok) => {
+                    if (!ok) dispatch({ type: "prefillPrompt", text });
+                  });
+                }}
                 theme={theme}
                 workspaceKey={workspace?.path ?? ""}
                 tabCompletion={state.settings.tabCompletion}
+                treeOpen={state.settings.panelFileTreeOpen}
+                onTreeOpen={(open) =>
+                  void saveSettings({ ...settingsRef.current, panelFileTreeOpen: open }, { silent: true })
+                }
                 onEditorContext={pushEditorContext}
                 onDrawerTab={(tab) => dispatch({ type: "toggleDrawer", tab })}
                 onClose={() => dispatch({ type: "togglePanel", open: false })}
@@ -3271,6 +3291,7 @@ export function App() {
                 onPreviewArtifact={previewRunArtifact}
                 onRevealPath={revealWorkspacePath}
                 onOpenDiffFile={openFileInDiff}
+                onOpenRunReview={openRunReview}
                 onOpenInBrowser={openArtifactInBrowser}
                 onFileInfo={readArtifactInfo}
                 onResolvePath={resolveArtifactPath}
@@ -3336,6 +3357,10 @@ export function App() {
                   visible={state.settings.showActivityStrip}
                   pillWhenHidden
                   onRestore={() => dispatch({ type: "toggleActivityStrip", open: true })}
+                  /* 收起态弧上的工具球：直接开对应的工具窗口，不必先把整条轨展开。 */
+                  onTool={(item) =>
+                    item.kind === "panel" ? stripProps.onTab(item.id) : stripProps.onDrawerTab(item.id)
+                  }
                 >
                   <PanelStrip {...stripProps} />
                 </FloatRail>

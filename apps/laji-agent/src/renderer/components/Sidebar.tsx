@@ -1124,8 +1124,15 @@ function formatRelative(
       return t("time.hours", { n: rel.value });
     case "days":
       return t("time.days", { n: rel.value });
-    case "date":
-      return rel.ms === 0 ? "" : new Date(rel.ms).toLocaleDateString();
+    case "date": {
+      if (rel.ms === 0) return "";
+      const d = new Date(rel.ms);
+      const md = `${d.getMonth() + 1}/${d.getDate()}`;
+      // 侧栏只给得了一窄列：今年省年份，跨年也只留两位。
+      return d.getFullYear() === new Date(nowMs).getFullYear()
+        ? md
+        : `${String(d.getFullYear()).slice(2)}/${md}`;
+    }
   }
 }
 

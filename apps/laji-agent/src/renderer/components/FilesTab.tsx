@@ -18,6 +18,7 @@ import { useT } from "../i18n";
 import type { PlanChoice } from "@laji/client-core/shared/messages";
 
 import type { OpenDoc } from "../state/desktop";
+import { ArtifactMarkdownPreview } from "./ArtifactMarkdownPreview";
 import { FileEditor } from "./FileViewer";
 import { PlanDocView } from "./PlanDocView";
 import { FileTypeIcon } from "./FileTypeIcon";
@@ -40,6 +41,13 @@ interface Props {
   onUpdatePlanDocDraft?(id: string, draftMarkdown: string): void;
   onSetPlanDocEditing?(id: string, editing: boolean): void;
   onOpenFile?(path: string): void;
+  onSubmitPrompt?(prompt: string): void;
+  treeHidden?: boolean;
+  onToggleTree?(): void;
+  onOpenChanges?(): void;
+  panelMaximized?: boolean;
+  onToggleMaximize?(): void;
+  autoRefreshKey?: string | number | null;
 }
 
 export function FilesTab({
@@ -56,10 +64,53 @@ export function FilesTab({
   onUpdatePlanDocDraft,
   onSetPlanDocEditing,
   onOpenFile,
+  onSubmitPrompt,
+  treeHidden = false,
+  onToggleTree,
+  onOpenChanges,
+  panelMaximized = false,
+  onToggleMaximize,
+  autoRefreshKey = null,
 }: Props) {
   const t = useT();
   const active = docs.find((d) => d.id === activeDocId) ?? null;
   const [dirtyPaths, setDirtyPaths] = useState<Set<string>>(() => new Set());
+  const [tabsMenuOpen, setTabsMenuOpen] = useState(false);
+  const [tabsOverflowing, setTabsOverflowing] = useState(false);
+  const [refreshSeq, setRefreshSeq] = useState(0);
+  const tabsStripRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const strip = tabsStripRef.current;
+    if (!strip) {
+      setTabsOverflowing(false);
+      return;
+    }
+    const check = () => {
+      setTabsOverflowing(strip.scrollWidth > strip.clientWidth + 2);
+    };
+    check();
+    const ro = new ResizeObserver(check);
+    ro.observe(strip);
+    return () => ro.disconnect();
+  }, [docs]);
+
+  useEffect(() => {
+    if (!active) return;
+    const strip = tabsStripRef.current;
+    if (!strip) return;
+    const el = strip.querySelector(".nd-doc-tab.active");
+    if (el instanceof HTMLElement) {
+      el.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }
+  }, [active?.id, docs.length]);
+
+  useEffect(() => {
+    if (!tabsMenuOpen) return;
+    const close = () => setTabsMenuOpen(false);
+    window.addEventListener("click", close);
+    return () => window.removeEventListener("click", close);
+  }, [tabsMenuOpen]);
 
   const setPathDirty = useCallback((path: string, dirty: boolean) => {
     setDirtyPaths((prev) => {
@@ -74,42 +125,181 @@ export function FilesTab({
 
   return (
     <div className="nd-panel-body">
-      {docs.length > 0 && (
-        <div className="nd-doc-tabs">
-          {docs.map((doc) => (
-            <button
-              key={doc.id}
-              className={`nd-doc-tab${doc.kind === "plan" ? " nd-doc-tab-plan" : ""}${doc.id === active?.id ? " active" : ""}`}
-              onClick={() => onActivate(doc.id)}
-              title={docTitle(doc)}
-            >
-              {doc.kind === "file" ? (
-                <FileTypeIcon path={doc.path} size={12} />
-              ) : (
-                <Icon name={doc.kind === "diff" ? "diff" : "layers"} size={11} />
-              )}
-              {doc.kind === "file" && dirtyPaths.has(doc.path) ? <span className="nd-doc-dirty" aria-hidden /> : null}
-              <span>{docLabel(doc)}</span>
-              <span
-                className="icon-btn"
-                role="button"
-                tabIndex={0}
-                title={t("editor.closeTab")}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onClose(doc.id);
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === " ") {
+      {(docs.length > 0 || onToggleTree || onOpenChanges) && (
+        <div className="nd-doc-tabs-bar">
+          <div
+            ref={tabsStripRef}
+            className="nd-doc-tabs"
+            onWheel={(e) => {
+              if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+                e.currentTarget.scrollLeft += e.deltaY;
+              }
+            }}
+          >
+            {docs.map((doc) => (
+              <button
+                key={doc.id}
+                className={`nd-doc-tab${doc.kind === "plan" ? " nd-doc-tab-plan" : ""}${doc.id === active?.id ? " active" : ""}`}
+                onClick={() => onActivate(doc.id)}
+                title={docTitle(doc)}
+              >
+                {doc.kind === "file" ? (
+                  <FileTypeIcon path={doc.path} size={12} />
+                ) : (
+                  <Icon name={doc.kind === "diff" ? "diff" : "layers"} size={11} />
+                )}
+                {doc.kind === "file" && dirtyPaths.has(doc.path) ? <span className="nd-doc-dirty" aria-hidden /> : null}
+                <span>{docLabel(doc)}</span>
+                <span
+                  className="icon-btn"
+                  role="button"
+                  tabIndex={0}
+                  title={t("editor.closeTab")}
+                  onClick={(e) => {
                     e.stopPropagation();
                     onClose(doc.id);
-                  }
-                }}
-              >
-                <Icon name="x" size={10} />
-              </span>
-            </button>
-          ))}
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.stopPropagation();
+                      onClose(doc.id);
+                    }
+                  }}
+                >
+                  <Icon name="x" size={10} />
+                </span>
+              </button>
+            ))}
+          </div>
+          {(tabsOverflowing || onOpenChanges || onToggleTree || onToggleMaximize) ? (
+            <div className="nd-doc-tab-actions">
+              {tabsOverflowing ? (
+                <div className="nd-doc-tabs-menu-wrap" onClick={(e) => e.stopPropagation()}>
+                  <button
+                    type="button"
+                    className={`nd-doc-tab-action${tabsMenuOpen ? " is-on" : ""}`}
+                    title={`查看全部已打开文件 (${docs.length})`}
+                    aria-label={`查看全部已打开文件 (${docs.length})`}
+                    aria-expanded={tabsMenuOpen}
+                    onClick={() => setTabsMenuOpen((v) => !v)}
+                  >
+                    <Icon name="chevron" size={11} />
+                  </button>
+                  {tabsMenuOpen ? (
+                    <div className="nd-doc-tabs-popover" role="menu" aria-label="已打开的文件">
+                      {docs.map((doc) => (
+                        <div
+                          key={doc.id}
+                          className={`nd-doc-tabs-popover-item${doc.id === active?.id ? " active" : ""}`}
+                          role="menuitem"
+                          onClick={() => {
+                            onActivate(doc.id);
+                            setTabsMenuOpen(false);
+                          }}
+                        >
+                          {doc.kind === "file" ? (
+                            <FileTypeIcon path={doc.path} size={12} />
+                          ) : (
+                            <Icon name={doc.kind === "diff" ? "diff" : "layers"} size={11} />
+                          )}
+                          <span className="nd-doc-tabs-popover-name" title={docTitle(doc)}>
+                            {docLabel(doc)}
+                          </span>
+                          <button
+                            type="button"
+                            className="nd-doc-tabs-popover-close"
+                            title={t("editor.closeTab")}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onClose(doc.id);
+                            }}
+                          >
+                            ×
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
+              {onToggleMaximize ? (
+                <button
+                  type="button"
+                  className={`nd-doc-tab-action${panelMaximized ? " is-on" : ""}`}
+                  title={panelMaximized ? "还原面板 (⌘M)" : "放大面板 (⌘M)"}
+                  aria-label={panelMaximized ? "还原面板" : "放大面板"}
+                  onClick={onToggleMaximize}
+                >
+                  <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden>
+                    {panelMaximized ? (
+                      <path
+                        d="M5.5 2.5v3h-3M10.5 2.5v3h3M10.5 13.5v-3h3M5.5 13.5v-3h-3"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.35"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    ) : (
+                      <path
+                        d="M6 2.5H2.5V6M10 2.5h3.5V6M10 13.5h3.5V10M6 13.5H2.5V10"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.35"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    )}
+                  </svg>
+                </button>
+              ) : null}
+              {active?.kind === "file" ? (
+                <button
+                  type="button"
+                  className="nd-doc-tab-action"
+                  title="刷新当前文件"
+                  aria-label="刷新当前文件"
+                  onClick={() => setRefreshSeq((n) => n + 1)}
+                >
+                  <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden>
+                    <path
+                      d="M13.5 8a5.5 5.5 0 1 1-1.4-3.65M13.5 2.5v2.75h-2.75"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.35"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                </button>
+              ) : null}
+              {onOpenChanges ? (
+                <button
+                  type="button"
+                  className="nd-doc-tab-action"
+                  title="查看变更"
+                  aria-label="查看变更"
+                  onClick={onOpenChanges}
+                >
+                  <Icon name="diff" size={13} />
+                </button>
+              ) : null}
+              {onToggleTree ? (
+                <button
+                  type="button"
+                  className={`nd-doc-tab-action${!treeHidden ? " is-on" : ""}`}
+                  title={treeHidden ? "显示目录" : "收起目录"}
+                  aria-label={treeHidden ? "显示目录" : "收起目录"}
+                  onClick={onToggleTree}
+                >
+                  <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden>
+                    <rect x="1.5" y="2.5" width="13" height="11" rx="1.5" fill="none" stroke="currentColor" strokeWidth="1.3" />
+                    <line x1="6" y1="2.5" x2="6" y2="13.5" stroke="currentColor" strokeWidth="1.3" />
+                  </svg>
+                </button>
+              ) : null}
+            </div>
+          ) : null}
         </div>
       )}
       {active === null ? (
@@ -131,12 +321,15 @@ export function FilesTab({
           line={active.line}
           endLine={active.endLine}
           revealSeq={active.revealSeq}
+          refreshSeq={refreshSeq}
+          autoRefreshKey={autoRefreshKey}
           theme={theme}
           tabCompletion={tabCompletion}
           onEditorContext={onEditorContext}
           onDirtyChange={setPathDirty}
           onError={onError}
           onOpenFile={onOpenFile}
+          onSubmitPrompt={onSubmitPrompt}
         />
       )}
     </div>
@@ -149,24 +342,36 @@ function TextFileDocument({
   line,
   endLine,
   revealSeq,
+  refreshSeq = 0,
+  autoRefreshKey = null,
   theme,
   tabCompletion,
   onEditorContext,
   onDirtyChange,
   onError,
   onOpenFile,
+  onSubmitPrompt,
 }: {
   path: string;
   workspacePath: string;
   line?: number;
   endLine?: number;
   revealSeq?: number;
+  refreshSeq?: number;
+  autoRefreshKey?: string | number | null;
   theme: "light" | "dark";
   tabCompletion: boolean;
   onEditorContext(editor: EditorContext): void;
   onDirtyChange(path: string, dirty: boolean): void;
   onError(message: string): void;
   onOpenFile?(path: string): void;
+  onSubmitPrompt?(prompt: string): void;
+  treeHidden?: boolean;
+  onToggleTree?(): void;
+  onOpenChanges?(): void;
+  panelMaximized?: boolean;
+  onToggleMaximize?(): void;
+  autoRefreshKey?: string | number | null;
 }) {
   const t = useT();
   const [content, setContent] = useState<FileContent | null>(null);
@@ -181,33 +386,70 @@ function TextFileDocument({
     setView(line ? "source" : "preview");
   }, [path, line, endLine, revealSeq]);
 
+  const prevPathRef = useRef<string>(path);
+  const dirtyRef = useRef(false);
+  dirtyRef.current = dirty;
+
   useEffect(() => {
     let cancelled = false;
-    setContent(null);
-    setFailed(null);
-    setDirty(false);
-    onDirtyChange(path, false);
+    const pathChanged = prevPathRef.current !== path;
+    prevPathRef.current = path;
+    if (pathChanged) {
+      setContent(null);
+      setFailed(null);
+      setDirty(false);
+      onDirtyChange(path, false);
+    }
+    const loadFile = (force: boolean) => {
+      invoke("files:read", { path }).then(
+        (c) => {
+          if (cancelled) return;
+          const file = c as FileContent;
+          if (!force && dirtyRef.current) return;
+          if (!pathChanged && !force && file.content === savedContentRef.current) return;
+          setContent(file);
+          savedContentRef.current = file.content;
+          setCurrentValue(file.content);
+          setDirty(false);
+          onDirtyChange(path, false);
+        },
+        (e: unknown) => {
+          if (cancelled) return;
+          const detail = e instanceof Error ? e.message : String(e);
+          setFailed(detail);
+          if (!/ENOENT|no such file/i.test(detail)) {
+            onError(t("editor.loadError", { path, detail }));
+          }
+        },
+      );
+    };
+    loadFile(true);
+    const onFocus = () => loadFile(false);
+    window.addEventListener("focus", onFocus);
+    return () => {
+      cancelled = true;
+      window.removeEventListener("focus", onFocus);
+    };
+  }, [path, refreshSeq, onError, onDirtyChange, t]);
+
+  useEffect(() => {
+    if (!autoRefreshKey || dirtyRef.current) return;
+    let cancelled = false;
     invoke("files:read", { path }).then(
       (c) => {
-        if (cancelled) return;
+        if (cancelled || dirtyRef.current) return;
         const file = c as FileContent;
+        if (file.content === savedContentRef.current) return;
         setContent(file);
         savedContentRef.current = file.content;
         setCurrentValue(file.content);
       },
-      (e: unknown) => {
-        if (cancelled) return;
-        const detail = e instanceof Error ? e.message : String(e);
-        setFailed(detail);
-        if (!/ENOENT|no such file/i.test(detail)) {
-          onError(t("editor.loadError", { path, detail }));
-        }
-      },
+      () => undefined,
     );
     return () => {
       cancelled = true;
     };
-  }, [path, onError, onDirtyChange, t]);
+  }, [autoRefreshKey, path]);
 
   const markDirty = useCallback(
     (next: string) => {
@@ -274,9 +516,12 @@ function TextFileDocument({
           draft={dirty ? currentValue : undefined}
         />
       ) : previewing ? (
-        <div className="nd-md-preview">
-          <Markdown text={currentValue} streaming={false} onOpenFile={onOpenFile} />
-        </div>
+        <ArtifactMarkdownPreview
+          path={path}
+          markdown={currentValue}
+          onOpenFile={onOpenFile}
+          onSubmitPrompt={onSubmitPrompt}
+        />
       ) : (
         <FileEditor
           key={path}

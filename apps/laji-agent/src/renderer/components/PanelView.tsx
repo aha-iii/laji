@@ -26,6 +26,8 @@ import { PanelTerminalPanel } from "./PanelTerminalPanel";
 import { SessionArtifactsPanel } from "@nerve-ext/webview/components/SessionArtifactsPanel";
 import { useArtifactBackfill } from "./useArtifactBackfill";
 import { subscribeActiveTurn } from "@laji/ui/active-turn-bus";
+import { rollupRunChanges } from "@laji/client-core/shared/reducer";
+import { reviewPathsFromFiles } from "@laji/ui/components/StreamRunChanges";
 import { TreeTab } from "./TreeTab";
 
 const MIN_WIDTH_PX = 300;
@@ -51,6 +53,9 @@ interface Props {
   onOpenFile(path: string): void;
   onAttach(path: string): void;
   onError(message: string): void;
+  /** 文件面板左栏（工作区目录树）是否展开；持久化在 settings 里，记住用户上次选择。 */
+  treeOpen?: boolean;
+  onTreeOpen?(open: boolean): void;
   /** Info toast (the tree topbar's branch switcher reports checkouts here). */
   onNotify(message: string): void;
   onDecidePlan?(runId: string, callId: string, choice: PlanChoice, editedPlan: string): void;
@@ -68,6 +73,7 @@ interface Props {
   onOpenInBrowser?(rel: string): void;
   /** 变更行的「查看差异」：和主工作台的文件变更卡同一条基线。 */
   onOpenDiffFile?(rel: string): void;
+  onOpenRunReview?(runId: string, checkpointId: string, paths: string[], surface?: "panel" | "dialog"): void;
   /** 「查看简介」要的文件大小，读不到返回 null。 */
   onFileInfo?(rel: string): Promise<{ sizeBytes: number } | null>;
   /** 把工作区相对路径换成绝对路径，简介里要拿得走。 */
@@ -79,6 +85,7 @@ interface Props {
   /** 产物页签里点子智能体行：打开那个子会话。 */
   onOpenSubagent?(childRunId: string): void;
   onOpenPlan?(payload: { callId: string; title: string; markdown: string; runId?: string }): void;
+  onSubmitPrompt?(prompt: string): void;
 }
 
 function activeDocPath(doc: OpenDoc | null): string | null {
@@ -225,21 +232,75 @@ export function PanelView(props: Props) {
 
   /** Mount terminal once user opens the tab (avoid xterm init while `display:none`). */
   const [terminalMounted, setTerminalMounted] = useState(props.tab === "terminal");
+  const [panelMaximized, setPanelMaximized] = useState(false);
+  const savedWidthRef = useRef<string>("");
   useEffect(() => {
     if (props.tab === "terminal") setTerminalMounted(true);
   }, [props.tab]);
 
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || props.tab !== "files") return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    if (panelMaximized) {
+      if (!savedWidthRef.current) {
+        savedWidthRef.current = el.style.width || `${Math.round(el.getBoundingClientRect().width)}px`;
+      }
+      el.classList.add("is-animating");
+      const applyMax = () => {
+        const parentW = el.parentElement?.clientWidth ?? window.innerWidth;
+        el.style.width = `${Math.max(MIN_WIDTH_PX, parentW)}px`;
+      };
+      requestAnimationFrame(applyMax);
+      timer = setTimeout(() => el.classList.remove("is-animating"), 260);
+      window.addEventListener("resize", applyMax);
+      return () => {
+        if (timer) clearTimeout(timer);
+        window.removeEventListener("resize", applyMax);
+      };
+    } else if (savedWidthRef.current) {
+      el.classList.add("is-animating");
+      const targetW = savedWidthRef.current;
+      savedWidthRef.current = "";
+      requestAnimationFrame(() => {
+        el.style.width = targetW;
+      });
+      timer = setTimeout(() => el.classList.remove("is-animating"), 260);
+      return () => {
+        if (timer) clearTimeout(timer);
+      };
+    }
+  }, [panelMaximized, props.tab]);
+
+  useEffect(() => {
+    if (props.tab !== "files") return;
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "m") {
+        e.preventDefault();
+        setPanelMaximized((v) => !v);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [props.tab]);
+
   /** Files tab: the header "Hide" collapses the tree pane only — the editor stays.
-   *  默认就展示当前工作区的目录树（打开/切换工作区后应先看到目录），只有计划文档
-   *  需要整宽时自动收起。 */
-  const [treePaneHidden, setTreePaneHidden] = useState(false);
+   *  目录树开合是持久偏好（settings.panelFileTreeOpen）：打开文件只看内容，用户展开过就一直展开。
+   *  计划文档需要整宽，每次切到它先按收起显示，但不改用户的偏好。 */
+  const treeOpenPref = props.treeOpen ?? false;
+  /** `null` = 跟随偏好；打开新文档时清空，让计划文档重新整宽。 */
+  const [treeOpenOverride, setTreeOpenOverride] = useState<boolean | null>(null);
+  const treePaneHidden = !(treeOpenOverride ?? (activeDoc?.kind === "plan" ? false : treeOpenPref));
+  const changeTreePane = useCallback(
+    (open: boolean) => {
+      setTreeOpenOverride(open);
+      if (open !== treeOpenPref) props.onTreeOpen?.(open);
+    },
+    [props.onTreeOpen, treeOpenPref],
+  );
   useEffect(() => {
-    if (activeDoc?.kind === "plan") setTreePaneHidden(true);
-  }, [activeDoc?.id, activeDoc?.kind]);
-  // 换工作区时目录树必须回来：旧标签已经清空，否则面板只剩一张空白的编辑区。
-  useEffect(() => {
-    setTreePaneHidden(false);
-  }, [props.workspaceKey]);
+    setTreeOpenOverride(null);
+  }, [activeDoc?.id]);
 
   /** Draggable tree/editor split (IDEA parity): tree pane width in px. */
   const [treeWidth, setTreeWidth] = useState<number | null>(null);
@@ -320,7 +381,7 @@ export function PanelView(props: Props) {
   const currentRun = followRun ?? props.currentRun ?? null;
 
   return (
-    <div className="nd-panel" ref={ref}>
+    <div className={`nd-panel${panelMaximized ? " is-maximized" : ""}`} ref={ref}>
       <div className="nd-panel-resizer" onPointerDown={onPointerDown} role="separator" aria-orientation="vertical" />
       {props.tab === "notifications" && <NotificationCenter />}
       {props.tab === "artifacts" && (
@@ -371,7 +432,7 @@ export function PanelView(props: Props) {
               onError={props.onError}
               onNotify={props.onNotify}
               onOpenCommit={() => props.onDrawerTab("commit")}
-              onHide={() => setTreePaneHidden(true)}
+              onHide={() => changeTreePane(false)}
             />
           </aside>
           <div
@@ -384,16 +445,6 @@ export function PanelView(props: Props) {
             }}
           />
           <div className="nd-files-editor-pane">
-            {treePaneHidden ? (
-              <button
-                type="button"
-                className="nd-tree-show-btn"
-                title={t("cmd.showTree")}
-                onClick={() => setTreePaneHidden(false)}
-              >
-                <Icon name="folder" size={13} /> {t("panel.tree")}
-              </button>
-            ) : null}
             <PanelPathBreadcrumb
               workspaceKey={props.workspaceKey}
               relPath={filesBreadcrumb.rel}
@@ -418,6 +469,31 @@ export function PanelView(props: Props) {
               onUpdatePlanDocDraft={props.onUpdatePlanDocDraft}
               onSetPlanDocEditing={props.onSetPlanDocEditing}
               onOpenFile={props.onOpenFile}
+              onSubmitPrompt={props.onSubmitPrompt}
+              treeHidden={treePaneHidden}
+              onToggleTree={() => changeTreePane(treePaneHidden)}
+              panelMaximized={panelMaximized}
+              onToggleMaximize={() => setPanelMaximized((v) => !v)}
+              autoRefreshKey={currentRun ? `${currentRun.runId}:${currentRun.status}` : null}
+              onOpenChanges={() => {
+                const list = props.runs ?? [];
+                for (let i = list.length - 1; i >= 0; i--) {
+                  const r = list[i]!;
+                  const ch = r.changes ?? rollupRunChanges(r.items);
+                  if (ch && ch.files.length > 0) {
+                    const paths = reviewPathsFromFiles(ch.files);
+                    if (paths.length > 0 && props.onOpenRunReview) {
+                      props.onOpenRunReview(r.runId, ch.checkpointId ?? "", paths, "dialog");
+                      return;
+                    }
+                  }
+                }
+                if (activePath && props.onOpenDiffFile) {
+                  props.onOpenDiffFile(activePath);
+                  return;
+                }
+                props.onDrawerTab("commit");
+              }}
             />
           </div>
         </div>

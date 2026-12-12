@@ -600,6 +600,7 @@ function RunBlock({ run, index, props, expandedIds, toggle, liveHiddenIds, toggl
   const attFiles = attPaths.filter((p) => !isImagePath(p));
   const attImageThumbs = props.loadAttachmentPreview ? attImages : [];
   const attChips = props.loadAttachmentPreview ? attFiles : [...attImages, ...attFiles];
+  const openAttachment = props.onOpenAttachment;
   const processCount = run.items.filter((it) => PROCESS_KINDS.has(it.kind)).length;
   const foldable = processCount > 0 && !live;
   const isFolded = foldable && folded;
@@ -927,7 +928,7 @@ function RunBlock({ run, index, props, expandedIds, toggle, liveHiddenIds, toggl
               path={p}
               variant="message"
               loadPreview={props.loadAttachmentPreview}
-              onOpen={openPath ? () => openPath(p) : undefined}
+              onOpen={openAttachment ? () => openAttachment(p) : undefined}
             />
           ))}
         </div>
@@ -940,7 +941,7 @@ function RunBlock({ run, index, props, expandedIds, toggle, liveHiddenIds, toggl
               type="button"
               className="tty-att-chip"
               title={p}
-              onClick={openPath ? () => openPath(p) : undefined}
+              onClick={openAttachment ? () => openAttachment(p) : undefined}
             >
               <span className="tty-att-chip__mark">⎘</span>
               {p}
