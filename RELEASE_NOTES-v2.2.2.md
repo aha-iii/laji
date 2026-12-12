@@ -50,14 +50,18 @@ Laji 2.2.2 把产品名统一成 **Laji**，同时带来这一轮攒下的界面
 | --- | --- | --- | --- |
 | macOS (Apple Silicon) | `Laji-2.2.2-arm64.dmg` | 287.9 MiB | 安装版，拖入「应用程序」，适用于 M 系列芯片 |
 | macOS (Apple Silicon) | `Laji-2.2.2-arm64-mac.zip` | 261.2 MiB | 免安装，解压得 `Laji.app` |
+| Windows (x64) | `Laji Setup 2.2.2.exe` | 338.9 MiB | 安装版，装到 `%LOCALAPPDATA%\Programs\Laji`；同时作为自动更新包 |
+| Windows (x64) | `Laji-portable.zip` | 421.1 MiB | 免安装，解压后运行 `Laji.exe` |
 
-本版只发布 macOS（Apple Silicon）。Windows 与 Intel 架构的包随后单独出，届时同步到自动更新源。
+macOS 版只有 Apple Silicon，Intel 架构的包随后单独出。Windows 安装包已按 `https://www.ahatec.com.cn/laji/win/` 产出 `latest.yml`，2.2.1 及更早的 Windows 用户点「检查更新」即可收到 2.2.2。
 
 `SHA256SUMS.txt`：
 
 ```text
 6c67b53c0f9244fd10c0e7190f791b1f0b5ac50c211b51a65bdf4d4b90a4102d  Laji-2.2.2-arm64.dmg
 2f68c0080cda0a7de0b248064808fbd895a9147541a69a5cc65608f4fc48e188  Laji-2.2.2-arm64-mac.zip
+6871b7442c65f83c8d4085304737028f70b01002cf15ed73ae3723bb0f6cf8dc  Laji Setup 2.2.2.exe
+4a7e6d235ac56e682ea8d0c44430c47db6beba8e43b8892f4521545842d96b2f  Laji-portable.zip
 ```
 
 ## 安装
@@ -71,6 +75,8 @@ Laji 2.2.2 把产品名统一成 **Laji**，同时带来这一轮攒下的界面
 
 ## 自动更新
 
-macOS 版从 `https://www.ahatec.com.cn/laji/mac/latest-mac.yml` 检查更新，本版已按该通道产出 `latest-mac.yml`；手动下载安装包不影响后续自动更新。
+macOS 版从 `https://www.ahatec.com.cn/laji/mac/latest-mac.yml` 检查更新，Windows 版从 `https://www.ahatec.com.cn/laji/win/latest.yml` 检查更新，本版已按这两条通道分别产出 `latest-mac.yml` 与 `latest.yml`；手动下载安装包不影响后续自动更新。
+
+Windows 从 2.2.1 升级时安装器会先跑旧版卸载器，再装到 `%LOCALAPPDATA%\Programs\Laji`；桌面快捷方式与开始菜单项跟过去，不会留下两份 Laji。
 
 **完整改动**：https://github.com/aha-iii/laji/compare/v2.2.1...v2.2.2
