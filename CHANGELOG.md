@@ -6,14 +6,27 @@ All notable changes to this project will be documented in this file.
 
 ---
 
-## [2.2.2] - 2026-12-10
+## [2.2.2] - 2026-12-12
+
+### Added
+- 会话归档与「已归档的聊天」页。
+- 会话分叉：从任意一条消息开分支继续；可整条复制成新会话后接着聊，会话视图透传分叉入口。
+- 附件支持粘贴与拖放，剪贴板位图直接落盘。
+- 原型与挂件预览块：完整交互、按内容量算高度、离屏停动画。
+- 输入区排队发送、会话滚动调整、产物预览。
+- 文件面板与整套浅色主题。
+- 玻璃态从外部皮肤包迁为内置皮肤；皮肤包支持拖放与粘贴安装。
+- 客户端内置技能目录，专家按技能过滤。
 
 ### Changed
 - **产品名统一为 Laji**：`productName` / 窗口标题 / macOS `CFBundleName` / Windows `Laji.exe` / 安装包与发版资产名都去掉 “Agent”；`laji-agent` 这个包名、`com.nerve.laji.agent` 应用 ID 与 `laji-agent://` 协议保持不变（升级与协议注册依赖它们）。
 - Windows 默认安装目录改为 `%LOCALAPPDATA%\Programs\Laji`；旧版的 `Programs\LajiAgent` 由 electron-builder 的旧版卸载步骤清掉，不会留两份。
 - MCP OAuth 授权页标题与客户端名跟随产品名（`Laji MCP Client`）。
+- 构建脚本可指定 npm registry，`dev` 脚本默认走官方源；`computer_use` 策略与图标调整。
 
 ### Fixed
+- 原型预览高度自我回授导致的抖动；原型离屏时仍在跑动画；复制图片被 CSP 拦截。
+- 右键运行状态条直接隐藏。
 - 升级不丢数据：`userData` 默认目录从 `…/Laji Agent` 变为 `…/Laji`，启动时若新目录未建、旧目录在，直接把 `userData` 指回旧目录；`~/.laji`（config.toml / 技能 / 专家 / 插件）本来与产品名无关，不受影响。
 
 ---
