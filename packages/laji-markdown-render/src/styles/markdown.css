@@ -5,17 +5,15 @@
 :root {
   --nv-answer-font: var(--laji-font-family, -apple-system, BlinkMacSystemFont, "Segoe WPC", "Segoe UI", system-ui, sans-serif);
   --nv-answer-size: 14px;
-  /* Cursor conversation: 14px / 22px line-height */
-  --nv-answer-line: calc(22 / 14);
-  --nv-answer-body: color-mix(in srgb, var(--nv-fg) 92%, var(--nv-muted));
-  /* Cursor markdown strong + headings use semibold 590, not 600/700 */
-  --nv-answer-em-weight: 590;
-  --nv-answer-heading-line: 1.25;
-  --nv-answer-size-h1: 1.75em;
-  --nv-answer-size-h2: 1.5em;
-  --nv-answer-size-h3: 1.25em;
-  --nv-answer-size-h4: 1.1em;
-  --nv-answer-inline-code-em: 0.9em;
+  --nv-answer-line: 1.7;
+  --nv-answer-body: color-mix(in srgb, var(--nv-fg) 90%, transparent);
+  --nv-answer-em-weight: 650;
+  --nv-answer-heading-line: 1.3;
+  --nv-answer-size-h1: 1.5em;
+  --nv-answer-size-h2: 1.32em;
+  --nv-answer-size-h3: 1.2em;
+  --nv-answer-size-h4: 1.06em;
+  --nv-answer-inline-code-em: 0.88em;
   --nv-diff-del-bg: color-mix(in srgb, var(--laji-diffEditor-removedLineBackground, #ffcccc) 72%, transparent);
   --nv-diff-del-bar: color-mix(in srgb, var(--laji-diffEditor-removedTextBackground, #e5534b) 85%, #c93);
   --nv-diff-add-bg: color-mix(in srgb, var(--laji-diffEditor-insertedLineBackground, #ccffcc) 72%, transparent);
@@ -26,12 +24,12 @@
 
 .assistant-answer {
   /* One blank line in Markdown ≈ title→body; two blank lines ≈ section→section. */
-  --nv-title-body-gap: 10px;
-  --nv-section-gap: 20px;
+  --nv-title-body-gap: 12px;
+  --nv-section-gap: 28px;
   /* flow-root, not flex: flex children are atomic selection units in Chromium
      (reverse drag jumps block-by-block / highlight flashes). */
   display: flow-root;
-  padding: 2px 0 12px;
+  padding: 4px 0 16px;
   border-radius: 0;
   border: none;
   background: transparent;
@@ -41,10 +39,11 @@
   margin-top: 0;
   font-family: var(--nv-answer-font);
   font-size: var(--nv-answer-size);
-  font-weight: 400;
+  font-weight: var(--laji-text-weight, 400);
   color: var(--nv-answer-body);
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+  /* 保留系统默认平滑：antialiased 会让 macOS 中文加粗与正文一起显细发虚。 */
+  -webkit-font-smoothing: auto;
+  -moz-osx-font-smoothing: auto;
   text-rendering: optimizeLegibility;
   font-feature-settings: "kern" 1, "liga" 1;
   cursor: text;
@@ -60,7 +59,7 @@
   display: block;
   overflow: visible;
   font-size: inherit;
-  letter-spacing: normal;
+  letter-spacing: 0.01em;
   line-height: var(--nv-answer-line);
   color: inherit;
   -webkit-user-select: text;
@@ -69,20 +68,79 @@
 
 /* Prefer padding over margin so the selection paint fills the gap between
    adjacent blocks instead of leaving white strips on reverse drag. */
+.assistant-answer .md > p,
+.assistant-answer .md > ul,
+.assistant-answer .md > ol,
+.assistant-answer .md > blockquote,
+.assistant-answer .md > .md-alert {
+  max-width: 72ch;
+}
+
+.assistant-answer .md strong,
+.assistant-answer .md b {
+  font-weight: var(--nv-answer-em-weight, 600);
+  color: var(--nv-fg);
+}
+
 .assistant-answer .md p {
   margin: 0;
-  padding: 0.26em 0;
+  padding: 0.45em 0;
 }
 
 .assistant-answer .md ul,
 .assistant-answer .md ol {
   margin: 0;
-  padding: 0.15em 0 0.3em 1.35em;
+  padding: 0.38em 0 0.58em 1.45em;
 }
 
 .assistant-answer .md li {
   margin: 0;
-  padding: 0.16em 0 0.16em 0.15em;
+  padding: 0.1em 0 0.1em 0.25em;
+}
+
+.assistant-answer .md > ol > li + li {
+  margin-top: 0.55em;
+}
+
+.assistant-answer .md li > ul,
+.assistant-answer .md li > ol {
+  padding: 0.22em 0 0.12em 1.35em;
+}
+
+.assistant-answer .md h2 {
+  margin-top: 1.35em;
+  margin-bottom: 0.45em;
+}
+
+.assistant-answer .md h3,
+.assistant-answer .md h4 {
+  margin-top: 1.15em;
+  margin-bottom: 0.35em;
+}
+
+.assistant-answer .md table {
+  width: auto;
+  max-width: min(100%, 78ch);
+  margin: 14px 0;
+  border-collapse: collapse;
+}
+
+.assistant-answer .md th,
+.assistant-answer .md td {
+  padding: 8px 14px;
+  border-bottom: 1px solid color-mix(in srgb, var(--nv-border) 48%, transparent);
+}
+
+.assistant-answer .md th {
+  font-weight: 600;
+  color: var(--nv-fg);
+  white-space: nowrap;
+}
+
+.assistant-answer .md td:first-child {
+  white-space: nowrap;
+  word-break: normal;
+  overflow-wrap: normal;
 }
 
 .assistant-answer .md li > p {
@@ -103,9 +161,9 @@
 .assistant-answer .md h2,
 .assistant-answer .md h3,
 .assistant-answer .md h4 {
-  margin: 20px 0 4px;
+  margin: 24px 0 10px;
   font-weight: var(--nv-answer-em-weight);
-  line-height: var(--nv-answer-heading-line, 1.25);
+  line-height: var(--nv-answer-heading-line, 1.3);
   color: var(--nv-fg);
 }
 
@@ -176,6 +234,13 @@
   margin-top: 0;
 }
 
+.assistant-answer .md p:has(> strong:only-child) {
+  font-size: 1.12em;
+  line-height: var(--nv-answer-heading-line, 1.3);
+  padding-top: 0.9em;
+  padding-bottom: 0.25em;
+}
+
 .assistant-answer .md p:has(> strong:only-child) + ul,
 .assistant-answer .md p:has(> strong:only-child) + ol {
   margin-top: var(--nv-title-body-gap);
@@ -183,14 +248,13 @@
 
 .assistant-answer .md code {
   font-family: var(--nv-mono);
-  font-size: var(--nv-answer-inline-code-em, 0.9em);
-  font-weight: var(--nv-answer-em-weight, 590);
-  /* 行内代码不画 chip 底：等宽字体本身已足够区分，灰底色块读起来像一堆按钮。 */
-  padding: 0 1px;
-  border-radius: 0;
-  background: none;
+  font-size: var(--nv-answer-inline-code-em, 0.88em);
+  font-weight: 500;
+  padding: 0.12em 0.36em;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--nv-link, #60a5fa) 5%, color-mix(in srgb, var(--nv-fg) 4%, transparent));
+  color: color-mix(in srgb, var(--nv-link, #60a5fa) 32%, var(--nv-fg));
   border: none;
-  color: var(--nv-fg);
 }
 
 /* Code inside a fence is a block, not a chip — undo the inline chip box. */
@@ -199,6 +263,7 @@
   padding: 0;
   border-radius: 0;
   background: none;
+  color: inherit;
 }
 
 .assistant-answer .md blockquote {
@@ -241,7 +306,7 @@
 .assistant-answer .md-conclusion li,
 .md .md-conclusion li {
   margin: 0.2em 0;
-  line-height: 1.5;
+  line-height: 1.75;
 }
 
 .assistant-answer .md-conclusion--prose p,
@@ -403,9 +468,9 @@
 }
 
 .assistant-answer .md hr {
-  margin: 18px 0;
+  margin: 22px 0;
   border: none;
-  border-top: 1px solid color-mix(in srgb, var(--nv-border) 70%, transparent);
+  border-top: 1px solid color-mix(in srgb, var(--nv-border) 55%, transparent);
 }
 
 .assistant-answer .md-chunk + .md-chunk {
@@ -826,15 +891,17 @@
 
 .md code {
   font-family: var(--nv-mono);
-  font-size: var(--nv-answer-inline-code-em, 0.9em);
-  font-weight: var(--nv-answer-em-weight, 590);
-  padding: 0 1px;
-  border-radius: 0;
-  background: none;
+  font-size: var(--nv-answer-inline-code-em, 0.88em);
+  font-weight: 500;
+  padding: 0.12em 0.36em;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--nv-link, #60a5fa) 5%, color-mix(in srgb, var(--nv-fg) 4%, transparent));
+  color: color-mix(in srgb, var(--nv-link, #60a5fa) 32%, var(--nv-fg));
 }
 
 .md pre code {
   background: none;
+  color: inherit;
   padding: 0;
   font-weight: 400;
 }
@@ -846,6 +913,16 @@
   background: transparent;
   color: var(--nv-fg);
 }
+
+/* 历史消息里每条选中文本曾各占一个 blockquote（空行分隔），两道外边距叠成一道大缺口；
+   首尾相接的引用块现在共享一根竖线，段间只留段落间距。 */
+.md blockquote + blockquote,
+.assistant-answer .md blockquote + blockquote {
+  margin-top: 0;
+}
+
+.md blockquote > :first-child { margin-top: 0; }
+.md blockquote > :last-child { margin-bottom: 0; }
 
 .md .md-alert {
   --md-alert-accent: var(--nv-accent, #3b82f6);

@@ -5,7 +5,13 @@ import type { PrototypeRichBlock } from "@laji/markdown-contract";
 import { useMarkdownLabels } from "../../labels-context";
 import { PrototypeActionContext, PrototypePreviewContext } from "../../prototype-preview";
 import type { RichContentRenderProps } from "../types";
-import { MAX_PREVIEW_HEIGHT, usePrototypeHeightGate } from "../prototype-height";
+import {
+  MAX_PREVIEW_HEIGHT,
+  recallPreviewHeight,
+  rememberPreviewHeight,
+  usePreviewVisibilityPause,
+  usePrototypeHeightGate,
+} from "../prototype-height";
 import { RichMediaFrame } from "./RichMediaFrame";
 
 export function PrototypeBlockView({ block, onOpenFile }: RichContentRenderProps<PrototypeRichBlock>) {
@@ -16,6 +22,7 @@ export function PrototypeBlockView({ block, onOpenFile }: RichContentRenderProps
   const frame = useRef<HTMLIFrameElement>(null);
   const fullscreenFrame = useRef<HTMLIFrameElement>(null);
   const [size, setSize] = useState<{ url: string; height: number }>();
+  const [armed, setArmed] = useState(false);
 
   useEffect(() => {
     if (!resolve) return;
@@ -28,6 +35,27 @@ export function PrototypeBlockView({ block, onOpenFile }: RichContentRenderProps
 
   const url = result && result.resolve === resolve && result.path === block.path ? result.url : undefined;
   const gate = usePrototypeHeightGate(url);
+  usePreviewVisibilityPause(frame, url);
+
+  /**
+   * 预热：与 `WidgetBlockView` 同一个理由 —— `loading="lazy"` 让首帧是空白（透明主题下就是
+   * 一个洞），随后高度从 320px 回授成真实值；读者看到的是「滚到这里闪一下」外加拿位被拽走。
+   */
+  useEffect(() => {
+    if (armed) return;
+    const el = frame.current;
+    if (!el || typeof IntersectionObserver !== "function") {
+      setArmed(true);
+      return;
+    }
+    const observer = new IntersectionObserver((entries) => {
+      if (!entries.some((entry) => entry.isIntersecting)) return;
+      setArmed(true);
+      observer.disconnect();
+    }, { rootMargin: "1600px 0px" });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [armed]);
 
   useLayoutEffect(() => {
     if (!url) return;
@@ -43,9 +71,19 @@ export function PrototypeBlockView({ block, onOpenFile }: RichContentRenderProps
         const frameHeight = Math.min(Math.ceil(height) + 2, MAX_PREVIEW_HEIGHT);
         // 视口回授（100vh / scrollHeight 自报）在这里被吃掉，不往上抬预览框。
         if (gate.current.accept(frameHeight) === undefined) return;
+        rememberPreviewHeight(block.path, frameHeight);
         setSize((previous) => (
           previous?.url === url && previous.height === frameHeight ? previous : { url, height: frameHeight }
         ));
+        return;
+      }
+
+      if (message?.type === "laji:prototype-wheel" && (fromInline || fromFullscreen)) {
+        const { deltaY, mark } = message as { deltaY?: unknown; mark?: unknown };
+        if (typeof deltaY !== "number" || !Number.isFinite(deltaY) || deltaY === 0) return;
+        // 预览文档里的滚轮不跨文档边界，这里把它交回会话滚动区：整条链只记一次手势、只滚一次。
+        const target = fromInline ? frame.current : fullscreenFrame.current;
+        target?.dispatchEvent(new CustomEvent("laji:wheel-chain", { bubbles: true, detail: { deltaY, mark: mark === true } }));
         return;
       }
 
@@ -68,6 +106,9 @@ export function PrototypeBlockView({ block, onOpenFile }: RichContentRenderProps
   }, [block.path, onAction, url]);
 
   if (url) {
+    // 回授之前先把上次量到的高度用上：否则每个预览框都从 320px 开始，一量到真实值就把
+    // 底下的内容整体挪一次——滚上滚下反复经过预览区，就是“位置一直在跳”。
+    const placeholderHeight = size?.url === url ? size.height : recallPreviewHeight(block.path);
     return (
       <RichMediaFrame
         label={block.path}
@@ -80,7 +121,7 @@ export function PrototypeBlockView({ block, onOpenFile }: RichContentRenderProps
               key={`${url}-fullscreen`}
               ref={fullscreenFrame}
               className="rc-webpage-frame rc-prototype-frame rc-prototype-frame--fullscreen"
-              src={url}
+              src={`${url}#laji-fullscreen`}
               title={block.path}
               sandbox="allow-scripts"
               referrerPolicy="no-referrer"
@@ -93,12 +134,11 @@ export function PrototypeBlockView({ block, onOpenFile }: RichContentRenderProps
             key={url}
             ref={frame}
             className="rc-webpage-frame rc-prototype-frame"
-            style={size?.url === url ? { height: size.height } : undefined}
-            src={url}
+            style={placeholderHeight ? { height: placeholderHeight } : undefined}
+            src={armed ? url : undefined}
             title={block.path}
             sandbox="allow-scripts"
             referrerPolicy="no-referrer"
-            loading="lazy"
           />
         </div>
       </RichMediaFrame>

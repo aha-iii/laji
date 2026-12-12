@@ -2,6 +2,7 @@ import type { MarkdownDocument, PrepareOptions } from "@laji/markdown-contract";
 
 import { createDefaultRegistry } from "./legacy/default-registry";
 import { normalizeAssistantAnswer } from "./legacy/normalize-assistant-answer";
+import { stripYamlFrontmatter } from "./legacy/pipeline";
 import { repairMarkdownForRender } from "./legacy/repair-markdown";
 import type { RichContentRegistry } from "./legacy/registry";
 import { splitMarkdownSegments } from "./legacy/segments";
@@ -11,7 +12,7 @@ export function prepareMarkdownDocument(
   opts: PrepareOptions,
   registry: RichContentRegistry = createDefaultRegistry(),
 ): MarkdownDocument {
-  let text = source;
+  let text = stripYamlFrontmatter(source);
   if (opts.profile === "answer") {
     text = normalizeAssistantAnswer(text, { streaming: opts.streaming });
   }

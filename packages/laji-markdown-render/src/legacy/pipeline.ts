@@ -251,6 +251,14 @@ const marked = new Marked({
   },
 });
 
+export function stripYamlFrontmatter(text: string): string {
+  const match = text.match(/^\uFEFF?---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/);
+  if (!match) return text;
+  // Require at least one YAML key: value line so an opening thematic break (`---`) isn't mistaken for frontmatter.
+  if (!/^[A-Za-z0-9_.-]+\s*:/m.test(match[1])) return text;
+  return text.slice(match[0].length);
+}
+
 export function renderMarkdownHtml(
   text: string,
   copyLabel = "Copy",
@@ -260,7 +268,7 @@ export function renderMarkdownHtml(
   // 模型偶尔会把特殊 token（`<|…|>`）漏进正文。DOMPurify 只当它是标签、把里面那截占位
   // 名当普通文字留下来，界面上于是出现 `<|place_holder_mm_span_0441|>` 这样的残留。这种
   // token 没有语义，渲染前整段摘掉；限定不跨行、不含尖括号，避免误伤真正的行内 HTML。
-  const cleaned = text.replace(/<\|[^<>\n|]{1,64}\|>/g, "");
+  const cleaned = stripYamlFrontmatter(text).replace(/<\|[^<>\n|]{1,64}\|>/g, "");
   // 标签占位 token 必须在 sanitize 之前换掉：DOMPurify 要过一遍 HTML 解析，解析器会把
   // U+0000 归一成 U+FFFD，token 就再也匹配不上，按钮的 title/aria-label 会原样露出
   // “�copy�”——也就是界面上看到的乱码提示。

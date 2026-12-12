@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { MAX_PREVIEW_HEIGHT, PrototypeHeightGate } from "../src/legacy/prototype-height";
+import {
+  MAX_PREVIEW_HEIGHT,
+  PrototypeHeightGate,
+  recallPreviewHeight,
+  rememberPreviewHeight,
+} from "../src/legacy/prototype-height";
 
 describe("PrototypeHeightGate", () => {
   it("首次上报直接接受", () => {
@@ -43,5 +48,13 @@ describe("PrototypeHeightGate", () => {
     gate.reset();
     expect(gate.accept(300)).toBe(300);
     expect(MAX_PREVIEW_HEIGHT).toBe(1200);
+  });
+});
+
+/* 高度记忆在 node 环境里没有 localStorage：读写都必须安静地退场，不能把预览于弄挂。 */
+describe("高度记忆", () => {
+  it("没有 localStorage 时读不到，写不抛", () => {
+    expect(recallPreviewHeight("docs/prototypes/a.html")).toBeUndefined();
+    expect(() => rememberPreviewHeight("docs/prototypes/a.html", 640)).not.toThrow();
   });
 });

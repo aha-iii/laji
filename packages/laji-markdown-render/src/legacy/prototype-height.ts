@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useEffect, useRef, type RefObject } from "react";
 
 /** 预览 iframe 的高度上限（再高就内部滚动）。 */
 export const MAX_PREVIEW_HEIGHT = 1200;
@@ -68,4 +68,93 @@ export function usePrototypeHeightGate(identity: string | null | undefined) {
     gate.current.reset();
   }
   return gate;
+}
+
+/**
+ * 离屏暂停：预览文档里的 CSS 动画（呼吸光点、脉冲、光扫）不会因为 iframe 滚出视口而停下，
+ * 一个会话里攒到三五个预览，就是三五个永不休息的合成层。滚动时 GPU 合成排不上队，
+ * 表现就是「滑过内嵌 HTML 那一段，画面一阵一阵地闪」。这里在离屏时通知预览文档
+ * 按住所有动画，回到视口再放开——动画是装饰，暂停两百毫秒没人看得出来。
+ *
+ * 预览带 `sandbox="allow-scripts"`（没有 allow-same-origin），父级碰不到它的 document，
+ * 只能靠 postMessage 传话；`load` 后补发一次，避免刚插入时那条消息落到空白文档里。
+ */
+export function usePreviewVisibilityPause(
+  frame: RefObject<HTMLIFrameElement | null>,
+  identity: string | null | undefined,
+) {  useEffect(() => {
+    const el = frame.current;
+    let active = true;
+    const post = () => {
+      el?.contentWindow?.postMessage({ type: "laji:prototype-active", active }, "*");
+    };
+    if (!el || typeof IntersectionObserver !== "function") {
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const visible = entries.some((entry) => entry.isIntersecting);
+        if (visible === active) return;
+        active = visible;
+        post();
+      },
+      { rootMargin: "160px 0px" },
+    );
+    observer.observe(el);
+    el.addEventListener("load", post);
+    return () => {
+      observer.disconnect();
+      el.removeEventListener("load", post);
+    };
+  }, [frame, identity]);
+}
+
+/**
+ * 预览高度的跨次记忆。
+ *
+ * 预览框的初始高度是 CSS 里写死的 320px，而真实内容常常在 400～900 之间。iframe 回授的
+ * 那一刻整段会话会往上/往下挪一截；滚上滚下反复经过预览区时，读者看到的就是「位置一直在跳」。
+ * 记住上一次量到的高度，下次挂载先按它占位，回授就只剩几十像素的微调。
+ * 换窗口宽度会重新换行，高度不可比，所以 key 里带一层宽度档位。
+ */
+const HEIGHT_STORE_KEY = "laji.previewHeight.v1";
+
+let heightStore: Record<string, number> | undefined;
+
+function loadHeightStore(): Record<string, number> {
+  if (heightStore) return heightStore;
+  try {
+    const raw = localStorage.getItem(HEIGHT_STORE_KEY);
+    const parsed: unknown = raw ? JSON.parse(raw) : undefined;
+    heightStore =
+      parsed && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as Record<string, number>) : {};
+  } catch {
+    heightStore = {};
+  }
+  return heightStore;
+}
+
+function storeId(identity: string): string {
+  const bucket = typeof window === "undefined" ? 0 : Math.round(window.innerWidth / 120);
+  return `${bucket}:${identity}`;
+}
+
+/** 上次量到的高度；没有（或换了宽度、超出上限）就给 undefined，退回 CSS 默认值。 */
+export function recallPreviewHeight(identity: string): number | undefined {
+  if (typeof localStorage === "undefined") return undefined;
+  const value = loadHeightStore()[storeId(identity)];
+  return typeof value === "number" && value > 0 && value <= MAX_PREVIEW_HEIGHT ? value : undefined;
+}
+
+export function rememberPreviewHeight(identity: string, height: number): void {
+  if (typeof localStorage === "undefined" || !Number.isFinite(height) || height <= 0) return;
+  const store = loadHeightStore();
+  const id = storeId(identity);
+  if (store[id] === height) return;
+  store[id] = height;
+  try {
+    localStorage.setItem(HEIGHT_STORE_KEY, JSON.stringify(store));
+  } catch {
+    /* 配额满 / 隐私模式：记忆只是锦上添花，写不进去不影响预览 */
+  }
 }

@@ -87,3 +87,32 @@ describe("Inline widget fenced block parsing", () => {
     }
   });
 });
+
+describe("YAML frontmatter stripping", () => {
+  it("strips leading YAML frontmatter before rendering", () => {
+    const md = [
+      "---",
+      "title: Laji 全局快捷键",
+      "status: draft",
+      "updated: 2026-02-14",
+      "---",
+      "",
+      "# 正文标题",
+      "",
+      "正文内容。",
+    ].join("\n");
+    const html = renderMarkdownHtml(md);
+    expect(html).not.toContain("status: draft");
+    expect(html).not.toContain("<hr");
+    expect(html).toContain("<h1");
+    expect(html).toContain("正文标题");
+  });
+
+  it("preserves ordinary thematic breaks inside markdown", () => {
+    const md = "第一段\n\n---\n\n第二段";
+    const html = renderMarkdownHtml(md);
+    expect(html).toContain("<hr");
+    expect(html).toContain("第一段");
+    expect(html).toContain("第二段");
+  });
+});
