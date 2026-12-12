@@ -27,6 +27,8 @@ interface Props {
   onUpdateParallelQueued?(id: string, prompt: string): void;
   onOpenTaskDetail?(runId: string): void;
   onCancelRun?(runId: string): void;
+  /** 排队行的图片缩略图加载器；缺省时只显示占位。 */
+  loadPreview?: (path: string) => Promise<string | null>;
 }
 
 export function ComposerTaskHub({
@@ -43,6 +45,7 @@ export function ComposerTaskHub({
   onUpdateParallelQueued,
   onOpenTaskDetail,
   onCancelRun,
+  loadPreview,
 }: Props) {
   const t = useT();
   const liveRuns = useMemo(() => liveTaskHubRuns(runningRuns, runningRuns), [runningRuns]);
@@ -177,6 +180,7 @@ export function ComposerTaskHub({
                       onStart={startOne}
                       onRemove={onRemoveQueued}
                       onUpdate={onUpdateQueued}
+                      loadPreview={loadPreview}
                     />
                   ))}
                 </div>

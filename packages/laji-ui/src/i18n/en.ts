@@ -227,6 +227,8 @@ export const en = {
   "composer.queue.startMultitask": "Start Multitasking",
   "composer.queue.remove": "Remove from queue",
   "composer.queue.edit": "Edit queued message",
+  "composer.queue.attachmentsOnly": "Attachments only",
+  "composer.queue.attachments.aria": "Attachments in the queued message",
   "composer.taskHub.section.running": "Running",
   "composer.taskHub.section.queue": "Pending messages",
   "composer.taskHub.section.daemonQueue": "Queued tasks",

@@ -11,6 +11,17 @@ import { useRunTailSpace } from "./useRunTailSpace";
 /** Distance from the bottom (px) within which streaming output keeps auto-scrolling. */
 const STICK_TO_BOTTOM_PX = 48;
 
+/**
+ * 「长高之前读者离底部多远」超过它就拒绝追底。
+ *
+ * 追底（`pin`）的正当场景只有一种：读者贴着底部看内容长出来。高度回授（内嵌 HTML 预览从
+ * 320px 撑到真实高度、图片落地、代码块着色完成）也会走到同一个入口，而那时读者可能已经上滑去
+ * 看旧内容了；他那一侧的滚动又常常留不下手势（滚轮落在 iframe 里）。把视口写成 `max` 就是把他
+ * 一格一格往回拉 —— 上滑时反复被拉回最后一条，看上去就是闪。几十像素的余量留给行间 margin 与
+ * 亚像素误差。
+ */
+const PIN_TRUST_PX = 24;
+
 /** Distance from the top (px) within which the pane asks the host for older turns. */
 const NEAR_TOP_PX = 240;
 
@@ -177,6 +188,17 @@ export function useConversationScroll(
    */
   const lastScrollTop = useRef(0);
   /**
+   * Geometry the previous scroll event saw. A scrollport can move without a gesture *and* without
+   * any content change — a wheel over an embedded HTML preview scrolls this pane through the scroll
+   * chain while its `wheel` stays inside the iframe — and that movement has to be read as the
+   * reader's. Content-driven adjustments (tail space clearing, a grown viewport, images decoding)
+   * all move one of these two numbers, so an unchanged pair separates the two cases.
+   */
+  const lastScrollHeight = useRef(0);
+  const lastClientHeight = useRef(0);
+  /** 滚动停止后清理 `<html data-scroll-active>` 的定时器。 */
+  const scrollActiveTimer = useRef<number | null>(null);
+  /**
    * Row the reader is looking at, with the viewport y it had when recorded.
    *
    * Lazy history inserts turns *above* the viewport, and a scrollport keeps its `scrollTop` through
@@ -203,6 +225,24 @@ export function useConversationScroll(
       cancelAnimationFrame(followFrame.current);
       followFrame.current = 0;
     }
+  }, []);
+
+  /**
+   * 这次长高之前，读者是不是本来就贴着底。
+   *
+   * 追底（pin / follow）只该服务「读者在底部看内容长出来」。可是高度也会在读者早已上滑去看旧内容
+   * 时回授进来 —— 内嵌 HTML 预览从 320px 撑到真实高度、图片解码、代码块着色完成。这类变化与读者
+   * 无关，把他写回 `max` 等于一格一格往回拽，上滑时看上去就是闪。
+   *
+   * 用上一次滚动事件记下的几何算「长高之前离底部多远」：流式输出里读者贴底时这个距离≈0（pin
+   * 每写一次就产生一条 scroll 记录），所以对正常跟随没有影响；只有读者真的离开过底部才会超过
+   * `PIN_TRUST_PX`。
+   */
+  const wasAtBottomBefore = useCallback((node: HTMLElement): boolean => {
+    const prevHeight = lastScrollHeight.current;
+    // 还没有任何滚动记录（会话刚打开、内容刚刚出现）：没有依据，按旧行为追底。
+    if (prevHeight <= 0 || node.scrollHeight <= prevHeight) return true;
+    return prevHeight - lastClientHeight.current - lastScrollTop.current <= PIN_TRUST_PX;
   }, []);
 
   /**
@@ -295,6 +335,10 @@ export function useConversationScroll(
       cancelFollow();
       const node = scrollRef.current;
       if (!node || !stickToBottom.current || userPulledAway.current) return;
+      if (!wasAtBottomBefore(node)) {
+        stickToBottom.current = false;
+        return;
+      }
       const max = node.scrollHeight - node.clientHeight;
       if (max - node.scrollTop > 1) node.scrollTop = max;
     };
@@ -317,15 +361,73 @@ export function useConversationScroll(
       ro.disconnect();
       mutations.disconnect();
       window.removeEventListener("resize", pin);
+      if (scrollActiveTimer.current !== null) {
+        window.clearTimeout(scrollActiveTimer.current);
+        scrollActiveTimer.current = null;
+        delete document.documentElement.dataset.scrollActive;
+      }
     };
-  }, [cancelFollow]);
+  }, [cancelFollow, wasAtBottomBefore]);
 
-  /** Wheel on composer gutter / padding does not hit the scrollport — chain to conversation scroll. */
+  /**
+   * Wheel paths that never reach the scrollport's own `wheel` listener.
+   *
+   * The composer gutter / padding is inside the same column but outside the scrollport, so a wheel
+   * there is chained in by hand. An embedded HTML preview is worse: it is an iframe, its `wheel`
+   * does not cross the document boundary at all, so the preview's bridge posts the delta out and
+   * re-dispatches it as `laji:wheel-chain` on the frame element (see `WidgetBlockView`).
+   *
+   * Both end in the same write and the same direction bookkeeping as a native wheel: the scroll
+   * events they produce must read as the reader's in `onScroll` instead of as a stranger's.
+   */
   useEffect(() => {
     const scrollEl = scrollRef.current;
     if (!scrollEl) return;
+
+    const applyWheelDelta = (deltaY: number): boolean => {
+      const max = scrollEl.scrollHeight - scrollEl.clientHeight;
+      if (max <= 0) return false;
+      const next = Math.max(0, Math.min(max, scrollEl.scrollTop + deltaY));
+      if (next === scrollEl.scrollTop) return false;
+      scrollEl.scrollTop = next;
+      // 与滚动区内的 wheel 监听同一套方向记录：这条链上的写入产生的 scroll 事件同样要能
+      // 被 `onScroll` 判成「向下追底」，而不是无手势的陌生滚动。
+      const now = performance.now();
+      lastUserInputAt.current = now;
+      if (deltaY > 0) lastWheelDownAt.current = now;
+      if (deltaY < 0) {
+        userPulledAway.current = true;
+        stickToBottom.current = false;
+        cancelFollow();
+      }
+      return true;
+    };
+
+    const onChainedWheel = (e: Event) => {
+      const detail = (e as CustomEvent<{ deltaY?: unknown; mark?: unknown }>).detail;
+      const delta = detail?.deltaY;
+      if (typeof delta !== "number" || !Number.isFinite(delta) || delta === 0) return;
+      if (detail.mark === true) {
+        // 预览自己滚得动：父级不跟着动，但这记滚轮是读者打的，账仍要记 —— 否则它一滚到边界，
+        // 接着发生的滚动链在 `onScroll` 里就是「无手势上移」，跟随底部不会解除。
+        const now = performance.now();
+        lastUserInputAt.current = now;
+        if (delta > 0) {
+          lastWheelDownAt.current = now;
+        } else {
+          userPulledAway.current = true;
+          stickToBottom.current = false;
+          cancelFollow();
+        }
+        return;
+      }
+      applyWheelDelta(delta);
+    };
+    scrollEl.addEventListener("laji:wheel-chain", onChainedWheel);
+    const detach = () => scrollEl.removeEventListener("laji:wheel-chain", onChainedWheel);
+
     const column = scrollEl.closest<HTMLElement>(".chat-column");
-    if (!column) return;
+    if (!column) return detach;
 
     const canScrollSelf = (node: HTMLElement) => {
       const oy = getComputedStyle(node).overflowY;
@@ -337,7 +439,16 @@ export function useConversationScroll(
       if (e.defaultPrevented || e.ctrlKey) return;
       const target = e.target;
       if (!(target instanceof Element)) return;
-      if (scrollEl.contains(target)) return;
+      if (scrollEl.contains(target)) {
+        // 原生滚动自己走（这里再写 scrollTop 会和滚动锚定打架），但这记滚轮仍是读者打的手势，
+        // 账必须记：`onScroll` 靠 `lastUserInputAt` 把上移认成「读者拉走」。
+        // 不记的话，只要几何在动（流式输出、图片解码、尾部留白重算），`silentUpward` 那条
+        // 兜底就失效、跟随底部不解除 —— 观感就是「往上滚，页面自己滑回最后一条」。
+        const now = performance.now();
+        lastUserInputAt.current = now;
+        if (e.deltaY > 0) lastWheelDownAt.current = now;
+        return;
+      }
 
       let node: Element | null = target;
       while (node && node !== column) {
@@ -349,26 +460,14 @@ export function useConversationScroll(
       }
 
       if (!column.contains(target)) return;
-      const max = scrollEl.scrollHeight - scrollEl.clientHeight;
-      if (max <= 0) return;
-      const next = Math.max(0, Math.min(max, scrollEl.scrollTop + e.deltaY));
-      if (next === scrollEl.scrollTop) return;
-      scrollEl.scrollTop = next;
-      // 与滚动区内的 wheel 监听同一套方向记录：这条链上的写入产生的 scroll 事件同样要能
-      // 被 `onScroll` 判成「向下追底」，而不是无手势的陌生滚动。
-      const now = performance.now();
-      lastUserInputAt.current = now;
-      if (e.deltaY > 0) lastWheelDownAt.current = now;
-      if (e.deltaY < 0) {
-        userPulledAway.current = true;
-        stickToBottom.current = false;
-        cancelFollow();
-      }
-      e.preventDefault();
+      if (applyWheelDelta(e.deltaY)) e.preventDefault();
     };
 
     column.addEventListener("wheel", onWheel, { passive: false });
-    return () => column.removeEventListener("wheel", onWheel);
+    return () => {
+      detach();
+      column.removeEventListener("wheel", onWheel);
+    };
   }, [cancelFollow]);
 
   useEffect(() => {
@@ -400,11 +499,15 @@ export function useConversationScroll(
       followFrame.current = 0;
       const node = scrollRef.current;
       if (!node || !stickToBottom.current || userPulledAway.current || isSelectionHeld()) return;
+      if (!wasAtBottomBefore(node)) {
+        stickToBottom.current = false;
+        return;
+      }
       const max = node.scrollHeight - node.clientHeight;
       if (max - node.scrollTop > 1) node.scrollTop = max;
     });
     return cancelFollow;
-  }, [conversation, deferred, cancelFollow]);
+  }, [conversation, deferred, cancelFollow, wasAtBottomBefore]);
 
   /**
    * Another session was opened: land on its newest turn instead of whatever offset the reused
@@ -467,6 +570,23 @@ export function useConversationScroll(
     const previousTop = lastScrollTop.current;
     const top = el.scrollTop;
     lastScrollTop.current = top;
+    const previousScrollHeight = lastScrollHeight.current;
+    const previousClientHeight = lastClientHeight.current;
+    lastScrollHeight.current = el.scrollHeight;
+    lastClientHeight.current = el.clientHeight;
+    /**
+     * 滚动期间给 `<html>` 挂个标记，皮肤可以据此把常驻动画按住（清色玻璃的焦散层是 82s 的
+     * 无限循环：背景一直在动，如果它又恰好衬在带 `backdrop-filter` 的卡片后面，每个滚动帧都要
+     * 重新采样一整屏正在变的背景 —— 上滑扫过一屏卡片时那阵闪就是这么来的）。标记随滚动续期，
+     * 停下 180ms 后拿掉，动画本身几乎看不出中断。
+     */
+    const rootEl = document.documentElement;
+    if (rootEl.dataset.scrollActive !== "1") rootEl.dataset.scrollActive = "1";
+    if (scrollActiveTimer.current !== null) window.clearTimeout(scrollActiveTimer.current);
+    scrollActiveTimer.current = window.setTimeout(() => {
+      scrollActiveTimer.current = null;
+      delete rootEl.dataset.scrollActive;
+    }, 180);
     // A scroll event carries no author, so the gesture timestamps are what separate the reader's
     // scrolling from ours: wheel / scrollbar drag / touch / keyboard each leave one behind. An
     // upward movement counts as the reader's **only when the gesture itself points up** — a wheel
@@ -475,10 +595,25 @@ export function useConversationScroll(
     // what killed the follow mid-chase (see `USER_INPUT_WINDOW_MS` note).
     const now = performance.now();
     const fromUser = now - lastUserInputAt.current < USER_INPUT_WINDOW_MS;
-    if (fromUser && top < previousTop - 1) {
+    const movedUp = top < previousTop - 1;
+    /**
+     * 上移却没有留下任何手势，滚动区几何也没动静。内置 HTML 预览（iframe）上的滚轮就是这种：
+     * `wheel` 不跨文档冒泡，这里收不到，滚动链却照样把滚动区推上去。把它留给「陌生滚动」的
+     * 后果是跟随底部还 armed，下一帧高度回授或流式输出就把读者拉回最后一条 —— 观感正是
+     * 「鼠标往上一滚到内置 HTML 区域，页面自己滑到底」。
+     *
+     * 内容驱动的连带上移一定改动 scrollHeight 或 clientHeight（本轮补白归零、窗口改高、图片
+     * 解码撑开），所以几何未变的上移只能是读者。
+     */
+    const silentUpward =
+      movedUp &&
+      previousScrollHeight !== 0 &&
+      el.scrollHeight === previousScrollHeight &&
+      el.clientHeight === previousClientHeight;
+    if (movedUp && (silentUpward || fromUser)) {
       const chasingDown = now - lastWheelDownAt.current < USER_INPUT_WINDOW_MS;
       const hardGesture = now - lastHardGestureAt.current < USER_INPUT_WINDOW_MS;
-      if (!chasingDown || hardGesture) {
+      if (silentUpward || !chasingDown || hardGesture) {
         userPulledAway.current = true;
         stickToBottom.current = false;
         cancelFollow();

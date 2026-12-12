@@ -4261,11 +4261,18 @@ html.as-selection-hold .activity-stream--virtualized > [data-row-skippable="1"] 
 .activity-stream .files-harness-block > summary.files-harness-summary {
   list-style: none;
   display: flex;
-  align-items: flex-start;
-  gap: 4px;
+  align-items: center;
+  gap: 6px;
   cursor: pointer;
-  padding: 2px 0;
+  padding: 7px 10px;
+  border: 1px solid color-mix(in srgb, var(--ui-fg, #18181b) 14%, transparent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--ui-fg, #18181b) 3%, transparent);
   user-select: none;
+}
+
+.activity-stream .files-harness-block[open] > summary.files-harness-summary {
+  border-radius: 8px 8px 0 0;
 }
 
 .activity-stream .files-harness-block > summary::-webkit-details-marker {
@@ -4274,7 +4281,7 @@ html.as-selection-hold .activity-stream--virtualized > [data-row-skippable="1"] 
 
 .activity-stream .files-harness-chev {
   flex-shrink: 0;
-  margin-top: 4px;
+  margin-top: 0;
   opacity: 0.65;
   transition: transform 0.15s ease;
 }
@@ -4287,6 +4294,12 @@ html.as-selection-hold .activity-stream--virtualized > [data-row-skippable="1"] 
   flex: 1;
   min-width: 0;
   padding: 0;
+}
+
+/* The change bar is the anchor line of the conclusion — its name sits one step heavier
+   than the rest of the activity stream (500), matching the bordered card around it. */
+.activity-stream .files-harness-summary-row .harness-stream-name {
+  font-weight: 600;
 }
 
 .activity-stream .files-harness-body {

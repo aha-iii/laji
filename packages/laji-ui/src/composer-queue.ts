@@ -22,6 +22,13 @@ export interface QueuedComposerPayload extends SessionQueued {
   modelId: string;
   options: SendOptions;
   preview: string;
+  /**
+   * 入队那一刻还没发出的附件路径（图片 + 文件）。
+   *
+   * `options.mediaPaths` 只带图片，文件附件会被 `composePrompt` 拼进正文，所以排队行
+   * 想同时显示两类附件就得留一份快照 —— 输入框清空后原列表已经没了。
+   */
+  attachedPaths?: string[];
 }
 
 /**

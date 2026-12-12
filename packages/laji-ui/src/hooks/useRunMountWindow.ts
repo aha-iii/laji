@@ -140,6 +140,13 @@ export function useRunMountWindow(options: UseRunMountWindowOptions): RunMountWi
   const heightsRef = useRef(new Map<string, number>());
   const rowElsRef = useRef(new Map<string, HTMLElement>());
   const rowFnRef = useRef(new Map<string, (el: HTMLElement | null) => void>());
+  /**
+   * Rows holding an embedded HTML preview (an `<iframe>`). Unmounting one of these does not just
+   * cost a re-render: the frame is rebuilt from scratch on the way back, so the reader sees an empty
+   * transparent hole for a frame, then the preview's height comes back through the bridge and the
+   * content under it moves. Those rows stay mounted instead.
+   */
+  const frameRowsRef = useRef(new Set<string>());
   const observerRef = useRef<ResizeObserver | null>(null);
 
   // 高度缓存用 ResizeObserver 维护，而不是只在滚动时量：图片/代码块落下来会让一行在**静止**时变高，
@@ -172,6 +179,7 @@ export function useRunMountWindow(options: UseRunMountWindowOptions): RunMountWi
         if (el) {
           rowElsRef.current.set(runId, el);
           ensureObserver()?.observe(el);
+          if (el.querySelector("iframe")) frameRowsRef.current.add(runId);
           const height = el.getBoundingClientRect().height;
           if (height > 0) heightsRef.current.set(runId, height);
         }
@@ -207,6 +215,7 @@ export function useRunMountWindow(options: UseRunMountWindowOptions): RunMountWi
       rowElsRef.current.delete(id);
     }
     for (const id of [...rowFnRef.current.keys()]) if (!live.has(id)) rowFnRef.current.delete(id);
+    for (const id of [...frameRowsRef.current]) if (!live.has(id)) frameRowsRef.current.delete(id);
   }, [runKey]);
 
   useEffect(() => {
@@ -238,7 +247,9 @@ export function useRunMountWindow(options: UseRunMountWindowOptions): RunMountWi
         rows,
         terminalRunIds,
         // Keep the native selection's nodes mounted while the reader drags across turns.
-        pinned: isSelectionHeld() ? new Set([...pinnedRef.current, ...mountedRef.current]) : pinnedRef.current,
+        pinned: isSelectionHeld()
+          ? new Set([...pinnedRef.current, ...frameRowsRef.current, ...mountedRef.current])
+          : new Set([...pinnedRef.current, ...frameRowsRef.current]),
         cachedHeights: heightsRef.current,
         previouslyMounted: mountedRef.current,
         lookaheadPx,

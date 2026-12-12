@@ -155,9 +155,9 @@
 
 :root[data-workbench-skin="whale-pond"] #root .nd-root.nd-ui-laji .harness-card,
 :root[data-workbench-skin="whale-pond"] #root .nd-root.nd-ui-laji .harness-panel {
-  background: var(--wp-glass-soft);
-  border: 1px solid var(--wp-line);
-  backdrop-filter: blur(6px);
+  background: rgb(8 24 38 / 0.62);
+  border: 1px solid rgb(110 205 235 / 0.14);
+  backdrop-filter: blur(8px);
 }
 
 /* Composer 的玻璃另走一层：模糊交给 ::before 伪元素，本体不碰 filter。

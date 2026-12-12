@@ -194,6 +194,12 @@ export function ArtifactPreviewDialog({
 
   /** 全屏就把遮罩内边距也收掉，否则四周会留一圈 40px 的假边框。 */
   const [maximized, setMaximized] = useState(false);
+  /** Markdown 目录大纲：全屏默认展开，非全屏默认收起，手动切换后记住选择。 */
+  const [tocPref, setTocPref] = useState<boolean | null>(null);
+  const [tocItems, setTocItems] = useState<Array<{ id: string; level: number; text: string }>>([]);
+  const [activeTocId, setActiveTocId] = useState<string | null>(null);
+  const docRef = useRef<HTMLDivElement>(null);
+  const showToc = tocPref ?? maximized;
   /** 用户拖出来的尺寸；null = 还没拖过，用 CSS 给的默认尺寸。 */
   const [size, setSize] = useState<{ w: number; h: number } | null>(null);
   const cardRef = useRef<HTMLDivElement>(null);
@@ -349,6 +355,39 @@ export function ArtifactPreviewDialog({
   }, [item.path, kind, loadText]);
 
   useEffect(() => {
+    if (kind !== "markdown" || !text?.content) {
+      setTocItems([]);
+      setActiveTocId(null);
+      return;
+    }
+    const root = docRef.current;
+    if (!root) return;
+    const headings = Array.from(root.querySelectorAll("h1, h2, h3"));
+    const items = headings
+      .map((el, idx) => {
+        const label = el.textContent?.trim() ?? "";
+        if (!label) return null;
+        const id = `nd-pv-h-${idx}`;
+        el.setAttribute("data-toc-id", id);
+        const level = Number(el.tagName.slice(1)) || 2;
+        return { id, level, text: label };
+      })
+      .filter((x): x is { id: string; level: number; text: string } => x !== null);
+    setTocItems(items);
+    setActiveTocId(items[0]?.id ?? null);
+  }, [kind, text?.content]);
+
+  const jumpToHeading = (id: string) => {
+    const root = docRef.current;
+    if (!root) return;
+    const target = root.querySelector(`[data-toc-id="${id}"]`);
+    if (target instanceof HTMLElement) {
+      target.scrollIntoView({ behavior: "smooth", block: "start" });
+      setActiveTocId(id);
+    }
+  };
+
+  useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.stopPropagation();
@@ -415,8 +454,30 @@ export function ArtifactPreviewDialog({
     if (text.binary) return <p className="nd-pv-note">{t("artifacts.preview.binary")}</p>;
     if (kind === "markdown") {
       return (
-        <div className="nd-pv-doc">
-          <Markdown text={text.content} />
+        <div className={`nd-pv-doc-layout${showToc && tocItems.length > 0 ? " has-toc" : ""}`}>
+          {showToc && tocItems.length > 0 ? (
+            <aside className="nd-pv-toc" aria-label="目录导航">
+              <div className="nd-pv-toc-title">目录导航</div>
+              <nav className="nd-pv-toc-list">
+                {tocItems.map((h) => (
+                  <button
+                    key={h.id}
+                    type="button"
+                    className={`nd-pv-toc-item level-${h.level}${activeTocId === h.id ? " is-active" : ""}`}
+                    title={h.text}
+                    onClick={() => jumpToHeading(h.id)}
+                  >
+                    {h.text}
+                  </button>
+                ))}
+              </nav>
+            </aside>
+          ) : null}
+          <div className="nd-pv-doc-scroll">
+            <div ref={docRef} className="nd-pv-doc">
+              <Markdown text={text.content} onOpenFile={onOpenFile} />
+            </div>
+          </div>
         </div>
       );
     }
@@ -454,6 +515,25 @@ export function ArtifactPreviewDialog({
             {item.path}
           </span>
           <div className="nd-pv-acts">
+            {kind === "markdown" && tocItems.length > 0 ? (
+              <button
+                type="button"
+                className={`nd-pv-icon${showToc ? " is-active" : ""}`}
+                aria-label="目录导航"
+                title={showToc ? "收起目录" : "展开目录"}
+                onClick={() => setTocPref(!showToc)}
+              >
+                <svg viewBox="0 0 24 24" aria-hidden>
+                  <path
+                    d="M4 6h16M4 12h12M4 18h8"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.7"
+                    strokeLinecap="round"
+                  />
+                </svg>
+              </button>
+            ) : null}
             {kind === "image" && view.z > MIN_ZOOM + 0.001 ? (
               <button
                 type="button"

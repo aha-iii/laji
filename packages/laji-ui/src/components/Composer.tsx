@@ -27,6 +27,14 @@ import {
   writeComposerDraft,
 } from "../composer-drafts";
 import { useComposerFolders } from "../composer-folders";
+import {
+  clearFileComments,
+  formatFileCommentsPrompt,
+  formatLineRange,
+  removeFileComment,
+  useFileComments,
+} from "../file-comments";
+import { clearQuotes, formatQuotesPrompt, removeQuote, useQuotes } from "../quote-selection";
 import { selectionRange } from "../format";
 import { blobFromUrl } from "../image-actions";
 import { useT } from "../i18n";
@@ -59,6 +67,9 @@ import { ComposerModePicker } from "./ComposerModePicker";
 import { suggestPlanMode } from "../shared/plan-hint";
 
 const EMPTY_REFERENCE_DIRS: readonly string[] = [];
+/** 按会话记录「在本会话内主动框选过」的选区，避免跨会话切换时把上个会话/背景编辑器的选区带进来。 */
+const activeSelectionByScope = new Map<string, string>();
+const baselineSelectionByScope = new Map<string, string>();
 
 interface Props {
   mode: UiMode;
@@ -301,6 +312,25 @@ export function Composer({
    * 一路 prop 下去每次加皮肤都会漏一个，卡片就永远不弹。prop 优先，宿主可以继续用 props。
    */
   const folderCtx = useComposerFolders();
+  const fileComments = useFileComments();
+  const quotes = useQuotes();
+  const [commentsOpen, setCommentsOpen] = useState(false);
+  const [quotesOpen, setQuotesOpen] = useState(false);
+  useEffect(() => {
+    if (quotes.length === 0) setQuotesOpen(false);
+  }, [quotes.length]);
+  const groupedFileComments = useMemo(() => {
+    const map = new Map<string, typeof fileComments[number][]>();
+    for (const c of fileComments) {
+      const list = map.get(c.path);
+      if (list) list.push(c);
+      else map.set(c.path, [c]);
+    }
+    return Array.from(map.entries());
+  }, [fileComments]);
+  useEffect(() => {
+    if (fileComments.length === 0) setCommentsOpen(false);
+  }, [fileComments.length]);
   /** 只有真正接了这次拖放的那个 Composer 弹卡片，同屏两个 Composer 不会各弹一张。 */
   const [foldersDroppedHere, setFoldersDroppedHere] = useState(false);
   const folderPrompt = folderPromptProp ?? (foldersDroppedHere ? (folderCtx?.pending ?? null) : null);
@@ -329,8 +359,8 @@ export function Composer({
   const [selectedSkills, setSelectedSkills] = useState<string[]>([]);
   const [selectedConnectors, setSelectedConnectors] = useState<string[]>([]);
   const [selectedExperts, setSelectedExperts] = useState<string[]>([]);
-  const [attachSelection, setAttachSelection] = useState(false);
-  /** 被用户点 × 掉的选区（`path:start-end`）：只在编辑器选区换成另一处时才重新露头。 */
+  const [attachSelection, setAttachSelection] = useState(true);
+  /** 被用户点 × 掉或切会话遗留的选区（`path:start-end`）：只在编辑器选区换成另一处时才重新露头。 */
   const [dismissedSelection, setDismissedSelection] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState(false);
   const [pasteBusy, setPasteBusy] = useState(false);
@@ -511,6 +541,7 @@ export function Composer({
         modelId: next.modelId,
         options: next.options,
         preview: queuePreviewText(next.prompt),
+        attachedPaths: next.attachedPaths,
       });
     });
   }, [runActive, queueKey, onSend, pushQueue]);
@@ -949,10 +980,18 @@ export function Composer({
     // 引用目录不是附件（`@path` 是文件语义），但挂在输入框上就是要它进这一轮：
     // 拼一段说明在正文后面，让 agent 自己用工具去读（工具侧已把它加入只读根）。
     const body = composePrompt(text, fileAttachments);
-    const prompt =
+    const withRefs =
       referenceDirs.length === 0
         ? body
         : composeReferenceFolders(body, t("composer.refs.promptHeader"), referenceDirs).trim();
+    const commentsBlock = formatFileCommentsPrompt(fileComments);
+    const quotesBlock = formatQuotesPrompt(quotes);
+    const extras = [quotesBlock, commentsBlock].filter(Boolean).join("\n\n");
+    const prompt = extras
+      ? withRefs
+        ? `${withRefs}\n\n${extras}`
+        : extras
+      : withRefs;
     if (prompt === "" && selectedSkills.length === 0 && selectedConnectors.length === 0 && mediaPaths.length === 0) {
       return null;
     }
@@ -963,7 +1002,7 @@ export function Composer({
     const options: SendOptions = {
       // 打开/点击文件不等于要把它发出去：文件只能经 @ / 右键附加（attachmentPaths）进入本轮。
       attachActiveFile: false,
-      attachSelection: attachSelection && editor.selection !== null,
+      attachSelection: false,
       skills: runSkills.length > 0 ? runSkills : undefined,
       connectors: selectedConnectors.length > 0 ? selectedConnectors : undefined,
       // Experts are per-use selection like skills/MCP: always sent (empty = no experts
@@ -971,8 +1010,8 @@ export function Composer({
       experts: [...selectedExperts],
       mediaPaths: mediaPaths.length > 0 ? mediaPaths : undefined,
     };
-    return { prompt, mode, modelId, options };
-  }, [text, attachmentPaths, referenceDirs, t, selectedSkills, selectedConnectors, selectedExperts, mode, modelId, attachSelection, editor, defaultSkills]);
+    return { prompt, mode, modelId, options, attachedPaths: [...attachmentPaths] };
+  }, [text, attachmentPaths, referenceDirs, fileComments, quotes, t, selectedSkills, selectedConnectors, selectedExperts, mode, modelId, attachSelection, dismissedSelection, editor, defaultSkills]);
 
   const clearComposer = useCallback(() => {
     for (const path of attachmentPaths) {
@@ -980,6 +1019,9 @@ export function Composer({
     }
     setText("");
     setAttachmentPaths([]);
+    clearFileComments();
+    clearQuotes();
+    setCommentsOpen(false);
     // Skills/connectors are session-level tool selection — persist across turns until the user changes them.
   }, [attachmentPaths, releaseBlobPreview]);
 
@@ -1045,6 +1087,7 @@ export function Composer({
               modelId: payload.modelId,
               options: payload.options,
               preview: queuePreviewText(payload.prompt),
+              attachedPaths: payload.attachedPaths,
             });
             return;
           }
@@ -1061,6 +1104,7 @@ export function Composer({
         modelId: payload.modelId,
         options: payload.options,
         preview: queuePreviewText(payload.prompt),
+        attachedPaths: payload.attachedPaths,
       });
       return;
     }
@@ -1087,6 +1131,7 @@ export function Composer({
         modelId: item.modelId,
         options: item.options,
         preview: item.preview,
+        attachedPaths: item.attachedPaths,
       };
       if (!runActive) {
         void Promise.resolve(onSend(item.prompt, item.mode, item.modelId, item.options)).then((sent) => {
@@ -1186,19 +1231,58 @@ export function Composer({
     }
   };
 
+  const selectionScope = sessionId ?? draftScope ?? "__new__";
   const selection = editor.selection;
   const selectionLabel = selection ? selectionRange(selection.startLine, selection.endLine) : "";
   const selectionKey = selection ? `${selection.path}:${selection.startLine}-${selection.endLine}` : "";
-  const showSelectionChip = selection !== null && selectionKey !== dismissedSelection;
+  const [selTick, setSelTick] = useState(0);
+  const prevSelectionKeyRef = useRef<string>(selectionKey);
+  const prevScopeRef = useRef<string>(selectionScope);
+
+  // 进入/切到某会话时，记住当时已存在的选区作为基线（不主动展示）；只有在本会话内新框选时才激活。
+  if (!baselineSelectionByScope.has(selectionScope)) {
+    baselineSelectionByScope.set(selectionScope, selectionKey);
+  }
+  useEffect(() => {
+    if (prevScopeRef.current !== selectionScope) {
+      prevScopeRef.current = selectionScope;
+      prevSelectionKeyRef.current = selectionKey;
+      if (!baselineSelectionByScope.has(selectionScope)) {
+        baselineSelectionByScope.set(selectionScope, selectionKey);
+      }
+      setSelTick((t) => t + 1);
+      return;
+    }
+    if (selectionKey !== prevSelectionKeyRef.current) {
+      prevSelectionKeyRef.current = selectionKey;
+      if (selectionKey === "") {
+        activeSelectionByScope.delete(selectionScope);
+        baselineSelectionByScope.set(selectionScope, "");
+        setAttachSelection(false);
+      } else if (selectionKey !== baselineSelectionByScope.get(selectionScope)) {
+        activeSelectionByScope.set(selectionScope, selectionKey);
+        setDismissedSelection(null);
+        setAttachSelection(true);
+      }
+      setSelTick((t) => t + 1);
+    }
+  }, [selectionScope, selectionKey]);
+
+  void selTick;
+  const activeKeyForScope = activeSelectionByScope.get(selectionScope);
+  const showSelectionChip =
+    selection !== null &&
+    selectionKey !== "" &&
+    activeKeyForScope === selectionKey &&
+    selectionKey !== dismissedSelection;
+
   const dropSelection = useCallback(() => {
+    activeSelectionByScope.delete(selectionScope);
+    baselineSelectionByScope.set(selectionScope, selectionKey);
     setAttachSelection(false);
     setDismissedSelection(selectionKey);
-  }, [selectionKey]);
-  // 编辑器里选区没了（光标挪走 / 关掉文件）就忘掉那次忽略：重新框同一段还能再请回来。
-  useEffect(() => {
-    if (editor.selection === null) setDismissedSelection(null);
-  }, [editor.selection]);
-  const hasDraft = text.trim() !== "" || attachmentPaths.length > 0 || selectedSkills.length > 0 || selectedConnectors.length > 0 || selectedExperts.length > 0;
+  }, [selectionScope, selectionKey]);
+  const hasDraft = text.trim() !== "" || attachmentPaths.length > 0 || fileComments.length > 0 || quotes.length > 0 || selectedSkills.length > 0 || selectedConnectors.length > 0 || selectedExperts.length > 0;
   const liveRuns = useMemo(() => liveTaskHubRuns(runningRuns, runningRuns), [runningRuns]);
   const queuedCount = queue.length + parallelQueue.length;
   // 徽标的露出条件：只有真的有并发活动才值得挂「运行中 / 排队中」两个按钮，单个主 Run 默认隐藏。
@@ -1248,28 +1332,119 @@ export function Composer({
           />
         </div>
       ) : null}
-      {showSelectionChip && (
+      {(fileComments.length > 0 || quotes.length > 0) && (
         <div className="context-row" aria-label={t("composer.context.aria")}>
-          <div className={`ctx-chip-wrap ${attachSelection ? "on" : "off"}`}>
-            <button
-              type="button"
-              className="ctx-chip-main"
-              title={t(attachSelection ? "composer.selection.on" : "composer.selection.off", { range: selectionLabel })}
-              onClick={() => setAttachSelection((v) => !v)}
-              aria-pressed={attachSelection}
-            >
-              <Icon name="selection" size={11} /> {selectionLabel}
-            </button>
-            <button
-              type="button"
-              className="ctx-chip-remove"
-              title={t("composer.selection.remove", { range: selectionLabel })}
-              aria-label={t("composer.selection.remove", { range: selectionLabel })}
-              onClick={dropSelection}
-            >
-              <Icon name="x" size={11} />
-            </button>
-          </div>
+          {quotes.length > 0 ? (
+            <div className="composer-comments-anchor">
+              {quotesOpen && (
+                <div className="composer-comments-popover" role="dialog" aria-label="引用列表">
+                  {quotes.map((q, idx) => (
+                    <div key={q.id} className="composer-comments-item">
+                      <div className="composer-comments-item-head">
+                        <span className="composer-comments-line">{`#${idx + 1}`}</span>
+                        <button
+                          type="button"
+                          className="composer-comments-del"
+                          aria-label="删除引用"
+                          onClick={() => removeQuote(q.id)}
+                        >
+                          ×
+                        </button>
+                      </div>
+                      <div className="user-msg-quote-text">{q.text}</div>
+                    </div>
+                  ))}
+                </div>
+              )}
+              <div className="ctx-chip-wrap on composer-comments-chip">
+                <button
+                  type="button"
+                  className="ctx-chip-main"
+                  onClick={() => setQuotesOpen((v) => !v)}
+                  aria-expanded={quotesOpen}
+                >
+                  ❝ {quotes.length} {quotes.length === 1 ? "Quote" : "Quotes"}
+                </button>
+                <button
+                  type="button"
+                  className="ctx-chip-remove"
+                  title="清空全部引用"
+                  aria-label="清空全部引用"
+                  onClick={() => clearQuotes()}
+                >
+                  <Icon name="x" size={11} />
+                </button>
+              </div>
+            </div>
+          ) : null}
+          {fileComments.length > 0 ? (
+            <div className="composer-comments-anchor">
+              {commentsOpen && (
+                <div className="composer-comments-popover" role="dialog" aria-label="文件批注列表">
+                  {groupedFileComments.map(([filePath, list]) => {
+                    const base = filePath.split(/[\\/]/).pop() || filePath;
+                    return (
+                      <div key={filePath} className="composer-comments-group">
+                        <div className="composer-comments-file">
+                          {onOpenAttachment ? (
+                            <button
+                              type="button"
+                              className="composer-comments-filename-btn"
+                              title={`打开 ${filePath}`}
+                              onClick={() => {
+                                onOpenAttachment(filePath);
+                                setCommentsOpen(false);
+                              }}
+                            >
+                              {base}
+                            </button>
+                          ) : (
+                            <span className="composer-comments-filename" title={filePath}>{base}</span>
+                          )}
+                          <span className="composer-comments-count">{list.length}</span>
+                        </div>
+                        {list.map((c) => (
+                          <div key={c.id} className="composer-comments-item">
+                            <div className="composer-comments-item-head">
+                              <span className="composer-comments-line">{formatLineRange(c.startLine, c.endLine)}</span>
+                              <button
+                                type="button"
+                                className="composer-comments-del"
+                                aria-label="删除批注"
+                                onClick={() => removeFileComment(c.id)}
+                              >
+                                ×
+                              </button>
+                            </div>
+                            <div className="composer-comments-text">{c.comment}</div>
+                          </div>
+                        ))}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+              <div className="ctx-chip-wrap on composer-comments-chip">
+                <button
+                  type="button"
+                  className="ctx-chip-main"
+                  onClick={() => setCommentsOpen((v) => !v)}
+                  aria-expanded={commentsOpen}
+                >
+                  💬 {fileComments.length} {fileComments.length === 1 ? "Comment" : "Comments"}
+                </button>
+                <button
+                  type="button"
+                  className="ctx-chip-remove"
+                  title="清空全部批注"
+                  aria-label="清空全部批注"
+                  onClick={() => clearFileComments()}
+                >
+                  <Icon name="x" size={11} />
+                </button>
+              </div>
+            </div>
+          ) : null}
         </div>
       )}
       {showStatusBar ? (
@@ -1296,6 +1471,7 @@ export function Composer({
                 onUpdateParallelQueued={onParallelQueueUpdate}
                 onOpenTaskDetail={onOpenTaskDetail}
                 onCancelRun={onCancelRun}
+                loadPreview={resolveAttachmentPreview}
               />
             ) : null}
           </div>

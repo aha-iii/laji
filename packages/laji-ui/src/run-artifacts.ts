@@ -417,6 +417,9 @@ export function isNoisyPath(path: string): boolean {
 /** 只判内部目录前缀，不碰绝对/相对：写盘通道里的绝对路径是正常产出，只有内部目录该丢。 */
 export function isUnderNoiseDir(path: string): boolean {
   const rel = path.replace(/^(\.\/)+/, "").replace(/\\/g, "/");
+  if (rel.startsWith(".laji/artifacts/") || rel.startsWith(".laji/plans/")) {
+    return false;
+  }
   return NOISE_PREFIXES.some((p) => rel.startsWith(p));
 }
 

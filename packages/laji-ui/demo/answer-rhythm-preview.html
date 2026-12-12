@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Laji 答案排版 · 改前 / 改后</title>
+  <style>
+    /* ── 与 laji-ui styles.css 对齐的 token（webview 里走 VS Code 变量） ── */
+    /* 默认跟随系统/宿主配色（预览 iframe 拿不到宿主 dataset.theme，只能读媒体查询），
+       data-theme 只是手动覆写。 */
+    :root {
+      color-scheme: light dark;
+      --nv-bg: #ffffff;
+      --nv-fg: #3b3b3b;
+      --nv-muted: #717171;
+      --nv-border: rgba(0, 0, 0, 0.12);
+      --nv-card: #ffffff;
+      --nv-link: #006ab1;
+      --nv-mono: ui-monospace, "Cascadia Mono", "SF Mono", Menlo, Consolas, monospace;
+      --nv-radius: 10px;
+      --nv-radius-sm: 6px;
+      --nv-ui: system-ui, -apple-system, "Segoe UI", sans-serif;
+      --nv-answer-size: 14px;
+    }
+
+    :root[data-theme="light"] { color-scheme: light; }
+
+    :root[data-theme="dark"] {
+      color-scheme: dark;
+      --nv-bg: #1b1b1b;
+      --nv-fg: #e6e6e6;
+      --nv-muted: #9d9d9d;
+      --nv-border: rgba(255, 255, 255, 0.14);
+      --nv-card: #202020;
+      --nv-link: #4daafc;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        --nv-bg: #1b1b1b;
+        --nv-fg: #e6e6e6;
+        --nv-muted: #9d9d9d;
+        --nv-border: rgba(255, 255, 255, 0.14);
+        --nv-card: #202020;
+        --nv-link: #4daafc;
+      }
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      padding: 28px 24px 48px;
+      font-family: var(--nv-ui);
+      font-size: 13px;
+      color: var(--nv-fg);
+      background: var(--nv-bg);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .toolbar {
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      margin-bottom: 24px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--nv-border);
+    }
+
+    .toolbar h1 {
+      margin: 0;
+      font-size: 14px;
+      font-weight: 600;
+      flex: 1;
+    }
+
+    .toolbar button {
+      font: inherit;
+      font-size: 12px;
+      padding: 6px 12px;
+      border-radius: var(--nv-radius-sm);
+      border: 1px solid var(--nv-border);
+      background: var(--nv-card);
+      color: var(--nv-fg);
+      cursor: pointer;
+    }
+
+    .panes {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));
+      gap: 28px;
+      align-items: start;
+    }
+
+    .pane-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      margin-bottom: 10px;
+      font-size: 11px;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--nv-muted);
+    }
+
+    .pane-head b { font-weight: 600; color: var(--nv-fg); }
+
+    .pane-body {
+      padding: 18px 20px 22px;
+      border: 1px solid var(--nv-border);
+      border-radius: var(--nv-radius);
+    }
+
+    /* ── 改前：现行数值（22/14 行高、0.38em 段间、20px 节间） ── */
+    .pane-body.before {
+      --ans-line: calc(22 / 14);
+      --ans-p-pad: 0.38em;
+      --ans-li-pad: 0.28em;
+      --ans-ul-pad: 0.35em;
+      --ans-section-gap: 20px;
+      --ans-title-gap: 10px;
+      --ans-hr-margin: 18px;
+      --ans-code-bg: color-mix(in srgb, var(--nv-fg) 9%, transparent);
+      --ans-code-fg: var(--nv-fg);
+      --ans-code-pad: 0.1em 0.38em;
+      --ans-code-radius: 5px;
+      --ans-body: color-mix(in srgb, var(--nv-fg) 92%, var(--nv-muted));
+      --ans-em-weight: 590;
+    }
+
+    /* ── 改后：本次落地的数值（26/14 行高、0.28em 段间、28px 节间） ── */
+    .pane-body.after {
+      --ans-line: calc(24 / 14);
+      --ans-p-pad: 0.28em;
+      --ans-li-pad: 0.1em;
+      --ans-ul-pad: 0.18em;
+      --ans-section-gap: 28px;
+      --ans-title-gap: 12px;
+      --ans-hr-margin: 20px;
+      --ans-code-bg: color-mix(in srgb, var(--nv-fg) 8%, transparent);
+      --ans-code-fg: color-mix(in srgb, var(--nv-fg) 88%, transparent);
+      --ans-code-pad: 0.12em 0.34em;
+      --ans-code-radius: 4px;
+      --ans-body: var(--nv-fg);
+      --ans-em-weight: 600;
+    }
+
+    .md {
+      font-size: var(--nv-answer-size);
+      font-weight: 400;
+      line-height: var(--ans-line);
+      color: var(--ans-body);
+    }
+
+    .pane-body.before .md { -webkit-font-smoothing: antialiased; }
+
+    .pane-body.after.wt-bold .md { font-weight: 520; }
+
+    .md p { margin: 0; padding: var(--ans-p-pad) 0; }
+
+    .md h3 {
+      margin: var(--ans-section-gap) 0 var(--ans-title-gap);
+      font-size: 1.1em;
+      line-height: 1.35;
+      font-weight: 600;
+      color: var(--nv-fg);
+    }
+
+    .md h3:first-child { margin-top: 0; }
+
+    .md strong, .md b {
+      font-weight: var(--ans-em-weight);
+      color: var(--nv-fg);
+    }
+
+    .md ul, .md ol {
+      margin: 0;
+      padding: var(--ans-ul-pad) 0 var(--ans-ul-pad) 1.15em;
+    }
+
+    .md li { padding: var(--ans-li-pad) 0 var(--ans-li-pad) 0.25em; }
+
+    .md code {
+      font-family: var(--nv-mono);
+      font-size: 0.88em;
+      font-weight: 500;
+      padding: var(--ans-code-pad);
+      border-radius: var(--ans-code-radius);
+      background: var(--ans-code-bg);
+      color: var(--ans-code-fg);
+    }
+
+    .md hr {
+      margin: var(--ans-hr-margin) 0;
+      border: none;
+      border-top: 1px solid var(--nv-border);
+    }
+
+    .md a { color: var(--nv-link); text-decoration: none; }
+    .md a:hover { text-decoration: underline; }
+
+    .md table {
+      width: 100%;
+      margin: 14px 0;
+      border-collapse: collapse;
+      font-size: 0.96em;
+    }
+
+    .md th {
+      padding: 7px 10px;
+      text-align: left;
+      font-weight: 600;
+      color: var(--nv-muted);
+      border-bottom: 1px solid var(--nv-border);
+    }
+
+    .md td {
+      padding: 8px 10px;
+      border-bottom: 1px solid color-mix(in srgb, var(--nv-border) 60%, transparent);
+    }
+
+    /* 收尾的变更条：改后是全宽描边行，改前是紧贴左侧的小胶囊 */
+    .files-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 18px;
+      font-size: 12px;
+      color: var(--nv-muted);
+    }
+
+    .files-row.before span {
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: color-mix(in srgb, var(--nv-fg) 7%, transparent);
+    }
+
+    .files-row.after {
+      width: 100%;
+      padding: 9px 12px;
+      border: 1px solid var(--nv-border);
+      border-radius: 8px;
+      color: var(--nv-fg);
+    }
+
+    .stat-add { color: #3fa66a; }
+    .stat-del { color: #d1584f; }
+  </style>
+</head>
+<body>
+  <div class="toolbar">
+    <h1>答案排版 · 改前 / 改后（同一段内容）</h1>
+    <button id="weight">正文字重 520</button>
+    <button id="theme">切换浅色</button>
+  </div>
+
+  <div class="panes">
+    <section>
+      <div class="pane-head"><b>改前</b><span>14 / 22 · 段间 0.38em · 节间 20px</span></div>
+      <div class="pane-body before" id="before"></div>
+    </section>
+    <section>
+      <div class="pane-head"><b>改后</b><span>14 / 24 · 段间 0.28em · 条目 0.1em · 节间 28px</span></div>
+      <div class="pane-body after" id="after"></div>
+    </section>
+  </div>
+
+  <div class="panes" id="emph">
+    <section>
+      <div class="pane-head"><b>旧规则</b><span>每条 bullet 一个加粗标签 + 整句加粗</span></div>
+      <div class="pane-body after" id="emph-old"></div>
+    </section>
+    <section>
+      <div class="pane-head"><b>新规则</b><span>素正文 · 名词交给 chip · 每段最多一个关键词加粗</span></div>
+      <div class="pane-body after" id="emph-new"></div>
+    </section>
+  </div>
+
+  <script>
+    const answer = `
+      <p>配色球取不到 <code>--nv-accent</code>，是因为皮肤用 <code>data-workbench-skin</code> 挂在 <code>:root</code> 上，而取色读的是子元素。已把它改成从根节点读，两个主题都验证过。</p>
+
+      <h3>1. 取色与皮肤的关系</h3>
+      <ul>
+        <li><strong>根节点挂载：</strong>皮肤的变量都写在 <code>:root[data-workbench-skin]</code> 上，子元素继承即可。</li>
+        <li><strong>读值时机：</strong>切皮肤后要等一帧再读，否则拿到的是旧值。</li>
+      </ul>
+
+      <hr />
+
+      <h3>2. 验证方式</h3>
+      <table>
+        <thead><tr><th>场景</th><th>结果</th></tr></thead>
+        <tbody>
+          <tr><td>鲸池浅色</td><td>取到亮青</td></tr>
+          <tr><td>鲸池深海</td><td>取到深青</td></tr>
+        </tbody>
+      </table>
+      <p>两条单测覆盖，命令是 <code>bun test skin</code>。</p>
+    `;
+
+    for (const id of ["before", "after"]) {
+      const host = document.createElement("div");
+      host.className = "md";
+      host.innerHTML = answer;
+      const row = document.createElement("div");
+      row.className = "files-row " + id;
+      row.innerHTML = id === "after"
+        ? '<span>2 files changed</span><span class="stat-add">+121</span><span class="stat-del">−26</span><span style="margin-left:auto">›</span>'
+        : '<span>2 files changed</span><span class="stat-add">+121</span><span class="stat-del">−26</span>';
+      document.getElementById(id).append(host, row);
+    }
+
+    const emph = {
+      "emph-old": `
+        <p><strong>结论：</strong>取色失败是因为皮肤变量的挂载点错了，已经修复并验证过。</p>
+        <ul>
+          <li><strong>根节点挂载：</strong>皮肤的变量都写在 <code>:root[data-workbench-skin]</code> 上。</li>
+          <li><strong>读值时机：</strong>切皮肤后要等一帧再读，否则拿到的是旧值。</li>
+          <li><strong>验证结果：</strong>两个主题都取到正确颜色，新增 2 条单测。</li>
+        </ul>`,
+      "emph-new": `
+        <p>取色失败是因为皮肤变量挂在 <code>:root[data-workbench-skin]</code> 上，而取色读的是子元素；改成从根节点读之后两个主题都验证过。</p>
+        <ul>
+          <li>皮肤变量只写在 <code>:root[data-workbench-skin]</code> 上，子元素继承即可。</li>
+          <li>切皮肤后要等一帧再读，否则拿到的是<strong>旧值</strong>。</li>
+          <li>两个主题都取到正确颜色，新增 2 条单测。</li>
+        </ul>`,
+    };
+    for (const [id, html] of Object.entries(emph)) {
+      const host = document.createElement("div");
+      host.className = "md";
+      host.innerHTML = html;
+      document.getElementById(id).append(host);
+    }
+
+    document.getElementById("weight").onclick = (ev) => {
+      const pane = document.getElementById("after");
+      const bold = pane.classList.toggle("wt-bold");
+      ev.currentTarget.textContent = bold ? "正文字重 400" : "正文字重 520";
+    };
+
+    const themeBtn = document.getElementById("theme");
+    const prefersDark = matchMedia("(prefers-color-scheme: dark)");
+    const isDark = () => {
+      const pinned = document.documentElement.dataset.theme;
+      return pinned ? pinned === "dark" : prefersDark.matches;
+    };
+    const syncThemeLabel = () => {
+      themeBtn.textContent = isDark() ? "切换浅色" : "切换深色";
+    };
+    syncThemeLabel();
+    prefersDark.addEventListener("change", syncThemeLabel);
+
+    themeBtn.onclick = () => {
+      document.documentElement.dataset.theme = isDark() ? "light" : "dark";
+      syncThemeLabel();
+    };
+  </script>
+</body>
+</html>

@@ -226,6 +226,8 @@ export const zhCN: Partial<Record<MessageKey, string>> = {
   "composer.queue.startMultitask": "开始多任务",
   "composer.queue.remove": "移出队列",
   "composer.queue.edit": "编辑排队内容",
+  "composer.queue.attachmentsOnly": "仅附件",
+  "composer.queue.attachments.aria": "排队消息里的附件",
   "composer.taskHub.section.running": "运行中",
   "composer.taskHub.section.queue": "待发消息",
   "composer.taskHub.section.daemonQueue": "排队任务",

@@ -207,8 +207,9 @@ export function StreamRunChanges({
             {visibleFiles.map((f) => {
               const key = rowKey(f);
               const kept = !rolledBack && keptKeys.has(key);
-              // A plain click opens the diff for the changed file; the left tree follows the
-              // active document and locates the row, so the file is both opened and found.
+              // A plain click opens the file itself; the ±N stats button beside it is the diff
+              // shortcut. The left tree follows the active document, so the file is both opened
+              // and found.
               const canDiff = !rolledBack && f.kind !== "deleted";
               const stats = (
                 <>
@@ -242,8 +243,8 @@ export function StreamRunChanges({
                     <button
                       type="button"
                       className="files-harness-path"
-                      title={f.path}
-                      onClick={() => onOpenFile(f.path, undefined, undefined, "diff")}
+                      title={`${t("files.context.open")} · ${f.path}`}
+                      onClick={() => onOpenFile(f.path, undefined, undefined, "file")}
                     >
                       {fileBasename(f.path)}
                     </button>

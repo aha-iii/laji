@@ -21,6 +21,9 @@ import { isTerminalStatus } from "@laji/client-core/shared/events";
 import { initialProcessCollapsed } from "@laji/client-core/shared/process-collapse";
 import { summarizeArgs, toolDisplayLabel } from "@laji/client-core/shared/args";
 import { formatDateTime, formatDuration, formatRunStart, formatTokens, formatTokensExact, selectionRange, shortId } from "../format";
+import { extractFileCommentsFromPrompt } from "../file-comments";
+import { extractQuotesFromPrompt } from "../quote-selection";
+import { addQuote } from "../quote-selection";
 import { isBrowserOpenablePath } from "../browser-openable";
 import { setFilePathMenuHandlers } from "./FilePathMenuBus";
 import { buildAttachmentClipboard } from "../paste-attach";
@@ -288,6 +291,86 @@ export interface ConversationProps {
 
 interface Props extends ConversationProps {}
 
+function QuoteSelectionPopup() {
+  const [pop, setPop] = useState<{ text: string; top: number; left: number } | null>(null);
+
+  useEffect(() => {
+    const updateFromSelection = () => {
+      const sel = window.getSelection();
+      if (!sel || sel.isCollapsed || sel.rangeCount === 0) {
+        setPop(null);
+        return;
+      }
+      const text = sel.toString().trim();
+      if (text.length < 2) {
+        setPop(null);
+        return;
+      }
+      const range = sel.getRangeAt(0);
+      const node = range.commonAncestorContainer;
+      const el = node instanceof HTMLElement ? node : node.parentElement;
+      if (!el?.closest(".conversation")) {
+        setPop(null);
+        return;
+      }
+      const rect = range.getBoundingClientRect();
+      if (rect.width === 0 && rect.height === 0) {
+        setPop(null);
+        return;
+      }
+      setPop({
+        text,
+        top: Math.min(window.innerHeight - 40, Math.max(8, rect.bottom + 6)),
+        left: Math.min(window.innerWidth - 140, Math.max(8, rect.left)),
+      });
+    };
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "l") {
+        const sel = window.getSelection();
+        if (!sel || sel.isCollapsed || sel.rangeCount === 0) return;
+        const text = sel.toString().trim();
+        if (!text) return;
+        const node = sel.getRangeAt(0).commonAncestorContainer;
+        const el = node instanceof HTMLElement ? node : node.parentElement;
+        if (!el?.closest(".conversation")) return;
+        e.preventDefault();
+        addQuote(text);
+        sel.removeAllRanges();
+        setPop(null);
+      }
+    };
+
+    const onScroll = () => setPop(null);
+    document.addEventListener("mouseup", updateFromSelection);
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("scroll", onScroll, true);
+    return () => {
+      document.removeEventListener("mouseup", updateFromSelection);
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("scroll", onScroll, true);
+    };
+  }, []);
+
+  if (!pop) return null;
+  return (
+    <button
+      type="button"
+      className="nd-quote-selection-pill"
+      style={{ top: pop.top, left: pop.left }}
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={() => {
+        addQuote(pop.text);
+        window.getSelection()?.removeAllRanges();
+        setPop(null);
+      }}
+    >
+      <span>Quote</span>
+      <kbd>⌘L</kbd>
+    </button>
+  );
+}
+
 function SessionRootBanner({ prompt }: { prompt: string }) {
   const { t } = useI18n();
   const uiStyle = useUiStyle();
@@ -387,6 +470,7 @@ function ConversationBase(props: Props) {
   }
   return (
     <div className="conversation">
+      <QuoteSelectionPopup />
       {showRootBanner ? <SessionRootBanner prompt={props.sessionRootPrompt!} /> : null}
       {/*
         Lazy-history boundary. A zero-height marker sitting above the oldest loaded turn, so the
@@ -829,6 +913,34 @@ export function RunBlock({
   const displayPrompt = silentResumePrompt
     ? ""
     : stripAttachmentMentions(refFolders.body.trim(), attachmentPaths);
+  const { body: cleanPrompt, comments: msgComments } = useMemo(
+    () => extractFileCommentsFromPrompt(displayPrompt),
+    [displayPrompt],
+  );
+  const [msgCommentsOpen, setMsgCommentsOpen] = useState(false);
+  const { body: msgBody, quotes: msgQuotes } = useMemo(() => extractQuotesFromPrompt(cleanPrompt), [cleanPrompt]);
+  const [msgQuotesOpen, setMsgQuotesOpen] = useState(false);
+  const groupedMsgComments = useMemo(() => {
+    const map = new Map<string, typeof msgComments>();
+    for (const c of msgComments) {
+      const list = map.get(c.path);
+      if (list) list.push(c);
+      else map.set(c.path, [c]);
+    }
+    return Array.from(map.entries());
+  }, [msgComments]);
+  useEffect(() => {
+    if (!msgCommentsOpen) return;
+    const close = () => setMsgCommentsOpen(false);
+    window.addEventListener("click", close);
+    return () => window.removeEventListener("click", close);
+  }, [msgCommentsOpen]);
+  useEffect(() => {
+    if (!msgQuotesOpen) return;
+    const close = () => setMsgQuotesOpen(false);
+    window.addEventListener("click", close);
+    return () => window.removeEventListener("click", close);
+  }, [msgQuotesOpen]);
   const copyPrompt = () => {
     const text = displayPrompt || (attachmentPaths.length === 0 ? run.prompt : "");
     if (!text.trim() && attachmentPaths.length === 0) return;
@@ -1003,9 +1115,77 @@ export function RunBlock({
             ))}
           </div>
         ) : null}
-        {displayPrompt !== "" ? (
+        {msgBody !== "" ? (
           <div className="user-msg-head">
-            <div className="user-msg-body">{displayPrompt}</div>
+            <div className="user-msg-body">{msgBody}</div>
+          </div>
+        ) : null}
+        {msgComments.length > 0 ? (
+          <div className="user-msg-comments" onClick={(e) => e.stopPropagation()}>
+            <button
+              type="button"
+              className={`user-msg-comments-chip${msgCommentsOpen ? " is-open" : ""}`}
+              onClick={() => setMsgCommentsOpen((v) => !v)}
+              aria-expanded={msgCommentsOpen}
+            >
+              <span>💬 {msgComments.length} {msgComments.length === 1 ? "Comment" : "Comments"}</span>
+            </button>
+            {msgCommentsOpen ? (
+              <div className="user-msg-comments-popover" role="dialog" aria-label="批注列表">
+                {groupedMsgComments.map(([filePath, list]) => {
+                  const base = filePath.split(/[\\/]/).pop() || filePath;
+                  return (
+                    <div key={filePath} className="composer-comments-group">
+                      <div className="composer-comments-file">
+                        <button
+                          type="button"
+                          className="composer-comments-filename-btn"
+                          title={`打开 ${filePath}`}
+                          onClick={() => {
+                            onOpenFile(filePath);
+                            setMsgCommentsOpen(false);
+                          }}
+                        >
+                          {base}
+                        </button>
+                        <span className="composer-comments-count">{list.length}</span>
+                      </div>
+                      {list.map((c, idx) => (
+                        <div key={`${c.path}-${c.range}-${idx}`} className="composer-comments-item">
+                          <div className="composer-comments-item-head">
+                            <span className="composer-comments-line">{c.range}</span>
+                          </div>
+                          <div className="composer-comments-text">{c.comment}</div>
+                        </div>
+                      ))}
+                    </div>
+                  );
+                })}
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+        {msgQuotes.length > 0 ? (
+          <div className="user-msg-comments" onClick={(e) => e.stopPropagation()}>
+            <button
+              type="button"
+              className={`user-msg-comments-chip${msgQuotesOpen ? " is-open" : ""}`}
+              onClick={() => setMsgQuotesOpen((v) => !v)}
+              aria-expanded={msgQuotesOpen}
+            >
+              <span>
+                ❝ {msgQuotes.length} {msgQuotes.length === 1 ? "Quote" : "Quotes"}
+              </span>
+            </button>
+            {msgQuotesOpen ? (
+              <div className="user-msg-comments-popover" role="dialog" aria-label="引用列表">
+                {msgQuotes.map((q, idx) => (
+                  <div key={`${idx}-${q.slice(0, 24)}`} className="composer-comments-item">
+                    <div className="user-msg-quote-text">{q}</div>
+                  </div>
+                ))}
+              </div>
+            ) : null}
           </div>
         ) : null}
         {(run.openFilesCount > 0 || sel) && (

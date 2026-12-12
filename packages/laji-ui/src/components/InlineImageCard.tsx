@@ -40,7 +40,8 @@ export function InlineImageCard({ path, loadPreview, onOpen, onRemove, variant =
     try {
       await copyImageFromUrl(url);
     } catch (err) {
-      console.warn("copy image failed", err);
+      // 静默失败最难查：菜单点了没反应，剪贴板里还是上一次的图。
+      console.error("copy image failed", err);
     }
   }, [url]);
 

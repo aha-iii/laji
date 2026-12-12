@@ -931,7 +931,10 @@
     linear-gradient(180deg, var(--aw-sky-1) 0%, var(--aw-sky-2) 18%, var(--aw-sky-3) 52%, var(--aw-sky-4) 76%, var(--aw-sky-5) 100%);
   background-size: 160px 160px, auto, auto, auto, auto, auto;
   background-repeat: repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat;
-  background-attachment: fixed;
+  /* 不用 `fixed` 附着：body 本身不滚动，fixed 只会让这六层渐变进一个独立的
+   * 重绘层——每次 React 提交（比如「运行中 1分15秒」每秒走字）都要重铺一遍，
+   * macOS 上正在重铺的那一帧会从透明的窗控条里漏出去，看着就是顶栏那条一闪一闪。 */
+  background-attachment: scroll;
 }
 
 /* ── 3. 结构层：容器让位，面板变玻璃 ──
@@ -948,6 +951,13 @@
 :root[data-workbench-skin="glass"] #root .chat-column,
 :root[data-workbench-skin="glass"] #root .nd-conversation-scroll {
   background-color: transparent;
+}
+
+/* 窗控条（最上面那行菜单）自铺一层海底底色：它上面没有内容挡着，是整窗唯一
+ * 直接贴着 body 背景的带子，透明就等于把「背景什么时候重绘」直接画在脸上。
+ * 取 --aw-abyss 与 body 底色同值，观感不变，但不再受背后重绘节奏影响。 */
+:root[data-workbench-skin="glass"] #root .nd-app-chrome {
+  background-color: var(--aw-abyss);
 }
 
 /* 侧栏：整块毛玻璃，海从后面透上来。 */
@@ -1869,6 +1879,26 @@
   border-radius: 10px;
 }
 
+/* 配色球的取色：走 app.css 的 --sw-*（底 / 前景 / 代表色）契约，
+ * 直接用各变体自己的 --aw-abyss / --aw-ink / --aw-glow。
+ * 带皮肤作用域是必要的：mint / lilac 与 aurora 的变体重名，而 data-accent
+ * 是全局属性，不限定范围会被对方的球色规则接走。缺这一段时三变量全落到
+ * app.css 的 #3dff88，一整排配色球就都是同一个绿。 */
+:root[data-workbench-skin="glass"] #root .nd-skin-accent[data-accent="abyss"] { --sw-bg: #061729; --sw-fg: #e6f5ff; --sw-accent: #57d7ff; }
+:root[data-workbench-skin="glass"] #root .nd-skin-accent[data-accent="calm"] { --sw-bg: #061620; --sw-fg: #e6f4f9; --sw-accent: #5ecfd8; }
+:root[data-workbench-skin="glass"] #root .nd-skin-accent[data-accent="aurora"] { --sw-bg: #05070f; --sw-fg: #eaeaf9; --sw-accent: #7ee0d6; }
+:root[data-workbench-skin="glass"] #root .nd-skin-accent[data-accent="celadon"] { --sw-bg: #152124; --sw-fg: #eff5f2; --sw-accent: #b7e2d0; }
+:root[data-workbench-skin="glass"] #root .nd-skin-accent[data-accent="verdigris"] { --sw-bg: #0a1512; --sw-fg: #eef5ee; --sw-accent: #e6b060; }
+:root[data-workbench-skin="glass"] #root .nd-skin-accent[data-accent="mint"] { --sw-bg: #04140f; --sw-fg: #e4fff4; --sw-accent: #4fe3b0; }
+:root[data-workbench-skin="glass"] #root .nd-skin-accent[data-accent="coral"] { --sw-bg: #180c09; --sw-fg: #ffe9e2; --sw-accent: #ff8f7a; }
+:root[data-workbench-skin="glass"] #root .nd-skin-accent[data-accent="lilac"] { --sw-bg: #0c0918; --sw-fg: #efe7ff; --sw-accent: #b79bff; }
+:root[data-workbench-skin="glass"] #root .nd-skin-accent[data-accent="polar"] { --sw-bg: #050a12; --sw-fg: #eaf1ff; --sw-accent: #8fb6ff; }
+:root[data-workbench-skin="glass"] #root .nd-skin-accent[data-accent="seaglass"] { --sw-bg: #eefbfe; --sw-fg: #0b2532; --sw-accent: #0c9fbd; }
+:root[data-workbench-skin="glass"] #root .nd-skin-accent[data-accent="dawn"] { --sw-bg: #fff8f1; --sw-fg: #33200f; --sw-accent: #f08a4b; }
+:root[data-workbench-skin="glass"] #root .nd-skin-accent[data-accent="moss"] { --sw-bg: #f4faf0; --sw-fg: #15260f; --sw-accent: #4b8a3a; }
+:root[data-workbench-skin="glass"] #root .nd-skin-accent[data-accent="graphite"] { --sw-bg: #1b1b1b; --sw-fg: #d4d4d4; --sw-accent: #4c8fe0; }
+:root[data-workbench-skin="glass"] #root .nd-skin-accent[data-accent="paper"] { --sw-bg: #f7f8f9; --sw-fg: #24292f; --sw-accent: #1677ff; }
+
 /* ═══════════════════════════════════════════════════════════════
  * 6. 创意层
  *
@@ -1904,6 +1934,15 @@
     radial-gradient(58% 38% at 30% 6%, color-mix(in srgb, var(--aw-halo) 40%, transparent), transparent 72%);
   animation: aw-caustics 82s ease-in-out infinite alternate;
   will-change: transform;
+}
+
+/* 6.1b 滚动中按住焦散
+ * 动画本身走合成层，但它一直在动：衬在下面的玻璃卡带 `backdrop-filter`，只要背后的像素变了，
+ * 每个滚动帧都得重新采样一整屏正在漂的背景 —— 上滑扫过一屏卡片时那阵闪就是这么来的。
+ * 滚动期间先暂停：82s 的漂移停两百毫秒肉眼看不出，背景一静止，采样结果就能复用。
+ * 标记由 `useConversationScroll` 在滚动时挂到 <html>，停下 180ms 后摘掉。 */
+:root[data-workbench-skin="glass"][data-scroll-active="1"] body::before {
+  animation-play-state: paused;
 }
 
 @keyframes aw-caustics {
