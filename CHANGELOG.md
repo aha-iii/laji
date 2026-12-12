@@ -6,6 +6,18 @@ All notable changes to this project will be documented in this file.
 
 ---
 
+## [2.2.2] - 2026-12-10
+
+### Changed
+- **产品名统一为 Laji**：`productName` / 窗口标题 / macOS `CFBundleName` / Windows `Laji.exe` / 安装包与发版资产名都去掉 “Agent”；`laji-agent` 这个包名、`com.nerve.laji.agent` 应用 ID 与 `laji-agent://` 协议保持不变（升级与协议注册依赖它们）。
+- Windows 默认安装目录改为 `%LOCALAPPDATA%\Programs\Laji`；旧版的 `Programs\LajiAgent` 由 electron-builder 的旧版卸载步骤清掉，不会留两份。
+- MCP OAuth 授权页标题与客户端名跟随产品名（`Laji MCP Client`）。
+
+### Fixed
+- 升级不丢数据：`userData` 默认目录从 `…/Laji Agent` 变为 `…/Laji`，启动时若新目录未建、旧目录在，直接把 `userData` 指回旧目录；`~/.laji`（config.toml / 技能 / 专家 / 插件）本来与产品名无关，不受影响。
+
+---
+
 ## [2.2.1] - 2026-12-10
 
 ### Added

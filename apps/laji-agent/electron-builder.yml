@@ -11,7 +11,7 @@
 # the daemon in WSL, sets the environment variables read below and runs this file.
 
 appId: com.nerve.laji.agent
-productName: Laji Agent
+productName: Laji
 copyright: Laji contributors
 
 directories:
@@ -54,7 +54,7 @@ compression: normal
 # NSIS installer writes the per-user URL handler registry keys; macOS gets the
 # CFBundleURLTypes entry. The app also calls `setAsDefaultProtocolClient` on start.
 protocols:
-  - name: Laji Agent
+  - name: Laji
     schemes:
       - laji-agent
 
@@ -71,7 +71,7 @@ win:
     - target: msi
       arch:
         - x64
-  executableName: LajiAgent
+  executableName: Laji
   # Multi-size .ico (16…256 px) produced by scripts/gen-icon.mjs; NSIS, the MSI
   # and the Windows shell all read it. A PNG-only icon would be upscaled.
   icon: build/icon.ico

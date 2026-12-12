@@ -97,7 +97,7 @@ function Stop-RendererDistLockingProcesses {
     $roots = @($RepoRoot, $DevRoot) | ForEach-Object {
         try { [IO.Path]::GetFullPath($_).ToLowerInvariant() } catch { $_.ToLowerInvariant() }
     }
-    Get-Process -Name "electron", "LajiAgent" -ErrorAction SilentlyContinue |
+    Get-Process -Name "electron", "Laji", "LajiAgent" -ErrorAction SilentlyContinue |
         Where-Object {
             try {
                 $p = $_.Path

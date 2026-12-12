@@ -2,7 +2,7 @@
 # Used by scripts/pack/pack-combined-windows.ps1 and build-windows.ps1 -IncludeVscodeMin.
 
 appId: com.nerve.laji.agent
-productName: Laji Agent
+productName: Laji
 copyright: Laji contributors
 
 directories:
@@ -25,7 +25,7 @@ npmRebuild: false
 compression: normal
 
 protocols:
-  - name: Laji Agent
+  - name: Laji
     schemes:
       - laji-agent
 
@@ -37,7 +37,7 @@ win:
     - target: msi
       arch:
         - x64
-  executableName: LajiAgent
+  executableName: Laji
   icon: build/icon.ico
   artifactName: ${productName}-${version}-${arch}.${ext}
   extraResources:
@@ -118,7 +118,7 @@ nsis:
   allowElevation: true
   createDesktopShortcut: true
   createStartMenuShortcut: true
-  shortcutName: Laji Agent
+  shortcutName: Laji
   menuCategory: Nerve
   artifactName: ${productName} Setup ${version}.${ext}
   include: build/installer.nsh

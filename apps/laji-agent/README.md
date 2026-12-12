@@ -346,7 +346,7 @@ The install script copies with `ditto` and clears the flag; doing it by hand aft
 dragging the app over works too:
 
 ```bash
-xattr -dr com.apple.quarantine "/Applications/Laji Agent.app"
+xattr -dr com.apple.quarantine "/Applications/Laji.app"
 ```
 
 A Developer ID certificate plus notarization is what removes the prompt for

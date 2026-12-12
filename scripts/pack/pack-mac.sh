@@ -270,8 +270,8 @@ for ARCH in "${ARCHS[@]}"; do
     || die "electron-builder produced no latest-mac.yml for $ARCH"
 
   log "verify the packaged app ($ARCH)"
-  APP_DIR="$(ls -d "apps/laji-agent/$APP_SUB/Laji Agent.app" 2>/dev/null | head -1 || true)"
-  [ -n "$APP_DIR" ] || die "electron-builder finished but $APP_SUB/Laji Agent.app is missing"
+  APP_DIR="$(ls -d "apps/laji-agent/$APP_SUB/Laji.app" 2>/dev/null | head -1 || true)"
+  [ -n "$APP_DIR" ] || die "electron-builder finished but $APP_SUB/Laji.app is missing"
   RES="$APP_DIR/Contents/Resources"
   for f in bin/laji bin/liblaji_host.dylib internal-test/config.toml \
            internal-test/local-api-keys.json internal-test/default-settings.json; do

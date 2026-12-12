@@ -102,7 +102,7 @@ function restartDevStack(reason) {
       spawnSync("taskkill", ["/PID", pid, "/T", "/F"], { stdio: "ignore" });
     }
     // The Electron window may outlive dev.mjs (crash path) — take it down too.
-    spawnSync("taskkill", ["/IM", "LajiAgent.exe", "/F"], { stdio: "ignore" });
+    spawnSync("taskkill", ["/IM", "Laji.exe", "/F"], { stdio: "ignore" });
     const start = spawn(
       "powershell",
       [

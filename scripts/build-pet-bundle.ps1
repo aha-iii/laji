@@ -95,7 +95,7 @@ function Find-AgentSetup {
             Sort-Object Version -Descending
         if (-not $ranked) { continue }
         # 合装包是唯一的 Windows 安装器（productName / executableName 一致，装完都是
-        # {localappdata}\Programs\Laji Agent\LajiAgent.exe），直接取最新一个。
+        # {localappdata}\Programs\Laji\Laji.exe），直接取最新一个。
         $newest = $ranked | Select-Object -First 1
         return $newest.File.FullName
     }
@@ -250,5 +250,5 @@ Write-Host ""
 Write-Host "READY TO SHIP: $setupExe ($setupMb MB)" -ForegroundColor Green
 Write-Host "  pet ${version}: $PetDir" -ForegroundColor DarkGray
 Write-Host "  laji agent:   $LajiAgentSetup" -ForegroundColor DarkGray
-Write-Host "  对方双击安装即可；Laji Agent 会先静默装到 %LOCALAPPDATA%\Programs\Laji Agent，" -ForegroundColor DarkGray
-Write-Host "  装过（该路径已有 LajiAgent.exe）则跳过，不会再装一份。" -ForegroundColor DarkGray
+Write-Host "  对方双击安装即可；Laji 会先静默装到 %LOCALAPPDATA%\Programs\Laji，" -ForegroundColor DarkGray
+Write-Host "  装过（该路径已有 Laji.exe）则跳过，不会再装一份。" -ForegroundColor DarkGray

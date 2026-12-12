@@ -339,7 +339,7 @@ fn render_status(data: &Value) -> String {
     );
     if !trusted {
         out.push_str(
-            "辅助功能没开：系统设置 → 隐私与安全性 → 辅助功能，勾上运行 Laji 的进程（开发态是终端/iTerm，打包后是 Laji Agent）。\n",
+            "辅助功能没开：系统设置 → 隐私与安全性 → 辅助功能，勾上运行 Laji 的进程（开发态是终端/iTerm，打包后是 Laji）。\n",
         );
     }
     if !capture {

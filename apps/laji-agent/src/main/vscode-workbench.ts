@@ -191,7 +191,7 @@ export function describeMissingCodeInstall(appRoot?: string): string {
   const lines = checked.map((p) => `  - ${p}`);
   return [
     "未找到 Laji Code 安装目录。",
-    "请安装「Laji Agent Setup」安装包（自带 Laji Code），或单独安装 Laji Code。",
+    "请安装「Laji Setup」安装包（自带 Laji Code），或单独安装 Laji Code。",
     "已检查路径：",
     ...lines,
   ].join("\n");

@@ -87,7 +87,7 @@
 ## 权限（只能用户自己点）
 
 - **辅助功能**：`status` 里 `ax_trusted=false` 时，打开 系统设置 → 隐私与安全性 → 辅助功能，
-  勾上运行 Laji 的进程（开发态是终端 / iTerm，打包后是 Laji Agent）。
+  勾上运行 Laji 的进程（开发态是终端 / iTerm，打包后是 Laji）。
 - **屏幕录制**：只影响 `screenshot`，控件树不受影响。
 
 ## 怎么跑

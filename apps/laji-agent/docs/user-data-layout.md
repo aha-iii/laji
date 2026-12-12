@@ -1,6 +1,6 @@
 # Laji 本机数据目录（userData）
 
-Windows 一般为 **`%APPDATA%\Laji Agent\User\settings.json`**（与 `app.setName("Laji Agent")` 一致；引擎数据目录另见 `%LOCALAPPDATA%\laji`）。用户可改动的偏好与会话状态都在该 **settings.json** 里；**不再使用 `state.json`**（旧文件会在启动迁移后删除）。
+Windows 一般为 **`%APPDATA%\Laji\User\settings.json`**（与 `app.setName("Laji")` 一致；引擎数据目录另见 `%LOCALAPPDATA%\laji`）。2.2.2 之前这个目录叫 `Laji Agent`，升级时若新目录未建会直接沿旧目录读取（见 `src/main/index.ts` 的 legacy userData 接管）。用户可改动的偏好与会话状态都在该 **settings.json** 里；**不再使用 `state.json`**（旧文件会在启动迁移后删除）。
 
 ## `User/settings.json` 结构（version 2）
 
@@ -30,7 +30,7 @@ API Key 仍在 **`secrets.bin`**，不会进 settings.json。
 
 **`build:win` / `dev-windows.ps1` 不会删除或覆盖 `%APPDATA%` 下的 userData**（只同步 `%LOCALAPPDATA%\laji-dev` 源码镜像并重启 Electron）。若重启后设置像被「重置」：
 
-1. 确认编辑的是 **`%APPDATA%\Laji Agent\User\settings.json`**（不是 `%LOCALAPPDATA%\laji` — 那是引擎目录）。
+1. 确认编辑的是 **`%APPDATA%\Laji\User\settings.json`**（不是 `%LOCALAPPDATA%\laji` — 那是引擎目录）。从 2.2.1 升级上来的机器，如果 `%APPDATA%\Laji` 不存在而 `%APPDATA%\Laji Agent` 在，实际生效的仍是旧路径。
 2. 改完外观/语言后等 toast「已保存」；运行设置页要点 **保存**。
 3. 旧版本在界面未从磁盘加载完成前可能把默认偏好写回文件；当前版本在 `settings:set` 会与磁盘合并，且侧栏视图开关在 `settingsReady` 之后才自动落盘。
 4. `build:win` 会 **强杀** 开发窗口进程（不一定走 `before-quit`）；单次 `settings:set` 已 `flush()`，正常保存不应丢。

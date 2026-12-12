@@ -53,7 +53,7 @@ $outBuildMain = Join-Path $repoRoot "vendor\vscode\out-build\main.js"
 
 Write-Host ""
 Write-Host "==> pack-combined-windows: Agent + embedded Laji Code" -ForegroundColor Cyan
-Write-Host "    output: apps/laji-agent/release/win/Laji Agent Setup <version>.exe" -ForegroundColor DarkGray
+Write-Host "    output: apps/laji-agent/release/win/Laji Setup <version>.exe" -ForegroundColor DarkGray
 
 if (-not $SkipCodeBuild) {
     $productJsonEarly = Join-Path $packRoot "resources\app\product.json"

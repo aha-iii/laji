@@ -1,5 +1,5 @@
 // Distinguish **packaged install** from **dev shell** when Electron reports
-// `app.isPackaged=true` (branded `LajiAgent.exe` copy in dev is still unpackaged).
+// `app.isPackaged=true` (branded `Laji.exe` copy in dev is still unpackaged).
 
 import { app } from "electron";
 

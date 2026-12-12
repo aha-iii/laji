@@ -1,8 +1,8 @@
 {
   "name": "laji-agent",
-  "productName": "Laji Agent",
+	"productName": "Laji",
   "description": "Laji desktop — Agent chat + embedded Workbench (files, terminal, explorer). Single Electron shipping entry.",
-  "version": "2.2.1",
+	"version": "2.2.2",
   "license": "SEE LICENSE IN ../../../LICENSE.md",
   "private": true,
   "author": "Nerve",

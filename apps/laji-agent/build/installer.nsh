@@ -10,7 +10,10 @@
 !macroend
 
 !macro customInit
-  StrCpy $INSTDIR "$LOCALAPPDATA\Programs\LajiAgent"
+  ; 2.2.2 起产品名去掉 Agent，安装目录跟着搬到 Programs\Laji。老版本装在
+  ; Programs\LajiAgent，electron-builder 会先跑旧卸载器再装到这里，不会留两份；
+  ; 用户数据在 %APPDATA%，卸载不动它（deleteAppDataOnUninstall: false）。
+  StrCpy $INSTDIR "$LOCALAPPDATA\Programs\Laji"
 !macroend
 
 !macro customInstall

@@ -159,7 +159,7 @@ export function createIntroController(opts: IntroControllerOptions): IntroContro
       skipTaskbar: true,
       hasShadow: false,
       autoHideMenuBar: true,
-      title: "Laji Agent",
+      title: "Laji",
       icon: opts.iconPath ?? undefined,
       webPreferences: {
         preload: path.join(opts.distDir, "preload", "intro.cjs"),

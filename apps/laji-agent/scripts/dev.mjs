@@ -692,7 +692,7 @@ function runDev() {
 
   let env = applyElectronMirror(ensureWindowsPath({ ...process.env }));
   // Shells spawned inside Electron hosts (WorkBuddy, VS Code) leak ELECTRON_RUN_AS_NODE=1;
-  // inherited by LajiAgent.exe it turns the app into a plain Node process and main dies
+  // inherited by Laji.exe it turns the app into a plain Node process and main dies
   // on `app.setName` with electron resolving to undefined. The dev app is never a
   // run-as-node child, so strip it unconditionally.
   delete env.ELECTRON_RUN_AS_NODE;

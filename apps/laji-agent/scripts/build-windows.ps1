@@ -261,8 +261,8 @@ if (-not (Test-Path -LiteralPath $cleanDir)) {
 $devSettingsCandidates = if ($WithDevData) {
     @(
         $SettingsJson,
-        (Join-Path $env:APPDATA "Laji Agent\User\settings.json"),
-        (Join-Path $env:APPDATA "Laji\User\settings.json")
+        (Join-Path $env:APPDATA "Laji\User\settings.json"),
+        (Join-Path $env:APPDATA "Laji Agent\User\settings.json")
     ) | Where-Object { $_ -ne "" }
 }
 else { @() }
@@ -811,7 +811,7 @@ $releaseDst = Join-Path $agentDir "release\win"
 New-Item -ItemType Directory -Force -Path $releaseDst | Out-Null
 # Defined outside the guard below: the collect step reports this path even when the zip is
 # skipped, and Set-StrictMode would throw on an unset variable.
-$portableZip = Join-Path $releaseDst 'LajiAgent-portable.zip'
+$portableZip = Join-Path $releaseDst 'Laji-portable.zip'
 if (-not $SkipPortableZip) {
     Step "portable zip (NSIS fallback when Temp/AV blocks WinShell.dll)"
     $unpackedDir = Join-Path $buildAgent "release\win-unpacked"

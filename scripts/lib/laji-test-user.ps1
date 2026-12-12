@@ -57,8 +57,10 @@ function Get-LajiTestDataPaths {
 
     @(
         (Join-Path $ProfileRoot "AppData\Local\laji"),
+        (Join-Path $ProfileRoot "AppData\Roaming\Laji"),
         (Join-Path $ProfileRoot "AppData\Roaming\Laji Agent"),
         (Join-Path $ProfileRoot ".laji"),
+        (Join-Path $ProfileRoot "AppData\Local\Programs\Laji"),
         (Join-Path $ProfileRoot "AppData\Local\Programs\Laji Agent"),
         (Join-Path $ProfileRoot "AppData\Local\laji-dev")
     )
@@ -71,7 +73,7 @@ function Get-LajiTestInstallerCandidates {
         (Join-Path $RepoRoot "apps\laji-agent\release\win"),
         (Join-Path $RepoRoot "apps\laji-agent\release")
     )
-    $patterns = @("Laji Agent Setup*.exe", "Laji Agent-*-x64.exe")
+    $patterns = @("Laji Setup*.exe", "Laji-*-x64.exe", "Laji Agent Setup*.exe", "Laji Agent-*-x64.exe")
 
     $found = @()
     foreach ($dir in $dirs) {
@@ -153,7 +155,7 @@ function Ensure-LajiTestUser {
 function Stop-LajiTestUserProcesses {
     param([string]$Username = $Script:LajiTestUsername)
 
-    $names = @("LajiAgent", "laji", "Code")
+    $names = @("Laji", "LajiAgent", "laji", "Code")
     foreach ($name in $names) {
         Get-CimInstance Win32_Process -Filter "Name='$name.exe'" -ErrorAction SilentlyContinue |
             ForEach-Object {
@@ -185,7 +187,7 @@ function Clear-LajiTestUserData {
 
     $paths = Get-LajiTestDataPaths -ProfileRoot $ProfileRoot
     if (-not $IncludeInstallDir) {
-        $installDir = Join-Path $ProfileRoot "AppData\Local\Programs\Laji Agent"
+        $installDir = Join-Path $ProfileRoot "AppData\Local\Programs\Laji"
         $paths = @($paths | Where-Object { $_ -ne $installDir })
     }
 

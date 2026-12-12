@@ -10,7 +10,7 @@
 !macroend
 
 !macro customInit
-  StrCpy $INSTDIR "$LOCALAPPDATA\Programs\LajiAgent"
+  StrCpy $INSTDIR "$LOCALAPPDATA\Programs\Laji"
 !macroend
 
 !macro customInstall

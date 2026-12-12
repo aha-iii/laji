@@ -6,10 +6,10 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 
 /** Matches electron-builder `win.executableName` and scripts/electron-launch.mjs. */
-export const WINDOWS_BRANDED_EXE = "LajiAgent.exe";
+export const WINDOWS_BRANDED_EXE = "Laji.exe";
 
 /**
- * Dev Windows runs must register `laji-agent://` against LajiAgent.exe, not stock
+ * Dev Windows runs must register `laji-agent://` against Laji.exe, not stock
  * `electron.exe` (browser prompt shows "Electron" and breaks URL handling).
  */
 export function resolveWindowsBrandedExecutable(electronExecPath: string): string {

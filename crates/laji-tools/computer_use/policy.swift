@@ -536,7 +536,7 @@ enum PermissionAdvisor {
                 capability: "ax_trusted",
                 granted: axTrusted,
                 settingPath: "系统设置 → 隐私与安全性 → 辅助功能",
-                tickWhich: "运行 Laji 的进程（开发态是终端 / iTerm；打包后是 Laji Agent）",
+                tickWhich: "运行 Laji 的进程（开发态是终端 / iTerm；打包后是 Laji）",
                 restartNeeded: true,
                 note: "勾上后需要重跑本驱动实例才生效；已在运行的旧进程读不到新授权。"
             ),
@@ -544,7 +544,7 @@ enum PermissionAdvisor {
                 capability: "screen_capture",
                 granted: screenCapture,
                 settingPath: "系统设置 → 隐私与安全性 → 屏幕录制（屏幕与系统录音）",
-                tickWhich: "运行 Laji 的进程（终端 / iTerm / Laji Agent）",
+                tickWhich: "运行 Laji 的进程（终端 / iTerm / Laji）",
                 restartNeeded: true,
                 note: "截图 / 监视器取帧依赖该项；勾选后重跑实例。"
             ),
@@ -552,7 +552,7 @@ enum PermissionAdvisor {
                 capability: "input_tap",
                 granted: inputTap,
                 settingPath: "系统设置 → 隐私与安全性 → 输入监听",
-                tickWhich: "运行 Laji 的进程（终端 / iTerm / Laji Agent）",
+                tickWhich: "运行 Laji 的进程（终端 / iTerm / Laji）",
                 restartNeeded: true,
                 note: "全局按键 / 光标事件监听依赖该项；直投 pid 的 AX 路径不依赖它。"
             ),

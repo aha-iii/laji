@@ -545,7 +545,7 @@ func requireTrusted() throws {
     guard AXIsProcessTrusted() else {
         throw DriverError("""
         没有辅助功能权限。打开 系统设置 → 隐私与安全性 → 辅助功能，把运行 Laji 的进程\
-        （开发态是终端 / iTerm，打包后是 Laji Agent）勾上，然后重跑。这一步只能用户自己点。
+        （开发态是终端 / iTerm，打包后是 Laji）勾上，然后重跑。这一步只能用户自己点。
         """)
     }
 }

@@ -34,7 +34,7 @@ export function createSplashController(opts: SplashControllerOptions): SplashCon
   let ipcRegistered = false;
 
   const langParam = opts.locale === "zh-CN" ? "zh-CN" : "en";
-  const windowTitle = "Laji Agent";
+  const windowTitle = "Laji";
   const preloadPath = path.join(opts.distDir, "preload", "splash.cjs");
   const splashDir = path.join(opts.distDir, "splash");
 

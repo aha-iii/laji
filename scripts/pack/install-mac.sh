@@ -23,7 +23,7 @@ die() { printf '\nFAIL: %s\n' "$*" >&2; exit 1; }
 [ "$(uname -s)" = "Darwin" ] || die "run this on macOS (uname -s = $(uname -s))"
 
 DEST="${DEST:-/Applications}"
-APP_NAME="Laji Agent.app"
+APP_NAME="Laji.app"
 
 DMG="${1:-}"
 if [ -z "$DMG" ]; then

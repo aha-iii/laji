@@ -199,10 +199,26 @@ const NATIVE_LABELS: Record<Locale, MenuLabels & TrayLabels> = {
 installBlockedProgramGuard();
 
 // Shell branding: tray, notifications, jump list, and some task-manager columns.
-// Windows process **name** comes from the exe (LajiAgent.exe); see electron-launch.mjs.
-app.setName("Laji Agent");
+// Windows process **name** comes from the exe (Laji.exe); see electron-launch.mjs.
+app.setName("Laji");
 if (platform === "win32") {
   app.setAppUserModelId("com.nerve.laji.agent");
+}
+
+/**
+ * 2.2.2 起产品名去掉 "Agent"，默认 userData 也从 `…/Laji Agent` 变成 `…/Laji`。
+ * 老用户升级时新目录往往还不存在，若直接用它，设置、会话、皮肤、本地密钥全部读不到，
+ * 看上去就像「数据没了」。所以旧目录在、新目录还没建时，把 userData 指回旧目录：
+ * 文件一个不动，路径继续沿用；只有全新安装的用户才落到 `Laji`。
+ */
+const legacyUserDataDir = path.join(app.getPath("appData"), "Laji Agent");
+if (
+  !process.env.LAJI_USER_DATA?.trim() &&
+  app.getPath("userData") !== legacyUserDataDir &&
+  !fs.existsSync(app.getPath("userData")) &&
+  fs.existsSync(legacyUserDataDir)
+) {
+  app.setPath("userData", legacyUserDataDir);
 }
 
 /**
@@ -363,7 +379,7 @@ async function main(): Promise<void> {
   // 加载器也读不了 asar 内部路径：这种情况下拿到的是空图，Windows 只画一个空白托盘槽。
   // 图标必须经 extraResources 落到 `<resourcesPath>/icon.png`（见 electron-builder*.yml）。
   // 开发态（`npm run dev:win`）跑的是 `node_modules/electron/dist` 下改名的
-  // LajiAgent.exe，Electron 因此报 `app.isPackaged === true`（日志 `packaged=true,
+  // Laji.exe，Electron 因此报 `app.isPackaged === true`（日志 `packaged=true,
   // install=dev`），resourcesPath 指向 Electron 自己的 `dist/resources`——那里没有
   // icon.png，只剩一个空白托盘槽。所以按候选顺序探测，别只信 isPackaged。
   const iconPath =

@@ -206,7 +206,7 @@ fn oauth_result_html(success: bool, server: &str, detail: Option<&str>) -> Strin
     let subtitle = if success {
         "已完成，可关闭此页面"
     } else {
-        "授权未完成，请回到 Laji Agent 中重试"
+        "授权未完成，请回到 Laji 中重试"
     };
     let notify_base = oauth_notify_base();
     let notify_script = notify_base
@@ -227,7 +227,7 @@ fn oauth_result_html(success: bool, server: &str, detail: Option<&str>) -> Strin
 <head>
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1"/>
-<title>{title} · Laji Agent</title>
+<title>{title} · Laji</title>
 <style>
 {css}
 </style>
@@ -304,7 +304,7 @@ mod tests {
         assert!(html.contains("已完成，可关闭此页面"));
         assert!(html.contains("返回 Laji"));
         assert!(html.contains("浏览器不允许自动关闭，请手动关闭"));
-        assert!(html.contains("Laji Agent"));
+        assert!(html.contains("· Laji</title>"));
         assert!(html.contains("class=\"brand\""));
         assert!(html.contains("class=\"badge badge-success\""));
         assert!(!html.contains("laji-agent://"));

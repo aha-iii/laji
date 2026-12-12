@@ -8,7 +8,7 @@ $repoRoot = (Resolve-Path (Join-Path $scriptDir "..\..")).Path
 $dstRepo = Join-Path $repoRoot "apps\laji-agent\release\win-unpacked"
 $pub = Join-Path $env:Public "LajiTest"
 
-if (-not (Test-Path (Join-Path $src "LajiAgent.exe"))) {
+if (-not (Test-Path (Join-Path $src "Laji.exe"))) {
     Write-Error "missing $src — run scripts/pack/finish-combined-pack.ps1 first"
 }
 
@@ -19,9 +19,9 @@ $robocopy = Join-Path $env:SystemRoot "System32\robocopy.exe"
 Write-Host "copied to $dstRepo" -ForegroundColor Green
 
 New-Item -ItemType Directory -Force -Path $pub | Out-Null
-$zip = Join-Path $pub "LajiAgent-0.1.0-with-Code-portable.zip"
+$zip = Join-Path $pub "Laji-portable.zip"
 if (Test-Path $zip) { Remove-Item $zip -Force }
 Write-Host "creating $zip ..."
 Compress-Archive -Path $src -DestinationPath $zip -CompressionLevel Optimal
 Write-Host "portable zip ready" -ForegroundColor Green
-Write-Host "run: $src\LajiAgent.exe"
+Write-Host "run: $src\Laji.exe"

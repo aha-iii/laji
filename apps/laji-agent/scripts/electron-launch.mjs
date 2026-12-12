@@ -10,7 +10,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 export const appRoot = resolve(here, "..");
 
 /** Matches electron-builder.yml `win.executableName` — dev must use the same image name. */
-export const WINDOWS_BRANDED_EXE = "LajiAgent.exe";
+export const WINDOWS_BRANDED_EXE = "Laji.exe";
 
 /**
  * Windows Task Manager shows the **executable file name**, not package.json productName.

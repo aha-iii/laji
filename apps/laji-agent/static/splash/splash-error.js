@@ -9,7 +9,7 @@
       start_timeout: "启动超时，请重试。",
       token_rejected: "请关闭其它 Laji 窗口后重试。",
       unreachable: "无法连接，请重试。",
-      open_agent: "请先打开 Laji Agent。",
+      open_agent: "请先打开 Laji。",
       not_ready: "启动未完成，请重试。",
     },
     en: {
@@ -18,7 +18,7 @@
       start_timeout: "Startup timed out. Please retry.",
       token_rejected: "Close other Laji windows and retry.",
       unreachable: "Could not connect. Please retry.",
-      open_agent: "Open Laji Agent first.",
+      open_agent: "Open Laji first.",
       not_ready: "Startup did not finish. Please retry.",
     },
   };

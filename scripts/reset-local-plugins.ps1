@@ -14,7 +14,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
-$running = Get-Process -Name 'LajiAgent', 'laji' -ErrorAction SilentlyContinue
+$running = Get-Process -Name 'Laji', 'LajiAgent', 'laji' -ErrorAction SilentlyContinue
 if ($running) {
   Write-Host ("App still running (PID: {0}). Quit it and run this again." -f ($running.Id -join ', ')) -ForegroundColor Red
   exit 1

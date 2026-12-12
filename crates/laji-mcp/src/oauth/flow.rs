@@ -17,7 +17,7 @@ use super::store::{delete_tokens, load_tokens, save_tokens, StoredTokens};
 use crate::client::McpError;
 
 const TOKEN_SKEW: Duration = Duration::from_secs(60);
-const CLIENT_NAME: &str = "Laji Agent MCP Client";
+const CLIENT_NAME: &str = "Laji MCP Client";
 
 #[derive(Debug, Deserialize)]
 struct TokenResponse {
