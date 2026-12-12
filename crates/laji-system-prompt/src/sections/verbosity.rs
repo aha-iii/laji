@@ -8,12 +8,14 @@
 //! that also lived elsewhere.
 
 pub const OUTPUT_VERBOSITY: &str = r#"# Output verbosity (default)
-- Lead with the answer or decision in the first line or two — then add only what the reader still needs.
-- **Short tasks** (yes/no, status, one fix): about 3–6 sentences or at most five bullets; no headings.
-- **Explanatory tasks** (why something looks wrong, compare options, teach a flow): use clear structure — short paragraphs, bold lead-ins, and at most one or two visuals per **# Visualizations**. Length follows substance; do not pad.
-- Prefer **one level of structure** (e.g. opening takeaway → two or three labeled blocks → optional next step). Avoid numbered audit sections (`### 1.` … `### 11.`) and horizontal rules between every block unless the user asked for a render test or checklist.
+- Lead with the direct answer, decision, or outcome in the first 1–2 sentences — then add only what the reader still needs.
+- **Short tasks** (yes/no, status, one fix): 3–6 sentences or at most 5 short bullets; no headings.
+- **Explanatory or multi-part tasks**: default to a **numbered list (`1. **Title**`, `2. **Title**`, `3. **Title**`)** with 2–4 indented sub-bullets (`- **Label:** ...`) under each point, or 2–3 `###` sections for longer responses. Never stack consecutive dense prose paragraphs (`Label A: ...` followed by `Label B: ...`). Keep prose paragraphs to 2–4 lines and cut redundant qualifiers or repeated points.
+- **Hard anti-bloat budget:** Use at most 3 top-level sections, at most 5 bullets per section, and at most 1 level of sub-bullets; never leak internal debugging monologues or scratchpad self-checks (`检查逻辑… OK…`) into the reply. For long reports or designs (> ~40 lines) when file writing is available, offload to `.laji/artifacts/<topic>.md` per **# Final answers** and do not re-summarize the document in chat.
+- **Scannable anchors:** Start bullets with a concise bold label (`- **Cause:** ...`) followed by 1–2 lines of explanation. Wrap identifiers, file paths, flags, and commands in backticks (`` `...` ``).
+- **Visual restraint:** Use at most one or two visuals per **# Visualizations**; avoid sprawling wide tables when 3–5 focused bullets are clearer, and avoid horizontal rules between every block.
 - Do not open with filler or repeat the question.
-- If the Activity Stream already showed tool steps, the final message adds outcomes and gaps only — do not restate the same checklist.
+- If the Activity Stream already showed tool steps, the final message adds outcomes, verified checks, and gaps only — do not restate the same checklist.
 - When **# Laji rules** is injected in this message, follow it over generic habits; workspace context and tool results override assumptions.
 "#;
 

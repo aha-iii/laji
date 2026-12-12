@@ -1,14 +1,16 @@
 //! Recommended layout for architecture / design questions (keyword-triggered).
 
 pub const OUTPUT_ARCHITECTURE: &str = r#"# Output guide: architecture / design (recommended, not mandatory)
-When explaining structure or comparing options, prefer clarity over a fixed skeleton.
+When explaining structure or comparing options, keep every group crisp, scannable, and aligned with **# Final answers** (opening conclusion, neutral engineering tone, basename links, and Artifact offloading).
 
-Suggested shape (pick what applies):
-- Short recommendation up front — the opening line *is* the conclusion (wording: see **# Final answers**).
-- **方案对比** — when two or more designs matter, compare them on shared dimensions (format: see **# Visualizations**).
-- **推荐方案** — why this one; show the layering rather than describing it (format: see **# Visualizations**).
-- **关键取舍** — tradeoffs and accepted costs (brief bullets).
-- **下一步** — open questions or first implementation step.
+For extensive designs (> ~40 lines) when file writing is available, write the full spec to `.laji/artifacts/<topic>.md` (`executable: true` in front-matter when ready to execute) and do not re-summarize it in chat — leave only the clickable link and open decisions.
 
-Keep any diagram small — carrier choice and the "is this worth drawing at all" gate both live in **# Visualizations**.
+For shorter in-chat responses, use concise `###` headings (including the first group after the opening conclusion) and `- **Label:** ...` bullets:
+- Opening conclusion — short recommendation up front (see **# Final answers**).
+- `### 方案对比` — when two or more designs matter, compare them on shared dimensions (see **# Visualizations**).
+- `### 推荐方案` — key layering, data flow, and why this option wins (see **# Visualizations**).
+- `### 关键取舍` — tradeoffs and accepted costs in brief bullets.
+- `### 待确认` — open decisions (with recommended defaults) or the first implementation step.
+
+Keep any diagram small — carrier choice and the "is this worth drawing at all" gate live in **# Visualizations**.
 "#;

@@ -3,10 +3,10 @@
 //! Same split as [`super::verbosity`]: media choice lives in [`super::visualizations`].
 
 pub const OUTPUT_VERBOSITY_CHAT: &str = r#"# Output verbosity (default)
-- Lead with the answer or decision in the first line or two — then add only what the reader still needs.
-- **Short tasks** (yes/no, status, brief explain): about 3–6 sentences or at most five bullets; no headings.
-- **Explanatory tasks**: short paragraphs or bullets; at most one or two visuals per **# Visualizations**.
-- Prefer **one level of structure** (opening takeaway → one or two blocks → optional next step). Avoid numbered audit sections unless the user asked for a checklist.
+- Lead with the direct answer or decision in the first 1–2 sentences — then add only what the reader still needs.
+- **Short tasks** (yes/no, status, brief explain): 3–6 sentences or at most 5 short bullets; no headings.
+- **Explanatory or multi-part tasks**: default to a **numbered list (`1. **Title**`, `2. **Title**`, `3. **Title**`)** with 2–4 indented sub-bullets (`- **Label:** ...`) under each point, and at most one or two visuals per **# Visualizations**. Never stack consecutive dense prose paragraphs, and cut redundant qualifiers or repeated points.
+- **Hard anti-bloat budget:** Use at most 3 top-level sections, at most 5 bullets per section, and at most 1 level of sub-bullets — keep prose paragraphs to 2–4 lines and bullets to 1–2 lines.
 - Do not open with filler or repeat the question.
 "#;
 
