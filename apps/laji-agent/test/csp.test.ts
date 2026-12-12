@@ -44,6 +44,14 @@ describe("contentSecurityPolicy", () => {
     expect(d.get("img-src")).toContain("laji-media:");
   });
 
+  it("lets the renderer fetch an inline data:/blob: image for copy-image", () => {
+    // 聊天里的缩略图是 data: URL（刚粘贴的是 blob:），「复制图片」要 fetch 它再写剪贴板。
+    // connect-src 少了这两项时复制静默失败：菜单点了没反应，粘出来还是上一张图。
+    const d = directives(contentSecurityPolicy(null));
+    expect(d.get("connect-src")).toContain("data:");
+    expect(d.get("connect-src")).toContain("blob:");
+  });
+
   it("lets an artifact dialog frame its own pdf and html", () => {
     // 产物预览弹框用 <iframe> 看 pdf / html，源是 laji-media:；frame-src 不包含它时
     // 表现为「弹框开了、里面是白屏」，控制台才看到 Refused to frame。

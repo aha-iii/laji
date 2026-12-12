@@ -22,7 +22,9 @@ export function contentSecurityPolicy(devServerUrl: string | null): string {
   const plugin = PLUGIN_SCHEME + ":";
   const media = STUDIO_MEDIA_SCHEME + ":";
   // laji-media: 也要能 fetch——产物面板的「复制图片」要从这个协议取位图再写剪贴板。
-  const connect = ["'self'", plugin, media];
+  // 聊天里的缩略图是 data: URL（刚粘贴、还没落盘的是 blob:），复制走的是同一条 fetch，
+  // 少了这两项，右击「复制图片」会静默失败：剪贴板还是上一次的内容。
+  const connect = ["'self'", plugin, media, INLINE, BLOB];
   const dev = devServerUrl != null && devServerUrl !== "";
   if (dev) {
     const u = new URL(devServerUrl);

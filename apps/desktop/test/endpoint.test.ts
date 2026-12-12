@@ -80,7 +80,7 @@ describe("contentSecurityPolicy", () => {
     const csp = contentSecurityPolicy(null);
     expect(csp).toContain("default-src 'none'");
     expect(csp).toContain("script-src 'self'");
-    expect(csp).toContain("connect-src 'self'");
+    expect(csp).toContain("connect-src 'self' data: blob:");
     expect(csp).toContain("worker-src 'self' blob:");
     expect(csp).toContain("frame-src 'self' https:");
     expect(csp).toContain("object-src 'none'");

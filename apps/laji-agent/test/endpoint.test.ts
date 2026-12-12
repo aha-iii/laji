@@ -117,7 +117,7 @@ describe("contentSecurityPolicy", () => {
     expect(csp).toContain("script-src 'self'");
     expect(csp).toContain("connect-src 'self' laji-plugin: laji-media: data: blob:");
     expect(csp).toContain("worker-src 'self' blob:");
-    expect(csp).toContain("frame-src 'self' https:");
+    expect(csp).toContain("frame-src 'self' laji-plugin: laji-media: https:");
     expect(csp).toContain("object-src 'none'");
     expect(csp).not.toContain("http://");
     expect(csp).not.toMatch(/script-src[^;]*unsafe/);

@@ -15,12 +15,19 @@ window.addEventListener('message', renderDraft);
 </script>`;
 
 /** Runs in the preview's sandbox and reports only the dimensions of its content. */
-export const PROTOTYPE_PREVIEW_LAYOUT = `
+const PROTOTYPE_PREVIEW_HEIGHT = `
 <script>
 (() => {
   const style = document.createElement('style');
   style.textContent = ':where(:root) { color-scheme: light dark; }';
   document.head.prepend(style);
+
+  /* 离屏时父级会给 :root 打上 data-preview-idle：预览里的装饰动画全部按下去。
+     一个会话里三五个预览各跑一套无限动画，就是三五个永不休息的合成层，
+     滚动时合成排不上队，画面会一阵一阵地闪。 */
+  const idleStyle = document.createElement('style');
+  idleStyle.textContent = ':root[data-preview-idle] * { animation-play-state: paused !important; }';
+  document.head.prepend(idleStyle);
 
   const body = document.body;
   const root = document.documentElement;
@@ -69,5 +76,60 @@ export const PROTOTYPE_PREVIEW_LAYOUT = `
   observer.observe(body);
   window.addEventListener('resize', scheduleMeasurement);
   scheduleMeasurement();
+
+  window.addEventListener('message', (event) => {
+    const data = event.data;
+    if (!data || data.type !== 'laji:prototype-active') return;
+    if (data.active === false) root.setAttribute('data-preview-idle', '');
+    else root.removeAttribute('data-preview-idle');
+  });
 })();
 </script>`;
+
+/**
+ * 滚轮在这里也走一条显式的路。iframe 的 `wheel` 事件不跨文档边界：读者把滚轮落在预览上时，
+ * 父窗口的滚动区靠电子滚动链跟着动，却**收不到那一记 wheel**，于是拿不到手势、跟随底部仍是
+ * armed，下一次高度回授就把他拽回最后一条 —— 表现是「往上滚到 HTML 区域，页面自己滑到底」。
+ *
+ * 预览自己滚得动时只上报手势（`mark`，父级不跟着动）；滚不动时拦下默认行为，把增量交给父级，
+ * 免得电子滚动链和转发各滚一次。
+ */
+const PROTOTYPE_PREVIEW_WHEEL = `
+<script>
+(() => {
+  // 全屏里 iframe 自己就是滚动容器，转出去没人接（父级不再是会话滚动区），只会把滚轮弄失效。
+  if (location.hash === '#laji-fullscreen') return;
+  const LINE_PX = 16;
+  const canScroll = (node, dy) => {
+    if (!node || node.nodeType !== 1) return false;
+    const oy = getComputedStyle(node).overflowY;
+    if (oy !== 'auto' && oy !== 'scroll' && oy !== 'overlay') return false;
+    const max = node.scrollHeight - node.clientHeight;
+    if (max <= 1) return false;
+    return dy < 0 ? node.scrollTop > 0 : node.scrollTop < max - 1;
+  };
+  window.addEventListener('wheel', (ev) => {
+    if (ev.defaultPrevented || ev.ctrlKey) return;
+    let dy = ev.deltaY;
+    if (ev.deltaMode === 1) dy *= LINE_PX;
+    else if (ev.deltaMode === 2) dy *= window.innerHeight || 1;
+    if (!dy) return;
+    let node = ev.target && ev.target.nodeType === 1 ? ev.target : null;
+    while (node && node !== document.documentElement) {
+      if (canScroll(node, dy)) {
+        parent.postMessage({ type: 'laji:prototype-wheel', deltaY: dy, mark: true }, '*');
+        return;
+      }
+      node = node.parentElement;
+    }
+    if (canScroll(document.documentElement, dy)) {
+      parent.postMessage({ type: 'laji:prototype-wheel', deltaY: dy, mark: true }, '*');
+      return;
+    }
+    ev.preventDefault();
+    parent.postMessage({ type: 'laji:prototype-wheel', deltaY: dy }, '*');
+  }, { passive: false });
+})();
+</script>`;
+
+export const PROTOTYPE_PREVIEW_LAYOUT = `${PROTOTYPE_PREVIEW_HEIGHT}${PROTOTYPE_PREVIEW_WHEEL}`;

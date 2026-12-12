@@ -9,7 +9,9 @@
 
 export function contentSecurityPolicy(devServerUrl: string | null): string {
   const self = ["'self'"];
-  const connect = ["'self'"];
+  // 聊天缩略图是 data: URL，刚粘贴的是 blob:；「复制图片」在渲染层 fetch 它再写剪贴板。
+  // connect-src 不放开这两项，fetch 被策略拦成 Failed to fetch，剪贴板停在旧内容上。
+  const connect = ["'self'", "data:", "blob:"];
   const dev = devServerUrl != null && devServerUrl !== "";
   if (dev) {
     const u = new URL(devServerUrl);
