@@ -2,12 +2,8 @@
 
 import type { EditorContext } from "@laji/client-core/shared/model";
 
+import type { WorkbenchHost } from "../host";
 import { languageForPath, monaco } from "./setup";
-
-export type TabCompletionInvoke = (
-  method: string,
-  params: Record<string, unknown>,
-) => Promise<{ text?: string }>;
 
 const DEBOUNCE_MS = 280;
 const MAX_PREFIX_CHARS = 2400;
@@ -30,16 +26,16 @@ export function attachTabCompletion(
   editor: monaco.editor.IStandaloneCodeEditor,
   path: string,
   enabled: boolean,
-  invoke: TabCompletionInvoke,
+  invoke: WorkbenchHost["invoke"],
 ): monaco.IDisposable {
   if (!enabled) return { dispose() {} };
 
-  let timer: ReturnType<typeof setTimeout> | undefined;
+  let cancelPending: (() => void) | undefined;
 
   const provider: monaco.languages.InlineCompletionsProvider = {
     provideInlineCompletions: (model, position, _ctx, token) =>
       new Promise((resolve) => {
-        if (token.isCancellationRequested) {
+        if (token.isCancellationRequested || model !== editor.getModel()) {
           resolve({ items: [] });
           return;
         }
@@ -51,8 +47,9 @@ export function attachTabCompletion(
           resolve({ items: [] });
           return;
         }
-        if (timer) clearTimeout(timer);
-        timer = setTimeout(async () => {
+        cancelPending?.();
+        let cancelled = false;
+        const timer = setTimeout(async () => {
           if (token.isCancellationRequested) {
             resolve({ items: [] });
             return;
@@ -65,7 +62,13 @@ export function attachTabCompletion(
               prefix,
               suffix,
             });
-            const text = sanitizeCompletion(res.text ?? "");
+            if (cancelled || token.isCancellationRequested || model !== editor.getModel()) {
+              resolve({ items: [] });
+              return;
+            }
+            const text = res && typeof res === "object" && "text" in res && typeof res.text === "string"
+              ? sanitizeCompletion(res.text)
+              : "";
             if (!text) {
               resolve({ items: [] });
               return;
@@ -83,14 +86,23 @@ export function attachTabCompletion(
             resolve({ items: [] });
           }
         }, DEBOUNCE_MS);
+        cancelPending = () => {
+          cancelled = true;
+          clearTimeout(timer);
+          resolve({ items: [] });
+        };
       }),
-    freeInlineCompletions: () => {
-      if (timer) clearTimeout(timer);
-    },
+    disposeInlineCompletions() {},
   };
 
   const lang = languageForPath(path);
-  return monaco.languages.registerInlineCompletionsProvider(lang, provider);
+  const registration = monaco.languages.registerInlineCompletionsProvider(lang, provider);
+  return {
+    dispose() {
+      cancelPending?.();
+      registration.dispose();
+    },
+  };
 }
 
 export function editorContextFromMonaco(path: string, editor: monaco.editor.IStandaloneCodeEditor): EditorContext {
