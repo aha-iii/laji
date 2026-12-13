@@ -23,6 +23,7 @@ pub mod backends;
 pub mod fuse;
 pub mod pipeline;
 pub mod registry;
+mod symbols;
 pub mod web;
 
 pub use pipeline::{BindRequest, BindResult, CodeSnippet, RagPipeline};

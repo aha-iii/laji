@@ -3,7 +3,7 @@
 //! # 代码索引已下线
 //!
 //! 仓库检索统一交给 `builtin:grep`（ripgrep 子进程：无状态、可随时 kill、零预热），
-//! 本管线**不再**做 repo map 生成、索引命中预检索、`@symbol` 索引查询。
+//! 本管线不构建 repo map 或代码索引。显式 `@symbol` 用限时 ripgrep 定位候选声明。
 //! 这三条都要求 workspace 先建索引，并把同步 SQLite 读留在 Run 关键路径上 ——
 //! 会话卡死的直接成因。完整论证见 `docs/代码检索去索引化-设计与迁移.md`。
 //!
@@ -25,6 +25,7 @@ use tracing::{debug, warn};
 
 use crate::backends::{DocRetrievalBackend, MemoryRecallBackend, WebRetrievalBackend};
 use crate::fuse::fuse_hits;
+use crate::symbols;
 
 /// 与 `laji-context::Snippet` 同形；runtime 再映射，避免 rag → context 类型耦合。
 #[derive(Debug, Clone)]
@@ -38,8 +39,7 @@ pub struct CodeSnippet {
 
 /// `ContextPipeline::bind_sources` 传入的绑定请求。
 ///
-/// 索引下线后 `repo_map_*` / `symbol_names` 等字段不再被本管线消费，但保留定义
-/// （runtime 仍在组装），避免上层大改；`symbol_names` 会退化为一段定位提示。
+/// `repo_map_*` 为保留字段。`symbol_names` 只包含用户显式引用。
 #[derive(Debug, Clone)]
 pub struct BindRequest {
     pub workspace: PathBuf,
@@ -155,15 +155,18 @@ impl RagPipeline {
             }
         }
 
-        // 显式 `@Code` 行范围 / `@Symbol`（前者直接读盘，后者退化为定位提示）。
-        if !req.symbol_names.is_empty() || !req.code_ranges.is_empty() {
+        // 显式 `@Code` 直接读盘，`@symbol` 只返回声明的路径和行号。
+        if req.attachments_total_chars > 0
+            && (!req.symbol_names.is_empty() || !req.code_ranges.is_empty())
+        {
             let ws = req.workspace.clone();
             let symbols = req.symbol_names.clone();
             let ranges = req.code_ranges.clone();
             let cap = req.attachments_total_chars;
+            let locations = symbols::locate(&ws, &symbols, stage_budget).await;
             out.explicit_context =
                 laji_core::blocking::run_within("rag.explicit_context", stage_budget, move || {
-                    bind_explicit_context(&ws, &symbols, &ranges, cap)
+                    bind_explicit_context(&ws, &symbols, &locations, &ranges, cap)
                 })
                 .await
                 .flatten();
@@ -318,6 +321,7 @@ fn bind_folder_context(
 fn bind_explicit_context(
     workspace: &Path,
     symbol_names: &[String],
+    locations: &symbols::Locations,
     code_ranges: &[(String, u32, u32)],
     total_cap: usize,
 ) -> Option<String> {
@@ -325,13 +329,13 @@ fn bind_explicit_context(
         return None;
     }
     let n = symbol_names.len() + code_ranges.len();
-    let per = total_cap / n.max(1);
+    let per = total_cap.saturating_sub(2 * (n - 1)) / n;
     if per == 0 {
         return None;
     }
     let mut parts = Vec::new();
     for name in symbol_names {
-        parts.push(render_symbol_block(workspace, name, per));
+        parts.push(render_symbol_block(name, locations, per));
     }
     for (path, start, end) in code_ranges {
         parts.push(explicit_refs::render_code_range(
@@ -342,19 +346,26 @@ fn bind_explicit_context(
     if joined.trim().is_empty() {
         None
     } else {
-        Some(joined)
+        Some(laji_context::clip_chars(&joined, total_cap))
     }
 }
 
-/// `@symbol` 块：索引下线后不再做符号表查询，改为给出一条可直接粘贴的 grep 正则。
-fn render_symbol_block(workspace: &Path, name: &str, cap: usize) -> String {
-    let _ = workspace;
+fn render_symbol_block(name: &str, locations: &symbols::Locations, cap: usize) -> String {
     let header = format!("# @symbol `{name}`\n");
-    let body = format!(
-        "(code index removed; locate it with `builtin:grep`, e.g. pattern \
-         `(fn|struct|enum|trait|impl|class|def|function|type|const)\\s+{name}\\b`)\n"
-    );
-    explicit_refs::truncate_block(header, body, cap)
+    let body = match symbols::identifier(name)
+        .and_then(|key| locations.get(key))
+        .filter(|matches| !matches.is_empty())
+    {
+        Some(matches) => {
+            let mut text = String::from("Candidate declarations (open the file to confirm):\n");
+            for (path, line) in matches {
+                text.push_str(&format!("- `{path}:{line}`\n"));
+            }
+            text
+        }
+        None => String::from("No declaration located within the lookup budget; search with `builtin:grep`.\n"),
+    };
+    laji_context::clip_chars(&explicit_refs::truncate_block(header, body, cap), cap)
 }
 
 #[cfg(test)]
@@ -398,8 +409,38 @@ mod tests {
 
     #[test]
     fn symbol_block_points_at_grep() {
-        let block = render_symbol_block(Path::new("/tmp"), "await_approval", 500);
+        let block = render_symbol_block("await_approval", &symbols::Locations::new(), 500);
         assert!(block.contains("# @symbol `await_approval`"));
         assert!(block.contains("builtin:grep"));
+    }
+
+    #[tokio::test]
+    async fn bind_explicit_symbols_locates_declarations_and_ignores_other_matches() {
+        if std::process::Command::new("rg").arg("--version").output().is_err() {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join(".gitignore"), "ignored.rs\n").unwrap();
+        std::fs::write(dir.path().join("ignored.rs"), "fn locate() {}\n").unwrap();
+        std::fs::create_dir(dir.path().join("target")).unwrap();
+        std::fs::write(dir.path().join("target/gen.rs"), "fn locate() {}\n").unwrap();
+        std::fs::write(
+            dir.path().join("code.rs"),
+            "// fn locate() {}\nlocate();\npub(crate) async fn locate() { private_value(); }\nfn 定位() {}\n",
+        )
+        .unwrap();
+        let pipeline = RagPipeline::new(RagSection::default(), None, None, None, Vec::new());
+        let mut req = req_with_queries(Vec::new(), "find the definitions");
+        req.workspace = dir.path().to_path_buf();
+        req.symbol_names = vec!["root::locate".into(), "定位".into(), "absent".into()];
+        req.attachments_total_chars = 600;
+        let text = pipeline.bind(&req).await.explicit_context.unwrap();
+        assert!(text.contains("`code.rs:3`"), "{text}");
+        assert!(text.contains("`code.rs:4`"), "{text}");
+        assert!(text.contains("builtin:grep"), "{text}");
+        for forbidden in ["ignored.rs", "gen.rs", "code.rs:1", "code.rs:2", "private_value"] {
+            assert!(!text.contains(forbidden), "{text}");
+        }
+        assert!(text.chars().count() <= req.attachments_total_chars);
     }
 }

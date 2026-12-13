@@ -6,14 +6,7 @@ pub use laji_core::HARD_CAP_READ_LINES;
 pub const HARD_CAP_MAX_RESULTS: u32 = 200;
 
 /// ripgrep 默认排除的目录 glob（与 [`crate::walk::ALWAYS_SKIP`] 对齐，rg 不经过 walker）。
-pub const RG_SKIP_GLOBS: &[&str] = &[
-    "!**/node_modules/**",
-    "!**/target/**",
-    "!**/dist/**",
-    "!**/build/**",
-    "!**/.git/**",
-    "!**/vendor/**",
-];
+pub use laji_core::SOURCE_SEARCH_EXCLUDED_GLOBS as RG_SKIP_GLOBS;
 
 /// 将模型请求的 `max_results` 解析为 `[1, HARD_CAP_MAX_RESULTS]`。
 pub fn clamp_max_results(raw: Option<u32>, default: u32) -> usize {

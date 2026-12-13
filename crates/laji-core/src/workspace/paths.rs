@@ -411,6 +411,16 @@ pub(crate) fn resolve_in_roots(
 /// 工作区内的运行数据目录名（会话、粘贴件、截图、工具输出、规则、技能）。
 pub const LAJI_DIR: &str = ".laji";
 
+/// Build and dependency trees excluded from source search.
+pub const SOURCE_SEARCH_EXCLUDED_GLOBS: &[&str] = &[
+    "!**/node_modules/**",
+    "!**/target/**",
+    "!**/dist/**",
+    "!**/build/**",
+    "!**/.git/**",
+    "!**/vendor/**",
+];
+
 /// 写在 `.laji/.gitignore` 里的内容：忽略目录内的一切。
 const LAJI_SELF_IGNORE: &str = "*\n";
 
