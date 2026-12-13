@@ -48,7 +48,7 @@ export function DiffView({ text, patchHunks, rejectedHunks, onToggleHunk }: Diff
                   className={accepted ? "btn btn-primary btn-sm" : "btn btn-secondary btn-sm"}
                   onClick={() => onToggleHunk!(h.index, !accepted)}
                 >
-                  {accepted ? tn("diff.hunkAccept") : tn("diff.hunkReject")}
+                  {accepted ? t("diff.hunkAccept") : t("diff.hunkReject")}
                 </button>
               </div>
               <pre className="diff-body diff-hunk-body">

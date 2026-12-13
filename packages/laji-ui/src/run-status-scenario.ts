@@ -25,7 +25,7 @@
 
 import { toolCategory, toolShortName } from "@laji/client-core/shared/args";
 import { isTerminalStatus } from "@laji/client-core/shared/events";
-import type { RunItem } from "@laji-client-core/shared/model";
+import type { RunItem } from "@laji/client-core/shared/model";
 
 export type RunStatusScenario =
   | "preparing"

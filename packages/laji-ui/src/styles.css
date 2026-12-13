@@ -85,7 +85,7 @@
   --nv-answer-size: 14px;
   --nv-answer-line: calc(24 / 14);
   --nv-answer-body: var(--nv-fg);
-  --nv-answer-em-weight: 600;
+  --nv-answer-em-weight: 700;
 }
 
 * {

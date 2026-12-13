@@ -44,13 +44,14 @@ function MarkdownBase({
     [renderer, renderedText, renderedProfile, renderedStreaming],
   );
 
-  // While streaming the view instance must stay stable: RichMarkdown reconciles segments by
-  // stable block ids, so a key derived from text.length remounts the whole subtree on every
-  // delta batch (~25/s), discarding all segment-level reuse and rebuilding code blocks / media
-  // mid-stream. The stream:→final: switch gives the finalized answer one fresh mount.
-  const viewKey = renderedStreaming
-    ? `stream:${renderedProfile}`
-    : `final:${renderedProfile}:${renderedText.length}`;
+  // The view instance must stay stable across deltas *and* across the stream:→final: switch.
+  // RichMarkdown reconciles segments by stable block ids, so any key derived from the text
+  // remounts the whole subtree on every delta batch (~25/s) and, worse, one final time when the
+  // answer stops streaming. That last remount rebuilt every chunk at once — the finished answer
+  // visibly re-rendered a beat after the last token ("抽搐"), and, on sessions with many turns,
+  // the height it reclaimed pushed the rows the reader was looking at up or down. Rich blocks
+  // already receive `streaming` as a prop and upgrade in place, so no remount is needed.
+  const viewKey = renderedProfile;
 
   const openExternal =
     onOpenExternal ??

@@ -8,6 +8,7 @@
     "node": ">=20"
   },
   "exports": {
+    "./components/*": "./src/components/*.tsx",
     "./*": "./src/*",
     "./styles.css": "./src/styles.css",
     "./ui-styles.css": "./src/ui-styles.css"

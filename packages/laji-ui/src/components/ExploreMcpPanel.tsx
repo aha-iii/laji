@@ -1,3 +1,4 @@
+import type { WebviewI18n } from "../i18n";
 import { useMemo } from "react";
 
 import { highlightCode } from "../code-highlight";
@@ -7,7 +8,7 @@ import { ExploreStepFolds } from "./ExploreStepFolds";
 interface Props {
   argumentsJson?: string;
   output?: string | null;
-  t: (key: string, vars?: Record<string, string | number>) => string;
+  t: WebviewI18n["t"];
 }
 
 export function formatExploreArgsJson(argumentsJson?: string): string | null {

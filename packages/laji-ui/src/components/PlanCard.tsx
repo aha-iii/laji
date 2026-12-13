@@ -220,7 +220,7 @@ export function PlanCard({
                       {
                         key: "open",
                         label: t("plan.open"),
-                        variant: "primary",
+                        variant: "primary" as const,
                         onClick: () => openPlan(false),
                       },
                     ]

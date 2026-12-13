@@ -754,7 +754,7 @@ type StreamLineBodyProps = {
 };
 
 function TodoStepBundleBlock(props: StreamLineBodyProps & { line: Extract<StreamLineData, { kind: "todo-step-bundle" }> }) {
-  const { line, runId, terminal, runTodos, allRunItems, todoPanelShownRef, shellExpandedDefault, onApprove, onOpenDiff, onOpenFile, onRestoreCheckpoint, onCancelTool, onOpenSubagentRun } = props;
+  const { line, runId, terminal, runTodos, allRunItems, reasoningCapable, todoPanelShownRef, shellExpandedDefault, onApprove, onOpenDiff, onOpenFile, onRestoreCheckpoint, onCancelTool, onOpenSubagentRun } = props;
   const { t, tn } = useI18n();
   const active = line.live ? todoStepActivePreview(line.lines, t) : null;
   // 完结的折叠行不带「N Tool / N Shell / N Write」计数尾巴（用户要求）；
@@ -841,6 +841,7 @@ function TodoStepBundleBlock(props: StreamLineBodyProps & { line: Extract<Stream
               terminal={terminal}
               runTodos={runTodos}
               allRunItems={allRunItems}
+              reasoningCapable={reasoningCapable}
               todoPanelShownRef={todoPanelShownRef}
               shellExpandedDefault={shellExpandedDefault}
               onApprove={onApprove}
@@ -896,6 +897,7 @@ export function StreamLineBody({
         terminal={terminal}
         runTodos={runTodos}
         allRunItems={allRunItems}
+        reasoningCapable={reasoningCapable}
         todoPanelShownRef={todoPanelShownRef}
         shellExpandedDefault={shellExpandedDefault}
         onApprove={onApprove}
@@ -909,7 +911,7 @@ export function StreamLineBody({
   }
 
   const toolFailureFooter = (toolLine: Extract<StreamLineData, { tool: ToolItem }>) => {
-    if (!toolLine.failed || !toolLine.tool.output.trim() || skipInlineFailureOutput(toolLine)) return null;
+    if (!("failed" in toolLine) || !toolLine.failed || !toolLine.tool.output.trim() || skipInlineFailureOutput(toolLine)) return null;
     const display = formatToolFailureDisplay(toolLine.tool.output, toolLine.tool.toolName, t);
     return (
       <span className="activity-stream-error-body" title={display.fullOutput}>
@@ -1055,7 +1057,7 @@ export function StreamLineBody({
     // 只能从入参/返回体解析，通用兜底行拿不到。
     if (isGatePullTool(line.tool.toolName)) {
       return (
-        <GatePullHarnessRow tool={line.tool} live failed={line.failed} onOpenFile={onOpenFile} />
+        <GatePullHarnessRow tool={line.tool} live failed={false} onOpenFile={onOpenFile} />
       );
     }
     const cat = toolCategory(line.tool.toolName);
@@ -1066,10 +1068,7 @@ export function StreamLineBody({
         </div>
       );
     }
-    const priorTools =
-      line.kind === "tool-running" || line.kind === "tool-plain"
-        ? priorToolsBefore(allRunItems, line.tool)
-        : undefined;
+    const priorTools = allRunItems ? priorToolsBefore(allRunItems, line.tool) : undefined;
     const harness = buildHarnessStreamModel(line, t, { priorTools });
     if (harness) {
       return (
@@ -1245,10 +1244,7 @@ export function StreamLineBody({
         </div>
       );
     }
-    const priorToolsPlain =
-      line.kind === "tool-running" || line.kind === "tool-plain"
-        ? priorToolsBefore(allRunItems, line.tool)
-        : undefined;
+    const priorToolsPlain = allRunItems ? priorToolsBefore(allRunItems, line.tool) : undefined;
     const harnessBase = buildHarnessStreamModel(line, t, { priorTools: priorToolsPlain });
     if (harnessBase) {
       const policyMeta = line.failed ? harnessPolicyDenyMeta(line.tool, { failed: true }, t) : {};

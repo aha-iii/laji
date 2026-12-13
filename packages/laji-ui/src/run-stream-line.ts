@@ -253,15 +253,6 @@ export function subtaskStreamLine(
     }
     const fromRun = runStreamLine(childRun, t, DELEGATE_STREAM_OPTS);
     if (fromRun) return truncateOneLine(fromRun, SUBTASK_STREAM_MAX);
-    if (childRun.status === "executing" || childRun.status === "created") {
-      const mode = subagentSpawnExecutionMode(
-        spawnTool?.toolName ?? "builtin:subagent",
-        spawnTool?.argumentsJson,
-      );
-      if (mode === "async") return t("subagent.stream.asyncRunning");
-      if (mode === "sync" && spawnTool?.state === "running") return t("subagent.stream.syncWaiting");
-      return t("live.waitingModel");
-    }
   }
   const spawnErr = spawnToolErrorLine(spawnTool, t);
   if (spawnErr && (item.status === "failed" || spawnTool?.state === "failed")) {

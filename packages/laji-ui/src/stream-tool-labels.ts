@@ -1,3 +1,4 @@
+import type { WebviewI18n } from "./i18n";
 // exploreStepView：把 grep/read/glob 等 explore 类 tool 行解析为 ExploreStepView（verb + 可点击路径），供 ExploreStepLine 渲染。
 // 本行以上为图标标记：glob/grep/shell/edit 四步验收注释（新增，勿删）。
 // Activity Stream QA: glob / grep / shell / edit 四步验收标记 — 请勿删除
@@ -100,7 +101,7 @@ function exploreStepKindPlain(row: ExploreStepKindRow): string {
 /** Structured headline for MCP / skill / builtin tool explore rows; null → legacy label. */
 export function exploreStepKindRow(
   line: StreamLineData,
-  t: (key: string, vars?: Record<string, string | number>) => string,
+  t: WebviewI18n["t"],
   opts?: { priorTools?: readonly ToolItem[] },
 ): ExploreStepKindRow | null {
   if (line.kind !== "tool-running" && line.kind !== "tool-plain") return null;
@@ -382,7 +383,7 @@ export function webSearchHits(line: StreamLineData): WebSearchHit[] {
 }
 
 export function webExploreDetail(line: StreamLineData, outputMax = 2400): WebExploreDetail | null {
-  if (!isWebExploreLine(line)) return null;
+  if ((line.kind !== "tool-running" && line.kind !== "tool-plain") || !isWebExploreLine(line)) return null;
   const args = parseArgs(line.tool.argumentsJson);
   const name = toolShortName(line.tool.toolName);
   const detail: WebExploreDetail = {};
@@ -449,7 +450,7 @@ export function readLineRange(tool: ToolItem): string | null {
 function exploreReadLabel(
   tool: ToolItem,
   path: string,
-  t: (key: string, vars?: Record<string, string | number>) => string,
+  t: WebviewI18n["t"],
   live = false,
 ): string {
   const skillName = skillNameFromSkillMdPath(path);
@@ -501,7 +502,7 @@ export function exploreStepOpenTarget(
 /** Workspace path a explore step should open when clicked (args / line metadata only). */
 function exploreStepOpenPathFromArgs(line: StreamLineData): string | null {
   if (line.kind === "tool-write") return line.path.replace(/\\/g, "/");
-  if (line.path) return line.path.replace(/\\/g, "/");
+  if ("path" in line && line.path) return line.path.replace(/\\/g, "/");
   if (line.kind === "tool-running" || line.kind === "tool-plain" || line.kind === "tool-cmd") {
     const fromTool = toolTargetPath(line.tool.toolName, line.tool.argumentsJson);
     if (fromTool) return fromTool.replace(/\\/g, "/");
@@ -520,7 +521,7 @@ export function exploreStepOpenPath(line: StreamLineData): string | null {
 function resolveExploreOpenPath(line: StreamLineData): string | undefined {
   const fromTarget = exploreStepOpenPath(line);
   if (fromTarget) return fromTarget;
-  if (line.path) return line.path.replace(/\\/g, "/");
+  if ("path" in line && line.path) return line.path.replace(/\\/g, "/");
   if (line.kind === "tool-running" || line.kind === "tool-plain" || line.kind === "tool-cmd") {
     const fromTool = toolTargetPath(line.tool.toolName, line.tool.argumentsJson);
     if (fromTool) return fromTool.replace(/\\/g, "/");
@@ -535,11 +536,11 @@ function resolveExploreOpenPath(line: StreamLineData): string | undefined {
 /** Grep/glob explore row — verb + scope/pattern tail; file pill only when there is no hit/path list. */
 function grepGlobStepView(
   line: StreamLineData,
-  t: (key: string, vars?: Record<string, string | number>) => string,
+  t: WebviewI18n["t"],
   live: boolean,
 ): ExploreStepView {
   if (line.kind !== "tool-running" && line.kind !== "tool-plain") {
-    return { verb: line.label, live };
+    return { verb: live ? t("stream.exploreToolUsing") : t("stream.exploreToolUsed"), live };
   }
   const tool = line.tool;
   const isGlob = toolShortName(tool.toolName) === "glob";
@@ -585,11 +586,11 @@ function grepGlobStepView(
 /** Web search / fetch explore row — verb + query or URL tail (Cursor-style). */
 function webToolStepView(
   line: StreamLineData,
-  t: (key: string, vars?: Record<string, string | number>) => string,
+  t: WebviewI18n["t"],
   live: boolean,
 ): ExploreStepView {
   if (line.kind !== "tool-running" && line.kind !== "tool-plain") {
-    return { verb: line.label, live };
+    return { verb: live ? t("stream.exploreToolUsing") : t("stream.exploreToolUsed"), live };
   }
   const name = toolShortName(line.tool.toolName);
 
@@ -612,7 +613,7 @@ function webToolStepView(
 /** Cursor timeline row: verb + optional clickable file + muted tail. */
 export function exploreStepView(
   line: StreamLineData,
-  t: (key: string, vars?: Record<string, string | number>) => string,
+  t: WebviewI18n["t"],
   opts?: { priorTools?: readonly ToolItem[] },
 ): ExploreStepView {
   const live = line.kind === "tool-running";
@@ -696,7 +697,7 @@ export function exploreGroupTitle(opts: {
   stepCount: number;
   hasWrite: boolean;
   hasRead: boolean;
-  t: (key: string) => string;
+  t: WebviewI18n["t"];
   tn: (key: string, n: number) => string;
 }): string {
   const { readCount, searchCount, pathCount, stepCount, hasWrite, hasRead, t, tn } = opts;
@@ -710,7 +711,7 @@ export function exploreGroupTitle(opts: {
 
 export function exploreStepLabel(
   line: StreamLineData,
-  t: (key: string, vars?: Record<string, string | number>) => string,
+  t: WebviewI18n["t"],
 ): string {
   if (line.kind === "tool-running") {
     const tool = line.tool;
@@ -751,7 +752,7 @@ export function exploreStepLabel(
     if (kindRow) return exploreStepKindPlain(kindRow);
     return line.label;
   }
-  if (line.kind !== "tool-plain") return line.label;
+  if (line.kind !== "tool-plain") return t("stream.exploreToolUsed");
   const tool = line.tool;
   const name = toolShortName(tool.toolName);
   const args = parseArgs(tool.argumentsJson);
@@ -885,7 +886,7 @@ function extractMcpEntities(root: unknown): {
   const obj = entityRecord(root);
   if (!obj) return null;
   const ok = obj.success !== false;
-  const result = entityRecord(obj.result) ?? obj.data ?? entityRecord(obj.Data);
+  const result = entityRecord(obj.result) ?? entityRecord(obj.data) ?? entityRecord(obj.Data);
   if (!result) {
     if (Array.isArray(obj.Entities)) {
       return { ok, entities: obj.Entities.map((e) => entityRecord(e)).filter(Boolean) as Record<string, unknown>[] };

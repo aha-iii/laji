@@ -1,5 +1,5 @@
 import type { MediaRejectedItem } from "@laji/client-core/shared/model";
-import { useT } from "../i18n";
+import { useT, type MessageKey } from "../i18n";
 import { Icon } from "./Icon";
 
 /** Inline note when Media Plane rejects an attachment (vision unsupported, budget, etc.). */
@@ -23,7 +23,7 @@ export function MediaRejectedNote({ item }: { item: MediaRejectedItem }) {
   );
 }
 
-function mediaRejectReasonKey(reason: string): string {
+function mediaRejectReasonKey(reason: string): MessageKey {
   switch (reason.trim().toLowerCase()) {
     case "vision_unsupported":
       return "mediaRejected.reason.visionUnsupported";

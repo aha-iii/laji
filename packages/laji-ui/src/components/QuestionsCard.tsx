@@ -241,7 +241,7 @@ export function QuestionsCard({ runId, item, dock = false, presentation = "card"
   const isLastPage = page >= totalPages - 1;
 
   const resolvedAnswers = useMemo(
-    () => parseQuestionAnswers(item.answer, steps.length),
+    () => parseQuestionAnswers(item.answer ?? undefined, steps.length),
     [item.answer, steps.length],
   );
 

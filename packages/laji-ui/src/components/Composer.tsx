@@ -1234,7 +1234,7 @@ export function Composer({
   const selectionScope = sessionId ?? draftScope ?? "__new__";
   const selection = editor.selection;
   const selectionLabel = selection ? selectionRange(selection.startLine, selection.endLine) : "";
-  const selectionKey = selection ? `${selection.path}:${selection.startLine}-${selection.endLine}` : "";
+  const selectionKey = selection ? `${editor.path ?? ""}:${selection.startLine}-${selection.endLine}` : "";
   const [selTick, setSelTick] = useState(0);
   const prevSelectionKeyRef = useRef<string>(selectionKey);
   const prevScopeRef = useRef<string>(selectionScope);

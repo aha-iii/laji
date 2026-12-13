@@ -213,5 +213,6 @@ export function applyTypographyVars(
   style.setProperty("--laji-harness-chev-px", scale.chevPx);
   // 正文加粗：只改正文基准与强调字重，标题/按钮不受影响。
   style.setProperty("--laji-text-weight", s.textWeight === "bold" ? "520" : "400");
-  style.setProperty("--nv-answer-em-weight", s.textWeight === "bold" ? "700" : "590");
+  // 强调始终 700：590 与正文几乎同重，加粗标签和小节标题在屏幕上读不出层级。
+  style.setProperty("--nv-answer-em-weight", "700");
 }

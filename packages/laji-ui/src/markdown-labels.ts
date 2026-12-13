@@ -1,6 +1,7 @@
+import type { WebviewI18n } from "./i18n";
 import type { MarkdownLabels } from "@laji/markdown-render";
 
-type TFn = (key: string, vars?: Record<string, string | number>) => string;
+type TFn = WebviewI18n["t"];
 
 /** Map @laji/ui i18n keys to markdown-render label bundle. */
 export function markdownLabelsFromT(t: TFn): Partial<MarkdownLabels> {

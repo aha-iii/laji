@@ -78,10 +78,9 @@ export function streamBlockKey(block: StreamBlock): string {
 
 function pathFromLine(line: StreamLineData): string | null {
   if (line.kind === "tool-write") return line.path;
-  if (line.path) return line.path;
+  if ("path" in line && line.path) return line.path;
   if (line.kind === "tool-running" || line.kind === "tool-plain" || line.kind === "tool-cmd") {
-    const p = toolTargetPath(line.tool.toolName, line.tool.argumentsJson);
-    return p ?? line.path ?? null;
+    return toolTargetPath(line.tool.toolName, line.tool.argumentsJson) ?? null;
   }
   return null;
 }

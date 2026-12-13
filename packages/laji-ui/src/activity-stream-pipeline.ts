@@ -1,3 +1,4 @@
+import type { WebviewI18n } from "./i18n";
 import { groupFileExploreLines, type StreamBlock } from "./activity-stream-group";
 import { buildStreamLines } from "./activity-stream-lines";
 import { coalesceThoughtPhases, finalizeThoughtDurations } from "./cursor-stream";
@@ -62,7 +63,7 @@ export function buildActivityStreamBlocks(
   items: RunItem[],
   now: number,
   finalAssistantId: string | null,
-  t: (key: string, vars?: Record<string, string | number>) => string,
+  t: WebviewI18n["t"],
   tn: (key: string, n: number) => string,
   opts: ActivityStreamPipelineOptions = {},
 ): StreamBlock[] {

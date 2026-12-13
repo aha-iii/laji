@@ -1,3 +1,4 @@
+import type { WebviewI18n } from "./i18n";
 import { listWriteToolPaths, summarizeArgs, toolDisplayLabel, toolCategory, toolTargetPath } from "@laji/client-core/shared/args";
 import { parseUnknownToolFromFailure } from "@laji/client-core/shared/tool-failure";
 import type { RunItem, ToolItem } from "@laji/client-core/shared/model";
@@ -15,7 +16,7 @@ import { showFailedToolArgDetail } from "./tool-failure-format";
 
 function failedUnknownToolLine(
   item: ToolItem,
-  t: (key: string, vars?: Record<string, string | number>) => string,
+  t: WebviewI18n["t"],
 ): StreamLineData | null {
   const unknownWire = parseUnknownToolFromFailure(item.output);
   if (!unknownWire) return null;
@@ -33,7 +34,7 @@ function failedUnknownToolLine(
 function failedToolLabel(
   label: string,
   failed: boolean,
-  t: (key: string, vars?: Record<string, string | number>) => string,
+  t: WebviewI18n["t"],
 ): string {
   if (!failed) return label;
   return t("stream.toolCallFailed", { tool: label });
@@ -207,7 +208,7 @@ export function buildStreamLines(
   items: RunItem[],
   now: number,
   finalAssistantId: string | null,
-  t: (key: string, vars?: Record<string, string | number>) => string,
+  t: WebviewI18n["t"],
   _tn: (key: string, n: number) => string,
   opts: BuildStreamLinesOptions = {},
 ): StreamLineData[] {

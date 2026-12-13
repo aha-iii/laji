@@ -47,7 +47,7 @@ export function ApprovalReasonNotice({
   decision = "pending",
 }: Props) {
   const t = useT();
-  const meta = approvalReasonMeta(source, rawReason ?? text, risk);
+  const meta = approvalReasonMeta(source, rawReason ?? text ?? "", risk);
   const statusKey = decisionLabelKey(decision);
   const imminent =
     decision === "pending" && timeoutSecs !== undefined && timeoutSecs > 0 && timeoutSecs <= 60;

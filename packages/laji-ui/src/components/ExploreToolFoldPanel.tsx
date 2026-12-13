@@ -1,3 +1,4 @@
+import type { WebviewI18n } from "../i18n";
 import type { ReactNode } from "react";
 
 import { mcpExploreArgCount } from "../stream-tool-labels";
@@ -16,7 +17,7 @@ interface Props {
   webDetail: WebExploreDetail | null;
   onOpenFile(path: string, line?: number): void;
   compact: boolean;
-  t: (key: string, vars?: Record<string, string | number>) => string;
+  t: WebviewI18n["t"];
 }
 
 function basename(path: string): string {

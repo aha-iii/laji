@@ -1,3 +1,4 @@
+import type { WebviewI18n } from "../i18n";
 import { useEffect, useRef, useState } from "react";
 
 import type { HarnessStreamModel } from "../harness-stream-kind";
@@ -12,7 +13,7 @@ interface Props {
   live: boolean;
   durationMs?: number;
   tn: (key: string, n: number) => string;
-  t: (key: string, vars?: Record<string, string | number>) => string;
+  t: WebviewI18n["t"];
   onOpenFile?: (path: string, line?: number, endLine?: number) => void;
 }
 

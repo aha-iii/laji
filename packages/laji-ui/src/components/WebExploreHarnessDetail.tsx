@@ -1,3 +1,4 @@
+import type { WebviewI18n } from "../i18n";
 import type { WebExploreDetail } from "../stream-tool-labels";
 import { HarnessDetailLayer } from "./HarnessDetailActions";
 import { WebSearchHarnessList } from "./WebSearchResultsList";
@@ -5,7 +6,7 @@ import { WebSearchHarnessList } from "./WebSearchResultsList";
 interface Props {
   detail: WebExploreDetail;
   compact?: boolean;
-  t: (key: string, vars?: Record<string, string | number>) => string;
+  t: WebviewI18n["t"];
   /** 嵌在 MCP 式 fold 内时不再套一层左轨。 */
   bare?: boolean;
   metaOnly?: boolean;

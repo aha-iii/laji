@@ -383,10 +383,11 @@ function nextSnapshotBases(
 ): Record<string, RunItem[]> {
   const out: Record<string, RunItem[]> = {};
   for (const run of normalizeConversationState(conversation).runs) {
+    const previous = prev[run.runId];
     if (run.items.length > 0 && run.items.length <= IPC_SNAPSHOT_MAX_ITEMS_PER_RUN) {
       out[run.runId] = run.items;
-    } else if (prev[run.runId]) {
-      out[run.runId] = prev[run.runId];
+    } else if (previous) {
+      out[run.runId] = previous;
     }
   }
   return out;
@@ -559,7 +560,7 @@ function applyHost(state: AppState, msg: HostToWebview): AppState {
       let i = 0;
       while (i < msg.events.length) {
         const event = msg.events[i];
-        if (alreadyApplied(event.seq)) {
+        if (!event || alreadyApplied(event.seq)) {
           i += 1;
           continue;
         }
@@ -569,7 +570,7 @@ function applyHost(state: AppState, msg: HostToWebview): AppState {
           let j = i + 1;
           while (j < msg.events.length) {
             const next = msg.events[j];
-            if (next.kind !== event.kind || next.text === "") break;
+            if (!next || next.kind !== event.kind || next.text === "") break;
             // 同一 run 的 `event_seq` 严格递增：不增即重投，跳过（不并入 text）。
             if (alreadyApplied(next.seq) || (next.seq !== 0 && next.seq <= seq)) {
               j += 1;
@@ -582,7 +583,7 @@ function applyHost(state: AppState, msg: HostToWebview): AppState {
           conversation = reduceConversation(conversation, {
             type: "runEvent",
             runId: msg.runId,
-            event: { ...event, text, seq } as typeof event,
+            event: { ...event, text, seq },
           });
           watermark = Math.max(watermark, seq);
           i = j;
@@ -758,6 +759,7 @@ function applyHost(state: AppState, msg: HostToWebview): AppState {
     case "focusRun":
       return { ...state, focusRunId: msg.runId };
     case "notice":
+    case "locale":
     case "shareLink":
     case "fileSearchResults":
     case "attachmentPreviewResult":

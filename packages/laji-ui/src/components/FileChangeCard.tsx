@@ -159,7 +159,7 @@ export function FileChangeCard({
 
   if (running && hunks.length === 0) {
     return (
-      <details className={cardClassName("added", { running: true, pendingApproval })} defaultOpen>
+      <details className={cardClassName("added", { running: true, pendingApproval })} open>
         <DiffCardHead path={path} ext={ext} running failed={false} added={0} removed={0} onOpenFile={onOpenFile} />
         {approvalBar}
       </details>
@@ -168,7 +168,7 @@ export function FileChangeCard({
 
   if (hunks.length === 0) {
     return (
-      <details className={cardClassName("added", { failed, pendingApproval })} defaultOpen>
+      <details className={cardClassName("added", { failed, pendingApproval })} open>
         <DiffCardHead path={path} ext={ext} running={false} failed={failed} added={0} removed={0} onOpenFile={onOpenFile} />
         {approvalBar}
       </details>
@@ -186,7 +186,7 @@ export function FileChangeCard({
     return (
       <details
         className={cardClassName(tone, { failed, running: cardRunning, pendingApproval })}
-        defaultOpen
+        open
       >
         <DiffCardHead
           path={path}
@@ -206,7 +206,7 @@ export function FileChangeCard({
   return (
     <details
       className={cardClassName(tone, { failed, running: cardRunning, pendingApproval })}
-      defaultOpen
+      open
     >
       <DiffCardHead
         path={path}

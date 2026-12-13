@@ -1647,6 +1647,8 @@ export function RunBlock({
           <SubagentCard
             key={item.id}
             item={item}
+            parentRunId={run.runId}
+            rowIndex={run.items.filter((entry) => entry.kind === "subagent").findIndex((entry) => entry.id === item.id)}
             onOpenRun={onOpenSubagentRun ?? onOpenRun}
             onCancelRun={onCancelRun}
           />

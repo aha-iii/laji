@@ -1,3 +1,4 @@
+import type { MessageKey, WebviewI18n } from "./i18n";
 // Aggregate a run's timeline into Cursor-style activity chips (thinking, reads, edits).
 
 import { summarizeArgs, toolCategory, toolDisplayLabel, toolTargetPath } from "@laji/client-core/shared/args";
@@ -125,11 +126,12 @@ export function summarizeRunActivity(run: RunView): RunActivitySummary {
 }
 
 /** Vertical timeline steps derived from `run.items` (newest last). */
-export function buildTimelineSteps(run: RunView, t?: (key: string) => string): TimelineStep[] {
+export function buildTimelineSteps(run: RunView, t?: WebviewI18n["t"]): TimelineStep[] {
   const steps: TimelineStep[] = [];
   let lastAssistantIdx = -1;
   for (let i = 0; i < run.items.length; i++) {
-    if (run.items[i]!.kind === "assistant" && run.items[i]!.text.trim() !== "") lastAssistantIdx = i;
+    const item = run.items[i];
+    if (item?.kind === "assistant" && item.text.trim() !== "") lastAssistantIdx = i;
   }
 
   for (let i = 0; i < run.items.length; i++) {
@@ -208,7 +210,7 @@ export function buildTimelineSteps(run: RunView, t?: (key: string) => string): T
 }
 
 /** Compact strip: tools / plan / errors only — assistant prose stays in the body below. */
-export function buildCompactTimelineSteps(run: RunView, t?: (key: string) => string): TimelineStep[] {
+export function buildCompactTimelineSteps(run: RunView, t?: WebviewI18n["t"]): TimelineStep[] {
   return buildTimelineSteps(run, t).filter((s) => s.kind !== "assistant");
 }
 
@@ -248,7 +250,7 @@ export interface RunLiveAction {
     | "tool"
     | "awaiting"
     | "waiting";
-  labelKey: string;
+  labelKey: MessageKey;
   detail?: string;
   path?: string;
 }
@@ -447,7 +449,7 @@ export function isPlanPhaseCueSuppressed(
 }
 
 /** Live action from timeline items (stream feed). */
-export function deriveLiveRunActionFromItems(items: RunView["items"], terminal: boolean, t?: (key: string) => string): RunLiveAction | null {
+export function deriveLiveRunActionFromItems(items: RunView["items"], terminal: boolean, t?: WebviewI18n["t"]): RunLiveAction | null {
   if (terminal) return null;
 
   for (let i = items.length - 1; i >= 0; i--) {
@@ -510,7 +512,7 @@ export function deriveLiveRunActionFromItems(items: RunView["items"], terminal: 
   return { phase: "planning", labelKey: "live.waitingModel" };
 }
 
-export function deriveLiveRunAction(run: RunView, t?: (key: string) => string): RunLiveAction | null {
+export function deriveLiveRunAction(run: RunView, t?: WebviewI18n["t"]): RunLiveAction | null {
   const terminal = run.status === "completed" || run.status === "failed" || run.status === "cancelled";
   return deriveLiveRunActionFromItems(run.items, terminal, t);
 }

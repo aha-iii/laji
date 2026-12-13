@@ -1,3 +1,4 @@
+import type { WebviewI18n } from "./i18n";
 import {
   mcpToolParts,
   parseArgs,
@@ -9,7 +10,7 @@ import type { RunItem, ToolItem } from "@laji/client-core/shared/model";
 const SPILL_TOTAL_RE = /\[side output persisted: (\d+) bytes total\]/i;
 const DEFAULT_ARTIFACT_CHAR_LIMIT = 8000;
 
-type SideResultT = (key: string, vars?: Record<string, string | number>) => string;
+type SideResultT = WebviewI18n["t"];
 
 export function parseSideSpillTotalBytes(text: string | undefined): number | undefined {
   if (!text?.trim()) return undefined;

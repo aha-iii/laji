@@ -1,3 +1,4 @@
+import type { WebviewI18n } from "./i18n";
 import { toolCategory, toolTargetPath } from "@laji/client-core/shared/args";
 
 import { lineLive, type StreamLineData } from "./activity-stream-group";
@@ -54,7 +55,7 @@ function countStepKinds(lines: StreamLineData[]): { writes: number; shells: numb
 
 export function todoStepBundleMeta(
   lines: StreamLineData[],
-  t: (key: string, vars?: Record<string, string | number>) => string,
+  t: WebviewI18n["t"],
   tn: (key: string, n: number) => string,
 ): string {
   const { writes, shells, tools } = countStepKinds(lines);
@@ -68,7 +69,7 @@ export function todoStepBundleMeta(
 /** Live preview for the todo step summary (what is running inside the bundle). */
 export function todoStepActivePreview(
   lines: StreamLineData[],
-  t: (key: string, vars?: Record<string, string | number>) => string,
+  t: WebviewI18n["t"],
 ): string | null {
   for (let i = lines.length - 1; i >= 0; i -= 1) {
     const line = lines[i]!;

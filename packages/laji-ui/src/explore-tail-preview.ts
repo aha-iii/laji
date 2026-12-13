@@ -1,8 +1,9 @@
+import type { WebviewI18n } from "./i18n";
 import type { StreamLineData } from "./activity-stream-group";
 import { buildHarnessStreamModel } from "./harness-stream-kind";
 import { exploreStepLabel } from "./stream-tool-labels";
 
-type StreamTranslate = (key: string, vars?: Record<string, string | number>) => string;
+type StreamTranslate = WebviewI18n["t"];
 
 /** One-line harness preview for collapsed Explore summary (matches in-group step row). */
 export function exploreStepTailOneLine(line: StreamLineData | undefined, t: StreamTranslate): string {

@@ -177,7 +177,7 @@ export function webSearchHits(line: StreamLineData): WebSearchHit[] {
 }
 
 export function webExploreDetail(line: StreamLineData, outputMax = 2400): WebExploreDetail | null {
-  if (!isWebExploreLine(line)) return null;
+  if ((line.kind !== "tool-running" && line.kind !== "tool-plain") || !isWebExploreLine(line)) return null;
   const args = parseArgs(line.tool.argumentsJson);
   const name = toolShortName(line.tool.toolName);
   const detail: WebExploreDetail = {};
@@ -296,7 +296,7 @@ export function exploreStepOpenTarget(
 /** Workspace path a explore step should open when clicked (args / line metadata only). */
 function exploreStepOpenPathFromArgs(line: StreamLineData): string | null {
   if (line.kind === "tool-write") return line.path.replace(/\\/g, "/");
-  if (line.path) return line.path.replace(/\\/g, "/");
+  if ("path" in line && line.path) return line.path.replace(/\\/g, "/");
   if (line.kind === "tool-running" || line.kind === "tool-plain" || line.kind === "tool-cmd") {
     const fromTool = toolTargetPath(line.tool.toolName, line.tool.argumentsJson);
     if (fromTool) return fromTool.replace(/\\/g, "/");
@@ -315,7 +315,7 @@ export function exploreStepOpenPath(line: StreamLineData): string | null {
 function resolveExploreOpenPath(line: StreamLineData): string | undefined {
   const fromTarget = exploreStepOpenPath(line);
   if (fromTarget) return fromTarget;
-  if (line.path) return line.path.replace(/\\/g, "/");
+  if ("path" in line && line.path) return line.path.replace(/\\/g, "/");
   if (line.kind === "tool-running" || line.kind === "tool-plain" || line.kind === "tool-cmd") {
     const fromTool = toolTargetPath(line.tool.toolName, line.tool.argumentsJson);
     if (fromTool) return fromTool.replace(/\\/g, "/");
@@ -334,7 +334,7 @@ function grepGlobStepView(
   live: boolean,
 ): ExploreStepView {
   if (line.kind !== "tool-running" && line.kind !== "tool-plain") {
-    return { verb: line.label, live };
+    return { verb: live ? t("stream.exploreToolUsing") : t("stream.exploreToolUsed"), live };
   }
   const tool = line.tool;
   const isGlob = toolShortName(tool.toolName) === "glob";
@@ -384,7 +384,7 @@ function webToolStepView(
   live: boolean,
 ): ExploreStepView {
   if (line.kind !== "tool-running" && line.kind !== "tool-plain") {
-    return { verb: line.label, live };
+    return { verb: live ? t("stream.exploreToolUsing") : t("stream.exploreToolUsed"), live };
   }
   const name = toolShortName(line.tool.toolName);
 
@@ -519,7 +519,7 @@ export function exploreStepLabel(
     }
     return line.label;
   }
-  if (line.kind !== "tool-plain") return line.label;
+  if (line.kind !== "tool-plain") return t("stream.exploreToolUsed");
   const tool = line.tool;
   const name = toolShortName(tool.toolName);
   const args = parseArgs(tool.argumentsJson);
@@ -684,7 +684,7 @@ function pathLooksLikeFile(p: string): boolean {
 
 function restWithoutFileSuffix(rest: string, fileName: string): string | undefined {
   const escaped = fileName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  let trimmed = rest
+  const trimmed = rest
     .replace(new RegExp(`\\s+(?:in|·)\\s+${escaped}$`, "i"), "")
     .replace(new RegExp(`^${escaped}\\s+`, "i"), "")
     .replace(new RegExp(`^在\\s+${escaped}\\s+中(?:搜索\\s+)?`, "i"), "")

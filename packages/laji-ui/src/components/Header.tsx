@@ -58,7 +58,7 @@ export function Header({
 
   useEffect(() => {
     if (!moreOpen) return;
-    const onDoc = (e: MouseEvent) => {
+    const onDoc = (e: globalThis.MouseEvent) => {
       const target = e.target as Node;
       if (moreRef.current?.contains(target)) return;
       setMoreOpen(false);

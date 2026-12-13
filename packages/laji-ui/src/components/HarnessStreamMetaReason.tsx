@@ -69,7 +69,7 @@ export function HarnessStreamMetaReason({ label, metaClass, detail, tone }: Prop
 
   useEffect(() => {
     if (!open) return;
-    const onDoc = (e: MouseEvent) => {
+    const onDoc = (e: globalThis.MouseEvent) => {
       const t = e.target as Node;
       if (anchorRef.current?.contains(t) || panelRef.current?.contains(t)) return;
       close();

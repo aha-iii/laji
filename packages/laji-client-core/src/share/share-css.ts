@@ -1,6 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 
 /** Laji light tokens so shared HTML matches desktop chat without VS Code host. */
 const CORTEX_LIGHT_THEME = `
@@ -158,9 +157,8 @@ const FALLBACK_CHAT_CSS = `
 `;
 
 function lajiRoot(): string | null {
-  const moduleDir = dirname(fileURLToPath(import.meta.url));
   const candidates = [
-    join(moduleDir, "../../../.."),
+    ...(typeof __dirname === "string" ? [join(__dirname, "../../../..")] : []),
     join(process.cwd(), "..", ".."),
     join(process.cwd()),
   ];

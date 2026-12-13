@@ -1,3 +1,4 @@
+import type { WebviewI18n } from "../i18n";
 import type { MouseEvent as ReactMouseEvent } from "react";
 
 import { formatToolProgressLine } from "@laji/client-core/shared/tool-progress";
@@ -27,7 +28,7 @@ import { Icon } from "./Icon";
 interface Props {
   line: StreamLineData;
   onOpenFile(path: string, line?: number, endLine?: number): void;
-  t: (key: string, vars?: Record<string, string | number>) => string;
+  t: WebviewI18n["t"];
   compact?: boolean;
   inExploreGroup?: boolean;
   /** Trailing explore step while run is live — keep shimmer until the next tool starts. */
@@ -180,7 +181,7 @@ export function ExploreStepLine({
 
 function timelineLabel(
   line: StreamLineData,
-  t: (key: string, vars?: Record<string, string | number>) => string,
+  t: WebviewI18n["t"],
   trailLive: boolean,
 ): string {
   const source =

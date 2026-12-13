@@ -334,10 +334,11 @@ function harnessFieldsFromKindRow(
       const running = line.kind === "tool-running";
       const detail = webExploreDetail(line);
       const argLine = summarizeArgs(line.tool.toolName, line.tool.argumentsJson);
+      const lineDetail = "detail" in line ? line.detail : undefined;
       const primaryRaw =
         short === "web_search"
-          ? detail?.query ?? kindRow.meta ?? argLine ?? line.detail ?? ""
-          : detail?.url ?? kindRow.meta ?? argLine ?? line.detail ?? "";
+          ? detail?.query ?? kindRow.meta ?? argLine ?? lineDetail ?? ""
+          : detail?.url ?? kindRow.meta ?? argLine ?? lineDetail ?? "";
       const primary = String(primaryRaw).trim();
       const verb =
         short === "web_search"

@@ -14,9 +14,9 @@
   --laji-editor-font-size: 12.5px;
   --laji-editor-lineHeight: 20px;
   --nv-answer-font: var(--laji-font-family);
-  --nv-answer-size: 14px;
-  --nv-answer-line: 1.7;
-  --nv-answer-em-weight: 600;
+  --nv-answer-size: 13.5px;
+  --nv-answer-line: 1.55;
+  --nv-answer-em-weight: 700;
   --nd-radius: 8px;
   --nd-radius-lg: 16px;
   --nd-sidebar-width: calc(var(--laji-font-size, 14px) * 20);
