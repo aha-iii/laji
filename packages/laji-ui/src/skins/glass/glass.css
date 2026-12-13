@@ -1692,12 +1692,6 @@
   color: var(--aw-ink-faint);
 }
 
-:root[data-workbench-skin="glass"] #root .composer-ref-chip {
-  border: 1px solid var(--aw-line);
-  border-radius: 8px;
-  background: var(--aw-glass-soft);
-}
-
 :root[data-workbench-skin="glass"] #root .send-btn {
   border-radius: 50%;
   background: linear-gradient(135deg, var(--aw-hot), var(--aw-hot-soft));

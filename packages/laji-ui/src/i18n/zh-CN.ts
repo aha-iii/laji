@@ -63,6 +63,13 @@ export const zhCN: Partial<Record<MessageKey, string>> = {
   "composer.sandbox.readOnly.hint": "仅读代码与搜索，不提供写文件与终端",
   "composer.sandbox.full.label": "完全权限",
   "composer.sandbox.full.hint": "不限于工作区沙箱；启用前需确认",
+  "composer.sandbox.dirs.head": "生效目录",
+  "composer.sandbox.dirs.workspace": "工作区",
+  "composer.sandbox.dirs.write": "读写",
+  "composer.sandbox.dirs.read": "只读",
+  "composer.sandbox.dirs.add": "添加目录…",
+  "composer.sandbox.dirs.remove": "移除",
+  "composer.sandbox.dirs.toggleMode": "切换只读 / 读写",
 
   "composer.memory.title": "记忆",
   "composer.memory.aria": "记忆档位",

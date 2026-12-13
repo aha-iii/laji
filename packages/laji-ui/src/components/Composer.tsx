@@ -140,6 +140,13 @@ interface Props {
   onSend(text: string, mode: UiMode, modelId: string, options: SendOptions): void | boolean | Promise<boolean>;
   onModeChange(mode: UiMode): void;
   onSandboxScopeChange(scope: UiSandboxScope): void;
+  /**
+   * 沙箱档位菜单里的「可写目录」列表（含 mode）。未传 = 宿主没有登记表，整块不渲染。
+   */
+  sandboxScopes?: ReadonlyArray<{ path: string; mode: "read" | "write" }>;
+  onAddSandboxScope?(): void;
+  onSetSandboxScopeMode?(path: string, mode: "read" | "write"): void;
+  onRemoveSandboxScope?(path: string): void;
   /** 记忆档位（可选；未接线的宿主不渲染该控件）。 */
   memoryPolicy?: UiMemoryPolicy;
   onMemoryPolicyChange?(policy: UiMemoryPolicy): void;
@@ -213,6 +220,13 @@ function dirLabel(dir: string): string {
   const parts = dir.split(/[\\/]/).filter(Boolean);
   return parts[parts.length - 1] ?? dir;
 }
+
+/** 生效目录行的显示名：保留末尾两级并前缀省略号，和沙箱面板里的写法一致。 */
+function scopeLabel(dir: string): string {
+  const parts = dir.split(/[\\/]/).filter(Boolean);
+  if (parts.length <= 2) return dir;
+  return `…/${parts.slice(-2).join("/")}`;
+}
 const FALLBACK_LINE_HEIGHT_PX = 18;
 const TEXTAREA_VERTICAL_PADDING_PX = 12;
 
@@ -262,6 +276,11 @@ export function Composer({
   onSend,
   onModeChange,
   onSandboxScopeChange,
+  sandboxScopes: sandboxScopesProp,
+  onAddSandboxScope: onAddSandboxScopeProp,
+  onSetSandboxScopeMode: onSetSandboxScopeModeProp,
+  onRemoveSandboxScope: onRemoveSandboxScopeProp,
+  onRevealReferenceDir: onRevealReferenceDirProp,
   memoryPolicy,
   onMemoryPolicyChange,
   memoryCount,
@@ -281,8 +300,6 @@ export function Composer({
   onResolveFolders: onResolveFoldersProp,
   onDismissFolders,
   referenceDirs: referenceDirsProp,
-  onRemoveReferenceDir: onRemoveReferenceDirProp,
-  onRevealReferenceDir: onRevealReferenceDirProp,
   onOpenAttachment,
   loadAttachmentPreview,
   onManageSkills,
@@ -316,6 +333,32 @@ export function Composer({
   const quotes = useQuotes();
   const [commentsOpen, setCommentsOpen] = useState(false);
   const [quotesOpen, setQuotesOpen] = useState(false);
+  const [refsOpen, setRefsOpen] = useState(false);
+  /**
+   * 三枚 chip 的弹层共用一个容器：指针落到整行以外就全部收起。
+   * 只在有弹层开着时挂监听，平时不占一个常驻的全局 mousedown。
+   */
+  const ctxRowRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!commentsOpen && !quotesOpen && !refsOpen) return;
+    const onDown = (event: MouseEvent) => {
+      if (ctxRowRef.current?.contains(event.target as Node)) return;
+      setCommentsOpen(false);
+      setQuotesOpen(false);
+      setRefsOpen(false);
+    };
+    window.addEventListener("mousedown", onDown);
+    return () => window.removeEventListener("mousedown", onDown);
+  }, [commentsOpen, quotesOpen, refsOpen]);
+  /** 开一枚就收起另两枚，不叠层。 */
+  const toggleCtxPanel = (which: "comments" | "quotes" | "refs") => {
+    if (which !== "comments") setCommentsOpen(false);
+    if (which !== "quotes") setQuotesOpen(false);
+    if (which !== "refs") setRefsOpen(false);
+    if (which === "comments") setCommentsOpen((v) => !v);
+    if (which === "quotes") setQuotesOpen((v) => !v);
+    if (which === "refs") setRefsOpen((v) => !v);
+  };
   useEffect(() => {
     if (quotes.length === 0) setQuotesOpen(false);
   }, [quotes.length]);
@@ -335,10 +378,17 @@ export function Composer({
   const [foldersDroppedHere, setFoldersDroppedHere] = useState(false);
   const folderPrompt = folderPromptProp ?? (foldersDroppedHere ? (folderCtx?.pending ?? null) : null);
   const referenceDirs = referenceDirsProp ?? folderCtx?.referenceDirs ?? EMPTY_REFERENCE_DIRS;
+  // 沙箱「可写目录」跟引用目录同一份登记表：宿主通过 props 或上下文注入，props 优先。
+  const sandboxScopes = sandboxScopesProp ?? folderCtx?.referenceScopes;
+  const onAddSandboxScope = onAddSandboxScopeProp ?? folderCtx?.addScope;
+  const onSetSandboxScopeMode = onSetSandboxScopeModeProp ?? folderCtx?.setScopeMode;
+  const onRemoveSandboxScope = onRemoveSandboxScopeProp ?? folderCtx?.removeScope;
+  const onRevealReferenceDir = onRevealReferenceDirProp ?? folderCtx?.reveal;
   const onResolveFolders = onResolveFoldersProp ?? folderCtx?.resolve;
-  const onRemoveReferenceDir = onRemoveReferenceDirProp ?? folderCtx?.remove;
-  const revealReferenceDir = onRevealReferenceDirProp ?? folderCtx?.reveal;
   const dismissFolders = onDismissFolders ?? folderCtx?.dismiss;
+  useEffect(() => {
+    if ((sandboxScopes?.length ?? 0) === 0) setRefsOpen(false);
+  }, [sandboxScopes?.length]);
   useEffect(() => {
     if ((folderCtx?.pending.length ?? 0) > 0) return;
     setFoldersDroppedHere(false);
@@ -983,7 +1033,7 @@ export function Composer({
     const withRefs =
       referenceDirs.length === 0
         ? body
-        : composeReferenceFolders(body, t("composer.refs.promptHeader"), referenceDirs).trim();
+        : composeReferenceFolders(body, t("composer.refs.promptHeader"), referenceDirs, sandboxScopes).trim();
     const commentsBlock = formatFileCommentsPrompt(fileComments);
     const quotesBlock = formatQuotesPrompt(quotes);
     const extras = [quotesBlock, commentsBlock].filter(Boolean).join("\n\n");
@@ -1011,7 +1061,7 @@ export function Composer({
       mediaPaths: mediaPaths.length > 0 ? mediaPaths : undefined,
     };
     return { prompt, mode, modelId, options, attachedPaths: [...attachmentPaths] };
-  }, [text, attachmentPaths, referenceDirs, fileComments, quotes, t, selectedSkills, selectedConnectors, selectedExperts, mode, modelId, attachSelection, dismissedSelection, editor, defaultSkills]);
+  }, [text, attachmentPaths, referenceDirs, sandboxScopes, fileComments, quotes, t, selectedSkills, selectedConnectors, selectedExperts, mode, modelId, attachSelection, dismissedSelection, editor, defaultSkills]);
 
   const clearComposer = useCallback(() => {
     for (const path of attachmentPaths) {
@@ -1332,8 +1382,8 @@ export function Composer({
           />
         </div>
       ) : null}
-      {(fileComments.length > 0 || quotes.length > 0) && (
-        <div className="context-row" aria-label={t("composer.context.aria")}>
+      {(fileComments.length > 0 || quotes.length > 0 || (sandboxScopes?.length ?? 0) > 0) && (
+        <div className="context-row" ref={ctxRowRef} aria-label={t("composer.context.aria")}>
           {quotes.length > 0 ? (
             <div className="composer-comments-anchor">
               {quotesOpen && (
@@ -1360,7 +1410,7 @@ export function Composer({
                 <button
                   type="button"
                   className="ctx-chip-main"
-                  onClick={() => setQuotesOpen((v) => !v)}
+                  onClick={() => toggleCtxPanel("quotes")}
                   aria-expanded={quotesOpen}
                 >
                   ❝ {quotes.length} {quotes.length === 1 ? "Quote" : "Quotes"}
@@ -1428,10 +1478,10 @@ export function Composer({
                 <button
                   type="button"
                   className="ctx-chip-main"
-                  onClick={() => setCommentsOpen((v) => !v)}
+                  onClick={() => toggleCtxPanel("comments")}
                   aria-expanded={commentsOpen}
                 >
-                  💬 {fileComments.length} {fileComments.length === 1 ? "Comment" : "Comments"}
+                  <Icon name="message" size={11} /> {fileComments.length} {fileComments.length === 1 ? "Comment" : "Comments"}
                 </button>
                 <button
                   type="button"
@@ -1439,6 +1489,63 @@ export function Composer({
                   title="清空全部批注"
                   aria-label="清空全部批注"
                   onClick={() => clearFileComments()}
+                >
+                  <Icon name="x" size={11} />
+                </button>
+              </div>
+            </div>
+          ) : null}
+          {(sandboxScopes?.length ?? 0) > 0 ? (
+            <div className="composer-comments-anchor">
+              {refsOpen && (
+                <div className="composer-comments-popover" role="dialog" aria-label="参考目录列表">
+                  {sandboxScopes!.map((dir) => (
+                    <div key={dir.path} className="composer-comments-item-head">
+                      <button
+                        type="button"
+                        className="composer-comments-filename-btn"
+                        title={dir.path}
+                        onClick={() => onRevealReferenceDir?.(dir.path)}
+                      >
+                        {scopeLabel(dir.path)}
+                      </button>
+                      <button
+                        type="button"
+                        className="composer-comments-line composer-comments-mode"
+                        disabled={!onSetSandboxScopeMode}
+                        title={t("composer.sandbox.dirs.toggleMode")}
+                        onClick={() => onSetSandboxScopeMode?.(dir.path, dir.mode === "write" ? "read" : "write")}
+                      >
+                        {dir.mode === "write" ? t("composer.sandbox.dirs.write") : t("composer.sandbox.dirs.read")}
+                      </button>
+                      <button
+                        type="button"
+                        className="composer-comments-del"
+                        aria-label={t("composer.sandbox.dirs.remove")}
+                        onClick={() => onRemoveSandboxScope?.(dir.path)}
+                      >
+                        ×
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+              <div className="ctx-chip-wrap on composer-comments-chip">
+                <button
+                  type="button"
+                  className="ctx-chip-main"
+                  onClick={() => toggleCtxPanel("refs")}
+                  aria-expanded={refsOpen}
+                >
+                  <Icon name="folder" size={11} /> {sandboxScopes!.length}{" "}
+                  {sandboxScopes!.length === 1 ? "Folder" : "Folders"}
+                </button>
+                <button
+                  type="button"
+                  className="ctx-chip-remove"
+                  title="清空全部参考目录"
+                  aria-label="清空全部参考目录"
+                  onClick={() => sandboxScopes!.forEach((d) => onRemoveSandboxScope?.(d.path))}
                 >
                   <Icon name="x" size={11} />
                 </button>
@@ -1490,38 +1597,6 @@ export function Composer({
           onSelectedIndexChange={setMentionIndex}
           onPick={applyMentionPick}
         />
-        {referenceDirs.length > 0 ? (
-          <div className="composer-refs">
-            {referenceDirs.map((dir) => (
-              <span className="composer-ref-chip" key={dir} title={dir}>
-                <Icon name="folder" size={13} />
-                {revealReferenceDir ? (
-                  <button
-                    type="button"
-                    className="composer-ref-name composer-ref-name--link"
-                    title={t("composer.refs.reveal", { name: dirLabel(dir) })}
-                    onClick={() => revealReferenceDir(dir)}
-                  >
-                    {dirLabel(dir)}
-                  </button>
-                ) : (
-                  <span className="composer-ref-name">{dirLabel(dir)}</span>
-                )}
-                {onRemoveReferenceDir ? (
-                  <button
-                    type="button"
-                    className="composer-ref-remove"
-                    title={t("composer.refs.remove", { name: dirLabel(dir) })}
-                    aria-label={t("composer.refs.remove", { name: dirLabel(dir) })}
-                    onClick={() => onRemoveReferenceDir(dir)}
-                  >
-                    <Icon name="x" size={11} />
-                  </button>
-                ) : null}
-              </span>
-            ))}
-          </div>
-        ) : null}
         <ComposerAttachments
           paths={attachmentPaths}
           onRemove={removeAttachment}
@@ -1627,6 +1702,11 @@ export function Composer({
                 mode={mode}
                 disabled={!canEdit}
                 onChange={onSandboxScopeChange}
+                referenceScopes={sandboxScopes}
+                workspaceRoot={workspaceRoot ?? null}
+                onAddReferenceDir={onAddSandboxScope}
+                onSetReferenceDirMode={onSetSandboxScopeMode}
+                onRemoveReferenceDir={onRemoveSandboxScope}
               />
             ) : null}
             {!hidden.mode ? <ComposerModePicker mode={mode} disabled={!canEdit} onChange={onModeChange} /> : null}

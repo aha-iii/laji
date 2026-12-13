@@ -1035,6 +1035,23 @@ kbd {
   display: flow-root;
 }
 
+/* 气泡外面、上方那行：composer 输入框上方 chip 行的只读副本（参考目录 / 批注 / 引用）。
+   左边缘对齐气泡内的正文：气泡 1px 边框 + 14px 内边距 = 15px。 */
+.user-msg-context {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding-left: 15px;
+  margin-bottom: 8px;
+}
+
+/* 弹层向下展开：气泡可能在滚动区顶部，向上弹会被视口裁掉。 */
+.user-msg-context .composer-comments-popover {
+  bottom: auto;
+  top: calc(100% + 6px);
+}
+
 /* 动作行挂在气泡下方，与 .user-msg 是同级兄弟：默认不显形，悬停气泡（或动作行本身）才浮现。 */
 .user-msg-actions {
   display: flex;
@@ -6916,7 +6933,8 @@ html[data-laji-host="vscode"] .workspace-symmetric .chat-rail-wrap > .conversati
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  padding: 0 2px 6px;
+  /* 与输入框内文字左对齐：composer-box 1px 边框 + textarea 的 17px 左内边距。 */
+  padding: 0 2px 6px calc(var(--as-row-lead, 17px) + 1px);
 }
 
 .ctx-chip-wrap {
@@ -7180,77 +7198,6 @@ html[data-laji-host="vscode"] .workspace-symmetric .chat-rail-wrap > .conversati
   flex-wrap: wrap;
   gap: 6px;
   padding: 8px 10px 0;
-}
-
-/* 已发送气泡里的同一排 chip（与输入框里同形，只是不可移除）。 */
-.user-msg-refs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-bottom: 6px;
-}
-
-.composer-ref-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  max-width: min(260px, 100%);
-  padding: 3px 3px 3px 7px;
-  border: 1px solid var(--nv-border);
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--nv-border) 35%, transparent);
-  font-size: 12px;
-}
-
-.composer-ref-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* 点名字 → 在系统文件管理器里定位这个（可能在工作区外的）目录。 */
-.composer-ref-name--link {
-  padding: 0;
-  border: none;
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.composer-ref-name--link:hover {
-  color: var(--nv-focus);
-  text-decoration: underline;
-}
-
-.composer-ref-badge {
-  flex-shrink: 0;
-  padding: 1px 5px;
-  border-radius: 4px;
-  background: color-mix(in srgb, var(--nv-border) 55%, transparent);
-  color: var(--laji-descriptionForeground);
-  font-size: 10px;
-  line-height: 1.4;
-}
-
-.composer-ref-remove {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 20px;
-  flex-shrink: 0;
-  border: none;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--laji-descriptionForeground);
-  cursor: pointer;
-}
-
-.composer-ref-remove:hover {
-  color: var(--nv-danger, #c7000b);
-  background: color-mix(in srgb, var(--nv-danger, #c7000b) 8%, transparent);
 }
 
 .composer-box-mention {
@@ -11063,6 +11010,158 @@ html[data-laji-host="vscode"] .workspace-symmetric .chat-rail-wrap > .conversati
 .composer-sandbox-picker--full .picker-trigger:hover:not(:disabled) {
   background: color-mix(in srgb, #c7000b 14%, var(--nv-input));
   color: #c7000b;
+}
+
+/* 档位菜单底部的「可写目录」区：与选项共用同一层框，顶部一条分隔线。 */
+.picker-menu-footer {
+  border-top: 1px solid color-mix(in srgb, var(--nv-border) 55%, transparent);
+  margin-top: 5px;
+  padding-top: 3px;
+}
+
+.sandbox-dirs {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 0 0 2px;
+}
+
+/* 分区标题：比选项轻一级，靠字距和缩进立住层级，不靠加粗。 */
+.sandbox-dirs-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 4px 8px 3px;
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  color: var(--nv-muted);
+}
+
+/* 三列固定栅格：路径 | 模式标签 | 操作列。
+   工作区行没有操作项，但第三列照样占位，标签才能和下面的行右对齐。 */
+.sandbox-dirs-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 14px;
+  column-gap: 4px;
+  align-items: center;
+  padding: 4px 8px;
+  border-radius: 5px;
+}
+
+.sandbox-dirs-row:hover {
+  background: color-mix(in srgb, var(--nv-fg) 5%, transparent);
+}
+
+/* 固定行（当前工作区）：只展示，不参与悬停与交互。 */
+.sandbox-dirs-row--workspace {
+  cursor: default;
+}
+
+.sandbox-dirs-row--workspace:hover {
+  background: transparent;
+}
+
+/* 固定行（当前工作区）：只展示，不参与悬停与交互。
+   padding 与普通标签一致，文字左边界才在同一列上。 */
+.sandbox-dirs-tag.is-locked {
+  padding: 0 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--nv-muted);
+  opacity: 0.6;
+  cursor: default;
+}
+
+.sandbox-dirs-path {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--nv-font-mono, ui-monospace, monospace);
+  font-size: 10.5px;
+  line-height: 16px;
+  color: var(--nv-fg);
+  opacity: 0.85;
+}
+
+/* 标签不占满整列：只包住自己的两个字。 */
+/* 标签与删除键都用 flex 居中：靠字形基线居中会在 × 这类符号上偏下。 */
+.sandbox-dirs-tag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 16px;
+  padding: 0 6px;
+  border: 1px solid color-mix(in srgb, var(--nv-border) 80%, transparent);
+  border-radius: 999px;
+  background: transparent;
+  font-size: 10px;
+  line-height: 1;
+  color: var(--nv-muted);
+  cursor: pointer;
+}
+
+.sandbox-dirs-tag.is-write {
+  border-color: color-mix(in srgb, #3f8f4f 45%, var(--nv-border));
+  color: color-mix(in srgb, #3f8f4f 85%, var(--nv-fg));
+}
+
+.sandbox-dirs-tag:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--nv-fg) 8%, transparent);
+}
+
+.sandbox-dirs-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  font-size: 12px;
+  line-height: 1;
+  color: var(--nv-muted);
+  opacity: 0.5;
+  cursor: pointer;
+}
+
+.sandbox-dirs-remove:hover:not(:disabled) {
+  opacity: 1;
+}
+
+/* 标题行右侧的加号：默认无框，悬停才显形，不抢标题的层级。 */
+.sandbox-dirs-add {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  font-size: 14px;
+  line-height: 1;
+  color: var(--nv-muted);
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+
+.sandbox-dirs-add:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--nv-fg) 9%, transparent);
+  color: var(--nv-fg);
+}
+
+.sandbox-dirs-tag:disabled,
+.sandbox-dirs-remove:disabled,
+.sandbox-dirs-add:disabled {
+  opacity: 0.35;
+  cursor: default;
 }
 
 .composer-mode-chip {

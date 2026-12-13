@@ -520,14 +520,6 @@ function ConversationBase(props: Props) {
 }
 
 const EMPTY_DEFERRED_RUN_IDS: ReadonlySet<string> = new Set<string>();
-const EMPTY_REFERENCE_DIRS: readonly string[] = [];
-
-/** 目录 chip 的显示名：取最后一段（Windows 分隔符也算），与 Composer 的 `dirLabel` 同口径。 */
-function folderLabel(path: string): string {
-  const trimmed = path.replace(/[\\/]+$/, "");
-  const cut = Math.max(trimmed.lastIndexOf("/"), trimmed.lastIndexOf("\\"));
-  return cut >= 0 ? trimmed.slice(cut + 1) : trimmed;
-}
 
 /** 没有滚动根时的占位引用：hook 读不到它就不会做窗口化，等于全部挂载。 */
 const NO_SCROLL_ROOT = { current: null } as RefObject<HTMLElement | null>;
@@ -782,6 +774,17 @@ export function RunBlock({
   const canReuse = onReusePrompt !== undefined;
   /** 复制提问后的短暂反馈：图标切成对勾，1.2s 后复原（与「复制回答」同一手感）。 */
   const [copiedPrompt, setCopiedPrompt] = useState(false);
+  /** 气泡顶部那行 chip 的展开态：同时只开一个弹层，和 composer 上那行的手感一致。 */
+  const [msgCtxOpen, setMsgCtxOpen] = useState<"refs" | "comments" | "quotes" | null>(null);
+  const msgCtxRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (msgCtxOpen === null) return;
+    const onDown = (event: MouseEvent) => {
+      if (!msgCtxRef.current?.contains(event.target as Node)) setMsgCtxOpen(null);
+    };
+    window.addEventListener("mousedown", onDown);
+    return () => window.removeEventListener("mousedown", onDown);
+  }, [msgCtxOpen]);
   const sel = run.selection;
   const { filePaths: attachmentPaths } = partitionExplicitPathsForDisplay(run.explicitPaths);
   const imagePaths = attachmentPaths.filter(isImagePath);
@@ -909,38 +912,30 @@ export function RunBlock({
   /** 气泡下方动作行：复制/编辑要 onReusePrompt，收展过程只要终态，两者任一成立就出现。 */
   const haveMsgActions = (canReuse || canCollapseProcess) && !silentResumePrompt;
   const refFolders = useMemo(() => parseReferenceFolders(run.prompt), [run.prompt]);
-  const refDirs = silentResumePrompt ? EMPTY_REFERENCE_DIRS : refFolders.dirs;
   const displayPrompt = silentResumePrompt
     ? ""
     : stripAttachmentMentions(refFolders.body.trim(), attachmentPaths);
-  const { body: cleanPrompt, comments: msgComments } = useMemo(
+  /** 气泡顶部那行 chip 的数据源：参考目录 / 批注 / 引号都只存在于 prompt 文本里，
+   *  发送时由 composer 拼进去，历史行没有独立字段可以读。 */
+  const parsedComments = useMemo(
     () => extractFileCommentsFromPrompt(displayPrompt),
     [displayPrompt],
   );
-  const [msgCommentsOpen, setMsgCommentsOpen] = useState(false);
-  const { body: msgBody, quotes: msgQuotes } = useMemo(() => extractQuotesFromPrompt(cleanPrompt), [cleanPrompt]);
-  const [msgQuotesOpen, setMsgQuotesOpen] = useState(false);
-  const groupedMsgComments = useMemo(() => {
-    const map = new Map<string, typeof msgComments>();
+  const msgComments = parsedComments.comments;
+  const parsedQuotes = useMemo(() => extractQuotesFromPrompt(parsedComments.body), [parsedComments]);
+  const msgQuotes = parsedQuotes.quotes;
+  const msgRefDirs = refFolders.dirs;
+  const msgCommentGroups = useMemo(() => {
+    const groups = new Map<string, (typeof msgComments)[number][]>();
     for (const c of msgComments) {
-      const list = map.get(c.path);
+      const list = groups.get(c.path);
       if (list) list.push(c);
-      else map.set(c.path, [c]);
+      else groups.set(c.path, [c]);
     }
-    return Array.from(map.entries());
+    return [...groups];
   }, [msgComments]);
-  useEffect(() => {
-    if (!msgCommentsOpen) return;
-    const close = () => setMsgCommentsOpen(false);
-    window.addEventListener("click", close);
-    return () => window.removeEventListener("click", close);
-  }, [msgCommentsOpen]);
-  useEffect(() => {
-    if (!msgQuotesOpen) return;
-    const close = () => setMsgQuotesOpen(false);
-    window.addEventListener("click", close);
-    return () => window.removeEventListener("click", close);
-  }, [msgQuotesOpen]);
+  const hasMsgContext = msgRefDirs.length > 0 || msgComments.length > 0 || msgQuotes.length > 0;
+  const msgBody = parsedQuotes.body;
   const copyPrompt = () => {
     const text = displayPrompt || (attachmentPaths.length === 0 ? run.prompt : "");
     if (!text.trim() && attachmentPaths.length === 0) return;
@@ -1079,28 +1074,100 @@ export function RunBlock({
       <>
       {/* 动作行挂在气泡外侧（下方）才是「悬停气泡下方显示」的口径；放进气泡内部时
           它只能靠 .user-msg 的 hover 显形，鼠标一下移就闪断。 */}
-      <div className={`user-msg${haveMsgActions ? " has-actions" : ""}`}>
-        {refDirs.length > 0 ? (
-          <div className="user-msg-refs">
-            {refDirs.map((dir) => (
-              <span className="composer-ref-chip" key={dir} title={dir}>
-                <Icon name="folder" size={13} />
-                {onRevealInFolder ? (
+      {/* 气泡外面、上方那一行：与 composer 输入框上方那行同构（同一批 chip），
+          但历史只读 —— 没有 ×，也没有下面的模型 / 发送操作区。 */}
+      {hasMsgContext ? (
+          <div className="user-msg-context" ref={msgCtxRef}>
+            {msgComments.length > 0 ? (
+              <div className="composer-comments-anchor">
+                {msgCtxOpen === "comments" ? (
+                  <div className="composer-comments-popover" role="dialog" aria-label="文件批注列表">
+                    {msgCommentGroups.map(([filePath, list]) => (
+                      <div key={filePath} className="composer-comments-group">
+                        <div className="composer-comments-file">
+                          <span className="composer-comments-filename" title={filePath}>
+                            {filePath.split(/[\\/]/).pop() || filePath}
+                          </span>
+                          <span className="composer-comments-count">{list.length}</span>
+                        </div>
+                        {list.map((c, idx) => (
+                          <div key={`${filePath}-${idx}`} className="composer-comments-item">
+                            <div className="composer-comments-item-head">
+                              <span className="composer-comments-line">{c.range}</span>
+                            </div>
+                            <div className="composer-comments-text">{c.comment}</div>
+                          </div>
+                        ))}
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
+                <div className="ctx-chip-wrap on composer-comments-chip">
                   <button
                     type="button"
-                    className="composer-ref-name composer-ref-name--link"
-                    title={dir}
-                    onClick={() => onRevealInFolder(dir)}
+                    className="ctx-chip-main"
+                    aria-expanded={msgCtxOpen === "comments"}
+                    onClick={() => setMsgCtxOpen((v) => (v === "comments" ? null : "comments"))}
                   >
-                    {folderLabel(dir)}
+                    <Icon name="message" size={11} /> {msgComments.length}{" "}
+                    {msgComments.length === 1 ? "Comment" : "Comments"}
                   </button>
-                ) : (
-                  <span className="composer-ref-name">{folderLabel(dir)}</span>
-                )}
-              </span>
-            ))}
+                </div>
+              </div>
+            ) : null}
+            {msgQuotes.length > 0 ? (
+              <div className="composer-comments-anchor">
+                {msgCtxOpen === "quotes" ? (
+                  <div className="composer-comments-popover" role="dialog" aria-label="引用列表">
+                    {msgQuotes.map((q, idx) => (
+                      <div key={idx} className="composer-comments-item">
+                        <div className="composer-comments-item-head">
+                          <span className="composer-comments-line">{`#${idx + 1}`}</span>
+                        </div>
+                        <div className="user-msg-quote-text">{q}</div>
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
+                <div className="ctx-chip-wrap on composer-comments-chip">
+                  <button
+                    type="button"
+                    className="ctx-chip-main"
+                    aria-expanded={msgCtxOpen === "quotes"}
+                    onClick={() => setMsgCtxOpen((v) => (v === "quotes" ? null : "quotes"))}
+                  >
+                    {"❝"} {msgQuotes.length} {msgQuotes.length === 1 ? "Quote" : "Quotes"}
+                  </button>
+                </div>
+              </div>
+            ) : null}
+            {msgRefDirs.length > 0 ? (
+              <div className="composer-comments-anchor">
+                {msgCtxOpen === "refs" ? (
+                  <div className="composer-comments-popover" role="dialog" aria-label={t("composer.sandbox.dirs.head")}>
+                    {msgRefDirs.map((dir) => (
+                      <div key={dir} className="composer-comments-file">
+                        <span className="composer-comments-filename" title={dir}>{dirTailLabel(dir)}</span>
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
+                <div className="ctx-chip-wrap on composer-comments-chip">
+                  <button
+                    type="button"
+                    className="ctx-chip-main"
+                    aria-expanded={msgCtxOpen === "refs"}
+                    onClick={() => setMsgCtxOpen((v) => (v === "refs" ? null : "refs"))}
+                  >
+                    <Icon name="folder" size={11} /> {msgRefDirs.length}{" "}
+                    {msgRefDirs.length === 1 ? "Folder" : "Folders"}
+                  </button>
+                </div>
+              </div>
+            ) : null}
           </div>
         ) : null}
+      <div className={`user-msg${haveMsgActions ? " has-actions" : ""}`}>
         {imagePaths.length > 0 && loadMedia ? (
           <div className="user-msg-images">
             {imagePaths.map((p) => (
@@ -1118,74 +1185,6 @@ export function RunBlock({
         {msgBody !== "" ? (
           <div className="user-msg-head">
             <div className="user-msg-body">{msgBody}</div>
-          </div>
-        ) : null}
-        {msgComments.length > 0 ? (
-          <div className="user-msg-comments" onClick={(e) => e.stopPropagation()}>
-            <button
-              type="button"
-              className={`user-msg-comments-chip${msgCommentsOpen ? " is-open" : ""}`}
-              onClick={() => setMsgCommentsOpen((v) => !v)}
-              aria-expanded={msgCommentsOpen}
-            >
-              <span>💬 {msgComments.length} {msgComments.length === 1 ? "Comment" : "Comments"}</span>
-            </button>
-            {msgCommentsOpen ? (
-              <div className="user-msg-comments-popover" role="dialog" aria-label="批注列表">
-                {groupedMsgComments.map(([filePath, list]) => {
-                  const base = filePath.split(/[\\/]/).pop() || filePath;
-                  return (
-                    <div key={filePath} className="composer-comments-group">
-                      <div className="composer-comments-file">
-                        <button
-                          type="button"
-                          className="composer-comments-filename-btn"
-                          title={`打开 ${filePath}`}
-                          onClick={() => {
-                            onOpenFile(filePath);
-                            setMsgCommentsOpen(false);
-                          }}
-                        >
-                          {base}
-                        </button>
-                        <span className="composer-comments-count">{list.length}</span>
-                      </div>
-                      {list.map((c, idx) => (
-                        <div key={`${c.path}-${c.range}-${idx}`} className="composer-comments-item">
-                          <div className="composer-comments-item-head">
-                            <span className="composer-comments-line">{c.range}</span>
-                          </div>
-                          <div className="composer-comments-text">{c.comment}</div>
-                        </div>
-                      ))}
-                    </div>
-                  );
-                })}
-              </div>
-            ) : null}
-          </div>
-        ) : null}
-        {msgQuotes.length > 0 ? (
-          <div className="user-msg-comments" onClick={(e) => e.stopPropagation()}>
-            <button
-              type="button"
-              className={`user-msg-comments-chip${msgQuotesOpen ? " is-open" : ""}`}
-              onClick={() => setMsgQuotesOpen((v) => !v)}
-              aria-expanded={msgQuotesOpen}
-            >
-              <span>
-                ❝ {msgQuotes.length} {msgQuotes.length === 1 ? "Quote" : "Quotes"}
-              </span>
-            </button>
-            {msgQuotesOpen ? (
-              <div className="user-msg-comments-popover" role="dialog" aria-label="引用列表">
-                {msgQuotes.map((q, idx) => (
-                  <div key={`${idx}-${q.slice(0, 24)}`} className="composer-comments-item">
-                    <div className="user-msg-quote-text">{q}</div>
-                  </div>
-                ))}
-              </div>
-            ) : null}
           </div>
         ) : null}
         {(run.openFilesCount > 0 || sel) && (
@@ -2146,4 +2145,10 @@ function UserFileChip({
 function chipName(path: string): string {
   const i = path.lastIndexOf("/");
   return i < 0 ? path : path.slice(i + 1);
+}
+
+/** 气泡顶部 chip 的目录标签：保留末两级目录，前缀省略号，与 composer 那行口径一致。 */
+function dirTailLabel(path: string): string {
+  const parts = path.replace(/[\\/]+$/, "").split(/[\\/]/).filter(Boolean);
+  return parts.length <= 2 ? path : `…/${parts.slice(-2).join("/")}`;
 }

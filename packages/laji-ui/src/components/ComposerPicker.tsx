@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import type { ModelInfo } from "@laji/client-core/shared/model-info";
 import type { ModelPickerSource, ModelVendorId } from "@laji/client-core/shared/model";
@@ -79,6 +79,11 @@ interface Props {
   globalEffort?: number;
   /** Called when the user picks a global thinking level in the menu's bottom row. */
   onGlobalEffortChange?(budget: number): void;
+  /**
+   * 菜单底部附加内容（沙箱档位用它放「可写目录」区）。渲染在选项列表之后、菜单内部，
+   * 与选项共用同一层框与滚动；不参与键盘高亮与 hover 信息卡。
+   */
+  footer?: ReactNode;
 }
 
 /** Default thinking effort when the user has not picked one: always an explicit level —
@@ -162,6 +167,7 @@ export function ComposerPicker({
   fallbackLabel = "—",
   variant = "default",
   showOptionHints = false,
+  footer,
   onManageModels,
   efforts,
   onEffortChange,
@@ -747,6 +753,11 @@ export function ComposerPicker({
                 <Icon name="pencil" size={12} className="picker-item-config-icon" />
                 <span className="picker-item-label">{t("composer.model.manage")}</span>
               </button>
+            </li>
+          ) : null}
+          {footer ? (
+            <li className="picker-menu-footer" role="presentation">
+              {footer}
             </li>
           ) : null}
         </ul>

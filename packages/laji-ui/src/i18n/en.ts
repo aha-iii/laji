@@ -62,6 +62,13 @@ export const en = {
   "composer.sandbox.readOnly.hint": "Read and search only — no file writes or terminal",
   "composer.sandbox.full.label": "Full permissions",
   "composer.sandbox.full.hint": "Unrestricted sandbox; confirm before enabling",
+  "composer.sandbox.dirs.head": "Active folders",
+  "composer.sandbox.dirs.workspace": "Workspace",
+  "composer.sandbox.dirs.write": "Read + write",
+  "composer.sandbox.dirs.read": "Read-only",
+  "composer.sandbox.dirs.add": "Add folder…",
+  "composer.sandbox.dirs.remove": "Remove",
+  "composer.sandbox.dirs.toggleMode": "Toggle read-only / read+write",
 
   "composer.memory.title": "Memory",
   "composer.memory.aria": "Memory policy",
