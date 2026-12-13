@@ -72,7 +72,7 @@ function composerStateFromSession(session: WorkspaceSession | null, key: string)
   const serialized = JSON.stringify(values);
   const cached = composerCache.get(key);
   if (cached !== undefined && cached.values === serialized) return { ...values, updatedAtMs: cached.updatedAtMs };
-  const updatedAtMs = Date.now();
+  const updatedAtMs = Math.max(Date.now(), (cached?.updatedAtMs ?? 0) + 1);
   composerCache.set(key, { values: serialized, updatedAtMs });
   return { ...values, updatedAtMs };
 }
