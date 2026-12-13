@@ -171,8 +171,18 @@ fn mode_ask(_: &SystemPromptInput<'_>) -> Option<String> {
     Some(ASK_MODE.trim().to_string())
 }
 
-fn mode_debug(_: &SystemPromptInput<'_>) -> Option<String> {
-    Some(DEBUG_MODE.trim().to_string())
+fn mode_debug(input: &SystemPromptInput<'_>) -> Option<String> {
+    if has_tool(input.tools, "builtin:subagent") {
+        return Some(DEBUG_MODE.trim().to_string());
+    }
+    Some(
+        DEBUG_MODE
+            .trim()
+            .lines()
+            .filter(|line| !line.contains("`builtin:subagent`"))
+            .collect::<Vec<_>>()
+            .join("\n"),
+    )
 }
 
 fn applies_scheduled_job(input: &SystemPromptInput<'_>) -> bool {
