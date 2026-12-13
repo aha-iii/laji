@@ -944,6 +944,10 @@ pub fn prepare_continuation_history(cfg: &CompactionConfig, history: &mut Vec<Ch
     laji_core::repair_dangling_tool_calls(history);
     history.retain(|m| m.role != Role::System);
     history.retain(|m| !is_dynamic_context_message(&m.content));
+    // Event sequences belong to the source Run. The next Run records its own batch cursor.
+    for message in history.iter_mut() {
+        message.tool_batch_after_seq = None;
+    }
     // recitation 只应活在**模型请求副本**的末尾；这里一并兜底过滤，
     // 防止某条注入路径回归后把过期 recitation 永久留在持久 history 里。
     history.retain(|m| !is_recitation_message(&m.content));

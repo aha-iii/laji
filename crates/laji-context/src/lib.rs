@@ -392,8 +392,9 @@ pub fn build_prompt_envelope(
     // 伙伴面跳过：专家人格会盖掉宠物身份，而宠物本来就是"一个固定角色"。
     let cap = alloc.grant(budget.rules_chars / 3);
     if cap > 0 && !companion {
+        let can_delegate = tools.iter().any(|tool| tool.name == "builtin:subagent");
         match &opts.expert {
-            laji_core::ExpertSelection::Registry => {
+            laji_core::ExpertSelection::Registry if can_delegate => {
                 if let Some(catalog) =
                     experts::load_enabled_expert_catalog(cap, opts.chat_policy.active)
                 {
@@ -401,7 +402,7 @@ pub fn build_prompt_envelope(
                     static_parts.push(format!("# Enabled experts\n\n{catalog}"));
                 }
             }
-            laji_core::ExpertSelection::Ids(ids) => {
+            laji_core::ExpertSelection::Ids(ids) if can_delegate => {
                 if let Some(selection) =
                     experts::load_expert_selection_for_ids(ids, cap, opts.chat_policy.active)
                 {
@@ -409,13 +410,13 @@ pub fn build_prompt_envelope(
                     static_parts.push(format!("# Selected experts and teams\n\n{selection}"));
                 }
             }
-            laji_core::ExpertSelection::Disabled => {}
-            _ => {
+            laji_core::ExpertSelection::Id(_) => {
                 if let Some(expert) = experts::load_expert_prompt(&opts.expert, cap) {
                     alloc.charge_str(&expert);
                     static_parts.push(format!("# Expert persona\n\n{expert}"));
                 }
             }
+            _ => {}
         }
     }
 
@@ -882,7 +883,9 @@ fn append_workspace_context(
 
     let mut section = String::from("# Workspace context\n");
     if has_search {
-        section.push_str("\n## Capabilities\n");
+        // 不叫 "Capabilities"：模型（实测 deepseek-flash）会把这三条检索指引当成本轮全部工具，
+        // 进而声称「没有 read_file / apply_patch」拒绝动手。真实工具表以 tools schema 为准。
+        section.push_str("\n## Repository search\n");
         section.push_str(prompts::tools::WORKSPACE_CAPABILITIES);
         if !section.ends_with('\n') {
             section.push('\n');
@@ -1212,7 +1215,7 @@ mod tests {
         );
         assert!(s.contains("# File I/O"));
         assert!(s.contains("Prefer first-class file tools"));
-        assert!(s.contains("may reject or redirect"));
+        assert!(s.contains("the host rejects read-source-into-scratch"));
         assert!(!s.contains("# Edit guard"));
     }
 
@@ -1382,7 +1385,7 @@ mod tests {
             "{s}"
         );
         assert!(s.contains("# Mode: Plan") && s.contains(PLAN_HEADING));
-        assert!(s.contains("You are a `explore` sub-agent"));
+        assert!(s.contains("read-only exploration sub-agent"));
         assert!(
             s.contains("# Task list") && s.contains("# Delegation") && s.contains("# Remembering")
         );

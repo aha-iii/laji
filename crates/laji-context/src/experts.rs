@@ -3,7 +3,7 @@
 //! 能力面合成规则见 `laji-expert::resolve_expert_capabilities`；本模块负责发现、解析与 prompt 注入。
 
 use crate::text::clip_chars;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use laji_core::config_dir;
 use laji_core::AgentError;
@@ -57,7 +57,15 @@ impl ExpertManifest {
 }
 
 pub fn load_expert_prompt(selection: &ExpertSelection, max_chars: usize) -> Option<String> {
-    let persona = resolve_manifest(selection)?;
+    load_expert_prompt_in(&config_dir(), selection, max_chars)
+}
+
+fn load_expert_prompt_in(
+    config: &Path,
+    selection: &ExpertSelection,
+    max_chars: usize,
+) -> Option<String> {
+    let persona = resolve_manifest(config, selection)?;
     let header = format!(
         "You are operating as the **{}** expert persona (id: `{}`). Follow the guidance below.\n\n",
         persona.name, persona.id
@@ -72,13 +80,13 @@ pub fn load_expert_prompt(selection: &ExpertSelection, max_chars: usize) -> Opti
 }
 
 pub fn load_expert_manifest(selection: &ExpertSelection) -> Option<ExpertManifest> {
-    resolve_manifest(selection)
+    resolve_manifest(&config_dir(), selection)
 }
 
 /// `ExpertSelection::Id` 时必须存在；用于 CreateRun / subagent `agent` 参数 fail-closed。
 pub fn require_expert_manifest(selection: &ExpertSelection) -> Result<ExpertManifest, AgentError> {
     match selection {
-        ExpertSelection::Id(id) => find_expert_by_id(id).ok_or_else(|| {
+        ExpertSelection::Id(id) => find_expert_by_id(&config_dir(), id).ok_or_else(|| {
             AgentError::Other(format!(
                 "unknown expert id `{id}` (install via hub or place under {{config}}/experts/)"
             ))
@@ -96,11 +104,19 @@ pub fn load_active_expert(max_chars: usize) -> Option<String> {
 
 /// Markdown catalog of user-enabled experts for the main agent (registry / empty CreateRun.expert).
 pub fn load_enabled_expert_catalog(max_chars: usize, chat_surface_active: bool) -> Option<String> {
-    let ids = read_enabled_expert_ids();
-    if ids.is_empty() {
-        return None;
-    }
-    render_expert_catalog(&ids, max_chars, chat_surface_active)
+    load_enabled_expert_catalog_in(&config_dir(), max_chars, chat_surface_active)
+}
+
+fn load_enabled_expert_catalog_in(
+    config: &Path,
+    max_chars: usize,
+    chat_surface_active: bool,
+) -> Option<String> {
+    let ids = read_enabled_expert_ids(config);
+    let blocks = render_catalog_blocks(config, &ids)?;
+    let preamble = expert_orchestration_preamble(chat_surface_active);
+    let text = format!("{preamble}\n\n{blocks}");
+    Some(clip_chars(&text, max_chars))
 }
 
 /// Prompt text for an explicit per-run id list (CreateRun `expert = "a,b"`).
@@ -114,13 +130,22 @@ pub fn load_expert_selection_for_ids(
     max_chars: usize,
     chat_surface_active: bool,
 ) -> Option<String> {
+    load_expert_selection_for_ids_in(&config_dir(), ids, max_chars, chat_surface_active)
+}
+
+fn load_expert_selection_for_ids_in(
+    config: &Path,
+    ids: &[String],
+    max_chars: usize,
+    chat_surface_active: bool,
+) -> Option<String> {
     if ids.is_empty() {
         return None;
     }
     let mut teams: Vec<ExpertManifest> = Vec::new();
     let mut plain: Vec<String> = Vec::new();
     for id in ids {
-        match find_expert_by_id(id) {
+        match find_expert_by_id(config, id) {
             Some(m) if m.is_team() => teams.push(m),
             _ => plain.push(id.clone()),
         }
@@ -131,7 +156,7 @@ pub fn load_expert_selection_for_ids(
         parts.push(render_team_playbook(team));
     }
     if !plain.is_empty() {
-        if let Some(blocks) = render_catalog_blocks(&plain, chat_surface_active) {
+        if let Some(blocks) = render_catalog_blocks(config, &plain) {
             parts.push(blocks);
         }
     }
@@ -158,24 +183,12 @@ fn render_team_playbook(m: &ExpertManifest) -> String {
     )
 }
 
-fn render_expert_catalog(
-    ids: &[String],
-    max_chars: usize,
-    chat_surface_active: bool,
-) -> Option<String> {
-    let text = render_catalog_blocks(ids, chat_surface_active)?;
-    Some(clip_chars(&text, max_chars))
-}
-
-/// 委派契约 + 每个专家的 `Delegate when` / `Do not delegate when` 清单（不含截断）。
-fn render_catalog_blocks(ids: &[String], chat_surface_active: bool) -> Option<String> {
-    let mut lines = vec![
-        expert_orchestration_preamble(chat_surface_active),
-        String::new(),
-    ];
+/// 每个专家的 `Delegate when` / `Do not delegate when` 清单（不含截断）。
+fn render_catalog_blocks(config: &Path, ids: &[String]) -> Option<String> {
+    let mut lines = Vec::new();
     let mut listed = 0usize;
     for id in ids {
-        let Some(m) = find_expert_by_id(id) else {
+        let Some(m) = find_expert_by_id(config, id) else {
             continue;
         };
         if !catalog_eligible(&m) {
@@ -229,17 +242,17 @@ fn catalog_eligible(m: &ExpertManifest) -> bool {
     !m.description.trim().is_empty() && !m.when.is_empty() && !m.not_when.is_empty()
 }
 
-fn resolve_manifest(selection: &ExpertSelection) -> Option<ExpertManifest> {
+fn resolve_manifest(config: &Path, selection: &ExpertSelection) -> Option<ExpertManifest> {
     match selection {
         ExpertSelection::Disabled => None,
         ExpertSelection::Registry => None,
         ExpertSelection::Ids(_) => None,
-        ExpertSelection::Id(id) => find_expert_by_id(id),
+        ExpertSelection::Id(id) => find_expert_by_id(config, id),
     }
 }
 
-fn read_enabled_expert_ids() -> Vec<String> {
-    let path = config_dir().join("experts-registry.json");
+fn read_enabled_expert_ids(config: &Path) -> Vec<String> {
+    let path = config.join("experts-registry.json");
     let text = match std::fs::read_to_string(path) {
         Ok(t) => t,
         Err(_) => return Vec::new(),
@@ -264,8 +277,8 @@ fn read_enabled_expert_ids() -> Vec<String> {
         .collect()
 }
 
-fn find_expert_by_id(target: &str) -> Option<ExpertManifest> {
-    let dir = config_dir().join("experts");
+fn find_expert_by_id(config: &Path, target: &str) -> Option<ExpertManifest> {
+    let dir = config.join("experts");
     let entries = std::fs::read_dir(&dir).ok()?;
     for entry in entries.flatten() {
         let path = entry.path();
@@ -379,15 +392,10 @@ fn split_front_matter(raw: &str) -> (&str, &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::Mutex;
-
-    static TEST_LOCK: Mutex<()> = Mutex::new(());
 
     #[test]
     fn loads_enabled_expert_catalog() {
-        let _guard = TEST_LOCK.lock().unwrap();
         let tmp = tempfile::tempdir().unwrap();
-        std::env::set_var("LAJI_CONFIG_DIR", tmp.path());
         std::fs::create_dir_all(tmp.path().join("experts")).unwrap();
         std::fs::write(
             tmp.path().join("experts/com.test--coach.md"),
@@ -399,60 +407,52 @@ mod tests {
             r#"{"enabledIds":["coach"]}"#,
         )
         .unwrap();
-        let text = load_active_expert(10_000).unwrap();
+        let text = load_enabled_expert_catalog_in(tmp.path(), 10_000, false).unwrap();
         assert!(text.contains("builtin:subagent"));
         assert!(text.contains("coach"));
         assert!(text.contains("Coaching persona"));
         assert!(text.contains("Delegate when"));
         assert!(text.contains("career coaching"));
-        assert!(load_expert_prompt(&ExpertSelection::Registry, 1000).is_none());
-        let manifest = load_expert_manifest(&ExpertSelection::Id("coach".into())).unwrap();
+        assert!(load_expert_prompt_in(tmp.path(), &ExpertSelection::Registry, 1000).is_none());
+        let manifest = resolve_manifest(tmp.path(), &ExpertSelection::Id("coach".into())).unwrap();
         assert_eq!(manifest.preset.as_deref(), Some("read-only-probe"));
         assert!(matches!(manifest.mcp_servers, ExpertListField::Omit));
-        std::env::remove_var("LAJI_CONFIG_DIR");
     }
 
     #[test]
     fn parses_mcp_and_skills_lists() {
-        let _guard = TEST_LOCK.lock().unwrap();
         let tmp = tempfile::tempdir().unwrap();
-        std::env::set_var("LAJI_CONFIG_DIR", tmp.path());
         std::fs::create_dir_all(tmp.path().join("experts")).unwrap();
         std::fs::write(
             tmp.path().join("experts/custom--pack.md"),
             "---\nid: pack\nname: Pack\ndescription: d\nmcp_servers:\n  - github\nskills:\n---\nBody.",
         )
         .unwrap();
-        let m = find_expert_by_id("pack").unwrap();
+        let m = find_expert_by_id(tmp.path(), "pack").unwrap();
         assert_eq!(m.mcp_servers, ExpertListField::Set(vec!["github".into()]));
         assert!(matches!(m.skills, ExpertListField::Set(v) if v.is_empty()));
-        std::env::remove_var("LAJI_CONFIG_DIR");
     }
 
     #[test]
     fn explicit_id_and_disabled() {
-        let _guard = TEST_LOCK.lock().unwrap();
         let tmp = tempfile::tempdir().unwrap();
-        std::env::set_var("LAJI_CONFIG_DIR", tmp.path());
         std::fs::create_dir_all(tmp.path().join("experts")).unwrap();
         std::fs::write(
             tmp.path().join("experts/custom--reviewer.md"),
             "---\nid: reviewer\nname: Reviewer\n---\nReview only.",
         )
         .unwrap();
-        assert!(load_expert_prompt(&ExpertSelection::Disabled, 1000).is_none());
-        let text = load_expert_prompt(&ExpertSelection::Id("reviewer".into()), 1000).unwrap();
+        assert!(load_expert_prompt_in(tmp.path(), &ExpertSelection::Disabled, 1000).is_none());
+        let text =
+            load_expert_prompt_in(tmp.path(), &ExpertSelection::Id("reviewer".into()), 1000).unwrap();
         assert!(text.contains("Reviewer"));
-        std::env::remove_var("LAJI_CONFIG_DIR");
     }
 
     /// 团队与普通专家一起多选时，团队必须仍然拿到完整 playbook（含成员 id）。
     /// 回归的是：catalog 摘要只带团队自己的 id，主理人会因此不知道 `software-engineer` 这些成员存在。
     #[test]
     fn team_multi_select_keeps_full_playbook_and_plain_catalog() {
-        let _guard = TEST_LOCK.lock().unwrap();
         let tmp = tempfile::tempdir().unwrap();
-        std::env::set_var("LAJI_CONFIG_DIR", tmp.path());
         std::fs::create_dir_all(tmp.path().join("experts")).unwrap();
         std::fs::write(
             tmp.path().join("experts/custom--squad.md"),
@@ -466,7 +466,8 @@ mod tests {
         )
         .unwrap();
 
-        let text = load_expert_selection_for_ids(
+        let text = load_expert_selection_for_ids_in(
+            tmp.path(),
             &["squad".to_string(), "reviewer".to_string()],
             10_000,
             false,
@@ -483,12 +484,18 @@ mod tests {
             "plain expert keeps its catalog block"
         );
         assert!(text.contains("Delegate when"));
+        assert_eq!(text.matches("You orchestrate; sub-agents execute.").count(), 1);
         // 全员都是团队时也不能退化成只剩摘要。
-        let team_only =
-            load_expert_selection_for_ids(&["squad".to_string()], 10_000, false).unwrap();
+        let team_only = load_expert_selection_for_ids_in(
+            tmp.path(),
+            &["squad".to_string()],
+            10_000,
+            false,
+        )
+        .unwrap();
         assert!(team_only.contains("`squad-dev`"));
         // 未知 id 仍然被跳过，不 panic。
-        assert!(load_expert_selection_for_ids(&["nope".to_string()], 10_000, false).is_none());
-        std::env::remove_var("LAJI_CONFIG_DIR");
+        assert!(load_expert_selection_for_ids_in(tmp.path(), &["nope".to_string()], 10_000, false)
+            .is_none());
     }
 }

@@ -1,6 +1,6 @@
 //! Prompt envelope：static（可 prompt cache）与 dynamic（随 Run 变化）分离。
 //!
-//! OpenAI/DeepSeek：`system=static`，首条 `user` 为 `[Context]\n` + dynamic。
+//! 存储时首条 `user` 为 `[Context]\n` + dynamic，运行时将该块移到请求尾部附近。
 //! Anthropic：由 model 层把 dynamic 块映射为第二条 system（无 cache_control）。
 //!
 //! # 三段式：static / dynamic / recitation
@@ -10,13 +10,12 @@
 //! | 段 | 落位 | 变化频率 | 进 prompt cache 前缀 |
 //! |---|---|---|---|
 //! | `static_text` | `system` | 每 Run 一次 | ✅ |
-//! | `dynamic_text` | `system` 之后（`[Context]` user） | 每轮可能变 | ✅（revision 未变时可整段省略） |
+//! | `dynamic_text` | 最后一个完整工具结果之后，或最新用户消息之前 | 每轮发送 | 随历史一同复用稳定前缀 |
 //! | `recitation_text` | **消息序列末尾**（`[Task state]`） | 每轮都发 | ❌（也正因此不会打断前缀） |
 //!
 //! recitation 单列一条通道的原因（Manus recitation 的同一判据）：这类
 //! 「不知道它下一步就会做错」的状态，贴在**末尾**既吃近因优势，又因为它在 KV 前缀
-//! 之外，每轮变化都不会让上游 cache 失效。放进 `dynamic_text` 则两头都不占：
-//! 既埋在窗口开头，又让 `skip_unchanged_dynamic` 的 revision 每轮抖动。
+//! 之外，每轮变化都不会让上游 cache 失效。
 
 use laji_core::{ChatMessage, Role};
 

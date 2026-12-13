@@ -34,7 +34,6 @@ pub struct ContextEngine {
     pub query_refine_clarify: bool,
     pub injection_mode: ContextInjectionMode,
     pub pre_turn_snip: bool,
-    pub skip_unchanged_dynamic: bool,
     pub slim_tool_schema: bool,
     pub prompt_phase_split: bool,
     pub text_only_after_terminal_tool: bool,
@@ -102,7 +101,6 @@ impl ContextEngine {
             query_refine_clarify: section.query_refine_clarify,
             injection_mode: section.injection_mode,
             pre_turn_snip: section.pre_turn_snip,
-            skip_unchanged_dynamic: section.skip_unchanged_dynamic,
             slim_tool_schema: section.slim_tool_schema,
             prompt_phase_split: section.prompt_phase_split,
             text_only_after_terminal_tool: section.text_only_after_terminal_tool,
@@ -175,7 +173,8 @@ impl ContextEngine {
         hints: &ContextHints,
         budget: &ContextBudget,
         injection_mode: ContextInjectionMode,
-        bind_memory: bool,
+        bind_retrieval: bool,
+        bind_symbols: bool,
     ) -> ContextSources {
         self.pipeline
             .bind_sources(
@@ -189,7 +188,8 @@ impl ContextEngine {
                 budget,
                 self.personalized_repo_map,
                 injection_mode,
-                bind_memory,
+                bind_retrieval,
+                bind_symbols,
             )
             .await
     }

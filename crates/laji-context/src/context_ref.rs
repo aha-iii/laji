@@ -11,7 +11,7 @@ use crate::ContextHints;
 pub enum ContextRef {
     /// `@path/to/dir/`：注入目录骨架（index `folder_map` 或 fallback 列表）。
     Folder { path: String },
-    /// `@symbol:name`：索引定义 + 引用列表。
+    /// `@symbol:name`：按需查找候选声明。
     Symbol { name: String },
     /// `@path:10-25` / `@path#L10-L25`：指定行范围源码。
     CodeRange {
@@ -141,7 +141,7 @@ fn parse_mention_at(rest: &str) -> Option<(usize, Vec<ContextRef>, String)> {
         if name.is_empty() {
             return None;
         }
-        let consumed = 1 + prefix_len + name.len();
+        let consumed = 1 + prefix_len + name.chars().count();
         return Some((consumed, vec![ContextRef::symbol(name)], name.to_string()));
     }
     if let Some((path, start, end, consumed)) = parse_range_mention(tail) {

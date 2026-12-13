@@ -63,12 +63,12 @@ pub fn omit_dynamic_context_messages(messages: &[ChatMessage]) -> Vec<ChatMessag
         .collect()
 }
 
-/// 把 `[Context]` user 从序列前部（通常 msg1）挪到最后一条消息之前。
+/// 把 `[Context]` user 挪到最后一条用户消息前，或完整工具结果之后。
 ///
 /// 为什么必须挪：provider 前缀缓存按「第一个差异字节」截断，dynamic 内容每轮都会
 /// 变（mens0 记忆、快照），钉在 msg1 等于把断裂点钉死在 system 之后，history 全部
 /// miss。挪到尾部后，history 保持 append-only 稳定前缀，只有尾部一小段按原价计费。
-/// history 中途位置出现的旧 dynamic 消息一律视为可移动（该消息不落 store）。
+/// 调用方只整理请求副本，持久消息保留原位供续跑和计量使用。
 pub fn relocate_dynamic_context_to_tail(messages: &mut Vec<ChatMessage>) {
     let Some(pos) = messages
         .iter()
@@ -76,12 +76,15 @@ pub fn relocate_dynamic_context_to_tail(messages: &mut Vec<ChatMessage>) {
     else {
         return;
     };
-    if pos + 2 >= messages.len() {
-        // 已在倒数第二位（最后一条之前）或本身就是最后一条，无需移动。
+    if pos == messages.len() - 1 {
         return;
     }
     let msg = messages.remove(pos);
-    let insert_at = messages.len().saturating_sub(1).max(pos);
+    let insert_at = if messages.last().is_some_and(|m| m.role == Role::User) {
+        messages.len() - 1
+    } else {
+        messages.len()
+    };
     messages.insert(insert_at, msg);
 }
 

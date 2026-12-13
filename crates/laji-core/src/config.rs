@@ -1054,7 +1054,6 @@ impl Default for ArchiveToolsSection {
 /// history_summary_tokens = 3000   # L4 对话压缩摘要的输出上限
 /// snapshot_entries = 8              # lazy 默认 8；full 可 40+
 /// git_status_lines = 8              # lazy 默认 8；0 = 不注入 git 状态
-/// skip_unchanged_dynamic = true     # lazy：续轮 dynamic 未变则不重发 [Context] user
 /// slim_tool_schema = true           # lazy：非常用 builtin 不发 description；read/grep/glob/shell 等保留短说明
 /// prompt_phase_split = true         # Code 面：工具环用 code_tool_loop profile；纯文本跳用 code_user_final
 /// text_only_after_terminal_tool = true  # 策略拒绝/审批拒绝后下一跳 tools=[] + 终局 profile
@@ -1102,7 +1101,7 @@ pub struct ContextSection {
     pub injection_mode: ContextInjectionMode,
     /// 每轮 `chat_stream` 前对 history 做只读 tool 链 snip（lazy 默认 true）。
     pub pre_turn_snip: bool,
-    /// lazy：续轮 `[Context]` 内容 fingerprint 未变则从 model 请求中省略（store 仍保留）。
+    /// 兼容旧配置。模型请求是无状态的，运行时始终发送动态上下文。
     pub skip_unchanged_dynamic: bool,
     /// lazy：发往模型的 tool schema 精简；选型 builtin（read/grep/glob/shell 等）仍保留短 description。
     pub slim_tool_schema: bool,
@@ -1576,7 +1575,7 @@ impl Default for ContextSection {
         Self {
             injection_mode: ContextInjectionMode::Lazy,
             pre_turn_snip: true,
-            skip_unchanged_dynamic: true,
+            skip_unchanged_dynamic: false,
             slim_tool_schema: true,
             prompt_phase_split: true,
             text_only_after_terminal_tool: true,
@@ -3310,7 +3309,6 @@ windows = "cmd"
         assert_eq!(cfg.runtime.max_subagent_depth, 2);
         assert_eq!(cfg.context.injection_mode, ContextInjectionMode::Lazy);
         assert_eq!(cfg.context.pre_turn_snip, true);
-        assert_eq!(cfg.context.skip_unchanged_dynamic, true);
         assert_eq!(cfg.context.slim_tool_schema, true);
         assert_eq!(cfg.context.pre_query_maintenance, true);
         assert_eq!(

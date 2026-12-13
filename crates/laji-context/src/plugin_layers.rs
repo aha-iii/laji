@@ -1,7 +1,7 @@
 //! Plugin-contributed context layers (`{config_dir}/context-layers/*.md`).
 
 use crate::text::clip_chars;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use laji_core::config_dir;
 
@@ -13,8 +13,11 @@ pub struct ContextLayerChunk {
 }
 
 pub fn discover_context_layers() -> Vec<ContextLayerChunk> {
-    let dir = config_dir().join("context-layers");
-    let Ok(entries) = std::fs::read_dir(&dir) else {
+    discover_context_layers_in(&config_dir())
+}
+
+fn discover_context_layers_in(config: &Path) -> Vec<ContextLayerChunk> {
+    let Ok(entries) = std::fs::read_dir(config.join("context-layers")) else {
         return Vec::new();
     };
     let mut files: Vec<PathBuf> = entries
@@ -27,7 +30,11 @@ pub fn discover_context_layers() -> Vec<ContextLayerChunk> {
 }
 
 pub fn load_plugin_context_layers(max_chars: usize) -> Option<String> {
-    let layers = discover_context_layers();
+    load_plugin_context_layers_in(&config_dir(), max_chars)
+}
+
+fn load_plugin_context_layers_in(config: &Path, max_chars: usize) -> Option<String> {
+    let layers = discover_context_layers_in(config);
     if layers.is_empty() {
         return None;
     }
@@ -110,7 +117,6 @@ mod tests {
     #[test]
     fn loads_layers_from_config_dir() {
         let tmp = tempfile::tempdir().unwrap();
-        std::env::set_var("LAJI_CONFIG_DIR", tmp.path());
         let dir = tmp.path().join("context-layers");
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(
@@ -118,8 +124,7 @@ mod tests {
             "---\nid: crm\n---\nCRM layer body",
         )
         .unwrap();
-        let text = load_plugin_context_layers(10_000).unwrap();
+        let text = load_plugin_context_layers_in(tmp.path(), 10_000).unwrap();
         assert!(text.contains("CRM layer body"));
-        std::env::remove_var("LAJI_CONFIG_DIR");
     }
 }

@@ -43,7 +43,8 @@ impl ContextPipeline {
         budget: &ContextBudget,
         personalized_repo_map: bool,
         injection_mode: ContextInjectionMode,
-        bind_memory: bool,
+        bind_retrieval: bool,
+        bind_symbols: bool,
     ) -> ContextSources {
         let skip_retrieval = should_skip_pre_retrieval(user_prompt, search_queries, hints);
         let req = BindRequest {
@@ -55,8 +56,8 @@ impl ContextPipeline {
             intent: intent.to_string(),
             skip_pre_retrieval: skip_retrieval,
             bind_repo_map: injection::should_bind_repo_map(injection_mode, hints),
-            bind_snippets: injection::should_bind_snippets(injection_mode, hints),
-            bind_memory,
+            bind_snippets: bind_retrieval && injection::should_bind_snippets(injection_mode, hints),
+            bind_memory: bind_retrieval,
             repo_map_chars: budget.repo_map_chars,
             snippet_count: budget.snippet_count as usize,
             snippets_chars: budget.snippets_chars,
@@ -69,11 +70,11 @@ impl ContextPipeline {
                 .into_iter()
                 .map(str::to_string)
                 .collect(),
-            symbol_names: hints
-                .symbol_names()
-                .into_iter()
-                .map(str::to_string)
-                .collect(),
+            symbol_names: if bind_symbols {
+                hints.symbol_names().into_iter().map(str::to_string).collect()
+            } else {
+                Vec::new()
+            },
             code_ranges: hints
                 .code_ranges()
                 .into_iter()
