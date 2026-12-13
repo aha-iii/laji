@@ -58,6 +58,9 @@ pub struct ChatMessage {
     pub tool_calls: Option<Vec<ToolCallRecord>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tool_call_id: Option<String>,
+    /// Run-local event cursor immediately before this assistant's tool batch was dispatched.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tool_batch_after_seq: Option<u64>,
     /// 模型推理 / 思考正文（DeepSeek `reasoning_content`、Anthropic `thinking`）。
     ///
     /// **必须随 assistant 消息回传给模型**：thinking 模式下一旦发生过 tool call，
@@ -83,6 +86,7 @@ impl ChatMessage {
             parts: Vec::new(),
             tool_calls: None,
             tool_call_id: None,
+            tool_batch_after_seq: None,
             reasoning_content: None,
             reasoning_signature: None,
             redacted_thinking: Vec::new(),
@@ -96,6 +100,7 @@ impl ChatMessage {
             parts: Vec::new(),
             tool_calls: None,
             tool_call_id: None,
+            tool_batch_after_seq: None,
             reasoning_content: None,
             reasoning_signature: None,
             redacted_thinking: Vec::new(),
@@ -110,6 +115,7 @@ impl ChatMessage {
             parts: media_parts,
             tool_calls: None,
             tool_call_id: None,
+            tool_batch_after_seq: None,
             reasoning_content: None,
             reasoning_signature: None,
             redacted_thinking: Vec::new(),
@@ -124,6 +130,7 @@ impl ChatMessage {
             parts: Vec::new(),
             tool_calls: None,
             tool_call_id: None,
+            tool_batch_after_seq: None,
             reasoning_content: None,
             reasoning_signature: None,
             redacted_thinking: Vec::new(),
@@ -138,6 +145,7 @@ impl ChatMessage {
             parts: Vec::new(),
             tool_calls: Some(tools),
             tool_call_id: None,
+            tool_batch_after_seq: None,
             reasoning_content: None,
             reasoning_signature: None,
             redacted_thinking: Vec::new(),
@@ -151,6 +159,7 @@ impl ChatMessage {
             parts: Vec::new(),
             tool_calls: None,
             tool_call_id: Some(tool_call_id.into()),
+            tool_batch_after_seq: None,
             reasoning_content: None,
             reasoning_signature: None,
             redacted_thinking: Vec::new(),

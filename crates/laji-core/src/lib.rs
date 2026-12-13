@@ -193,5 +193,5 @@ pub use user_rules::{
 };
 pub use workspace::{
     path_escapes_workspace, relative_to_workspace, resolve_in_workspace, resolve_read_path,
-    validate_workspace_root,
+    validate_workspace_root, SOURCE_SEARCH_EXCLUDED_GLOBS,
 };

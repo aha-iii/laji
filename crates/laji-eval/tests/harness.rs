@@ -153,14 +153,17 @@ async fn replay_fixtures_run_end_to_end_and_seal_then_verify() {
     let sealed =
         laji_eval::load_replay(&fixtures_dir.join("write-task/replay/default.jsonl")).unwrap();
     assert!(sealed.iter().all(|r| r.digest.is_some()));
-    assert_eq!(
-        sealed[2].digest.as_ref().unwrap().len(),
-        7,
-        "system,[Context],user,assistant,tool,assistant,tool"
-    );
+    let first = sealed[0].digest.as_ref().unwrap();
+    let final_turn = sealed[2].digest.as_ref().unwrap();
+    assert_eq!(final_turn.len(), 7, "{final_turn:?}");
+    assert_eq!(final_turn[1], first[2], "user remains at the head of history");
+    assert_eq!(final_turn[6], first[1], "dynamic context survives tool turns");
+    assert!(final_turn[3].starts_with("tool:c1:"));
+    assert!(final_turn[5].starts_with("tool:c2:"));
 
-    // 严格回放：指纹匹配。
-    let results = run_all(&fixtures, &options(tmp.path(), false, true), 1).await;
+    // 严格回放：换临时目录仍能匹配请求指纹。
+    let replay_root = tempfile::tempdir().unwrap();
+    let results = run_all(&fixtures, &options(replay_root.path(), false, true), 1).await;
     assert!(results.iter().all(|r| r.passed), "{results:?}");
 
     // 隔离目录已清理。
@@ -205,7 +208,7 @@ async fn changed_workspace_breaks_the_fingerprint_and_reports_position() {
     assert!(!bad.passed);
     let err = bad.error.clone().unwrap_or_default();
     assert!(err.contains("replay mismatch at call 2"), "{err}");
-    assert!(err.contains("message #4"), "{err}");
+    assert!(err.contains("message #3"), "{err}");
     assert!(err.contains("tool:c1:1|start"), "{err}");
     assert!(err.contains("tool:c1:1|changed"), "{err}");
 }

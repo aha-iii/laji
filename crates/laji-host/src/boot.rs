@@ -338,7 +338,7 @@ pub async fn boot_host(opts: BootOptions) -> Result<Booted, BootError> {
         Ok(0) => {}
         Ok(n) => warn!(
             count = n,
-            "marked interrupted runs from previous host as failed"
+            "reconciled tool history and closed interrupted runs from previous host"
         ),
         Err(e) => warn!(error = %e, "recover_interrupted failed; continuing"),
     }

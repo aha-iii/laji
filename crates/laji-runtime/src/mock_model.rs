@@ -937,22 +937,33 @@ args = ["{marker_toml}"]
 
     #[tokio::test]
     async fn cancel_during_model_stream_takes_effect_before_the_stream_ends() {
-        // 每个 chunk 之间有间隔：取消信号在第一个 chunk 之前就已置位。
-        // 若只在轮次边界检查取消，Loop 会消费完整个流、发出全部 delta，
-        // 并因本轮没有 tool call 而直接走完成路径 —— 取消被完全忽略。
-        let step = |t: &str| MockStep::SlowText {
-            delay: Duration::from_millis(300),
-            text: t.into(),
-        };
-        let h = harness(vec![vec![step("a"), step("b"), step("c"), step("last")]]);
-        let run_id = h
-            .exec
-            .start_run(params(&h, "x", ApprovalMode::Ask, None))
-            .await
-            .unwrap();
-        wait_status(&h.store, &run_id, RunStatus::Executing).await;
+        let h = harness(vec![vec![
+            MockStep::Text("first".into()),
+            MockStep::SlowText {
+                delay: Duration::from_secs(20),
+                text: "last".into(),
+            },
+        ]]);
+        let mut request = params(&h, "x", ApprovalMode::Ask, None);
+        request.start_held = true;
+        let run_id = h.exec.start_run(request).await.unwrap();
+        let mut events = h.exec.bus.subscribe(&run_id).await;
+        assert!(h.exec.start_queued_run(&run_id).await.unwrap());
+        tokio::time::timeout(WAIT_TIMEOUT, async {
+            loop {
+                let event = events.recv().await.unwrap();
+                if matches!(event.payload, Some(laji_protocol::v1::run_event::Payload::AssistantDelta(delta)) if delta.text_delta == "first") {
+                    break;
+                }
+            }
+        })
+        .await
+        .expect("the stream must start before requesting cancellation");
         assert!(h.exec.cancel().cancel(&run_id).await);
-        assert_eq!(wait_terminal(&h.store, &run_id).await, RunStatus::Cancelled);
+        let status = tokio::time::timeout(Duration::from_secs(2), wait_terminal(&h.store, &run_id))
+            .await
+            .expect("cancellation must interrupt the stalled stream");
+        assert_eq!(status, RunStatus::Cancelled);
 
         let events = h.store.list_events(&run_id, 0).unwrap();
         assert_monotonic_seq(&events);
@@ -1168,13 +1179,14 @@ args = ["{marker_toml}"]
             vec![
                 laji_core::Role::System,
                 laji_core::Role::User,
-                laji_core::Role::User,
                 laji_core::Role::Assistant,
+                laji_core::Role::User,
                 laji_core::Role::User
             ]
         );
-        assert_eq!(second[2].content, "q1");
-        assert_eq!(second[3].content, "first answer");
+        assert_eq!(second[1].content, "q1");
+        assert_eq!(second[2].content, "first answer");
+        assert!(laji_context::is_dynamic_context_message(&second[3].content));
         // 末尾 user 会带上 recitation（`[Task state]\n...`），比较用户可见正文时先剥掉。
         assert_eq!(laji_context::strip_recitation(&second[4].content), "q2");
         assert_eq!(
@@ -1248,13 +1260,10 @@ args = ["{marker_toml}"]
         assert!(err.to_string().contains("belongs to workspace"));
     }
 
-    #[tokio::test]
-    async fn recover_interrupted_marks_failed_and_appends_events() {
-        let h = harness(vec![]);
-        // 直接造一个残留在 EXECUTING 的 Run，模拟 daemon 被杀。
-        let record = laji_core::RunRecord {
+    fn interrupted_record(workspace: &std::path::Path) -> laji_core::RunRecord {
+        laji_core::RunRecord {
             run_id: "stale".into(),
-            workspace_root: h.ws.clone(),
+            workspace_root: workspace.to_path_buf(),
             user_prompt: "x".into(),
             mode: 1,
             status: RunStatus::Executing,
@@ -1272,8 +1281,13 @@ args = ["{marker_toml}"]
             expert: String::new(),
             schedule_job_id: None,
             sandbox_policy: laji_core::SandboxPolicy::Unspecified,
-        };
-        h.store.create_run(&record).unwrap();
+        }
+    }
+
+    #[tokio::test]
+    async fn recover_interrupted_marks_failed_and_appends_events() {
+        let h = harness(vec![]);
+        h.store.create_run(&interrupted_record(&h.ws)).unwrap();
         h.store
             .append_event(&StoredRunEvent {
                 run_id: "stale".into(),
@@ -1290,6 +1304,74 @@ args = ["{marker_toml}"]
         assert_eq!(events.len(), 3);
         assert!(events[1].payload_json.contains("daemon_restarted"));
         assert_eq!(h.exec.recover_interrupted().await.unwrap(), 0);
+    }
+
+    #[tokio::test]
+    async fn continue_after_restart_uses_the_correct_tool_batch_and_checks_unknown_effects() {
+        for (scenario, started, finished, legacy, expected, read_only) in [
+            ("before dispatch", false, false, false, "was not dispatched", false),
+            ("during execution", true, false, false, "outcome unknown", true),
+            ("after tool finished", true, true, false, "current result", false),
+            ("legacy history", false, false, true, "outcome unknown", true),
+        ] {
+            let mut steps = Vec::new();
+            if read_only {
+                // Even a bad model response must not be able to replay a write during verification.
+                steps.push(vec![MockStep::ToolCall {
+                    id: "attempt".into(),
+                    name: "builtin:write_file".into(),
+                    args: serde_json::json!({"path": "replayed.txt", "content": "invalid"}),
+                }]);
+            }
+            steps.push(vec![MockStep::Text("continued".into())]);
+            let h = harness(steps);
+            h.store.create_run(&interrupted_record(&h.ws)).unwrap();
+            let call = laji_core::ToolCallRecord {
+                id: "c1".into(),
+                name: "builtin:write_file".into(),
+                arguments_json: r#"{"path":"new.txt","content":"new"}"#.into(),
+            };
+            let mut current = ChatMessage::assistant_with_tools("", vec![call.clone()]);
+            current.tool_batch_after_seq = (!legacy).then_some(2);
+            h.store.replace_messages("stale", &[
+                ChatMessage::user("Update new.txt"),
+                ChatMessage::assistant_with_tools("", vec![call]),
+                ChatMessage::tool_result("c1", "prior result"),
+                current,
+            ]).unwrap();
+            let start = serde_json::json!({"type":"tool_started", "call_id":"c1", "tool":"builtin:write_file"});
+            let mut events = vec![
+                start.clone(),
+                serde_json::json!({"type":"tool_finished", "call_id":"c1", "ok":true, "output":"prior result"}),
+            ];
+            if started {
+                events.push(start);
+            }
+            if finished {
+                events.push(serde_json::json!({"type":"tool_finished", "call_id":"c1", "ok":true, "output":"current result"}));
+            }
+            for (index, event) in events.into_iter().enumerate() {
+                h.store.append_event(&StoredRunEvent {
+                    run_id: "stale".into(),
+                    event_seq: index as u64 + 1,
+                    timestamp_ms: 1,
+                    payload_json: event.to_string(),
+                }).unwrap();
+            }
+
+            assert_eq!(h.exec.recover_interrupted().await.unwrap(), 1);
+            assert_eq!(h.exec.recover_interrupted().await.unwrap(), 0);
+            let recovered = h.store.load_messages("stale").unwrap();
+            assert!(recovered.last().unwrap().content.contains(expected), "{scenario}");
+            let run_id = h.exec.start_run(params(&h, "continue", ApprovalMode::Auto, Some("stale"))).await.unwrap();
+            assert_eq!(wait_terminal(&h.store, &run_id).await, RunStatus::Completed, "{scenario}");
+            let messages = h.model.seen.lock().unwrap();
+            assert!(messages[0].iter().any(|m| m.tool_call_id.as_deref() == Some("c1") && m.content.contains(expected)), "{scenario}");
+            assert_eq!(messages[0].last().unwrap().content.contains("[Recovery verification]"), read_only, "{scenario}");
+            let tools = h.model.seen_tools.lock().unwrap();
+            assert_eq!(tools[0].iter().any(|t| t.name == "builtin:write_file"), !read_only, "{scenario}");
+            assert!(!h.ws.join("replayed.txt").exists(), "{scenario}");
+        }
     }
 
     #[tokio::test]
@@ -1537,11 +1619,10 @@ args = ["{marker_toml}"]
             runtime,
         );
         let t0 = std::time::Instant::now();
-        let run_id = h
-            .exec
-            .start_run(params(&h, "x", ApprovalMode::Ask, None))
-            .await
-            .unwrap();
+        let mut request = params(&h, "x", ApprovalMode::Ask, None);
+        std::fs::write(h.ws.join("attachment.txt"), "attachment-survives-tool-turn").unwrap();
+        request.hints.explicit_paths.push("attachment.txt".into());
+        let run_id = h.exec.start_run(request).await.unwrap();
         assert_eq!(wait_terminal(&h.store, &run_id).await, RunStatus::Completed);
         let elapsed = t0.elapsed();
         assert!(
@@ -1558,11 +1639,82 @@ args = ["{marker_toml}"]
             .filter_map(|m| m.tool_call_id.as_deref())
             .collect();
         assert_eq!(tool_ids, vec!["c1", "c2", "c3"]);
+        let seen = h.model.seen.lock().unwrap();
+        let second = &seen[1];
+        assert_eq!(
+            second[second.len() - 4..second.len() - 1]
+                .iter()
+                .map(|message| message.tool_call_id.as_deref())
+                .collect::<Vec<_>>(),
+            vec![Some("c1"), Some("c2"), Some("c3")]
+        );
+        let context = &second.last().unwrap().content;
+        assert!(laji_context::is_dynamic_context_message(context));
+        assert!(context.contains("attachment-survives-tool-turn"));
         let finished = events_of(&h, &run_id)
             .into_iter()
             .filter(|v| v["type"] == "tool_finished")
             .count();
         assert_eq!(finished, 3);
+    }
+
+    #[tokio::test]
+    async fn tool_schema_retry_keeps_one_context_and_the_previous_tool_result() {
+        let h = harness(vec![
+            vec![read_call("c1")],
+            vec![MockStep::Fail(
+                "invalid JSON schema for tool `builtin__read_file`".into(),
+            )],
+            vec![MockStep::Text("done".into())],
+        ]);
+        let run_id = h
+            .exec
+            .start_run(params(&h, "Read lib.rs", ApprovalMode::Ask, None))
+            .await
+            .unwrap();
+        assert_eq!(wait_terminal(&h.store, &run_id).await, RunStatus::Completed);
+
+        let tools = h.model.seen_tools.lock().unwrap();
+        assert!(tools[1].iter().any(|tool| tool.name == "builtin:read_file"));
+        assert!(!tools[2].iter().any(|tool| tool.name == "builtin:read_file"));
+        let seen = h.model.seen.lock().unwrap();
+        let retry = &seen[2];
+        assert_eq!(
+            retry
+                .iter()
+                .filter(|m| laji_context::is_dynamic_context_message(&m.content))
+                .count(),
+            1
+        );
+        assert_eq!(retry[retry.len() - 2].tool_call_id.as_deref(), Some("c1"));
+        assert!(laji_context::is_dynamic_context_message(&retry.last().unwrap().content));
+    }
+
+    #[tokio::test]
+    async fn merged_context_preserves_attachment_in_the_model_requests() {
+        let mut h = harness(vec![
+            vec![read_call("c1")],
+            vec![MockStep::Text("done".into())],
+        ]);
+        Arc::get_mut(&mut h.exec)
+            .unwrap()
+            .context
+            .envelope_dynamic_as_first_user = false;
+        std::fs::write(h.ws.join("attachment.txt"), "merged-context-attachment").unwrap();
+        let mut request = params(&h, "Read lib.rs", ApprovalMode::Ask, None);
+        request.hints.explicit_paths.push("attachment.txt".into());
+        let run_id = h.exec.start_run(request).await.unwrap();
+        assert_eq!(wait_terminal(&h.store, &run_id).await, RunStatus::Completed);
+
+        let seen = h.model.seen.lock().unwrap();
+        assert_eq!(seen.len(), 2);
+        for messages in seen.iter() {
+            assert_eq!(messages[0].role, laji_core::Role::System);
+            assert!(messages[0].content.contains("merged-context-attachment"));
+            assert!(!messages
+                .iter()
+                .any(|m| laji_context::is_dynamic_context_message(&m.content)));
+        }
     }
 
     #[tokio::test]
@@ -2099,10 +2251,12 @@ args = ["{marker_toml}"]
         );
         let run_id = h
             .exec
-            .start_run(params(&h, "x", ApprovalMode::Ask, None))
+            .start_run(params(&h, "x", ApprovalMode::Debug, None))
             .await
             .unwrap();
         assert_eq!(wait_terminal(&h.store, &run_id).await, RunStatus::Completed);
+        let tools = h.model.seen_tools.lock().unwrap();
+        assert!(!tools[0].iter().any(|tool| tool.name.contains("subagent")));
         let seen = h.model.seen.lock().unwrap();
         assert!(!seen[0][0].content.contains("builtin:subagent"));
     }

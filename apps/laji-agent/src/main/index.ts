@@ -745,6 +745,7 @@ async function main(): Promise<void> {
     maxWallSeconds: store.settings.maxWallSeconds,
     // 权限档位热切换开关：每次 settings 变更都会重建本次快照，切开关无需重启会话。
     livePolicySwitch: store.settings.livePolicySwitch,
+    resumeRunsAfterReconnect: store.settings.resumeRunsAfterReconnect,
     // Empty = registry mode: agentd injects enabled-expert catalog; model picks via subagent `agent`.
     resolveCreateRunExpert: () => "",
     // Composer 选中 daemon 尚未加载的 profile 时（config 同步漂移）先补同步再热重载，见 session.ts。

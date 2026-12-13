@@ -455,6 +455,7 @@ impl LoopSubagentService {
                 parent_run_id: Some(self.parent.run_id.clone()),
                 fork_from_run_id: None,
                 history,
+                verify_interrupted_tools: false,
                 kind: RunKind::Subagent,
                 depth,
                 subagent_kind: Some(req.kind),

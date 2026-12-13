@@ -274,6 +274,7 @@ pub(crate) struct SpawnSpec {
     pub fork_from_run_id: Option<String>,
     /// 注入 Loop 的历史（含旧 system，Loop 会替换）；子 agent 为空。
     pub history: Vec<ChatMessage>,
+    pub verify_interrupted_tools: bool,
     pub kind: RunKind,
     /// 子 agent 嵌套深度：根 Run 0；达到 `[runtime].max_subagent_depth` 的 Run 看不到 `spawn_subagent`。
     pub depth: u32,
@@ -433,6 +434,7 @@ impl RunExecutor {
     /// `fork_from_run_id` 走同一条历史加载路径，但**不**挂树：叉出来的 Run 是会话根。
     pub async fn start_run(&self, p: StartRunParams) -> AgentResult<String> {
         let history_source = p.parent_run_id.clone().or_else(|| p.fork_from_run_id.clone());
+        let mut verify_interrupted_tools = false;
         let history = match &history_source {
             Some(pid) => {
                 let parent = self.store.get_run(pid)?;
@@ -453,6 +455,12 @@ impl RunExecutor {
                 }
                 if parent.status.is_terminal() {
                     let mut history = self.store.load_messages(pid)?;
+                    if parent.status == RunStatus::Failed {
+                        crate::run_continue::reconcile_interrupted_tool_batch(
+                            self.store.as_ref(), pid, &mut history,
+                        )?;
+                        verify_interrupted_tools = crate::run_continue::needs_tool_verification(&history);
+                    }
                     crate::compaction::prepare_continuation_history(
                         &self.context.compaction,
                         &mut history,
@@ -466,16 +474,23 @@ impl RunExecutor {
         };
 
         let run_id = Uuid::new_v4().to_string();
-        let expert = ExpertSelection::from_field(&p.expert);
-        let mut preset_name = p.preset.filter(|s| !s.trim().is_empty());
+        let expert = if verify_interrupted_tools {
+            ExpertSelection::Disabled
+        } else {
+            ExpertSelection::from_field(&p.expert)
+        };
+        let mut preset_name = p.preset.filter(|s| !verify_interrupted_tools && !s.trim().is_empty());
         let mut model = p.model;
         let expert_caps = crate::expert_apply::load_expert_capabilities(&expert, &p.mcp_servers)?;
         if let Some(ref caps) = expert_caps {
             crate::expert_apply::merge_expert_model_preset(caps, &mut model, &mut preset_name);
         }
-        let preset_resolution = self.harness.resolve_run_preset(preset_name.as_deref())?;
-        let resolved = preset_resolution.capability;
-        let harness_patch = preset_resolution.harness_patch;
+        let (resolved, harness_patch) = if verify_interrupted_tools {
+            (None, None)
+        } else {
+            let preset = self.harness.resolve_run_preset(preset_name.as_deref())?;
+            (preset.capability, preset.harness_patch)
+        };
         let mut tool_surface = p.tool_surface;
         if let Some(ref patch) = harness_patch {
             if let Some(ts) = patch.tool_surface {
@@ -484,7 +499,12 @@ impl RunExecutor {
                 }
             }
         }
-        let approval_mode = approval_mode_with_preset(p.approval_mode, resolved.as_ref())?;
+        let (approval_mode, sandbox_policy, memory_policy) = if verify_interrupted_tools {
+            tool_surface = ToolSurface::Code;
+            (ApprovalMode::ReadOnly, SandboxPolicy::ReadOnly, laji_core::MemoryMode::Off)
+        } else {
+            (approval_mode_with_preset(p.approval_mode, resolved.as_ref())?, p.sandbox_policy, p.memory_policy)
+        };
         if let Some(ref preset) = resolved {
             if let Some(ref profile) = preset.model_profile {
                 model = self
@@ -507,11 +527,12 @@ impl RunExecutor {
             budget: p.budget,
             model,
             approval_mode,
-            sandbox_policy: p.sandbox_policy,
-            memory_policy: p.memory_policy,
+            sandbox_policy,
+            memory_policy,
             parent_run_id: p.parent_run_id,
             fork_from_run_id: p.fork_from_run_id,
             history,
+            verify_interrupted_tools,
             kind: RunKind::Root,
             depth: 0,
             subagent_kind: None,
@@ -523,7 +544,7 @@ impl RunExecutor {
                 .unwrap_or_else(|| p.mcp_servers.clone()),
             run_mode: if p.run_mode == 0 { 1 } else { p.run_mode },
             tool_surface,
-            tool_surface_explicit: p.tool_surface_explicit,
+            tool_surface_explicit: p.tool_surface_explicit || verify_interrupted_tools,
             sandbox_docker: None,
             expert,
             expert_caps,
@@ -694,15 +715,27 @@ impl RunExecutor {
         Ok(())
     }
 
-    /// daemon 启动时调用：上次进程退出时仍未终结的 Run 一律标记 FAILED 并补终态事件，
-    /// 否则客户端 `StreamRun` 会永久等待。返回处理条数。
+    /// Complete the recoverable history before closing the old stream. Continue Working
+    /// creates a new turn with the current client's model and permissions.
     pub async fn recover_interrupted(&self) -> AgentResult<usize> {
         let stale = self.store.list_unfinished_runs()?;
-        for run in &stale {
-            warn!(run_id = %run.run_id, status = ?run.status, "marking interrupted run as failed");
-            self.sync_child_edge_terminal(&run.run_id, RunStatus::Failed);
-            self.store
-                .update_run_status(&run.run_id, RunStatus::Failed)?;
+        let mut count = 0;
+        for run in stale {
+            let repaired = (|| -> AgentResult<(Option<Vec<ChatMessage>>, bool)> {
+                let mut messages = self.store.load_messages(&run.run_id)?;
+                let changed = crate::run_continue::reconcile_interrupted_tool_batch(
+                    self.store.as_ref(), &run.run_id, &mut messages,
+                )?;
+                let outcome_unknown = crate::run_continue::needs_tool_verification(&messages);
+                Ok((changed.then_some(messages), outcome_unknown))
+            })();
+            let (messages, outcome_unknown) = match repaired {
+                Ok(result) => result,
+                Err(error) => {
+                    warn!(run_id = %run.run_id, %error, "could not reconcile interrupted tools");
+                    (None, true)
+                }
+            };
             let mut writer = RunEventWriter::open(
                 &run.run_id,
                 self.store.clone(),
@@ -710,18 +743,20 @@ impl RunExecutor {
                 self.audit.clone(),
                 self.rt().stream_limits(),
             )?;
-            writer
-                .error(
-                    "daemon_restarted",
-                    "daemon exited while this run was in progress",
-                )
-                .await?;
-            writer.status(ProtoRunStatus::Failed).await?;
+            let message = if outcome_unknown {
+                "daemon exited while this run was in progress. Continue Working will first check the interrupted tool in read-only mode."
+            } else {
+                "daemon exited while this run was in progress"
+            };
+            if writer.close_interrupted(messages.as_deref(), message).await? {
+                warn!(run_id = %run.run_id, status = ?run.status, "recovered interrupted run");
+                count += 1;
+            }
         }
-        if !stale.is_empty() {
-            info!(count = stale.len(), "recovered interrupted runs");
+        if count != 0 {
+            info!(count, "recovered interrupted runs");
         }
-        Ok(stale.len())
+        Ok(count)
     }
 
     /// 假死看门狗，两层：
@@ -896,13 +931,21 @@ async fn spawn_run_impl(
     persist_record: bool,
     gate: Option<Arc<RunGate>>,
 ) -> AgentResult<()> {
-    let loop_user_prompt = match spec.parent_run_id.as_deref() {
-        Some(pid) if crate::run_continue::is_silent_continue_prompt(&spec.user_prompt) => {
+    let continuation_parent = spec
+        .parent_run_id
+        .as_deref()
+        .filter(|_| crate::run_continue::is_silent_continue_prompt(&spec.user_prompt));
+    let mut loop_user_prompt = match continuation_parent {
+        Some(pid) => {
             let parent = deps.store.get_run(pid)?;
             crate::run_continue::silent_continuation_prompt(&parent)
         }
         _ => spec.user_prompt.clone(),
     };
+    if spec.verify_interrupted_tools {
+        loop_user_prompt.push_str("\n\n");
+        loop_user_prompt.push_str(crate::run_continue::VERIFY_INTERRUPTED_TOOLS);
+    }
 
     let session_root =
         resolve_session_root(deps.store.as_ref(), spec.parent_run_id.as_deref(), &run_id)?;
@@ -963,6 +1006,8 @@ async fn spawn_run_impl(
         sandbox_policy: spec.sandbox_policy,
         memory_policy: spec.memory_policy,
         history: spec.history,
+        is_continuation: continuation_parent.is_some(),
+        verify_interrupted_tools: spec.verify_interrupted_tools,
         kind: spec.kind,
         depth: spec.depth,
         subagent_kind: spec.subagent_kind,

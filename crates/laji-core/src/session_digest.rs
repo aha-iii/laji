@@ -669,6 +669,14 @@ mod tests {
         fn update_run_status(&self, _run_id: &str, _status: RunStatus) -> AgentResult<()> {
             unimplemented!()
         }
+        fn commit_interrupted_run(
+            &self,
+            _run_id: &str,
+            _messages: Option<&[ChatMessage]>,
+            _events: &[StoredRunEvent],
+        ) -> AgentResult<bool> {
+            unimplemented!()
+        }
         fn update_run_todos(&self, _run_id: &str, _todos: &[TodoItem]) -> AgentResult<()> {
             unimplemented!()
         }

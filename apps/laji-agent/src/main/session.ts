@@ -199,6 +199,8 @@ export interface SessionSettings {
    * 关闭时切换只在下一次 `send` 的 CreateRun 生效（历史行为）。
    */
   livePolicySwitch?: boolean;
+  /** Restore active streams after reconnect unless disabled in settings. */
+  resumeRunsAfterReconnect?: boolean;
   /** Extra per-run diagnostic log lines (tokens, cost, duration); nothing leaves the machine. */
   telemetry: boolean;
   /** BCP 47 UI locale; forwarded to daemon for reply-language selection. */
@@ -4150,7 +4152,7 @@ export class DesktopSessionController {
       planText = editedPlan.trim();
       if (planPath !== "") await this.writePlanFile(target, callId, planPath, planText);
     } else {
-      planText = (planPath !== "" ? await readPlanMarkdown(this.workspaceRoot, planPath) : "").trim()
+      planText = (planPath !== "" && this.workspaceRoot ? await readPlanMarkdown(this.workspaceRoot, planPath) : "").trim()
         || (item?.planMarkdown ?? "").trim();
     }
     if (planText === "") {

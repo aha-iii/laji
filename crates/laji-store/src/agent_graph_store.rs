@@ -51,13 +51,7 @@ impl AgentGraphStore for SqliteStore {
         finished_at_ms: Option<i64>,
     ) -> AgentResult<()> {
         let conn = self.conn.lock().map_err(store_err)?;
-        conn.execute(
-            "UPDATE agent_spawn_edges SET status = ?1, finished_at_ms = COALESCE(?2, finished_at_ms)
-             WHERE child_run_id = ?3",
-            params![job_status_str(status), finished_at_ms, child_run_id],
-        )
-        .map_err(store_err)?;
-        Ok(())
+        update_job_status(&conn, child_run_id, status, finished_at_ms)
     }
 
     fn mark_delivered(&self, child_run_id: &str, delivered_at_ms: i64) -> AgentResult<()> {
@@ -113,6 +107,21 @@ impl AgentGraphStore for SqliteStore {
             .map_err(store_err)?;
         Ok(n.max(0) as u32)
     }
+}
+
+pub(crate) fn update_job_status(
+    conn: &rusqlite::Connection,
+    child_run_id: &str,
+    status: SubagentJobStatus,
+    finished_at_ms: Option<i64>,
+) -> AgentResult<()> {
+    conn.execute(
+        "UPDATE agent_spawn_edges SET status = ?1, finished_at_ms = COALESCE(?2, finished_at_ms)
+         WHERE child_run_id = ?3",
+        params![job_status_str(status), finished_at_ms, child_run_id],
+    )
+    .map_err(store_err)?;
+    Ok(())
 }
 
 fn job_status_str(s: SubagentJobStatus) -> &'static str {

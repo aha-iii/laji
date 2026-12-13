@@ -409,6 +409,7 @@ mod tests {
                             parts: Vec::new(),
                             tool_calls: None,
                             tool_call_id: None,
+                            tool_batch_after_seq: None,
                             reasoning_content: None,
                             reasoning_signature: None,
                             redacted_thinking: Vec::new(),

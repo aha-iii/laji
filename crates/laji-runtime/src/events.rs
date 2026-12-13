@@ -10,7 +10,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use laji_core::StreamLimits;
-use laji_core::{AgentResult, SessionStore, StoredRunEvent, ToolInterrupt, ToolInterruptKind};
+use laji_core::{AgentResult, ChatMessage, SessionStore, StoredRunEvent, ToolInterrupt, ToolInterruptKind};
 use laji_protocol::v1::{
     run_event, AssistantDelta, CheckpointRestored, ContextBreakdown, ContextCompacted, DeltaKind,
     FileChange, FilesChanged, IntentRouted, McpConnectorExcluded, MediaAttached, MediaRejected,
@@ -125,6 +125,11 @@ impl RunEventWriter {
         self.store.append_events_batch(&batch)
     }
 
+    pub(crate) fn tool_batch_cursor(&mut self) -> AgentResult<u64> {
+        self.flush()?;
+        Ok(self.seq)
+    }
+
     fn now_ms() -> i64 {
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -132,26 +137,35 @@ impl RunEventWriter {
             .unwrap_or(0)
     }
 
-    pub async fn emit(&mut self, payload: run_event::Payload) -> AgentResult<u64> {
-        // 事件 = 进度：刷新假死看门狗的心跳（内部节流，快速路径只碰原子量）。
-        crate::watchdog::touch(&self.run_id);
-        self.seq += 1;
+    fn prepare(
+        &self,
+        seq: u64,
+        payload: run_event::Payload,
+    ) -> (ProtoRunEvent, StoredRunEvent) {
         let mut event = ProtoRunEvent {
             run_id: self.run_id.clone(),
-            event_seq: self.seq,
+            event_seq: seq,
             timestamp_ms: Self::now_ms(),
             payload: Some(payload),
         };
         // 单次守卫（含字段裁剪、事件字节预算与 gRPC 16MiB 线长硬顶），避免对每个 token
         // 重复跑 3 遍序列化与克隆。
         clamp_proto_run_event_for_send(&mut event, &self.stream_limits);
-        let is_delta = matches!(event.payload, Some(run_event::Payload::AssistantDelta(_)));
         let stored = StoredRunEvent {
             run_id: self.run_id.clone(),
-            event_seq: self.seq,
+            event_seq: seq,
             timestamp_ms: event.timestamp_ms,
             payload_json: proto_payload_to_json(&event),
         };
+        (event, stored)
+    }
+
+    pub async fn emit(&mut self, payload: run_event::Payload) -> AgentResult<u64> {
+        // 事件 = 进度：刷新假死看门狗的心跳（内部节流，快速路径只碰原子量）。
+        crate::watchdog::touch(&self.run_id);
+        self.seq += 1;
+        let (event, stored) = self.prepare(self.seq, payload);
+        let is_delta = matches!(event.payload, Some(run_event::Payload::AssistantDelta(_)));
         if is_delta {
             if self.pending_deltas.is_empty() {
                 self.pending_since = Some(std::time::Instant::now());
@@ -168,6 +182,11 @@ impl RunEventWriter {
             self.flush()?;
             self.store.append_event(&stored)?;
         }
+        self.publish(event).await;
+        Ok(self.seq)
+    }
+
+    async fn publish(&self, event: ProtoRunEvent) {
         if let Some(a) = &self.audit {
             a.record(&event);
         }
@@ -175,7 +194,37 @@ impl RunEventWriter {
             subs.dispatch(&event).await;
         }
         self.bus.publish(event).await;
-        Ok(self.seq)
+    }
+
+    /// A restart is visible to the stream only after the full recovery commits.
+    pub(crate) async fn close_interrupted(
+        &mut self,
+        messages: Option<&[ChatMessage]>,
+        message: &str,
+    ) -> AgentResult<bool> {
+        self.flush()?;
+        let (error, stored_error) = self.prepare(
+            self.seq + 1,
+            run_event::Payload::Error(RunError {
+                code: "daemon_restarted".into(),
+                message: message.into(),
+            }),
+        );
+        let (status, stored_status) = self.prepare(
+            self.seq + 2,
+            run_event::Payload::StatusChanged(RunStatusChanged {
+                status: ProtoRunStatus::Failed as i32,
+            }),
+        );
+        let committed = self.store.commit_interrupted_run(
+            &self.run_id, messages, &[stored_error, stored_status],
+        )?;
+        if committed {
+            self.seq = status.event_seq;
+            self.publish(error).await;
+            self.publish(status).await;
+        }
+        Ok(committed)
     }
 
     pub async fn status(&mut self, status: ProtoRunStatus) -> AgentResult<()> {

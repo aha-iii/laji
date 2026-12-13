@@ -5,9 +5,8 @@ use std::path::Path;
 use std::sync::Arc;
 
 use laji_context::{
-    build_prompt_envelope, is_dynamic_context_message, relocate_dynamic_context_to_tail,
-    ContextBreakdown, ContextBudget, ContextHints, ContextSources, PromptOptions,
-    DYNAMIC_CONTEXT_PREFIX,
+    build_prompt_envelope, is_dynamic_context_message, ContextBreakdown, ContextBudget,
+    ContextHints, ContextSources, PromptOptions, DYNAMIC_CONTEXT_PREFIX,
 };
 use laji_core::{
     internal_tool_name_from_wire, mcp_server_from_tool_name, parse_invalid_tool_wire_name,
@@ -161,16 +160,9 @@ pub(crate) async fn try_exclude_tool_on_schema_error(
         }
     }
     if prompt_opts.envelope_dynamic_as_first_user {
-        if messages.len() > 1
-            && messages[1].role == Role::User
-            && is_dynamic_context_message(&messages[1].content)
-        {
-            if dynamic_text.is_empty() {
-                messages.remove(1);
-            } else {
-                messages[1] = ChatMessage::user(format!("{DYNAMIC_CONTEXT_PREFIX}{dynamic_text}"));
-            }
-        } else if !dynamic_text.is_empty() {
+        // 清理旧版本可能移到尾部的持久化信封，重建后仍只保留一份。
+        messages.retain(|m| m.role != Role::User || !is_dynamic_context_message(&m.content));
+        if !dynamic_text.is_empty() {
             messages.insert(
                 1,
                 ChatMessage::user(format!("{DYNAMIC_CONTEXT_PREFIX}{dynamic_text}")),
@@ -181,8 +173,6 @@ pub(crate) async fn try_exclude_tool_on_schema_error(
             *sys = ChatMessage::system(envelope.joined());
         }
     }
-    // 与 engine 主路径一致：dynamic `[Context]` 挪到尾部，保住 history 前缀缓存。
-    relocate_dynamic_context_to_tail(messages);
     let server = mcp_server_from_tool_name(&internal).unwrap_or_default();
     warn!(
         run_id,

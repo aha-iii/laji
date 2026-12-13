@@ -91,13 +91,30 @@ fn short_hash(s: &str) -> String {
 
 /// 单条消息的摘要。规则：
 /// - `system` → `system`（内容不参与：含环境快照与临时路径）；
-/// - `user` → `user:<hash(content)>`；
+/// - `user` → `user:<hash(content)>`（动态上下文里的临时工作区路径归一化）；
 /// - `assistant` → `assistant:<hash(content)>|<tool 名逗号连接>`；
 /// - `tool` → `tool:<call_id>:<首行截断>`（首行在 builtin 工具里是稳定的状态行，如 `exit_code=0`）。
 pub fn digest_message(m: &ChatMessage) -> String {
     match m.role {
         Role::System => "system".to_string(),
-        Role::User => format!("user:{}", short_hash(&m.content)),
+        Role::User => {
+            let workspace = m
+                .content
+                .strip_prefix(laji_core::DYNAMIC_CONTEXT_PREFIX)
+                .and_then(|body| body.strip_prefix("# Environment\n"))
+                .and_then(|env| env.lines().next())
+                .and_then(|line| {
+                    line.strip_prefix("- Workspace: `")
+                        .or_else(|| line.strip_prefix("- Workspace root: `"))
+                })
+                .and_then(|root| root.strip_suffix('`'))
+                .filter(|root| !root.is_empty());
+            let hash = match workspace {
+                Some(root) => short_hash(&m.content.replace(root, "<workspace>")),
+                None => short_hash(&m.content),
+            };
+            format!("user:{hash}")
+        }
         Role::Assistant => {
             let tools = m
                 .tool_calls

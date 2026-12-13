@@ -612,6 +612,90 @@ impl SqliteStore {
     }
 }
 
+fn insert_run_events(conn: &Connection, events: &[StoredRunEvent]) -> AgentResult<()> {
+    let mut stmt = conn
+        .prepare_cached(
+            "INSERT INTO run_events (run_id, event_seq, timestamp_ms, payload_json) VALUES (?1, ?2, ?3, ?4)",
+        )
+        .map_err(store_err)?;
+    for event in events {
+        stmt.execute(params![
+            event.run_id,
+            event.event_seq as i64,
+            event.timestamp_ms,
+            event.payload_json,
+        ])
+        .map_err(store_err)?;
+    }
+    Ok(())
+}
+
+fn encode_run_messages(messages: &[ChatMessage]) -> AgentResult<Vec<(&'static str, String)>> {
+        messages
+            .iter()
+            .map(|msg| Ok((role_str(&msg.role), serde_json::to_string(msg).map_err(store_err)?)))
+            .collect()
+}
+
+fn write_run_messages(
+    tx: &rusqlite::Transaction<'_>,
+    run_id: &str,
+    encoded: &[(&str, String)],
+) -> AgentResult<()> {
+    let mut del = tx
+        .prepare_cached("DELETE FROM run_messages WHERE run_id = ?1 AND msg_index >= ?2")
+        .map_err(store_err)?;
+    del.execute(params![run_id, encoded.len() as i64])
+        .map_err(store_err)?;
+    let mut upsert = tx
+        .prepare_cached(
+            "INSERT INTO run_messages (run_id, msg_index, role, content_json) \
+             VALUES (?1, ?2, ?3, ?4) \
+             ON CONFLICT(run_id, msg_index) DO UPDATE \
+             SET role = excluded.role, content_json = excluded.content_json \
+             WHERE role != excluded.role OR content_json != excluded.content_json",
+        )
+        .map_err(store_err)?;
+    for (idx, (role, json)) in encoded.iter().enumerate() {
+        upsert
+            .execute(params![run_id, idx as i64, *role, json])
+            .map_err(store_err)?;
+    }
+    Ok(())
+}
+
+fn write_interrupted_run(
+    tx: &rusqlite::Transaction<'_>,
+    run_id: &str,
+    messages: Option<&[(&str, String)]>,
+    events: &[StoredRunEvent],
+) -> AgentResult<bool> {
+    let finished_at = now_ms();
+    let updated = tx.execute(
+        "UPDATE runs SET status = ?1, updated_at_ms = ?2
+         WHERE run_id = ?3 AND status IN (?4, ?5, ?6)",
+        params![
+            RunStatus::Failed as i32,
+            finished_at,
+            run_id,
+            RunStatus::Created as i32,
+            RunStatus::Executing as i32,
+            RunStatus::AwaitingApproval as i32,
+        ],
+    ).map_err(store_err)?;
+    if updated == 0 {
+        return Ok(false);
+    }
+    if let Some(messages) = messages {
+        write_run_messages(tx, run_id, messages)?;
+    }
+    insert_run_events(tx, events)?;
+    agent_graph_store::update_job_status(
+        tx, run_id, laji_core::SubagentJobStatus::Failed, Some(finished_at),
+    )?;
+    Ok(true)
+}
+
 impl SessionStore for SqliteStore {
     fn migrate(&self) -> AgentResult<()> {
         let mut conn = self.lock()?;
@@ -975,49 +1059,38 @@ impl SessionStore for SqliteStore {
         rows.collect::<Result<Vec<_>, _>>().map_err(store_err)
     }
 
+    fn commit_interrupted_run(
+        &self,
+        run_id: &str,
+        messages: Option<&[ChatMessage]>,
+        events: &[StoredRunEvent],
+    ) -> AgentResult<bool> {
+        let encoded = messages.map(encode_run_messages).transpose()?;
+        let mut conn = self.lock()?;
+        let tx = conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(store_err)?;
+        let committed = write_interrupted_run(&tx, run_id, encoded.as_deref(), events)?;
+        tx.commit().map_err(store_err)?;
+        Ok(committed)
+    }
+
     fn append_event(&self, event: &StoredRunEvent) -> AgentResult<()> {
         let conn = self.lock()?;
-        let mut stmt = conn
-            .prepare_cached(
-                "INSERT INTO run_events (run_id, event_seq, timestamp_ms, payload_json) VALUES (?1, ?2, ?3, ?4)",
-            )
-            .map_err(store_err)?;
-        stmt.execute(params![
-            event.run_id,
-            event.event_seq as i64,
-            event.timestamp_ms,
-            event.payload_json,
-        ])
-        .map_err(store_err)?;
-        Ok(())
+        insert_run_events(&conn, std::slice::from_ref(event))
     }
 
     fn append_events_batch(&self, events: &[StoredRunEvent]) -> AgentResult<()> {
-        if events.is_empty() {
-            return Ok(());
-        }
-        if events.len() == 1 {
-            return self.append_event(&events[0]);
-        }
-        let mut conn = self.lock()?;
-        let tx = conn.transaction().map_err(store_err)?;
-        {
-            let mut stmt = tx
-                .prepare_cached(
-                    "INSERT INTO run_events (run_id, event_seq, timestamp_ms, payload_json) VALUES (?1, ?2, ?3, ?4)",
-                )
-                .map_err(store_err)?;
-            for event in events {
-                stmt.execute(params![
-                    event.run_id,
-                    event.event_seq as i64,
-                    event.timestamp_ms,
-                    event.payload_json,
-                ])
-                .map_err(store_err)?;
+        match events {
+            [] => Ok(()),
+            [event] => self.append_event(event),
+            _ => {
+                let mut conn = self.lock()?;
+                let tx = conn.transaction().map_err(store_err)?;
+                insert_run_events(&tx, events)?;
+                tx.commit().map_err(store_err)
             }
         }
-        tx.commit().map_err(store_err)
     }
 
     fn list_events(&self, run_id: &str, after_seq: u64) -> AgentResult<Vec<StoredRunEvent>> {
@@ -1095,33 +1168,10 @@ impl SessionStore for SqliteStore {
 
     fn replace_messages(&self, run_id: &str, messages: &[ChatMessage]) -> AgentResult<()> {
         // 先在锁外完成 JSON 序列化，避免长会话持全局 SQLite Mutex 做 CPU 序列化。
-        let encoded: Vec<(&'static str, String)> = messages
-            .iter()
-            .map(|msg| Ok((role_str(&msg.role), serde_json::to_string(msg).map_err(store_err)?)))
-            .collect::<AgentResult<_>>()?;
+        let encoded = encode_run_messages(messages)?;
         let mut conn = self.lock()?;
         let tx = conn.transaction().map_err(store_err)?;
-        {
-            let mut del = tx
-                .prepare_cached("DELETE FROM run_messages WHERE run_id = ?1 AND msg_index >= ?2")
-                .map_err(store_err)?;
-            del.execute(params![run_id, encoded.len() as i64])
-                .map_err(store_err)?;
-            let mut upsert = tx
-                .prepare_cached(
-                    "INSERT INTO run_messages (run_id, msg_index, role, content_json) \
-                     VALUES (?1, ?2, ?3, ?4) \
-                     ON CONFLICT(run_id, msg_index) DO UPDATE \
-                     SET role = excluded.role, content_json = excluded.content_json \
-                     WHERE role != excluded.role OR content_json != excluded.content_json",
-                )
-                .map_err(store_err)?;
-            for (idx, (role, json)) in encoded.iter().enumerate() {
-                upsert
-                    .execute(params![run_id, idx as i64, *role, json])
-                    .map_err(store_err)?;
-            }
-        }
+        write_run_messages(&tx, run_id, &encoded)?;
         tx.commit().map_err(store_err)
     }
 
@@ -1836,6 +1886,93 @@ mod tests {
             schedule_job_id: None,
             sandbox_policy: laji_core::SandboxPolicy::Unspecified,
         }
+    }
+
+    fn restart_events() -> [StoredRunEvent; 2] {
+        [
+            StoredRunEvent {
+                run_id: "interrupted".into(),
+                event_seq: 2,
+                timestamp_ms: 2,
+                payload_json: r#"{"type":"error","code":"daemon_restarted"}"#.into(),
+            },
+            StoredRunEvent {
+                run_id: "interrupted".into(),
+                event_seq: 3,
+                timestamp_ms: 2,
+                payload_json: format!(r#"{{"type":"status","status":{}}}"#, RunStatus::Failed as i32),
+            },
+        ]
+    }
+
+    #[test]
+    fn interrupted_transaction_child() {
+        let Some(dir) = std::env::var_os("LAJI_TEST_INTERRUPTED_TRANSACTION_DIR") else {
+            return;
+        };
+        let dir = PathBuf::from(dir);
+        let store = SqliteStore::open(&dir.join("state.db")).unwrap();
+        let mut conn = store.lock().unwrap();
+        let tx = conn.transaction().unwrap();
+        let messages = encode_run_messages(&[ChatMessage::user("repaired")]).unwrap();
+        assert!(write_interrupted_run(&tx, "interrupted", Some(&messages), &restart_events()).unwrap());
+        std::fs::write(dir.join("ready"), b"").unwrap();
+        // The parent kills this process while the production write set is open.
+        loop {
+            std::thread::park();
+        }
+    }
+
+    #[test]
+    fn killing_recovery_before_commit_leaves_the_run_retryable() {
+        use std::process::{Command, Stdio};
+        use std::time::{Duration, Instant};
+
+        let dir = tempfile::tempdir().unwrap();
+        let db = dir.path().join("state.db");
+        let file = dir.path().join("written-by-tool.txt");
+        std::fs::write(&file, "one write\n").unwrap();
+        {
+            let store = SqliteStore::open(&db).unwrap();
+            store.migrate().unwrap();
+            store.create_run(&run("interrupted", None)).unwrap();
+            store.update_run_status("interrupted", RunStatus::Executing).unwrap();
+            store.replace_messages("interrupted", &[ChatMessage::user("original")]).unwrap();
+            store.append_event(&StoredRunEvent {
+                run_id: "interrupted".into(),
+                event_seq: 1,
+                timestamp_ms: 1,
+                payload_json: r#"{"type":"tool_finished","call_id":"write"}"#.into(),
+            }).unwrap();
+        }
+        let mut child = Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "tests::interrupted_transaction_child"])
+            .env("LAJI_TEST_INTERRUPTED_TRANSACTION_DIR", dir.path())
+            .stdout(Stdio::null())
+            .spawn()
+            .unwrap();
+        let started = Instant::now();
+        let ready = dir.path().join("ready");
+        while !ready.exists() && started.elapsed() < Duration::from_secs(10) {
+            assert!(child.try_wait().unwrap().is_none(), "recovery child exited before the transaction");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        child.kill().unwrap();
+        assert!(!child.wait().unwrap().success());
+        assert!(ready.exists(), "recovery child did not reach the commit boundary");
+
+        let store = SqliteStore::open(&db).unwrap();
+        assert_eq!(store.get_run("interrupted").unwrap().status, RunStatus::Executing);
+        assert_eq!(store.load_messages("interrupted").unwrap()[0].content, "original");
+        assert_eq!(store.last_event_seq("interrupted").unwrap(), 1);
+        let messages = [ChatMessage::user("repaired")];
+        assert!(store.commit_interrupted_run("interrupted", Some(&messages), &restart_events()).unwrap());
+        assert!(!store.commit_interrupted_run("interrupted", Some(&messages), &restart_events()).unwrap());
+        assert_eq!(store.load_messages("interrupted").unwrap()[0].content, "repaired");
+        assert_eq!(store.get_run("interrupted").unwrap().status, RunStatus::Failed);
+        let events = store.list_events("interrupted", 0).unwrap();
+        assert_eq!(events.iter().map(|ev| ev.event_seq).collect::<Vec<_>>(), [1, 2, 3]);
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "one write\n");
     }
 
     #[test]

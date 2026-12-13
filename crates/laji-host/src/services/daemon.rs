@@ -342,7 +342,7 @@ impl AgentDaemon for DaemonServiceImpl {
         _request: Request<ShutdownRequest>,
     ) -> Result<Response<ShutdownResponse>, Status> {
         // 统计仍在执行的 Run 仅供客户端提示；不等待其完成。进程退出后这些 Run
-        // 停留在非终态，由下次启动的 `RunExecutor::recover_interrupted` 标记为 FAILED。
+        // 停留在非终态。下次启动先恢复已落库的工具结果，再关闭旧的 Run。
         let active_runs = self
             .state
             .store

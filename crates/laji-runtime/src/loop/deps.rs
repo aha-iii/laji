@@ -39,6 +39,10 @@ pub struct RunRequest {
     pub sandbox_policy: SandboxPolicy,
     /// 父 Run 的完整消息（含 system，Loop 会替换 system）；无父 Run 为空。
     pub history: Vec<ChatMessage>,
+    /// The client requested continuation of the previous task.
+    pub is_continuation: bool,
+    /// Crash recovery with an unconfirmed tool outcome is a local, read-only turn.
+    pub verify_interrupted_tools: bool,
     pub kind: RunKind,
     /// 子 agent 嵌套深度；根 Run 为 0。
     pub depth: u32,
