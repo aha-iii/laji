@@ -406,6 +406,7 @@ async fn assemble(
         governance: Arc::new(SwappableGovernance::new(Arc::new(
             ChainedGovernanceEngine::from_permissions(&Default::default()).unwrap(),
         ))),
+        workspace_governance: std::sync::RwLock::new(None),
         capabilities: laji_core::CapabilitiesSection::default(),
         bus: EventBus::default(),
         control: RunControlPlane::new(CancelRegistry::default(), ApprovalRegistry::default()),

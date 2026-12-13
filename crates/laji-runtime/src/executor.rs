@@ -43,6 +43,13 @@ use crate::r#loop::{execute_run, RunDeps, RunRequest};
 use crate::read_content_cache::ReadContentCache;
 use crate::session_tool_cache::{resolve_session_root, SessionToolCache};
 
+/// 按工作区根目录产出「叠加了 `<workspace>/.laji/config.toml` 收紧」的治理链。
+///
+/// 返回 `None` = 该工作区没有可用收紧配置，沿用全局链。库侧只能收紧，所以这里
+/// 产出的链永远不会比全局链更宽松。工厂住在上层（宿主）是为了让它能挂上审计旁路。
+pub type WorkspaceGovernanceFactory =
+    dyn Fn(&Path) -> Option<Arc<dyn GovernanceEngine>> + Send + Sync;
+
 /// 共享依赖容器；由 daemon 在启动时构造单例。
 pub struct RunExecutor {
     pub store: Arc<dyn SessionStore>,
@@ -50,6 +57,11 @@ pub struct RunExecutor {
     pub tools: ToolRegistry,
     /// 治理链；包一层 `SwappableGovernance` 以支持 `[permissions]` 热重载。
     pub governance: Arc<SwappableGovernance>,
+    /// 工作区级治理覆盖（仓库自带的 `.laji/config.toml`，只收紧不放宽）。
+    ///
+    /// 用 `RwLock` 是为了让 `ReloadLocalConfig` 把它连同全局链一起换新：
+    /// 否则改完全局配置后，带工作区配置的 Run 会继续用旧的全局基线。
+    pub workspace_governance: std::sync::RwLock<Option<Arc<WorkspaceGovernanceFactory>>>,
     pub capabilities: CapabilitiesSection,
     pub bus: EventBus,
     /// Cancel / Approve 统一控制面。
@@ -338,7 +350,15 @@ impl RunExecutor {
         *self.hints_config.write().unwrap_or_else(|e| e.into_inner()) = next;
     }
 
-    pub(crate) fn deps(&self) -> RunDeps {
+    pub(crate) fn deps_for(&self, workspace: &Path) -> RunDeps {
+        // 工作区自带配置只能收紧，所以命中时用专用的链，否则沿用全局链。
+        let governance: Arc<dyn GovernanceEngine> = self
+            .workspace_governance
+            .read()
+            .unwrap_or_else(|p| p.into_inner())
+            .as_ref()
+            .and_then(|f| f(workspace))
+            .unwrap_or_else(|| self.governance.clone());
         // 三闸装配：拉（`read_cleared_result`）+ 清（超长 tool_result 可恢复淘汰）。
         // 装配在此处而非 daemon：闸的默认实现住在 runtime，构造只需 Arc；
         // 放 daemon 会让 `laji-extensions` 反向依赖 runtime 而成环。
@@ -386,7 +406,7 @@ impl RunExecutor {
             store: self.store.clone(),
             model_client: self.model.clone(),
             tools,
-            governance: self.governance.clone(),
+            governance,
             capabilities: self.capabilities.clone(),
             bus: self.bus.clone(),
             control: self.control.clone(),
@@ -566,7 +586,8 @@ impl RunExecutor {
             )));
         }
         if p.start_held || !self.gate().has_slot() {
-            hold_run(&self.deps(), &run_id, &spec).await?;
+            let deps = self.deps_for(&spec.workspace);
+            hold_run(&deps, &run_id, &spec).await?;
             self.gate().queue.lock().unwrap().push(QueuedRun {
                 run_id: run_id.clone(),
                 spec,
@@ -575,8 +596,9 @@ impl RunExecutor {
             return Ok(run_id);
         }
         self.gate().active.fetch_add(1, Ordering::SeqCst);
+        let deps = self.deps_for(&spec.workspace);
         if let Err(e) = spawn_run_impl(
-            &self.deps(),
+            &deps,
             run_id.clone(),
             spec,
             true,
@@ -611,8 +633,9 @@ impl RunExecutor {
             )));
         }
         self.gate().active.fetch_add(1, Ordering::SeqCst);
+        let deps = self.deps_for(&queued.spec.workspace);
         if let Err(e) = spawn_run_impl(
-            &self.deps(),
+            &deps,
             queued.run_id.clone(),
             queued.spec,
             false,

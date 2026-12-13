@@ -98,7 +98,7 @@ pub use events::{
     EventSubscriberRegistry, EventSubscription, RunEventSubscriber, RunEventWriter,
     ToolCancelRegistry,
 };
-pub use executor::{RunExecutor, StartRunParams};
+pub use executor::{RunExecutor, StartRunParams, WorkspaceGovernanceFactory};
 pub use harness::{HarnessRegistry, RunPresetResolution};
 pub use hooks::{AllowAllHookGuard, CommandHook, HookGuard, HookRunner, SecurityHookGuard};
 pub use laji_edit::{RestoreReport, RestoreStatus, RestoredFile};

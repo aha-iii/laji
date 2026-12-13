@@ -10,8 +10,8 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use laji_core::{
-    current_run, relative_to_workspace, resolve_in_workspace, AgentError, FileChange,
-    FileChangeKind, RunContext,
+    current_run, relative_to_workspace, resolve_write_path, AgentError, FileChange, FileChangeKind,
+    RunContext,
 };
 use serde::{Deserialize, Serialize};
 use tracing::warn;
@@ -324,7 +324,7 @@ impl PatchSet {
             }
             match op {
                 FileOp::Replace { path, hunks } => {
-                    let abs = match resolve_in_workspace(workspace, path) {
+                    let abs = match resolve_write_path(workspace, path) {
                         Ok(p) => p,
                         Err(e) => {
                             fail!(path, err = e);
@@ -376,7 +376,7 @@ impl PatchSet {
                     content,
                     overwrite,
                 } => {
-                    let abs = match resolve_in_workspace(workspace, path) {
+                    let abs = match resolve_write_path(workspace, path) {
                         Ok(p) => p,
                         Err(e) => {
                             fail!(path, err = e);
@@ -423,7 +423,7 @@ impl PatchSet {
                     });
                 }
                 FileOp::Delete { path } => {
-                    let abs = match resolve_in_workspace(workspace, path) {
+                    let abs = match resolve_write_path(workspace, path) {
                         Ok(p) => p,
                         Err(e) => {
                             fail!(path, err = e);
@@ -455,14 +455,14 @@ impl PatchSet {
                     }
                 }
                 FileOp::Rename { from, to } => {
-                    let from_abs = match resolve_in_workspace(workspace, from) {
+                    let from_abs = match resolve_write_path(workspace, from) {
                         Ok(p) => p,
                         Err(e) => {
                             fail!(from, err = e);
                             continue;
                         }
                     };
-                    let to_abs = match resolve_in_workspace(workspace, to) {
+                    let to_abs = match resolve_write_path(workspace, to) {
                         Ok(p) => p,
                         Err(e) => {
                             fail!(to, err = e);

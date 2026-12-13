@@ -240,6 +240,16 @@ impl ToolExec<'_> {
     }
 
     fn invoke_future(&self, idx: usize, tc: &ModelToolCall) -> ToolFuture {
+        self.invoke_future_with_ctx(idx, tc, self.run_ctx.clone())
+    }
+
+    /// 与 [`Self::invoke_future`] 同，但用调用方指定的上下文。
+    fn invoke_future_with_ctx(
+        &self,
+        idx: usize,
+        tc: &ModelToolCall,
+        ctx: RunContext,
+    ) -> ToolFuture {
         let tools = self.tools.clone();
         let name = tc.name.clone();
         let args = tc.arguments_json.clone();
@@ -251,7 +261,6 @@ impl ToolExec<'_> {
         let read_cache = self.deps.read_content_cache.clone();
         let side_spill_limits = self.deps.context.side_spill_limits;
         let confirm_before_edit = self.deps.context.confirm_before_edit;
-        let ctx = self.run_ctx.clone();
         // 按工具类别裁剪：控制面子 agent / shell 自带走各自预算（见 `generic_tool_timeout`）。
         let tool_timeout = generic_tool_timeout(&name, self.deps.runtime.tool_timeout_secs);
         let cancel_rx = self.cancel_rx.clone();
@@ -744,7 +753,43 @@ impl ToolExec<'_> {
             }
             HookToolAction::Continue => {}
         }
-        let fut = self.invoke_future(0, &invoke_tc);
+        let result = self.run_invocation(&invoke_tc, writer).await?;
+        self.drain_side_events(writer).await?;
+        let _ = run_tool_hook(
+            self.deps,
+            HookEvent::PostToolUse,
+            RunPhase::ToolBatch,
+            self.run_id,
+            self.workspace_root_str,
+            self.turn,
+            tc,
+            Some(result.ok),
+            Some(&result.output),
+        )
+        .await?;
+        // 时长含审批等待：用户看到的是「这次调用从发起到结束花了多久」。
+        self.emit_finished(tc, &result, t0.elapsed().as_millis() as u32, writer)
+            .await?;
+        Ok(result)
+    }
+
+    /// 执行一次已通过审批的调用，并旁路消费子 agent 事件。
+    async fn run_invocation(
+        &mut self,
+        invoke_tc: &ModelToolCall,
+        writer: &mut RunEventWriter,
+    ) -> AgentResult<ToolInvocationResult> {
+        let ctx = self.run_ctx.clone();
+        self.run_invocation_with_ctx(invoke_tc, ctx, writer).await
+    }
+
+    async fn run_invocation_with_ctx(
+        &mut self,
+        invoke_tc: &ModelToolCall,
+        ctx: RunContext,
+        writer: &mut RunEventWriter,
+    ) -> AgentResult<ToolInvocationResult> {
+        let fut = self.invoke_future_with_ctx(0, invoke_tc, ctx);
         let (_, result, _) = if is_subagent_control_tool(&invoke_tc.name) {
             // sync 子 agent 在工具 future 内 long-poll；单独 task 跑工具，本 task 持续消费 side，
             // 否则 SubagentStarted/Finished 会堆在 channel 里直到 tool_finished。
@@ -775,21 +820,6 @@ impl ToolExec<'_> {
             }
         };
         self.drain_side_events(writer).await?;
-        let _ = run_tool_hook(
-            self.deps,
-            HookEvent::PostToolUse,
-            RunPhase::ToolBatch,
-            self.run_id,
-            self.workspace_root_str,
-            self.turn,
-            tc,
-            Some(result.ok),
-            Some(&result.output),
-        )
-        .await?;
-        // 时长含审批等待：用户看到的是「这次调用从发起到结束花了多久」。
-        self.emit_finished(tc, &result, t0.elapsed().as_millis() as u32, writer)
-            .await?;
         Ok(result)
     }
 

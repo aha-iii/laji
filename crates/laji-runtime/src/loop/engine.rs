@@ -18,7 +18,8 @@ use laji_core::{
     is_model_tool_schema_error, memory::project_memory_path, AgentError, AgentResult, ApprovalMode,
     ChatMessage, FileChange, HookEvent, IntentRouteInput, IntentRouteTier, ModelChunk, ModelConfig,
     ModelLogContext, ModelToolCall, RunContext, RunKind, RunModelStage, RunPhase, RunSideEvent,
-    RunStatus, ToolCallRecord, ToolDefinition, ToolInvocationResult, ToolKind, MODEL_LOG_CTX,
+    RunStatus, SandboxPolicy, ToolCallRecord, ToolDefinition, ToolInvocationResult, ToolKind,
+    MODEL_LOG_CTX,
 };
 use laji_intent::clarification_messages;
 use laji_media::classify_path;
@@ -343,16 +344,30 @@ pub(crate) async fn execute_run_impl(
     } else {
         deps.runtime.sandbox.as_str()
     };
-    let sandbox =
-        deps.sandbox_port
-            .decide(sandbox_configured, &workspace, sandbox_docker.as_deref());
+    // 会话级临时目录：用户在 composer 里显式扩的可写根，与配置里的额外可写目录同等对待。
+    // 两者都只在工作区档生效——裸的 extra_writable 会被完全权限档整块摘掉。
+    let mut sandbox_extra_writable = deps.runtime.sandbox_extra_writable_paths();
+    for root in laji_core::declared_write_roots(&workspace) {
+        if !sandbox_extra_writable.contains(&root) {
+            sandbox_extra_writable.push(root);
+        }
+    }
+    let mut sandbox = deps.sandbox_port.decide(
+        sandbox_configured,
+        &workspace,
+        sandbox_docker.as_deref(),
+        &sandbox_extra_writable,
+    );
+    apply_sandbox_policy(&mut sandbox, sandbox_policy);
     // 能力声明必须带下去：策略层靠它区分「内核在挡」与「只能靠审批」。
     run_ctx = run_ctx
         .with_sandbox_bwrap(sandbox.bwrap)
         .with_sandbox_net_isolated(sandbox.bwrap && sandbox_policy.gates_network_tools())
         .with_sandbox_windows_job(sandbox.windows_job)
+        .with_sandbox_windows_confine(sandbox.windows_confined)
         .with_sandbox_docker(sandbox.docker_container.or_else(|| sandbox_docker.clone()))
         .with_sandbox_seatbelt(sandbox.seatbelt_profile.clone())
+        .with_sandbox_extra_writable(sandbox_extra_writable.clone())
         .with_sandbox_capability(sandbox.capability);
     let mut fallback = FallbackState {
         consecutive_failures: 0,
@@ -877,6 +892,22 @@ pub(crate) async fn execute_run_impl(
             }
             if let Some(next) = over.sandbox_policy {
                 sandbox_policy = next;
+                // 档位热切必须同时重算执行层：只改策略不改 profile 的话，
+                // 「完全权限」仍会被 Seatbelt 以 EPERM 挡在工作区里。
+                let mut lifted = deps.sandbox_port.decide(
+                    sandbox_configured,
+                    &workspace,
+                    sandbox_docker.as_deref(),
+                    &deps.runtime.sandbox_extra_writable_paths(),
+                );
+                apply_sandbox_policy(&mut lifted, sandbox_policy);
+                run_ctx = run_ctx
+                    .with_sandbox_bwrap(lifted.bwrap)
+                    .with_sandbox_net_isolated(
+                        lifted.bwrap && sandbox_policy.gates_network_tools(),
+                    )
+                    .with_sandbox_seatbelt(lifted.seatbelt_profile)
+                    .with_sandbox_capability(lifted.capability);
             }
             if let Some(next) = over.memory_mode {
                 // 读侧：提示词 `# Memory` 段在下一轮重建时消失（或回来）。
@@ -2253,6 +2284,91 @@ fn reduce_approval_mode(mode: ApprovalMode, unattended_scheduled: bool) -> Appro
         ApprovalMode::Auto
     } else {
         mode
+    }
+}
+
+/// 把 Run 的 [`SandboxPolicy`] 落到**执行层**。
+///
+/// `Unrestricted` 是用户对「不限于工作区」的显式选择（Composer 下拉的「完全权限」）。
+/// 只放开策略层是不够的：执行层若仍套 Seatbelt / bwrap，工作区外写入会直接被内核以
+/// `EPERM` 拒掉，档位就只剩一句空承诺。
+///
+/// 容器不动：`docker_container` 同时承担 `remote_backend` 的职责，摘掉会让远端执行失效。
+fn apply_sandbox_policy(sandbox: &mut laji_core::SandboxDecision, policy: SandboxPolicy) {
+    match policy.effective() {
+        SandboxPolicy::Unrestricted => {
+            sandbox.bwrap = false;
+            sandbox.seatbelt_profile = None;
+            sandbox.capability = laji_core::SandboxCapability::policy_only();
+        }
+        // 只读档：策略层已拒写 / 拒执行工具，这里再把执行层收成「任何路径都不给写」，
+        // 让绕过策略层的入口也落不了盘。bwrap 暂未跟随（Linux 上仍由策略层保证）。
+        SandboxPolicy::ReadOnly
+            if sandbox.capability.isolation == laji_core::IsolationKind::MacosSeatbelt =>
+        {
+            sandbox.seatbelt_profile =
+                Some(laji_tools::sandbox::macos_seatbelt::read_only_profile());
+        }
+        _ => {}
+    }
+}
+
+#[cfg(test)]
+mod sandbox_policy_tests {
+    use super::*;
+
+    fn seatbelt_decision() -> laji_core::SandboxDecision {
+        laji_core::SandboxDecision {
+            seatbelt_profile: Some("(version 1)\n(deny default)".into()),
+            capability: laji_core::SandboxCapability::of(laji_core::IsolationKind::MacosSeatbelt),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn unrestricted_drops_exec_layer_isolation() {
+        let mut d = seatbelt_decision();
+        apply_sandbox_policy(&mut d, SandboxPolicy::Unrestricted);
+        assert!(d.seatbelt_profile.is_none(), "完全权限不该再套 Seatbelt");
+        assert!(!d.capability.fs_write_scoped);
+    }
+
+    #[test]
+    fn workspace_scoped_keeps_profile() {
+        let mut d = seatbelt_decision();
+        apply_sandbox_policy(&mut d, SandboxPolicy::WorkspaceScoped);
+        assert!(d.seatbelt_profile.is_some(), "工作区档位必须保留内核边界");
+        assert!(d.capability.fs_write_scoped);
+    }
+
+    /// 未指定按 `WorkspaceScoped` 生效，不能顺带把沙箱摘掉。
+    #[test]
+    fn unspecified_stays_workspace_scoped() {
+        let mut d = seatbelt_decision();
+        apply_sandbox_policy(&mut d, SandboxPolicy::Unspecified);
+        assert!(d.seatbelt_profile.is_some());
+    }
+
+    /// 只读档必须在内核层也收窄：策略层是唯一防线时，任何绕过它的入口都能落盘。
+    #[test]
+    fn read_only_narrows_seatbelt_profile() {
+        let mut d = seatbelt_decision();
+        apply_sandbox_policy(&mut d, SandboxPolicy::ReadOnly);
+        let p = d.seatbelt_profile.expect("只读档仍须保留内核边界");
+        assert!(
+            !p.contains("(allow file-write*"),
+            "只读档不得放行路径写：{p}"
+        );
+        assert!(p.contains("(literal \"/dev/null\")"), "设备写必须保留：{p}");
+        assert!(d.capability.fs_write_scoped, "仍应声明有文件系统边界");
+    }
+
+    /// 没有执行层隔离时（降级为 policy_only），只读档不得凭空造出 profile。
+    #[test]
+    fn read_only_without_exec_layer_is_untouched() {
+        let mut d = laji_core::SandboxDecision::default();
+        apply_sandbox_policy(&mut d, SandboxPolicy::ReadOnly);
+        assert!(d.seatbelt_profile.is_none());
     }
 }
 

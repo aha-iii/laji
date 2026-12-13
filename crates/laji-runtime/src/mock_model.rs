@@ -352,6 +352,7 @@ args = ["{marker_toml}"]
             governance: Arc::new(SwappableGovernance::new(Arc::new(
                 ChainedGovernanceEngine::from_permissions(&Default::default()).unwrap(),
             ))),
+            workspace_governance: std::sync::RwLock::new(None),
             capabilities: CapabilitiesSection::default(),
             bus: EventBus::default(),
             control: crate::RunControlPlane::new(
@@ -2799,6 +2800,7 @@ stream_cut_window_secs = {cut_window}
             governance: Arc::new(SwappableGovernance::new(Arc::new(
                 ChainedGovernanceEngine::from_permissions(&Default::default()).unwrap(),
             ))),
+            workspace_governance: std::sync::RwLock::new(None),
             capabilities: CapabilitiesSection::default(),
             bus: EventBus::default(),
             control: crate::RunControlPlane::new(

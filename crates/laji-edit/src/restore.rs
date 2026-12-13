@@ -6,7 +6,7 @@
 
 use std::path::{Path, PathBuf};
 
-use laji_core::{resolve_in_workspace, AgentError, AgentResult, CheckpointStore, SnapshotState};
+use laji_core::{resolve_write_path, AgentError, AgentResult, CheckpointStore, SnapshotState};
 use serde::{Deserialize, Serialize};
 
 use crate::fs_util::{atomic_write, read_optional};
@@ -103,7 +103,7 @@ fn restore_entry(
             format!("not snapshotted (size {size} bytes exceeds limit); left as is"),
         ));
     }
-    let abs = resolve_in_workspace(workspace, rel_path).map_err(|e| e.to_string())?;
+    let abs = resolve_write_path(workspace, rel_path).map_err(|e| e.to_string())?;
     let current = read_optional(&abs).map_err(|e| format!("cannot read current file: {e}"))?;
     // 先记录当前状态到 undo checkpoint，再动文件；快照失败则不改这个文件。
     store
