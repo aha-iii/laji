@@ -251,9 +251,14 @@ for ARCH in "${ARCHS[@]}"; do
   SIGN_KEYCHAIN="${LAJI_SIGN_KEYCHAIN:-$HOME/laji-certs/sign.keychain-db}"
   SIGN_ARG="-c.mac.identity=-"
   export CSC_IDENTITY_AUTO_DISCOVERY=false
-  if [ -f "$SIGN_KEYCHAIN" ] \
-     && security find-identity -v -p codesigning "$SIGN_KEYCHAIN" 2>/dev/null \
-        | grep -qF "$SIGN_IDENTITY"; then
+  FOUND_IDENTITY=0
+  if [ -f "$SIGN_KEYCHAIN" ]; then
+    IDENTITIES="$(security find-identity -v -p codesigning "$SIGN_KEYCHAIN" 2>/dev/null || true)"
+    case "$IDENTITIES" in
+      *"$SIGN_IDENTITY"*) FOUND_IDENTITY=1 ;;
+    esac
+  fi
+  if [ "$FOUND_IDENTITY" = 1 ]; then
     security unlock-keychain -p "$(cat "$(dirname "$SIGN_KEYCHAIN")/keychain-pass.txt")" \
       "$SIGN_KEYCHAIN" 2>/dev/null || true
     export CSC_KEYCHAIN="$SIGN_KEYCHAIN"
