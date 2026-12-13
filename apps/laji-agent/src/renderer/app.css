@@ -8993,6 +8993,24 @@ body.vscode-dark .nd-doc-tab-plan.active {
   flex: none;
 }
 
+.nd-settings-paths {
+  width: calc(var(--laji-font-size, 14px) * 16);
+  min-height: calc(var(--laji-font-size, 14px) * 3.6);
+  padding: 6px 8px;
+  resize: vertical;
+  border: 1px solid var(--nd-border);
+  border-radius: 8px;
+  background: var(--laji-input-background);
+  color: var(--laji-foreground);
+  font-family: var(--laji-code-font, ui-monospace, monospace);
+  font-size: calc(var(--laji-font-size, 14px) * 0.86);
+  line-height: 1.45;
+}
+
+.nd-settings-paths.bad {
+  border-color: var(--nd-error, #c2410c);
+}
+
 .nd-settings-unit {
   min-width: 36px;
   font-size: calc(var(--laji-font-size, 14px) * 0.86);
@@ -24235,53 +24253,6 @@ mark.nd-artifact-hl.is-focused {
   cursor: not-allowed;
 }
 
-.user-msg-comments {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  margin-top: 6px;
-}
-
-.user-msg-comments-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 3px 9px;
-  border-radius: 999px;
-  border: 1px solid var(--nd-border, #3f3f46);
-  background: color-mix(in srgb, var(--laji-foreground) 6%, transparent);
-  color: var(--laji-foreground);
-  font-size: 12px;
-  font-weight: 500;
-  cursor: pointer;
-}
-
-.user-msg-comments-chip:hover,
-.user-msg-comments-chip.is-open {
-  border-color: color-mix(in srgb, var(--nd-accent, #3b82f6) 55%, transparent);
-  background: color-mix(in srgb, var(--nd-accent, #3b82f6) 14%, transparent);
-}
-
-.user-msg-comments-popover {
-  position: absolute;
-  left: 0;
-  top: calc(100% + 6px);
-  z-index: 60;
-  width: min(340px, 80vw);
-  max-height: 280px;
-  box-sizing: border-box;
-  overflow-y: auto;
-  overflow-x: hidden;
-  padding: 10px;
-  border-radius: 10px;
-  border: 1px solid var(--nd-border, #3f3f46);
-  background: var(--nd-bg, #18181b);
-  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
 /* 气泡里的一条引用：保留换行，长行折行而不是横向撑开。 */
 .user-msg-quote-text {
   padding-left: 8px;
@@ -24432,6 +24403,24 @@ mark.nd-artifact-hl.is-focused {
 
 .composer-comments-del:hover {
   color: var(--laji-foreground);
+}
+
+/* 弹层里的模式标签：点一下在只读 / 读写之间切换，和「生效目录」面板里那枚标签同义。 */
+.composer-comments-mode {
+  border: 0;
+  background: transparent;
+  padding: 0 3px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.composer-comments-mode:hover {
+  color: var(--laji-foreground);
+  background: color-mix(in srgb, var(--laji-foreground) 8%, transparent);
+}
+
+.composer-comments-mode:disabled {
+  cursor: default;
 }
 
 .composer-comments-text {

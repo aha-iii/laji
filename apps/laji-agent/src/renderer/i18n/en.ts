@@ -946,10 +946,15 @@ export const en: Record<MessageKey, string> = {
   "settings.runtime.daemon.runtime.approval_timeout_secs": "Approval wait limit",
   "settings.runtime.daemon.runtime.approval_timeout_secs.hint":
     "Once a tool waits for approval longer than this, it is auto-declined; max 300 seconds (5 minutes). 0 = use only the remaining run time.",
+  "settings.runtime.daemon.runtime.sandbox_extra_writable": "Extra writable folders",
+  "settings.runtime.daemon.runtime.sandbox_extra_writable.hint":
+    "One folder per line (absolute or starting with ~/). The sandbox only allows the workspace by default; folders listed here also get write access. Empty = workspace only.",
   "settings.runtime.reset": "Reset",
   "settings.runtime.stepDown": "Decrease",
   "settings.runtime.stepUp": "Increase",
   "settings.runtime.invalid": "Enter an integer of at least {min}",
+  "settings.runtime.invalidPath": "Each line must be an absolute path starting with /, C:\\ or ~/",
+  "settings.runtime.pathsPlaceholder": "/Users/you/out\n~/cache",
   "settings.runtime.maxWallSeconds": "Wall-clock limit",
   "settings.runtime.maxWallSeconds.hint": "How long one task may run before it fails.",
   "settings.runtime.maxWallSeconds.unit": "sec",

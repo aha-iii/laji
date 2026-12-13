@@ -183,6 +183,7 @@ export function RuntimeSettings({ draft, onPatch }: Props) {
 
 /** u32 键的合法性：空、非整数、越过 min/max 都算非法。 */
 function configValueInvalid(entry: ConfigEntryView, value: string): boolean {
+  if (entry.kind === "path_list") return pathListInvalid(value);
   if (entry.kind !== "u32") return false;
   const min = entry.min === "" ? undefined : Number(entry.min);
   const max = entry.max === "" ? undefined : Number(entry.max);
@@ -193,6 +194,23 @@ function configValueInvalid(entry: ConfigEntryView, value: string): boolean {
     (min !== undefined && parsed < min) ||
     (max !== undefined && parsed > max)
   );
+}
+
+/** 路径列表的合法路径：绝对路径（`/...`、`C:\...`）或 `~/` 开头；空行不计。
+ *
+ * 口径必须与 daemon 侧 `set_path_list` 一致：相对路径即便写进去也会被
+ * `sandbox_extra_writable_paths` 静默丢弃，所以在这里就判非法，不留「写了没生效」。
+ */
+function isAbsoluteishPath(s: string): boolean {
+  return s === "~" || s.startsWith("~/") || s.startsWith("/") || /^[A-Za-z]:[\\/]/.test(s);
+}
+
+function pathListInvalid(value: string): boolean {
+  return value
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line !== "")
+    .some((line) => !isAbsoluteishPath(line));
 }
 
 /** daemon 宽名单键的一行：值写进 `config.toml`（不是应用侧 settings），改动停下后自动保存。 */
@@ -216,10 +234,27 @@ function DaemonConfigRow({
       <div>
         <h4>{t(titleKey)}</h4>
         <p>{t(`${titleKey}.hint` as MessageKey)}</p>
-        {bad ? <p className="nd-settings-err">{t("settings.runtime.invalid", { min: min ?? 0 })}</p> : null}
+        {bad ? (
+          <p className="nd-settings-err">
+            {entry.kind === "path_list"
+              ? t("settings.runtime.invalidPath")
+              : t("settings.runtime.invalid", { min: min ?? 0 })}
+          </p>
+        ) : null}
       </div>
       <div className="nd-settings-control">
-        {entry.kind === "u32" && !entry.readonly ? (
+        {entry.kind === "path_list" ? (
+          <textarea
+            className={`nd-settings-paths ${bad ? "bad" : ""}`}
+            aria-label={t(titleKey)}
+            readOnly={entry.readonly}
+            rows={3}
+            spellCheck={false}
+            placeholder={t("settings.runtime.pathsPlaceholder")}
+            value={value}
+            onChange={(e) => onChange(e.target.value)}
+          />
+        ) : entry.kind === "u32" && !entry.readonly ? (
           <div className={`nd-settings-stepper ${bad ? "bad" : ""}`}>
             <button
               type="button"

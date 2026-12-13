@@ -1470,6 +1470,8 @@ export class IpcHub {
       "files:abortPasteUpload": ({ uploadId }) => d.files.abortPasteUpload(uploadId),
       "refs:get": () => d.files.referenceDirs(this.requireWorkspace()),
       "refs:set": ({ dirs }) => d.files.setReferenceDirs(this.requireWorkspace(), dirs),
+      "refs:scopes": () => d.files.referenceScopes(this.requireWorkspace()),
+      "refs:setScopes": ({ entries }) => d.files.setReferenceScopes(this.requireWorkspace(), entries),
       "files:openExternal": async ({ path: p }) => {
         const abs = insideOrThrow(this.requireWorkspace(), p);
         const err = await shell.openPath(abs);

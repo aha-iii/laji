@@ -904,7 +904,8 @@ export function Sidebar(props: Props) {
           })}
           </>
         )}
-        {archivedSessions.length > 0 ? (
+        {/* 「运行中」只答「谁在跑」：归档分组挂在页签下方会读成归档项也在运行中。 */}
+        {archivedSessions.length > 0 && spaceTab !== "running" ? (
           <div className={`nd-archived${archivedExpanded ? " expanded" : ""}`}>
             <button
               type="button"

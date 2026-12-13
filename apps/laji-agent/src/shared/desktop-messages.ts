@@ -1316,11 +1316,21 @@ export interface DesktopInvokeMap {
   /** Save chat code-fence content to a temp snippet file and open it (browser = default browser, external = system app, reveal = show it in the OS file manager). */
   "files:openSnippet": { params: { text: string; ext: string; mode: "browser" | "external" | "reveal" }; result: boolean };
   /**
-   * 会话的只读引用目录（拖进来选「引用」的文件夹）：写进 `.laji/reference-dirs.json`，
-   * 读工具把它们当附加根，写路径不放宽。返回真正落盘的列表。
+   * 会话登记的外部目录（拖进来选「引用」的文件夹）：写进 `.laji/reference-dirs.json`。
+   * 只读条目是读路径的附加根；`mode: "write"` 的条目同时进入写路径与沙箱可写根。
+   * 返回真正落盘的列表。
    */
   "refs:get": { params: Record<string, never>; result: string[] };
   "refs:set": { params: { dirs: string[] }; result: string[] };
+  /** 带读写模式的登记表：composer 的「可写目录」区用它。 */
+  "refs:scopes": {
+    params: Record<string, never>;
+    result: Array<{ path: string; mode: "read" | "write" }>;
+  };
+  "refs:setScopes": {
+    params: { entries: Array<{ path: string; mode: "read" | "write" }> };
+    result: Array<{ path: string; mode: "read" | "write" }>;
+  };
   /** Git working tree status for the Source Control sidebar. */
   "git:status": { params: Record<string, never>; result: GitStatusView };
   /** Just the topbar chip's answer (branch + in-progress operation), one git spawn. */
@@ -2475,6 +2485,8 @@ const SCHEMAS: Record<InvokeMethod, Schema> = {
   "files:openSnippet": { text: "string", ext: "string", mode: "string" },
   "refs:get": {},
   "refs:set": { dirs: "array" },
+  "refs:scopes": {},
+  "refs:setScopes": { entries: "array" },
   "git:status": {},
   "git:branch": {},
   "git:log": { limit: "number?", skip: "number?", ref: "string?" },
@@ -2737,6 +2749,18 @@ function validNested(method: InvokeMethod, p: Record<string, unknown>): boolean 
     }
     case "refs:set":
       return Array.isArray(p.dirs) && p.dirs.length <= 32 && p.dirs.every((d) => typeof d === "string");
+    case "refs:setScopes":
+      return (
+        Array.isArray(p.entries) &&
+        p.entries.length <= 32 &&
+        p.entries.every(
+          (e) =>
+            e !== null &&
+            typeof e === "object" &&
+            typeof (e as { path?: unknown }).path === "string" &&
+            ((e as { mode?: unknown }).mode === "read" || (e as { mode?: unknown }).mode === "write"),
+        )
+      );
     case "files:savePaste": {
       if (!Array.isArray(p.items) || p.items.length === 0 || p.items.length > 20) return false;
       return p.items.every((raw) => {

@@ -1521,22 +1521,23 @@ export function App() {
   );
 
   const [folderPrompt, setFolderPrompt] = useState<string[]>([]);
-  const [referenceDirs, setReferenceDirs] = useState<string[]>([]);
+  const [referenceScopes, setReferenceScopes] = useState<Array<{ path: string; mode: "read" | "write" }>>([]);
+  const referenceDirs = useMemo(() => referenceScopes.map((d) => d.path), [referenceScopes]);
 
   // 引用目录是按工作区记账的（`.laji/reference-dirs.json`），换工作区就重读一次。
   useEffect(() => {
     setFolderPrompt([]);
     if (!workspace) {
-      setReferenceDirs([]);
+      setReferenceScopes([]);
       return;
     }
     let alive = true;
-    void invoke("refs:get", {}).then(
+    void invoke("refs:scopes", {}).then(
       (dirs) => {
-        if (alive) setReferenceDirs(dirs);
+        if (alive) setReferenceScopes(dirs);
       },
       () => {
-        if (alive) setReferenceDirs([]);
+        if (alive) setReferenceScopes([]);
       },
     );
     return () => {
@@ -1547,10 +1548,27 @@ export function App() {
   const writeReferenceDirs = useCallback(
     async (dirs: readonly string[]) => {
       try {
-        const kept = await invoke("refs:set", { dirs: [...dirs] });
-        setReferenceDirs(kept);
+        // 已在册的条目保留原模式，新条目默认只读：旧路径接口不能悄悄把权限降回去。
+        const entries = dirs.map(
+          (p) => referenceScopes.find((d) => d.path === p) ?? { path: p, mode: "read" as const },
+        );
+        const kept = await invoke("refs:setScopes", { entries });
+        setReferenceScopes(kept);
         // 主进程会踢掉不存在 / 已在工作区内的目录，也可能截到上限。
         if (kept.length < dirs.length) notify("info", t("composer.refs.partial", { n: kept.length }));
+      } catch (e) {
+        notify("error", message(e));
+      }
+    },
+    [notify, t, referenceScopes],
+  );
+
+  const writeReferenceScopes = useCallback(
+    async (entries: ReadonlyArray<{ path: string; mode: "read" | "write" }>) => {
+      try {
+        const kept = await invoke("refs:setScopes", { entries: [...entries] });
+        setReferenceScopes(kept);
+        if (kept.length < entries.length) notify("info", t("composer.refs.partial", { n: kept.length }));
       } catch (e) {
         notify("error", message(e));
       }
@@ -1595,6 +1613,32 @@ export function App() {
       void writeReferenceDirs(referenceDirs.filter((d) => d !== dir));
     },
     [referenceDirs, writeReferenceDirs],
+  );
+
+  /** 沙箱档位菜单里的「＋ 添加目录…」：走同一个目录选择器，默认登记为只读。 */
+  const addReferenceScope = useCallback(async () => {
+    try {
+      const picked = await invoke("workspace:pick", {});
+      if (!picked) return;
+      if (referenceScopes.some((d) => d.path === picked)) return;
+      await writeReferenceScopes([...referenceScopes, { path: picked, mode: "read" }]);
+    } catch (e) {
+      notify("error", message(e));
+    }
+  }, [referenceScopes, writeReferenceScopes, notify]);
+
+  const setReferenceScopeMode = useCallback(
+    (dir: string, mode: "read" | "write") => {
+      void writeReferenceScopes(referenceScopes.map((d) => (d.path === dir ? { path: d.path, mode } : d)));
+    },
+    [referenceScopes, writeReferenceScopes],
+  );
+
+  const removeReferenceScope = useCallback(
+    (dir: string) => {
+      void writeReferenceScopes(referenceScopes.filter((d) => d.path !== dir));
+    },
+    [referenceScopes, writeReferenceScopes],
   );
 
   const onPasteAttachError = useCallback(
@@ -2597,12 +2641,28 @@ export function App() {
     () => ({
       pending: workspace ? folderPrompt : EMPTY_DIRS,
       referenceDirs,
+      referenceScopes,
+      addScope: () => void addReferenceScope(),
+      setScopeMode: (dir, mode) => setReferenceScopeMode(dir, mode),
+      removeScope: (dir) => removeReferenceScope(dir),
       resolve: (dirs, intent) => void resolveFolders(dirs, intent),
       dismiss: dismissFolders,
       remove: (dir) => void removeReferenceDir(dir),
       reveal: (dir) => void invoke("workspace:revealInFolder", { path: dir }).catch(onPanelError),
     }),
-    [workspace, folderPrompt, referenceDirs, resolveFolders, dismissFolders, removeReferenceDir],
+    [
+      workspace,
+      folderPrompt,
+      referenceDirs,
+      referenceScopes,
+      addReferenceScope,
+      setReferenceScopeMode,
+      removeReferenceScope,
+      resolveFolders,
+      dismissFolders,
+      removeReferenceDir,
+      onPanelError,
+    ],
   );
 
   return (

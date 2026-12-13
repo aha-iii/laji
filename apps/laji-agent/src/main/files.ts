@@ -43,8 +43,14 @@ export const PREVIEW_MAX_BYTES = 12 * 1024 * 1024;
 const PASTE_REL_DIR = ".laji/paste";
 /** 会话只读引用目录的状态文件（相对工作区）。 */
 const REFERENCE_DIRS_REL = ".laji/reference-dirs.json";
-/** 引用目录上限：界面排不下更多，也避免把半个磁盘塞进读白名单。 */
+/** 引用目录上限：界面排不下更多，也避免把半个磁盘塞进白名单。 */
 export const REFERENCE_DIRS_MAX = 8;
+
+/** 会话登记的一条外部目录；`write` 会同时进入写路径与沙箱可写根。 */
+export interface ReferenceDirEntry {
+  path: string;
+  mode: "read" | "write";
+}
 
 /** 把用户给的目录规整成绝对真实路径；相对路径、不存在、不是目录一律丢掉。 */
 async function normalizeReferenceDir(raw: string): Promise<string | null> {
@@ -484,12 +490,12 @@ export class WorkspaceFiles {
   }
 
   /**
-   * 会话登记的只读引用目录（绝对真实路径，已去重）。
+   * 会话登记的外部目录（绝对真实路径），带读写模式。
    *
-   * 读取端的语义在 `laji-core` 的 `resolve_read_path`：这些目录是读路径的附加根，
-   * **写 / 编辑 / patchset 不放宽**。文件不存在或不是合法 JSON 时当作没登记。
+   * 语义在 `laji-core::declared_roots`：只读条目是读路径的附加根；`mode: "write"`
+   * 的条目同时进入写路径与沙箱可写根。文件不存在或不是合法 JSON 时当作没登记。
    */
-  async referenceDirs(root: string): Promise<string[]> {
+  async referenceScopes(root: string): Promise<ReferenceDirEntry[]> {
     let text: string;
     try {
       text = await fsp.readFile(path.join(root, ...REFERENCE_DIRS_REL.split("/")), "utf8");
@@ -504,25 +510,62 @@ export class WorkspaceFiles {
     }
     const raw = (parsed as { dirs?: unknown } | null)?.dirs;
     if (!Array.isArray(raw)) return [];
-    return this.normalizeReferenceDirs(root, raw.filter((d): d is string => typeof d === "string"));
+    const entries: ReferenceDirEntry[] = [];
+    for (const item of raw) {
+      if (typeof item === "string") {
+        entries.push({ path: item, mode: "read" });
+        continue;
+      }
+      if (item === null || typeof item !== "object") continue;
+      const p = (item as { path?: unknown }).path;
+      const m = (item as { mode?: unknown }).mode;
+      if (typeof p !== "string") continue;
+      entries.push({ path: p, mode: m === "write" ? "write" : "read" });
+    }
+    return this.normalizeReferenceScopes(root, entries);
   }
 
-  /** 覆盖写引用目录列表，返回真正落盘的条目（界面以此为准，不信任自己的入参）。 */
-  async setReferenceDirs(root: string, dirs: string[]): Promise<string[]> {
-    const kept = await this.normalizeReferenceDirs(root, dirs);
+  /** 只读视图：既有调用方只关心路径。 */
+  async referenceDirs(root: string): Promise<string[]> {
+    return (await this.referenceScopes(root)).map((d) => d.path);
+  }
+
+  /** 覆盖写登记表，返回真正落盘的条目（界面以此为准，不信任自己的入参）。 */
+  async setReferenceScopes(root: string, entries: ReferenceDirEntry[]): Promise<ReferenceDirEntry[]> {
+    const kept = await this.normalizeReferenceScopes(root, entries);
     const file = path.join(root, ...REFERENCE_DIRS_REL.split("/"));
     await fsp.mkdir(path.dirname(file), { recursive: true });
     await fsp.writeFile(file, `${JSON.stringify({ dirs: kept }, null, 2)}\n`, "utf8");
     return kept;
   }
 
-  /** 落在工作区内的目录不算引用（本来就能读），其余按出现顺序去重后截到上限。 */
-  private async normalizeReferenceDirs(root: string, dirs: string[]): Promise<string[]> {
-    const out: string[] = [];
-    for (const raw of dirs) {
-      const abs = await normalizeReferenceDir(raw);
-      if (abs === null || out.includes(abs) || relPathIfInside(root, abs) !== null) continue;
-      out.push(abs);
+  /** 兼容旧调用：只传路径时，已在册的条目保留原模式，新条目默认只读。 */
+  async setReferenceDirs(root: string, dirs: string[]): Promise<string[]> {
+    const current = await this.referenceScopes(root);
+    const next = dirs.map(
+      (p): ReferenceDirEntry => current.find((c) => c.path === p) ?? { path: p, mode: "read" },
+    );
+    return (await this.setReferenceScopes(root, next)).map((d) => d.path);
+  }
+
+  /**
+   * 落在工作区内的目录不算引用（本来就能访问），其余按出现顺序去重后截到上限。
+   * 同一目录登记两次时取更宽的那条（`write` 覆盖 `read`）——静默降级更难排查。
+   */
+  private async normalizeReferenceScopes(
+    root: string,
+    entries: ReferenceDirEntry[],
+  ): Promise<ReferenceDirEntry[]> {
+    const out: ReferenceDirEntry[] = [];
+    for (const entry of entries) {
+      const abs = await normalizeReferenceDir(entry.path);
+      if (abs === null || relPathIfInside(root, abs) !== null) continue;
+      const seen = out.find((o) => o.path === abs);
+      if (seen) {
+        if (entry.mode === "write") seen.mode = "write";
+        continue;
+      }
+      out.push({ path: abs, mode: entry.mode });
       if (out.length >= REFERENCE_DIRS_MAX) break;
     }
     return out;

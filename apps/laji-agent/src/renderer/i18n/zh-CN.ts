@@ -955,10 +955,15 @@ export const zhCN = {
   "settings.runtime.daemon.runtime.approval_timeout_secs": "审批等待上限",
   "settings.runtime.daemon.runtime.approval_timeout_secs.hint":
     "进入待审批后超过这么久没人处理，就自动按拒绝收尾；最多 300 秒（5 分钟）。0 = 只用本次任务剩余时间。",
+  "settings.runtime.daemon.runtime.sandbox_extra_writable": "额外可写目录",
+  "settings.runtime.daemon.runtime.sandbox_extra_writable.hint":
+    "一行一个目录（绝对路径或 ~/ 开头）。沙箱默认只放行工作区，这里的目录会额外获得写入权限。留空 = 只允许写工作区。",
   "settings.runtime.reset": "恢复默认",
   "settings.runtime.stepDown": "减少",
   "settings.runtime.stepUp": "增加",
   "settings.runtime.invalid": "请填写不小于 {min} 的整数",
+  "settings.runtime.invalidPath": "每行必须是以 / 、C:\\ 或 ~/ 开头的绝对路径",
+  "settings.runtime.pathsPlaceholder": "/Users/you/out\n~/cache",
   "settings.runtime.maxWallSeconds": "墙钟上限",
   "settings.runtime.maxWallSeconds.hint": "任务从开始到结束最多跑多久。到点即失败。",
   "settings.runtime.maxWallSeconds.unit": "秒",
