@@ -1466,6 +1466,8 @@ export const en: Record<MessageKey, string> = {
   "update.bar.downloading": "Downloading {percent}%",
   "update.bar.ready": "Update ready",
   "update.bar.failed": "Download failed",
+  "update.bar.verifyFailed": "Verification failed",
+  "update.bar.signatureMismatch": "Downloaded, but the signature does not match this build. Please install manually.",
   "update.bar.failedTransferred": "{size} downloaded",
   "update.bar.paused": "Paused",
   "update.bar.pause": "Pause",

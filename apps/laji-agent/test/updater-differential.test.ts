@@ -18,8 +18,9 @@ const SIZE = CHUNK + 16;
 const PAYLOAD = Buffer.allocUnsafe(SIZE);
 for (let i = 0; i < SIZE; i += 1) PAYLOAD[i] = i & 0xff;
 const SHA512 = createHash("sha512").update(PAYLOAD).digest("base64");
-const FILE_NAME = "LajiAgent Setup 2.1.0.exe";
-const SEED_NAME = "previous-installer.exe";
+const EXT = process.platform === "darwin" ? "zip" : "exe";
+const FILE_NAME = `LajiAgent Setup 2.1.0.${EXT}`;
+const SEED_NAME = `previous-installer.${EXT}`;
 
 let cacheDir = "";
 

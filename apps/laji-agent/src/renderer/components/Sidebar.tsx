@@ -935,7 +935,9 @@ export function Sidebar(props: Props) {
             <div className="nd-update-bar-head">
               <span className="nd-update-bar-title">
                 {update.state === "error"
-                  ? t("update.bar.failed")
+                  ? update.code === "signature"
+                    ? t("update.bar.verifyFailed")
+                    : t("update.bar.failed")
                   : update.state === "downloaded"
                     ? t("update.bar.ready")
                     : update.state === "paused"
@@ -961,7 +963,7 @@ export function Sidebar(props: Props) {
                   {t("update.bar.cancelDownload")}
                 </button>
               ) : null}
-              {update.state === "error" ? (
+              {update.state === "error" && update.code !== "signature" ? (
                 <button type="button" className="nd-update-bar-mini" onClick={() => props.onDownloadUpdate?.()}>
                   {t("update.bar.retry")}
                 </button>
@@ -1027,9 +1029,11 @@ export function Sidebar(props: Props) {
             ) : null}
             {update.state === "error" ? (
               <div className="nd-update-bar-meta" title={update.detail}>
-                {update.transferred
-                  ? t("update.bar.failedTransferred", { size: formatSize(update.transferred) })
-                  : update.detail}
+                {update.code === "signature"
+                  ? t("update.bar.signatureMismatch")
+                  : update.transferred
+                    ? t("update.bar.failedTransferred", { size: formatSize(update.transferred) })
+                    : update.detail}
               </div>
             ) : null}
           </div>

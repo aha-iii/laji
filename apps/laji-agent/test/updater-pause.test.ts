@@ -17,7 +17,8 @@ const SIZE = CHUNK + 16;
 const PAYLOAD = Buffer.allocUnsafe(SIZE);
 for (let i = 0; i < SIZE; i += 1) PAYLOAD[i] = i & 0xff;
 const SHA512 = createHash("sha512").update(PAYLOAD).digest("base64");
-const FILE_NAME = "LajiAgent Setup 2.1.0.exe";
+const EXT = process.platform === "darwin" ? "zip" : "exe";
+const FILE_NAME = `LajiAgent Setup 2.1.0.${EXT}`;
 
 let cacheDir = "";
 
@@ -182,5 +183,85 @@ describe("UpdaterService 暂停 / 继续 / 取消", () => {
     await h.svc.check();
     expect(h.svc.pause().state).toBe("available");
     expect(h.svc.cancel().state).toBe("available");
+  });
+
+  it("回退到不可中止的库下载时，暂停不会假装切到 paused", async () => {
+    const listeners = new Map<string, Listener[]>();
+    const emit = (name: string, ...args: unknown[]): void => {
+      for (const fn of listeners.get(name) ?? []) fn(...args);
+    };
+    let resolveDownload: (() => void) | null = null;
+    const updater: AutoUpdaterLike = {
+      autoDownload: true,
+      autoInstallOnAppQuit: true,
+      logger: null,
+      setFeedURL: () => undefined,
+      on: (name: string, fn: Listener) => {
+        const list = listeners.get(name) ?? [];
+        list.push(fn);
+        listeners.set(name, list);
+      },
+      checkForUpdates: async () => {
+        // 缺少 sha512：迫使 UpdaterService 回退到 downloadWithLibrary()
+        emit("update-available", { version: "2.1.0", files: [{ url: FILE_NAME, size: SIZE }] });
+      },
+      downloadUpdate: async () => {
+        emit("download-progress", { percent: 25, bytesPerSecond: 1024, transferred: 256, total: 1024 });
+        await new Promise<void>((resolve) => {
+          resolveDownload = resolve;
+        });
+      },
+      quitAndInstall: () => undefined,
+    };
+    const log = { info: () => undefined, warn: () => undefined, error: () => undefined };
+    const svc = new UpdaterService(true, "C:/does-not-exist/app-update.yml", log as never, () => undefined, () => ({
+      autoUpdater: updater,
+    }));
+    expect(svc.init()).toBe(true);
+    await svc.check();
+    const running = svc.download();
+    await waitFor(() => svc.current.state === "downloading", () => `downloading; state=${svc.current.state}`);
+
+    expect(svc.pause().state).toBe("downloading");
+    resolveDownload?.();
+    await running;
+  });
+
+  it("Squirrel.Mac 签名校验失败标记为 code=signature 且不带 transferred", async () => {
+    const listeners = new Map<string, Listener[]>();
+    const emit = (name: string, ...args: unknown[]): void => {
+      for (const fn of listeners.get(name) ?? []) fn(...args);
+    };
+    const updater: AutoUpdaterLike = {
+      autoDownload: true,
+      autoInstallOnAppQuit: true,
+      logger: null,
+      setFeedURL: () => undefined,
+      on: (name: string, fn: Listener) => {
+        const list = listeners.get(name) ?? [];
+        list.push(fn);
+        listeners.set(name, list);
+      },
+      checkForUpdates: async () => {
+        emit("update-available", { version: "2.1.0", files: [{ url: FILE_NAME, size: SIZE }] });
+      },
+      downloadUpdate: async () => undefined,
+      quitAndInstall: () => undefined,
+    };
+    const log = { info: () => undefined, warn: () => undefined, error: () => undefined };
+    const svc = new UpdaterService(true, "C:/does-not-exist/app-update.yml", log as never, () => undefined, () => ({
+      autoUpdater: updater,
+    }));
+    expect(svc.init()).toBe(true);
+    emit("download-progress", { percent: 100, bytesPerSecond: 1024, transferred: 1024, total: 1024 });
+    emit(
+      "error",
+      new Error("Code signature at URL file:///Users/test/Caches/ShipIt/Laji.app did not pass validation: code failed to satisfy specified code requirement(s)"),
+    );
+    expect(svc.current.state).toBe("error");
+    if (svc.current.state === "error") {
+      expect(svc.current.code).toBe("signature");
+      expect(svc.current.transferred).toBeUndefined();
+    }
   });
 });

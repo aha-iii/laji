@@ -1474,6 +1474,8 @@ export const zhCN = {
   "update.bar.downloading": "下载中 {percent}%",
   "update.bar.ready": "新版本已就绪",
   "update.bar.failed": "下载失败",
+  "update.bar.verifyFailed": "安装校验失败",
+  "update.bar.signatureMismatch": "新版本已下载，但当前版本签名不兼容，无法自动更新，请手动下载安装。",
   "update.bar.failedTransferred": "已下载 {size}",
   "update.bar.paused": "已暂停",
   "update.bar.pause": "暂停",

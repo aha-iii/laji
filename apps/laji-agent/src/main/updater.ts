@@ -34,8 +34,11 @@ import {
 /** Default injected by the build scripts when no feed is configured. */
 const PLACEHOLDER_FEED = "https://updates.example.invalid/";
 
-/** 差量用的上一版安装包；放在 cacheDir 根目录，和 pending 区分开。 */
-const SEED_INSTALLER = "previous-installer.exe";
+/** 差量用的上一版安装包前缀；放在 cacheDir 根目录，和 pending 区分开。 */
+function seedInstallerName(targetFile: string): string {
+  const ext = path.extname(targetFile).toLowerCase() || ".exe";
+  return `previous-installer${ext}`;
+}
 
 async function fileSize(file: string): Promise<number> {
   try {
@@ -177,13 +180,10 @@ export class UpdaterService {
     });
     u.on("update-not-available", () => this.set({ state: "none" }));
     u.on("update-downloaded", (info) => this.set({ state: "downloaded", version: versionOf(info) }));
-    u.on("error", (err) =>
-      this.set({
-        state: "error",
-        detail: err instanceof Error ? err.message : String(err),
-        ...(this.lastTransferred > 0 ? { transferred: this.lastTransferred } : {}),
-      }),
-    );
+    u.on("error", (err) => {
+      const detail = err instanceof Error ? err.message : String(err);
+      this.setError(detail);
+    });
     this.updater = u;
     this.set({ state: "none" });
     return true;
@@ -194,7 +194,7 @@ export class UpdaterService {
     try {
       await this.updater.checkForUpdates();
     } catch (e) {
-      this.set({ state: "error", detail: e instanceof Error ? e.message : String(e) });
+      this.setError(e instanceof Error ? e.message : String(e));
     }
     return this.status;
   }
@@ -292,11 +292,7 @@ export class UpdaterService {
         this.log.info(`download interrupted in state ${this.status.state}`);
         return this.status;
       }
-      this.set({
-        state: "error",
-        detail: e instanceof Error ? e.message : String(e),
-        ...(this.lastTransferred > 0 ? { transferred: this.lastTransferred } : {}),
-      });
+      this.setError(e instanceof Error ? e.message : String(e));
     } finally {
       if (this.controller === controller) this.controller = null;
       // 取消只能在写入者退出后落地：fd 还开着时 Windows 删不掉 .part。
@@ -311,8 +307,13 @@ export class UpdaterService {
   /** 「暂停」：中断字节流，但保留已下的块与状态文件，继续时从断点接着下。 */
   pause(): UpdaterStatus {
     if (this.status.state !== "downloading") return this.status;
+    if (this.controller === null) {
+      // 回退到 electron-updater 自带下载时无法中止请求：不要假装暂停后又被进度事件拉回下载态。
+      this.log.warn("pause requested during non-cancellable fallback download; ignored");
+      return this.status;
+    }
     const { version, percent, transferred, total } = this.status;
-    this.controller?.abort();
+    this.controller.abort();
     this.set({ state: "paused", version, percent, transferred, total });
     this.log.info(`download paused at ${percent}% (${transferred}/${total} bytes)`);
     return this.status;
@@ -411,12 +412,13 @@ export class UpdaterService {
 
   /** 上一版安装包：优先用我们自己保留的那份，否则看 pending 里还有什么。 */
   private async findSeedInstaller(cacheDir: string, pendingDir: string, fileName: string): Promise<string | null> {
-    const preserved = path.join(cacheDir, SEED_INSTALLER);
+    const ext = path.extname(fileName).toLowerCase();
+    const preserved = path.join(cacheDir, seedInstallerName(fileName));
     if ((await fileSize(preserved)) > 0) return preserved;
     try {
       const entries = await fsp.readdir(pendingDir);
       for (const name of entries) {
-        if (!name.toLowerCase().endsWith(".exe") || name === fileName) continue;
+        if (ext === "" || !name.toLowerCase().endsWith(ext) || name === fileName) continue;
         const candidate = path.join(pendingDir, name);
         if ((await fileSize(candidate)) > 0) return candidate;
       }
@@ -464,7 +466,7 @@ export class UpdaterService {
 
   /** 把刚下好的包留一份，下次升级时它就是这个版本（即当时正在运行的版本）。 */
   private async preserveSeedInstaller(cacheDir: string, installer: string): Promise<void> {
-    const dest = path.join(cacheDir, SEED_INSTALLER);
+    const dest = path.join(cacheDir, seedInstallerName(installer));
     if (path.resolve(dest) === path.resolve(installer)) return;
     try {
       // 同一个包重复下载时不必再抄 244MB 一遍。
@@ -484,7 +486,7 @@ export class UpdaterService {
       this.set({ state: "downloading", version: this.pendingVersion, percent: 0, bytesPerSecond: 0, transferred: 0, total: 0 });
       await this.updater.downloadUpdate();
     } catch (e) {
-      this.set({ state: "error", detail: e instanceof Error ? e.message : String(e) });
+      this.setError(e instanceof Error ? e.message : String(e));
     }
     return this.status;
   }
@@ -499,6 +501,16 @@ export class UpdaterService {
       return;
     }
     this.updater.quitAndInstall(false, true);
+  }
+
+  private setError(detail: string): void {
+    const signature = isSignatureValidationError(detail);
+    this.set({
+      state: "error",
+      detail,
+      ...(signature ? { code: "signature" as const } : {}),
+      ...(!signature && this.lastTransferred > 0 ? { transferred: this.lastTransferred } : {}),
+    });
   }
 
   private set(s: UpdaterStatus): void {
@@ -564,14 +576,28 @@ export interface PendingFile {
   fileName: string;
 }
 
+/** 识别 Squirrel.Mac 签名校验失败：包已下完但当前运行包不认可新包签名，重试无意义。 */
+export function isSignatureValidationError(detail: string): boolean {
+  return /code signature at url|failed to satisfy specified code requirement|代码未能满足指定的代码要求/i.test(detail);
+}
+
 /**
  * 从 `update-available` 的 info 里挑出要下的文件。缺 url/sha512/size 任一项就返回
  * null，调用方退回库自带下载：没有 sha512 就管不了续传的完整性。
+ *
+ * Windows 取 `.exe`，macOS 取 `.zip`（与 `MacUpdater` 一致，按 CPU 架构偏好 arm64/非 arm64）。
  */
-function fileOf(info: unknown, feed: string): PendingFile | null {
+export function fileOf(
+  info: unknown,
+  feed: string,
+  platform: NodeJS.Platform = process.platform,
+  arch: string = process.arch,
+): PendingFile | null {
   const files = (info as { files?: unknown } | null)?.files;
   if (!Array.isArray(files)) return null;
   const base = feed.endsWith("/") ? feed : `${feed}/`;
+  const targetExt = platform === "darwin" ? ".zip" : ".exe";
+  const candidates: PendingFile[] = [];
   for (const entry of files) {
     const f = entry as { url?: unknown; sha512?: unknown; size?: unknown } | null;
     const rawUrl = typeof f?.url === "string" ? f.url : null;
@@ -584,12 +610,18 @@ function fileOf(info: unknown, feed: string): PendingFile | null {
     } catch {
       continue;
     }
-    if (!url.pathname.toLowerCase().endsWith(".exe")) continue;
+    if (!url.pathname.toLowerCase().endsWith(targetExt)) continue;
     const fileName = decodeURIComponent(url.pathname.split("/").pop() ?? "");
     if (fileName === "") continue;
-    return { url: url.toString(), sha512, size, fileName };
+    candidates.push({ url: url.toString(), sha512, size, fileName });
   }
-  return null;
+  if (candidates.length === 0) return null;
+  if (platform === "darwin") {
+    const isArm64 = (c: PendingFile) => c.fileName.toLowerCase().includes("arm64") || c.url.toLowerCase().includes("arm64");
+    const preferred = arch === "arm64" ? candidates.find(isArm64) : candidates.find((c) => !isArm64(c));
+    return preferred ?? candidates[0] ?? null;
+  }
+  return candidates[0] ?? null;
 }
 
 function percentOf(transferred: number, total: number): number {
