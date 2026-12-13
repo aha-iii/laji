@@ -1,0 +1,77 @@
+name: release-mac-dmg
+
+# 从已有 Release 的 *-mac.zip 重新封装出 .dmg 并追加回同一个 Release。
+#
+# 只做「打包分发」这一层：zip 里的 Laji.app 已经签名完成，这里用 ditto 解包
+# 保留签名与扩展属性，再用 hdiutil 打成 UDZO 镜像，最后把 dmg 与更新后的
+# SHA256SUMS.txt 一起 clobber 上传。不重新编译、不改签名。
+#
+# 用途：本地机器 hdiutil 被沙箱挡住时，用 runner 补出 dmg。
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "要补 dmg 的 Release 标签"
+        required: true
+        default: "v2.2.3"
+
+permissions:
+  contents: write
+
+jobs:
+  dmg:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      TAG: ${{ inputs.tag }}
+
+    steps:
+      - name: 从 Release 取 zip
+        run: |
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" \
+            --pattern "*-mac.zip" --dir dist
+          ls -l dist
+
+      - name: 解包并保留签名
+        run: |
+          mkdir -p dmgroot
+          ditto -x -k dist/*-mac.zip dmgroot
+          ln -s /Applications dmgroot/Applications
+          ls -l dmgroot
+          APP=$(find dmgroot -maxdepth 1 -name "*.app" | head -1)
+          echo "APP=$APP" >> "$GITHUB_ENV"
+          codesign -dv --verbose=2 "$APP" 2>&1 | sed -n '1,12p'
+          codesign --verify --deep --strict "$APP" && echo "signature OK"
+
+      - name: 打包 dmg
+        run: |
+          VERSION="${TAG#v}"
+          OUT="Laji-${VERSION}-arm64.dmg"
+          hdiutil create -volname "Laji" -srcfolder dmgroot \
+            -ov -format UDZO "$OUT"
+          shasum -a 256 "$OUT" | tee "sha-${OUT}.txt"
+          ls -l "$OUT"
+          echo "OUT=$OUT" >> "$GITHUB_ENV"
+
+      - name: 更新校验清单
+        run: |
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" \
+            --pattern "SHA256SUMS.txt" --dir sums --clobber || true
+          SUM=$(shasum -a 256 "$OUT" | awk '{print $1}')
+          LINE="$SUM  $OUT"
+          if [ -f sums/SHA256SUMS.txt ]; then
+            grep -v " ${OUT}\$" sums/SHA256SUMS.txt > SHA256SUMS.txt || true
+            printf '%s\n' "$LINE" >> SHA256SUMS.txt
+          else
+            printf '%s\n' "$LINE" > SHA256SUMS.txt
+          fi
+          cat SHA256SUMS.txt
+
+      - name: 追加到 Release
+        run: |
+          gh release upload "$TAG" "$OUT" SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" --clobber
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets \
+            --jq '.assets[] | "\(.name) \(.size)"'
