@@ -29,7 +29,7 @@ Laji 2.2.4
 
 | 平台 | 文件 | 大小 | 说明 |
 | --- | --- | --- | --- |
-| macOS (Apple Silicon) | `Laji-2.2.4-arm64.dmg` | PENDING | 拖拽安装，推荐 |
+| macOS (Apple Silicon) | `Laji-2.2.4-arm64.dmg` | 289.8 MB | 拖拽安装，推荐 |
 | macOS (Apple Silicon) | `Laji-2.2.4-arm64-mac.zip` | 261.9 MB | 免安装，解压得 `Laji.app`，也是自动更新包 |
 
 本版仍只发布 macOS（Apple Silicon）。
@@ -38,6 +38,7 @@ Laji 2.2.4
 
 ```text
 39e6da93bd824e1219e77eb4b267ae9e1a5f53622a759fc6f9bfdd697fbd844b  Laji-2.2.4-arm64-mac.zip
+c6a17e66b891ffe9ae339f0239f9d07a80105ce9417b82a13705af19e88cbbcf  Laji-2.2.4-arm64.dmg
 ```
 
 ## 安装
