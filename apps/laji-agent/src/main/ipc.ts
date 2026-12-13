@@ -45,6 +45,7 @@ import {
   mergeRunListEntries,
   missingSessionRootIds,
   resolveWorkspaceSessionPath,
+  sameWorkspace,
   sessionTaskKey,
   toRunListEntry,
 } from "../shared/run-list";
@@ -742,18 +743,27 @@ export class IpcHub {
     const taskTitlesByPath: Record<string, Record<string, string>> = {};
     const pinnedTaskIdsByPath: Record<string, string[]> = {};
     const archivedTaskIdsByPath: Record<string, string[]> = {};
+    const collectTaskMeta = (wsPath: string, sess: ReturnType<typeof this.deps.store.session>) => {
+      if (sess?.taskTitles && Object.keys(sess.taskTitles).length > 0 && !(wsPath in taskTitlesByPath)) {
+        taskTitlesByPath[wsPath] = { ...sess.taskTitles };
+      }
+      if (sess?.pinnedTaskIds && sess.pinnedTaskIds.length > 0 && !(wsPath in pinnedTaskIdsByPath)) {
+        pinnedTaskIdsByPath[wsPath] = [...sess.pinnedTaskIds];
+      }
+      if (sess?.archivedTaskIds && sess.archivedTaskIds.length > 0 && !(wsPath in archivedTaskIdsByPath)) {
+        archivedTaskIdsByPath[wsPath] = [...sess.archivedTaskIds];
+      }
+    };
     for (const w of recent) {
       const sess = this.deps.store.session(w.path);
       toolDefaultsByPath[w.path] = workspaceToolDefaults(sess);
-      if (sess?.taskTitles && Object.keys(sess.taskTitles).length > 0) {
-        taskTitlesByPath[w.path] = { ...sess.taskTitles };
-      }
-      if (sess?.pinnedTaskIds && sess.pinnedTaskIds.length > 0) {
-        pinnedTaskIdsByPath[w.path] = [...sess.pinnedTaskIds];
-      }
-      if (sess?.archivedTaskIds && sess.archivedTaskIds.length > 0) {
-        archivedTaskIdsByPath[w.path] = [...sess.archivedTaskIds];
-      }
+      collectTaskMeta(w.path, sess);
+    }
+    // 侧栏也会渲染不在 recentWorkspaces 里的历史/孤儿工作区（如 daemon 返回的会话）；
+    // 这些工作区的置顶/归档/重命名同样落盘在 store.sessions 里，必须一并下发，否则点了没反应。
+    for (const [wsPath, sess] of Object.entries(this.deps.store.snapshot.sessions)) {
+      if (recent.some((w) => sameWorkspace(w.path, wsPath))) continue;
+      collectTaskMeta(wsPath, sess);
     }
     return {
       current,
@@ -2540,7 +2550,7 @@ export class IpcHub {
             workbenchCount: p.workbenchCount,
             contextLayerCount: p.contextLayerCount,
             expertCount: p.expertCount,
-            introCount: p.introCount ?? 0,
+            introCount: 0,
           })),
         };
       },
