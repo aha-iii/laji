@@ -116,6 +116,13 @@ pub async fn boot_host(opts: BootOptions) -> Result<Booted, BootError> {
     let governance = Arc::new(SwappableGovernance::new(Arc::new(
         build_governance(&config, security_engine)?.with_relax(security_relax.flag()),
     )));
+    // 工作区级收紧：每条 Run 按自己的工作区现取，避免多个工作区共用同一份策略。
+    let workspace_governance = workspace_governance_factory(
+        &config,
+        &security_ledger,
+        audit.as_ref(),
+        security_relax.flag(),
+    );
     // 单条 MCP 配置非法（端口受限、缺 command 等）只跳过该条，不阻止引擎启动。
     let (mcp_servers, mcp_invalid) = config.mcp.partition_valid();
     for (name, err) in &mcp_invalid {
@@ -290,6 +297,7 @@ pub async fn boot_host(opts: BootOptions) -> Result<Booted, BootError> {
         ),
         tools,
         governance,
+        workspace_governance: std::sync::RwLock::new(Some(workspace_governance)),
         capabilities: config.capabilities.clone(),
         bus: EventBus::default(),
         control: RunControlPlane::new(CancelRegistry::default(), ApprovalRegistry::default()),
@@ -459,6 +467,102 @@ pub(crate) fn build_security_engine(
     Ok(engine)
 }
 
+/// 工作区级治理工厂（每个工作区缓存一份）。
+///
+/// 每条 Run 按自己的工作区现取：多个工作区并存时，A 仓库的收紧不该落到 B 的 Run 上。
+/// `ReloadLocalConfig` 会重建整份工厂，让新的全局 `[security]` 立刻成为收紧基线。
+///
+/// 审计旁路在这里重新挂一遍：工作区链是老链路，不重置的话收紧后的 Run 会绕开审计。
+pub(crate) fn workspace_governance_factory(
+    config: &AgentConfigFile,
+    ledger: &Arc<dyn Ledger>,
+    audit: Option<&AuditLog>,
+    relaxed: Arc<std::sync::atomic::AtomicBool>,
+) -> Arc<laji_runtime::WorkspaceGovernanceFactory> {
+    let base = config.clone();
+    let ledger = ledger.clone();
+    let audit = audit.cloned();
+    let cache: Arc<
+        std::sync::Mutex<
+            std::collections::HashMap<
+                std::path::PathBuf,
+                Option<Arc<dyn laji_core::ports::governance::GovernanceEngine>>,
+            >,
+        >,
+    > = Arc::new(std::sync::Mutex::new(std::collections::HashMap::new()));
+    Arc::new(move |workspace: &std::path::Path| {
+        if let Some(hit) = cache
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .get(workspace)
+        {
+            return hit.clone();
+        }
+        let built = build_workspace_governance(
+            workspace,
+            &base,
+            &ledger,
+            audit.as_ref(),
+            &relaxed,
+        );
+        cache
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .insert(workspace.to_path_buf(), built.clone());
+        built
+    })
+}
+
+/// 把 `<workspace>/.laji/config.toml` 叠到全局配置上，产出一条只会更严的治理链。
+fn build_workspace_governance(
+    workspace: &std::path::Path,
+    base: &AgentConfigFile,
+    ledger: &Arc<dyn Ledger>,
+    audit: Option<&AuditLog>,
+    relaxed: &Arc<std::sync::atomic::AtomicBool>,
+) -> Option<Arc<dyn laji_core::ports::governance::GovernanceEngine>> {
+    let workspace_config = match laji_core::workspace_config::load_workspace_config(workspace) {
+        Ok(Some(config)) => config,
+        Ok(None) => return None,
+        Err(error) => {
+            // 写坏的收紧文件不能当成「没配置」静默放过，但也不该因此挡住整条 Run：
+            // 记录后沿用全局链，用户能从日志里看到并修文件。
+            warn!(workspace = %workspace.display(), error = %error, "workspace config ignored");
+            return None;
+        }
+    };
+    let mut config = base.clone();
+    let report = workspace_config.tighten(&mut config);
+    if !report.rejected.is_empty() {
+        warn!(
+            workspace = %workspace.display(),
+            rejected = %report.rejected.join(", "),
+            "workspace config tried to loosen global settings; ignored"
+        );
+    }
+    if report.applied.is_empty() {
+        return None;
+    }
+    let protection = Arc::new(ProtectionRegistry::for_host(
+        data_dir(),
+        &config.security.protected.extra,
+    ));
+    let engine = match build_security_engine(&config, &protection, ledger, audit) {
+        Ok(engine) => Arc::new(engine),
+        Err(error) => {
+            warn!(workspace = %workspace.display(), error = %error, "workspace security engine failed");
+            return None;
+        }
+    };
+    match build_governance(&config, engine) {
+        Ok(governance) => Some(Arc::new(governance.with_relax(relaxed.clone()))),
+        Err(error) => {
+            warn!(workspace = %workspace.display(), error = %error, "workspace governance failed");
+            None
+        }
+    }
+}
+
 /// `[permissions]` + 已挂审计的 `SecurityEngine` → 完整治理链（安全闸门 → preset → 权限链）。
 pub(crate) fn build_governance(
     config: &AgentConfigFile,
@@ -503,5 +607,113 @@ async fn prune_history_past_retention(
         ),
         Ok(Err(error)) => warn!(error = %error, "state.db history prune failed"),
         Err(error) => warn!(error = %error, "state.db history prune task join failed"),
+    }
+}
+
+#[cfg(test)]
+mod workspace_governance_tests {
+    use super::*;
+    use laji_core::ports::governance::GovernanceEngine;
+    use laji_core::ports::policy::{ApprovalMode, PolicyDecision, PolicyRequest, SandboxPolicy};
+    use laji_core::ports::tool::ToolKind;
+    use std::sync::atomic::AtomicBool;
+
+    fn temp_workspace(tag: &str) -> std::path::PathBuf {
+        let base = std::env::temp_dir().join(format!(
+            "laji-ws-config-{}-{tag}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(base.join(".laji")).expect("create workspace");
+        base
+    }
+
+    fn write_config(workspace: &std::path::Path, body: &str) {
+        std::fs::write(workspace.join(".laji/config.toml"), body).expect("write workspace config");
+    }
+
+    fn ledger() -> Arc<dyn Ledger> {
+        Arc::new(MemoryLedger::new())
+    }
+
+    fn write_tool_decision(
+        engine: &Arc<dyn GovernanceEngine>,
+        workspace: &std::path::Path,
+    ) -> PolicyDecision {
+        let request = PolicyRequest {
+            tool_name: "builtin:write_file",
+            kind: ToolKind::Write,
+            arguments_json: r#"{"path":"a.txt","content":"x"}"#,
+            mode: ApprovalMode::Auto,
+            sandbox_policy: SandboxPolicy::Unspecified,
+            run_id: "",
+            workspace_root: workspace.to_str().expect("utf8 workspace"),
+            sandbox_fs_isolated: true,
+        };
+        engine.evaluate_tool(&request, None).decision
+    }
+
+    #[test]
+    fn workspace_deny_list_reaches_a_real_run_chain() {
+        let workspace = temp_workspace("deny");
+        write_config(
+            &workspace,
+            "[permissions]\ndeny = [\"tool:builtin:write_file\"]\n",
+        );
+        let base = AgentConfigFile::default();
+        let relaxed = Arc::new(AtomicBool::new(false));
+
+        let tightened = build_workspace_governance(&workspace, &base, &ledger(), None, &relaxed)
+            .expect("workspace config should produce a tightened chain");
+        match write_tool_decision(&tightened, &workspace) {
+            PolicyDecision::Deny(_) => {}
+            other => panic!("expected deny under workspace deny list, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn workspace_cannot_undo_a_global_deny() {
+        let workspace = temp_workspace("loosen");
+        // 全局已经拒掉写入；工作区文件把 deny 写成空数组属于放宽。
+        write_config(&workspace, "[permissions]\ndeny = []\n");
+        let mut base = AgentConfigFile::default();
+        base.permissions.deny = vec!["tool:builtin:write_file".to_string()];
+        let relaxed = Arc::new(AtomicBool::new(false));
+
+        assert!(
+            build_workspace_governance(&workspace, &base, &ledger(), None, &relaxed).is_none(),
+            "没有任何键生效时必须退回全局链，而不是造一条更松的链"
+        );
+    }
+
+    #[test]
+    fn workspace_without_config_uses_the_global_chain() {
+        let workspace = temp_workspace("empty");
+        let base = AgentConfigFile::default();
+        let relaxed = Arc::new(AtomicBool::new(false));
+        assert!(build_workspace_governance(&workspace, &base, &ledger(), None, &relaxed).is_none());
+    }
+
+    #[test]
+    fn factory_only_tightens_the_workspace_that_declares_it() {
+        let tight = temp_workspace("factory-tight");
+        write_config(
+            &tight,
+            "[permissions]\ndeny = [\"tool:builtin:write_file\"]\n",
+        );
+        let clean = temp_workspace("factory-clean");
+
+        let factory = workspace_governance_factory(
+            &AgentConfigFile::default(),
+            &ledger(),
+            None,
+            Arc::new(AtomicBool::new(false)),
+        );
+        assert!(factory(&tight).is_some(), "声明了收紧的工作区应拿到专用链");
+        assert!(factory(&clean).is_none(), "没声明的工作区不能受影响");
+        // 第二取同一工作区命中缓存，仍是同一条链。
+        let first = factory(&tight).expect("cached chain");
+        let second = factory(&tight).expect("cached chain again");
+        assert!(Arc::ptr_eq(&first, &second), "同一工作区应复用缓存的链");
     }
 }

@@ -65,6 +65,19 @@ pub async fn reload_local_config(
         // 复用同一个标志：换芯不该把用户刚点开的「临时放开」关掉。
         .with_relax(state.security_relax.flag());
     state.executor.governance.swap(Arc::new(next_governance));
+    // 工作区级收紧以全局 `[security]` 为基线，所以全局改完必须把工厂一起重建；
+    // 否则带 `.laji/config.toml` 的 Run 会继续叠在旧基线上。
+    *state
+        .executor
+        .workspace_governance
+        .write()
+        .unwrap_or_else(|poisoned| poisoned.into_inner()) =
+        Some(crate::boot::workspace_governance_factory(
+            &config,
+            &state.security_ledger,
+            state.audit.as_ref(),
+            state.security_relax.flag(),
+        ));
 
     let profiles_before = state.executor.router.read().await.list_profiles().len();
     let merged = sync_plan_fetch::merged_model_section(&config.model).await;

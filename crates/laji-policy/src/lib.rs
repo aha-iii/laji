@@ -412,6 +412,27 @@ mod tests {
     }
 
     #[test]
+    fn read_only_sandbox_denies_execute_and_write() {
+        let e = BuiltinPolicyEngine::default();
+        for kind in [ToolKind::Execute, ToolKind::Write] {
+            let args = shell("touch ./x");
+            let mut r = req("builtin:run_terminal", kind, &args, ApprovalMode::Auto);
+            r.sandbox_policy = SandboxPolicy::ReadOnly;
+            assert_eq!(
+                e.evaluate(&r),
+                PolicyDecision::Deny(
+                    "sandbox is read-only; write/execute tools are disabled".into()
+                ),
+                "{kind:?} 在只读档必须被拒"
+            );
+        }
+        // 同一档位下只读工具照旧放行。
+        let mut ro = req("builtin:read_file", ToolKind::ReadOnly, "{}", ApprovalMode::Auto);
+        ro.sandbox_policy = SandboxPolicy::ReadOnly;
+        assert_eq!(e.evaluate(&ro), PolicyDecision::Allow);
+    }
+
+    #[test]
     fn read_only_tools_always_allowed_in_ask_mode() {
         let e = BuiltinPolicyEngine::default();
         assert_eq!(

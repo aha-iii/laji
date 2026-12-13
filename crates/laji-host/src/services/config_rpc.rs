@@ -20,7 +20,7 @@ use laji_protocol::v1::ConfigEntry;
 struct KeySpec {
     /// 点分键，与 `config.toml` 的表 / 字段一致。
     key: &'static str,
-    /// `u32` | `bool`。
+    /// `u32` | `bool` | `path_list`。
     kind: &'static str,
     /// 稳定单位码（文案由客户端 i18n 决定）；空 = 无单位。
     unit: &'static str,
@@ -31,14 +31,30 @@ struct KeySpec {
 }
 
 /// 白名单 = 设置页允许看到 / 改动的键。
-const WHITELIST: &[KeySpec] = &[KeySpec {
-    key: "runtime.approval_timeout_secs",
-    kind: "u32",
-    unit: "sec",
-    min: Some(0),
-    max: Some(APPROVAL_TIMEOUT_MAX_SECS as u64),
-    readonly: false,
-}];
+const WHITELIST: &[KeySpec] = &[
+    KeySpec {
+        key: "runtime.approval_timeout_secs",
+        kind: "u32",
+        unit: "sec",
+        min: Some(0),
+        max: Some(APPROVAL_TIMEOUT_MAX_SECS as u64),
+        readonly: false,
+    },
+    KeySpec {
+        key: "runtime.sandbox_extra_writable",
+        kind: "path_list",
+        unit: "",
+        min: None,
+        max: None,
+        readonly: false,
+    },
+];
+
+/// `path_list` 值的行分隔符：界面一行一个路径。
+///
+/// 不用逗号：路径可以含逗号（`/Users/a, b/out`），分隔符一旦歧义就会把
+/// 用户写的一条路径拆成两条。换行不会出现在合法路径里。
+const PATH_LIST_SEP: char = '\n';
 
 /// 当前生效值 → 协议条目（顺序与白名单一致，客户端不必再排）。
 pub fn entries(cfg: &AgentConfigFile) -> Vec<ConfigEntry> {
@@ -68,6 +84,10 @@ fn entry(cfg: &AgentConfigFile, spec: &KeySpec) -> ConfigEntry {
 fn read_value(cfg: &AgentConfigFile, key: &str) -> String {
     match key {
         "runtime.approval_timeout_secs" => cfg.runtime.approval_timeout_secs.to_string(),
+        "runtime.sandbox_extra_writable" => {
+            let sep = PATH_LIST_SEP.to_string();
+            cfg.runtime.sandbox_extra_writable.join(&sep)
+        }
         _ => String::new(),
     }
 }
@@ -90,6 +110,7 @@ pub fn apply(text: &str, values: &BTreeMap<String, String>) -> Result<String, St
         let value = raw.trim();
         match spec.kind {
             "u32" => set_u32(&mut doc, key, spec, value)?,
+            "path_list" => set_path_list(&mut doc, key, value)?,
             other => return Err(format!("`{key}` 的类型 {other} 暂不支持写入")),
         }
     }
@@ -126,6 +147,44 @@ fn set_u32(
         .and_then(toml_edit::Item::as_table_mut)
         .ok_or_else(|| format!("`[{table}]` 在 config.toml 里不是表"))?;
     t[field] = toml_edit::value(n as i64);
+    Ok(())
+}
+
+/// `path_list`：一行一个路径，写成 TOML 字符串数组。
+///
+/// 只接受绝对路径或以 `~/` 开头的路径 —— 与 `RuntimeSection::sandbox_extra_writable_paths`
+/// 的解析口径一致。相对路径在这里就拒掉：它最终会被 `filter_map` 静默丢弃，
+/// 而用户会以为已放行（“写进去没生效”比“写的时候报错”难查得多）。
+fn set_path_list(
+    doc: &mut toml_edit::DocumentMut,
+    key: &str,
+    raw: &str,
+) -> Result<(), String> {
+    let mut arr = toml_edit::Array::new();
+    for line in raw.lines() {
+        let s = line.trim();
+        if s.is_empty() {
+            continue;
+        }
+        let looks_abs = s == "~" || s.starts_with("~/") || std::path::Path::new(s).is_absolute();
+        if !looks_abs {
+            return Err(format!(
+                "`{key}` 的 `{s}` 不是绝对路径（需 `/...`、`C:\\...` 或 `~/...`）"
+            ));
+        }
+        arr.push(s);
+    }
+    let (table, field) = key
+        .rsplit_once('.')
+        .ok_or_else(|| format!("键 `{key}` 缺少表名前缀，如 `runtime.xxx`"))?;
+    if doc.get(table).is_none() {
+        doc.insert(table, toml_edit::Item::Table(toml_edit::Table::new()));
+    }
+    let t = doc
+        .get_mut(table)
+        .and_then(toml_edit::Item::as_table_mut)
+        .ok_or_else(|| format!("`[{table}]` 在 config.toml 里不是表"))?;
+    t[field] = toml_edit::value(arr);
     Ok(())
 }
 
@@ -208,6 +267,49 @@ mod tests {
         assert_eq!(entry.max, "300");
         // 没动的键保持原值（不是整表重写）。
         assert_eq!(cfg.runtime.tool_timeout_secs, 120);
+    }
+
+    #[test]
+    fn path_list_writes_array_and_reloads() {
+        let text = apply(
+            SAMPLE,
+            &values(&[(
+                "runtime.sandbox_extra_writable",
+                "/opt/x\n~/out\t\n\n",
+            )]),
+        )
+        .unwrap();
+        // 空白行与首尾空白被清掉，其余按输入顺序保留。
+        assert!(text.contains("sandbox_extra_writable = [\"/opt/x\", \"~/out\"]"), "{text}");
+        let cfg: AgentConfigFile = toml::from_str(&text).unwrap();
+        assert_eq!(cfg.runtime.sandbox_extra_writable, vec!["/opt/x", "~/out"]);
+        // 回读回到界面时是一行一个路径（与写入口径对称）。
+        let entry = entry_for(&cfg, "runtime.sandbox_extra_writable").unwrap();
+        assert_eq!(entry.value, "/opt/x\n~/out");
+        assert_eq!(entry.kind, "path_list");
+        // 别的键不受影响。
+        assert_eq!(cfg.runtime.tool_timeout_secs, 120);
+    }
+
+    #[test]
+    fn path_list_rejects_relative_path() {
+        let err = apply(
+            SAMPLE,
+            &values(&[("runtime.sandbox_extra_writable", "./rel")]),
+        )
+        .unwrap_err();
+        assert!(err.contains("不是绝对路径"), "{err}");
+    }
+
+    #[test]
+    fn path_list_empty_value_clears_the_list() {
+        let text = apply(
+            SAMPLE,
+            &values(&[("runtime.sandbox_extra_writable", "")]),
+        )
+        .unwrap();
+        let cfg: AgentConfigFile = toml::from_str(&text).unwrap();
+        assert!(cfg.runtime.sandbox_extra_writable.is_empty());
     }
 
     #[test]
