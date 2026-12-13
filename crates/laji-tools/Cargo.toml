@@ -32,11 +32,14 @@ flate2 = "1"
 # processes it started (Windows has no process groups). Same major version as the
 # dependency in laji-core so one crate is linked.
 [target.'cfg(windows)'.dependencies]
-# Win32_Security is required by CreateJobObjectW's SECURITY_ATTRIBUTES parameter.
+# Win32_Security is required by CreateJobObjectW's SECURITY_ATTRIBUTES parameter;
+# Threading/Pipes back the Low Integrity shell (`sandbox/windows_confined.rs`).
 windows-sys = { version = "0.52", features = [
     "Win32_Foundation",
     "Win32_Security",
     "Win32_System_JobObjects",
+    "Win32_System_Pipes",
+    "Win32_System_Threading",
 ] }
 
 [dev-dependencies]

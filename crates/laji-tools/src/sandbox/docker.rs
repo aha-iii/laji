@@ -33,9 +33,15 @@ impl SandboxAdapter for DockerAdapter {
         SandboxCapability::of(IsolationKind::DockerExec)
     }
 
-    fn decide(&self, _workspace: &Path, docker_container: Option<&str>) -> SandboxDecision {
+    fn decide(
+        &self,
+        _workspace: &Path,
+        docker_container: Option<&str>,
+        extra_writable: &[std::path::PathBuf],
+    ) -> SandboxDecision {
         SandboxDecision {
             docker_container: docker_container.map(str::to_string),
+            extra_writable: extra_writable.to_vec(),
             capability: self.capability(),
             ..Default::default()
         }

@@ -5,7 +5,8 @@ use std::path::{Component, Path, PathBuf};
 
 use async_trait::async_trait;
 use laji_core::{
-    resolve_in_workspace, AgentResult, ArchiveFormat, ArchiveToolsSection, MediaKind, Tool,
+    resolve_in_workspace, resolve_write_path, AgentResult, ArchiveFormat, ArchiveToolsSection,
+    MediaKind, Tool,
     ToolDefinition, ToolInvocationResult, ToolKind,
 };
 use laji_media::classify_path;
@@ -83,7 +84,7 @@ impl Tool for ExtractArchiveTool {
         let dest_rel = args
             .dest
             .unwrap_or_else(|| default_dest_dir(&self.cfg, &args.path));
-        let dest_abs = resolve_in_workspace(workspace, &dest_rel)?;
+        let dest_abs = resolve_write_path(workspace, &dest_rel)?;
         if dest_abs.exists() {
             std::fs::remove_dir_all(&dest_abs)
                 .map_err(|e| laji_core::AgentError::Tool(format!("clear dest {dest_rel}: {e}")))?;

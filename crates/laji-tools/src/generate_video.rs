@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
 use laji_core::{
-    resolve_in_workspace, AgentResult, Tool, ToolDefinition, ToolInvocationResult, ToolKind,
+    resolve_write_path, AgentResult, Tool, ToolDefinition, ToolInvocationResult, ToolKind,
     VideoToolsSection,
 };
 use reqwest::Client;
@@ -254,7 +254,7 @@ impl Tool for GenerateVideoTool {
         } else {
             format!("{rel}.mp4")
         };
-        let out_path = resolve_in_workspace(workspace, &rel)?;
+        let out_path = resolve_write_path(workspace, &rel)?;
         if let Some(parent) = out_path.parent() {
             std::fs::create_dir_all(parent)
                 .map_err(|e| laji_core::AgentError::Tool(format!("create output dir: {e}")))?;

@@ -34,9 +34,10 @@ impl SandboxPort for DefaultSandboxPort {
         configured: &str,
         workspace: &Path,
         docker_container: Option<&str>,
+        extra_writable: &[std::path::PathBuf],
     ) -> SandboxDecision {
         self.registry
-            .decide(configured, workspace, docker_container)
+            .decide(configured, workspace, docker_container, extra_writable)
     }
 }
 

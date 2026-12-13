@@ -215,6 +215,10 @@ impl Tool for RunTerminalTool {
             .unwrap_or(false);
         let sandbox_docker = run_ctx.as_ref().and_then(|c| c.sandbox_docker.clone());
         let sandbox_seatbelt = run_ctx.as_ref().and_then(|c| c.sandbox_seatbelt.clone());
+        let sandbox_extra_writable: Vec<std::path::PathBuf> = run_ctx
+            .as_ref()
+            .map(|c| c.sandbox_extra_writable.clone())
+            .unwrap_or_default();
         #[cfg(not(windows))]
         if sandbox_bwrap && !bwrap_available() {
             return Ok(err_output(
@@ -235,6 +239,7 @@ impl Tool for RunTerminalTool {
             sandbox_net_isolated,
             sandbox_docker.as_deref(),
             sandbox_seatbelt.as_deref(),
+            &sandbox_extra_writable,
         );
         cmd.current_dir(&cwd)
             .stdin(Stdio::null())
@@ -248,8 +253,39 @@ impl Tool for RunTerminalTool {
             .env("TERM", "dumb")
             .env("NO_COLOR", "1");
 
+        // Windows 的 Low Integrity 沙箱：令牌必须在**进程创建时**生效，`tokio::process::Command`
+        // 拿不到自定义令牌，所以这条路径直接走 CreateProcessAsUserW。
+        #[cfg(windows)]
+        let confine = run_ctx
+            .as_ref()
+            .map(|c| c.sandbox_windows_confine)
+            .unwrap_or(false);
+        #[cfg(windows)]
+        let mut child = if confine {
+            let (program, args_line) = confined_program_args(&args.command, self.windows_shell);
+            match crate::sandbox::windows_confined::spawn(
+                &program,
+                &args_line,
+                &cwd,
+                &[
+                    ("NERVE_AGENT", "1"),
+                    ("CI", "1"),
+                    ("TERM", "dumb"),
+                    ("NO_COLOR", "1"),
+                ],
+            ) {
+                Ok(c) => ShellChild::Confined(c),
+                Err(e) => return Ok(err_output(format!("failed to start sandboxed shell: {e}"))),
+            }
+        } else {
+            match cmd.spawn() {
+                Ok(c) => ShellChild::Plain(c),
+                Err(e) => return Ok(err_output(format!("failed to start shell: {e}"))),
+            }
+        };
+        #[cfg(not(windows))]
         let mut child = match cmd.spawn() {
-            Ok(c) => c,
+            Ok(c) => ShellChild::Plain(c),
             Err(e) => return Ok(err_output(format!("failed to start shell: {e}"))),
         };
         // Windows：把 shell 收进 Job Object，超时路径（本作用域结束时 job 句柄关闭）
@@ -261,9 +297,9 @@ impl Tool for RunTerminalTool {
             .unwrap_or(false);
         #[cfg(windows)]
         let _job = if sandbox_job {
-            job::attach_sandbox(&child)
+            job::attach_sandbox(child.raw_handle())
         } else {
-            job::attach(&child)
+            job::attach(child.raw_handle())
         };
 
         let stdout_buf = Arc::new(Mutex::new(String::new()));
@@ -279,8 +315,8 @@ impl Tool for RunTerminalTool {
         // 不会被 spawn 出的子任务继承，在 pipe task 内读只会拿到 None。
         let sink = ToolOutputSink::capture();
 
-        let stdout = child.stdout.take();
-        let stderr = child.stderr.take();
+        let stdout = child.take_stdout();
+        let stderr = child.take_stderr();
         let activity_stdout = last_activity.clone();
         let mut stdout_task = stdout.map(|out| {
             tokio::spawn(stream_pipe(
@@ -450,6 +486,7 @@ impl Tool for RunTerminalTool {
     }
 }
 
+/// `invoke` 三路等待的结果。`Exited` 内层是 `child.wait()` 的 IO 结果。
 /// `invoke` 三路等待的结果。`Exited` 内层是 `child.wait()` 的 IO 结果。
 enum WaitOutcome {
     Exited(std::io::Result<std::process::ExitStatus>),
@@ -682,12 +719,18 @@ fn shell_command(
     sandbox_net_isolated: bool,
     sandbox_docker: Option<&str>,
     sandbox_seatbelt: Option<&str>,
+    sandbox_extra_writable: &[std::path::PathBuf],
 ) -> Command {
     if let Some(container) = sandbox_docker {
         return docker_exec_command(container, command);
     }
     if sandbox_bwrap {
-        return bwrap_shell_command(command, workspace, sandbox_net_isolated);
+        return bwrap_shell_command(
+            command,
+            workspace,
+            sandbox_net_isolated,
+            sandbox_extra_writable,
+        );
     }
     if let Some(profile) = sandbox_seatbelt {
         return seatbelt_shell_command(profile, command);
@@ -730,7 +773,12 @@ pub(crate) fn bwrap_available() -> bool {
 }
 
 #[cfg(not(windows))]
-fn bwrap_shell_command(command: &str, workspace: &Path, unshare_net: bool) -> Command {
+fn bwrap_shell_command(
+    command: &str,
+    workspace: &Path,
+    unshare_net: bool,
+    extra_writable: &[std::path::PathBuf],
+) -> Command {
     let bwrap = std::process::Command::new("sh")
         .arg("-lc")
         .arg("command -v bwrap")
@@ -760,8 +808,17 @@ fn bwrap_shell_command(command: &str, workspace: &Path, unshare_net: bool) -> Co
         .arg("/tmp")
         .arg("--bind")
         .arg(workspace.as_os_str())
-        .arg(ws.as_ref())
-        .arg("--dev")
+        .arg(ws.as_ref());
+    // 额外可写目录：先按只读根绑定过，这里用 --bind 覆盖同一路径，
+    // 与 Seatbelt 的 `(subpath ...)` 放开保持同一份清单。
+    for dir in extra_writable {
+        if !dir.is_absolute() {
+            continue;
+        }
+        let p = dir.to_string_lossy();
+        cmd.arg("--bind").arg(dir.as_os_str()).arg(p.as_ref());
+    }
+    cmd.arg("--dev")
         .arg("/dev")
         .arg("--proc")
         .arg("/proc")
@@ -794,6 +851,7 @@ fn shell_command(
     _sandbox_net_isolated: bool,
     _sandbox_docker: Option<&str>,
     _sandbox_seatbelt: Option<&str>,
+    _sandbox_extra_writable: &[std::path::PathBuf],
 ) -> Command {
     let mut cmd = match shell {
         WindowsShell::PowerShell => {
@@ -894,17 +952,17 @@ mod job {
     /// 返回 `None` 表示未能建立级联（拿不到进程句柄或 Win32 调用失败，例如宿主已在
     /// 不允许嵌套 job 的 job 内）。级联是加固项：失败时退化为只终止 shell 本身
     /// （`kill_on_drop`），不让工具调用因此失败。
-    pub fn attach(child: &Child) -> Option<Job> {
-        attach_with_limits(child, false)
+    pub fn attach(raw: Option<std::os::windows::io::RawHandle>) -> Option<Job> {
+        attach_with_limits(raw, false)
     }
 
     /// 子 agent `sandbox=windows_job`：级联终止 + 进程数 / 内存上限。
-    pub fn attach_sandbox(child: &Child) -> Option<Job> {
-        attach_with_limits(child, true)
+    pub fn attach_sandbox(raw: Option<std::os::windows::io::RawHandle>) -> Option<Job> {
+        attach_with_limits(raw, true)
     }
 
-    fn attach_with_limits(child: &Child, restricted: bool) -> Option<Job> {
-        let process = child.raw_handle()? as HANDLE;
+    fn attach_with_limits(raw: Option<std::os::windows::io::RawHandle>, restricted: bool) -> Option<Job> {
+        let process = raw? as HANDLE;
         // SAFETY: `process` 来自存活的 Child；info 为本地栈上完整初始化的结构体，
         // 长度按 size_of 传入；每个返回值都在使用前检查。
         unsafe {
@@ -935,6 +993,100 @@ mod job {
             }
             Some(job)
         }
+    }
+}
+
+/// `run_terminal` 起的子进程：普通 spawn，或 Windows 的 Low Integrity 受限子进程。
+///
+/// 两条路径只在 Windows 上并存（Unix 无 `Confined`）。统一成四个方法后，
+/// 下游的流式读取、超时、中断、转后台逻辑完全不必分叉。
+enum ShellChild {
+    Plain(tokio::process::Child),
+    #[cfg(windows)]
+    Confined(crate::sandbox::windows_confined::ConfinedChild),
+}
+
+impl ShellChild {
+    fn take_stdout(&mut self) -> Option<Box<dyn tokio::io::AsyncRead + Unpin + Send>> {
+        match self {
+            Self::Plain(child) => child.stdout.take().map(boxed_read),
+            #[cfg(windows)]
+            Self::Confined(child) => child
+                .stdout
+                .take()
+                .map(|f| boxed_read(tokio::fs::File::from_std(f))),
+        }
+    }
+
+    fn take_stderr(&mut self) -> Option<Box<dyn tokio::io::AsyncRead + Unpin + Send>> {
+        match self {
+            Self::Plain(child) => child.stderr.take().map(boxed_read),
+            #[cfg(windows)]
+            Self::Confined(child) => child
+                .stderr
+                .take()
+                .map(|f| boxed_read(tokio::fs::File::from_std(f))),
+        }
+    }
+
+    async fn wait(&mut self) -> std::io::Result<std::process::ExitStatus> {
+        match self {
+            Self::Plain(child) => child.wait().await,
+            #[cfg(windows)]
+            Self::Confined(child) => child.wait().await,
+        }
+    }
+
+    async fn kill(&mut self) -> std::io::Result<()> {
+        match self {
+            Self::Plain(child) => child.kill().await,
+            #[cfg(windows)]
+            Self::Confined(child) => child.kill().await,
+        }
+    }
+
+    #[cfg(windows)]
+    fn raw_handle(&self) -> Option<std::os::windows::io::RawHandle> {
+        match self {
+            Self::Plain(child) => child.raw_handle(),
+            Self::Confined(child) => Some(child.raw_handle()),
+        }
+    }
+}
+
+fn boxed_read<R>(reader: R) -> Box<dyn tokio::io::AsyncRead + Unpin + Send>
+where
+    R: tokio::io::AsyncRead + Unpin + Send + 'static,
+{
+    Box::new(reader)
+}
+
+/// 受限路径的命令行：`CreateProcessAsUserW` 只吃一段字符串，没有 argv 数组。
+///
+/// PowerShell 走 `-EncodedCommand`（脚本按 UTF-16LE + base64 传入）：命令行引号规则
+/// 不参与解析，脚本里有多少引号都不需转义。cmd 保持与 `raw_arg` 一致的 `/D /S /C "…"`。
+#[cfg(windows)]
+fn confined_program_args(command: &str, shell: WindowsShell) -> (std::path::PathBuf, String) {
+    use base64::Engine as _;
+    match shell {
+        WindowsShell::PowerShell => {
+            let script = powershell_script(command);
+            let mut utf16 = Vec::with_capacity(script.len() * 2);
+            for unit in script.encode_utf16() {
+                utf16.extend_from_slice(&unit.to_le_bytes());
+            }
+            let encoded = base64::engine::general_purpose::STANDARD.encode(&utf16);
+            (
+                system_executable(r"System32\WindowsPowerShell\v1.0\powershell.exe"),
+                format!(
+                    "-NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand {encoded}"
+                ),
+            )
+        }
+        WindowsShell::Cmd => (
+            system_executable(r"System32\cmd.exe"),
+            format!("/D /S /C \"{command}\""),
+        ),
     }
 }
 
@@ -1339,6 +1491,66 @@ mod tests {
         assert!(out.output.contains("sandbox-ok"), "{}", out.output);
     }
 
+    /// 场景：默认档（Seatbelt）下，工作区内写入正常落地。
+    /// 嵌套沙箱里 `sandbox-exec` 本身跑不起来（exit 71），此时跳过——不是行为失败。
+    #[cfg(target_os = "macos")]
+    #[tokio::test]
+    async fn seatbelt_sandbox_allows_workspace_write() {
+        use crate::sandbox::SandboxAdapter;
+        if !crate::sandbox::macos_seatbelt::MacosSeatbeltAdapter.available(None) {
+            eprintln!("skip: sandbox-exec unusable (nested sandbox?)");
+            return;
+        }
+        let (_tmp, ws) = workspace();
+        let profile = crate::sandbox::macos_seatbelt::profile(&ws, &[]);
+        let tool = RunTerminalTool::default();
+        let ctx = laji_core::RunContext::new("r".into(), "cp".into(), Arc::new(NoStore))
+            .with_sandbox_seatbelt(Some(profile));
+        let ws_for_run = ws.clone();
+        let out = laji_core::CURRENT_RUN
+            .scope(ctx, async move {
+                tool.invoke(r#"{"command":"touch ./inside.txt"}"#, &ws_for_run)
+                    .await
+            })
+            .await
+            .unwrap();
+        assert!(out.ok, "{}", out.output);
+        assert!(ws.join("inside.txt").exists(), "工作区内写入应落地");
+    }
+
+    /// 场景：默认档下往家目录写，被 Seatbelt 以 `Operation not permitted` 拒掉。
+    #[cfg(target_os = "macos")]
+    #[tokio::test]
+    async fn seatbelt_sandbox_denies_write_outside_workspace() {
+        use crate::sandbox::SandboxAdapter;
+        if !crate::sandbox::macos_seatbelt::MacosSeatbeltAdapter.available(None) {
+            eprintln!("skip: sandbox-exec unusable (nested sandbox?)");
+            return;
+        }
+        let (_tmp, ws) = workspace();
+        let profile = crate::sandbox::macos_seatbelt::profile(&ws, &[]);
+        let tool = RunTerminalTool::default();
+        let ctx = laji_core::RunContext::new("r".into(), "cp".into(), Arc::new(NoStore))
+            .with_sandbox_seatbelt(Some(profile));
+        let ws_for_run = ws.clone();
+        let out = laji_core::CURRENT_RUN
+            .scope(ctx, async move {
+                tool.invoke(
+                    r#"{"command":"echo x > ~/laji-sandbox-probe.txt"}"#,
+                    &ws_for_run,
+                )
+                .await
+            })
+            .await
+            .unwrap();
+        assert!(!out.ok, "越界写必须失败，实际：{}", out.output);
+        assert!(
+            out.output.contains("not permitted") || out.output.contains("Permission denied"),
+            "应看到内核拒绝，实际：{}",
+            out.output
+        );
+    }
+
     #[cfg(not(windows))]
     #[test]
     fn seatbelt_shell_command_invokes_sandbox_exec_with_profile() {
@@ -1351,6 +1563,7 @@ mod tests {
             false,
             None,
             Some(profile),
+            &[],
         );
         let std_cmd = cmd.as_std();
         assert_eq!(std_cmd.get_program(), "/usr/bin/sandbox-exec");

@@ -48,9 +48,15 @@ impl SandboxAdapter for LinuxBwrapAdapter {
         SandboxCapability::of(IsolationKind::LinuxBwrap)
     }
 
-    fn decide(&self, _workspace: &Path, _docker_container: Option<&str>) -> SandboxDecision {
+    fn decide(
+        &self,
+        _workspace: &Path,
+        _docker_container: Option<&str>,
+        extra_writable: &[std::path::PathBuf],
+    ) -> SandboxDecision {
         SandboxDecision {
             bwrap: true,
+            extra_writable: extra_writable.to_vec(),
             capability: self.capability(),
             ..Default::default()
         }

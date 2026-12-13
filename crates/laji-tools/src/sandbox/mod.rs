@@ -14,6 +14,7 @@ pub mod docker;
 pub mod linux_bwrap;
 pub mod macos_seatbelt;
 pub mod none;
+pub mod windows_confined;
 pub mod windows_job;
 
 use std::path::Path;
@@ -35,7 +36,15 @@ pub trait SandboxAdapter: Send + Sync {
     fn capability(&self) -> SandboxCapability;
 
     /// 本方案生效时的完整决策（含能力声明）。
-    fn decide(&self, workspace: &Path, docker_container: Option<&str>) -> SandboxDecision;
+    ///
+    /// `extra_writable` 是用户声明的额外可写目录（`[runtime].sandbox_extra_writable`）；
+    /// 不支持逐目录放行的方案可以忽略，但必须把原值回传，便于上游统一记账。
+    fn decide(
+        &self,
+        workspace: &Path,
+        docker_container: Option<&str>,
+        extra_writable: &[std::path::PathBuf],
+    ) -> SandboxDecision;
 }
 
 /// 有序 adapter 集合。
@@ -77,6 +86,7 @@ impl SandboxRegistry {
         configured: &str,
         workspace: &Path,
         docker_container: Option<&str>,
+        extra_writable: &[std::path::PathBuf],
     ) -> SandboxDecision {
         let mode = SandboxMode::from_config(configured);
         let adapter = self
@@ -89,6 +99,49 @@ impl SandboxRegistry {
                 ..Default::default()
             };
         };
-        adapter.decide(workspace, docker_container)
+        adapter.decide(workspace, docker_container, extra_writable)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use laji_core::IsolationKind;
+    use std::path::Path;
+
+    /// 配置了本机用不上的档位 → 降级为 policy_only，且**必须**如实声明无文件系统边界。
+    #[test]
+    fn unavailable_mode_degrades_to_policy_only() {
+        let registry = SandboxRegistry::with_builtins();
+        let ws = Path::new("/tmp/ws");
+
+        // 未知配置值：没有适配器能认领 → 降级，不假装有隔离。
+        let d = registry.decide("not_a_mode", ws, None, &[]);
+        assert_eq!(d.isolation(), IsolationKind::PolicyOnly);
+        assert!(!d.capability.fs_write_scoped);
+
+        // `docker_exec` 但没有容器句柄：同样降级，不能退回宿主却又声明有边界。
+        let d = registry.decide("docker_exec", ws, None, &[]);
+        assert_eq!(d.isolation(), IsolationKind::PolicyOnly);
+        assert!(!d.capability.fs_write_scoped);
+        assert!(d.docker_container.is_none());
+    }
+
+    /// 场景：未装 bwrap 的主机（如 mac）上配 `linux_bwrap` → 无声降级，无文件系统边界。
+    #[test]
+    fn linux_bwrap_without_binary_degrades_to_policy_only() {
+        if linux_bwrap::LinuxBwrapAdapter.available(None) {
+            eprintln!("skip: bwrap installed on this host");
+            return;
+        }
+        let d = SandboxRegistry::with_builtins().decide(
+            "linux_bwrap",
+            Path::new("/tmp/ws"),
+            None,
+            &[],
+        );
+        assert_eq!(d.isolation(), IsolationKind::PolicyOnly);
+        assert!(!d.capability.fs_write_scoped, "降级后不得声明有边界");
+        assert!(!d.bwrap);
     }
 }

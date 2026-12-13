@@ -1,17 +1,19 @@
-//! Windows Job Object adapter。
+//! Windows Job Object adapter，附带可选的 Low Integrity 文件系统沙箱。
 //!
-//! **明确声明：它不约束文件系统。** Job Object 只做进程树生命周期（超时级联终止
-//! 子进程），路径边界仍然只能由策略 + 审批承担。
+//! 两种形态共用 `sandbox=windows_job` 这个配置值，但**能力声明必须跟着实际落地情况走**：
 //!
-//! 因此本 adapter 的 capability 恒为「无文件系统边界」，策略层据此保持 fail-closed。
-//! 真正的 Windows 文件系统隔离需要 Restricted Token + ACL（受限令牌 + 只对工作区
-//! 目录授写 ACE），尚未实现——在实现之前，名字与能力声明必须保持分离，不能让
-//! `windows_job` 这个配置值暗示「已沙箱」。
+//! - Job Object 只做进程树生命周期（超时级联终止子进程），不约束文件系统；
+//! - 工作区树成功降为 Low 完整性后，shell 用 Low Integrity 令牌运行，越界写被
+//!   强制完整性策略拒绝，此时才声明 [`IsolationKind::WindowsLowIntegrity`]。
+//!
+//! 标记失败（`icacls` 不可用 / 权限不足）就退回「无文件系统边界」，让策略层继续
+//! fail-closed——绝不能让 `windows_job` 这个配置值暗示「已沙箱」。
 
 use std::path::Path;
 
 use laji_core::{IsolationKind, SandboxCapability, SandboxDecision, SandboxMode};
 
+use super::windows_confined;
 use super::SandboxAdapter;
 
 pub struct WindowsJobAdapter;
@@ -29,16 +31,33 @@ impl SandboxAdapter for WindowsJobAdapter {
         cfg!(windows)
     }
 
-    /// `IsolationKind::WindowsJob::enforces_fs_write_scope()` 为 `false`，
-    /// 能力推导因此自动落在「无文件系统边界」——这正是我们要它表达的意思。
+    /// Job Object 恒定可用；文件系统边界取决于 `icacls` 是否就位。
     fn capability(&self) -> SandboxCapability {
-        SandboxCapability::of(IsolationKind::WindowsJob)
+        if windows_confined::available() {
+            SandboxCapability::of(IsolationKind::WindowsLowIntegrity)
+        } else {
+            SandboxCapability::of(IsolationKind::WindowsJob)
+        }
     }
 
-    fn decide(&self, _workspace: &Path, _docker_container: Option<&str>) -> SandboxDecision {
+    /// 标记动作属于决策的一部分：`icacls` 递归改完整性级别是本次 Run 的前置条件，
+    /// 结果直接决定本次声明哪一档能力。
+    fn decide(
+        &self,
+        workspace: &Path,
+        _docker_container: Option<&str>,
+        extra_writable: &[std::path::PathBuf],
+    ) -> SandboxDecision {
+        let confined = windows_confined::mark(workspace, extra_writable);
         SandboxDecision {
             windows_job: true,
-            capability: self.capability(),
+            windows_confined: confined,
+            extra_writable: extra_writable.to_vec(),
+            capability: if confined {
+                SandboxCapability::of(IsolationKind::WindowsLowIntegrity)
+            } else {
+                SandboxCapability::of(IsolationKind::WindowsJob)
+            },
             ..Default::default()
         }
     }

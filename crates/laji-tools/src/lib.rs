@@ -83,7 +83,7 @@ mod ide_bridge;
 mod read_lints;
 mod rename_file;
 mod run_terminal;
-mod sandbox;
+pub mod sandbox;
 mod sandbox_port;
 mod shell_guard;
 mod stream_output;

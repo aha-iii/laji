@@ -4,7 +4,7 @@ use std::path::Path;
 
 use async_trait::async_trait;
 use laji_core::{
-    resolve_in_workspace, AgentResult, Tool, ToolDefinition, ToolInvocationResult, ToolKind,
+    resolve_write_path, AgentResult, Tool, ToolDefinition, ToolInvocationResult, ToolKind,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -88,7 +88,7 @@ impl Tool for EditNotebookTool {
         if !args.path.ends_with(".ipynb") {
             return Ok(err_output("path must be a .ipynb notebook"));
         }
-        let path = resolve_in_workspace(workspace, &args.path)?;
+        let path = resolve_write_path(workspace, &args.path)?;
         let raw = match std::fs::read_to_string(&path) {
             Ok(s) => s,
             Err(e) => return Ok(err_output(format!("cannot read {}: {e}", args.path))),
