@@ -32,14 +32,16 @@ Laji 2.2.3
 
 | 平台 | 文件 | 大小 | 说明 |
 | --- | --- | --- | --- |
+| macOS (Apple Silicon) | `Laji-2.2.3-arm64.dmg` | 286.6 MiB | 拖拽安装，推荐 |
 | macOS (Apple Silicon) | `Laji-2.2.3-arm64-mac.zip` | 261.4 MiB | 免安装，解压得 `Laji.app`，也是自动更新包 |
 
-本版发布 macOS（Apple Silicon）；dmg 安装包随后补到同一 Release。
+本版发布 macOS（Apple Silicon）。
 
 `SHA256SUMS.txt`：
 
 ```text
 895610201421e957941056e68e121e0d23bb9f8690823988fcbc1e2c5c532ecd  Laji-2.2.3-arm64-mac.zip
+7d216695de1d5f287974274cd6aaffd767627fff1530366c928101b9b7d086d3  Laji-2.2.3-arm64.dmg
 ```
 
 ## 安装
