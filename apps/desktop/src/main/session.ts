@@ -463,6 +463,7 @@ export class DesktopSessionController {
       workspaceRoot: this.workspaceRoot,
       models: options,
       defaultMode: this.settings.defaultMode,
+      defaultToolSurface: "auto",
       defaultModelId: defaultId,
     };
   }
@@ -1764,7 +1765,7 @@ export class DesktopSessionController {
       this.timeline.parentRunId = runId;
       this.remember({ parentRunId: runId });
     }
-    await this.send("continue", this.mode, this.modelId, {}, sessionKey ?? this.activeSessionRootRunId, false);
+    await this.send("continue", this.mode, this.modelId, { attachActiveFile: false, attachSelection: false }, sessionKey ?? this.activeSessionRootRunId, false);
   }
 
   async sendHistory(): Promise<void> {

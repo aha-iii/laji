@@ -441,6 +441,7 @@ export class DesktopSessionController {
       workspaceRoot: this.workspaceRoot,
       models: options,
       defaultMode: this.settings.defaultMode,
+      defaultToolSurface: "auto",
       defaultModelId: defaultId,
     };
   }

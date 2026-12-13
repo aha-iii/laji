@@ -69,14 +69,14 @@ pub fn resolve_run_tools(input: ResolveRunToolsInput) -> ToolRegistry {
         &input.mcp_servers,
         &input.chat_surface,
     );
-    // Universal 层（lint / 浏览器 / 出图 / 联网）是「Chat 与 Code 面都要有」的那批。
+    // 联网、浏览器和媒体工具可供 Chat 与 Code 使用，仓库 lint 仅供 Code 使用。
     // 桌宠不吃这一层：它要的是**白名单那一份**，多塞 lint、浏览器进来就又变成
     // 「词面只列了十样，工具表却多出好几样」——模型会自己去猜那些工具能干什么。
     // 白名单里的 `web_search` / `web_fetch` / `generate_image` 本来就在 base 里，求交即得。
     let universal = if repo_surface.is_companion() {
         ToolRegistry::empty()
     } else {
-        base.universal_tools_from(&enabled_universal_tools(&input.tools))
+        base.universal_tools_from(&enabled_universal_tools(&input.tools, repo_surface))
     };
     // 工具侧的出口：直接用调用方算好的那份裁决，不重新求值。
     let include_update_todos = input.hints.todos_tool_allowed;
@@ -148,13 +148,13 @@ pub fn resolve_hints(cfg: &laji_core::HintsSection, allowlist: Option<&[String]>
     HintDecisions::resolve(cfg, pinned)
 }
 
-fn enabled_universal_tools(tools: &ToolsSection) -> Vec<&'static str> {
+fn enabled_universal_tools(tools: &ToolsSection, surface: ToolSurface) -> Vec<&'static str> {
     let mut names = Vec::new();
     if tools.web.enabled {
         names.push(WEB_SEARCH_TOOL);
         names.push(WEB_FETCH_TOOL);
     }
-    if tools.lints.enabled {
+    if surface == ToolSurface::Code && tools.lints.enabled {
         names.push(READ_LINTS_TOOL);
         if tools.lints.fix_enabled {
             names.push(FIX_LINTS_TOOL);
@@ -367,8 +367,16 @@ mod tests {
         assert!(n.iter().any(|x| x == ASK_QUESTIONS_TOOL));
         assert!(n.iter().any(|x| x == WEB_SEARCH_TOOL));
         assert!(n.iter().any(|x| x == WEB_FETCH_TOOL));
-        assert!(n.iter().any(|x| x == READ_LINTS_TOOL));
-        assert!(!n.iter().any(|x| x == "builtin:read_file"));
+        for name in [
+            READ_LINTS_TOOL,
+            FIX_LINTS_TOOL,
+            "builtin:read_file",
+            "builtin:write_file",
+            "builtin:grep",
+            "builtin:run_terminal",
+        ] {
+            assert!(!has(&n, name), "Chat must not expose {name}");
+        }
     }
 
     #[test]

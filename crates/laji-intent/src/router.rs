@@ -170,21 +170,19 @@ pub fn route_intent(input: &IntentRouteInput<'_>) -> IntentRouteDecision {
                 input.config,
             );
         }
-        if input.config.auto_route_general {
-            reasons.push("no_route_signal_default_chat");
-            intent = QueryIntent::General;
-            tier = IntentRouteTier::Rule;
-        } else {
-            reasons.push("no_route_signal_default_code");
-            tier = IntentRouteTier::Explicit;
-        }
+        // 无信号 = 分类器没把握。降到零工具 Chat 的代价是「根本干不了活」（apply_patch 等全没），
+        // 而留在 Code 只是多带工具 schema —— 所以无信号一律保持 Code，只有明确的
+        // general/off-repo/explain 信号（规则或 LLM）才允许 auto_route 降到 Chat。
+        reasons.push("no_route_signal_default_code");
+        tier = IntentRouteTier::Explicit;
     }
 
     let effective = resolve_effective_surface(
-        requested_resolved,
+        requested,
         intent,
         input.config,
         input.plan_mode,
+        input.client_surface_explicit,
         &mut reasons,
     );
     finish(requested, effective, intent, tier, reasons, input.config)
@@ -195,11 +193,16 @@ fn resolve_effective_surface(
     intent: QueryIntent,
     config: &IntentRoutingSection,
     plan_mode: bool,
+    client_surface_explicit: bool,
     reasons: &mut Vec<&'static str>,
 ) -> ToolSurface {
+    // Legacy clients often send Code as their default. Only an explicit Code
+    // choice locks the surface, and Plan leaves intent routing enabled.
+    let can_route_to_chat = matches!(requested, ToolSurface::Unspecified | ToolSurface::Auto)
+        || (requested == ToolSurface::Code && (!client_surface_explicit || plan_mode));
     if intent.prefers_zero_tool_surface()
         && config.auto_route_general
-        && matches!(requested, ToolSurface::Unspecified | ToolSurface::Auto)
+        && can_route_to_chat
     {
         reasons.push("auto_route_to_chat_surface");
         return ToolSurface::Chat;
@@ -491,16 +494,21 @@ mod tests {
     }
 
     #[test]
-    fn vague_prompt_defaults_to_chat_when_auto_route() {
+    fn vague_prompt_keeps_code_when_no_route_signal() {
         let cfg = IntentRoutingSection::default();
-        let mut inp = base_input("随便聊聊架构分层", &cfg);
-        inp.requested_surface = ToolSurface::Unspecified;
-        let d = route_intent(&inp);
-        assert_eq!(d.effective_surface, ToolSurface::Chat);
-        assert!(d
-            .reasons
-            .iter()
-            .any(|r| *r == "no_route_signal_default_chat"));
+        for (surface, explicit) in [(ToolSurface::Unspecified, false), (ToolSurface::Auto, true)] {
+            let mut inp = base_input("标题字号不对，间距太大", &cfg);
+            inp.requested_surface = surface;
+            inp.client_surface_explicit = explicit;
+            let d = route_intent(&inp);
+            assert_eq!(d.effective_surface, ToolSurface::Code, "{surface:?}");
+            assert!(!d.suppress_repo_tools);
+            assert!(d
+                .reasons
+                .iter()
+                .any(|r| *r == "no_route_signal_default_code"));
+            assert!(!d.reasons.iter().any(|r| *r == "auto_route_to_chat_surface"));
+        }
     }
 
     #[test]
