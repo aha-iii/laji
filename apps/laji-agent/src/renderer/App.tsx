@@ -128,7 +128,6 @@ import { AppearanceQuickPopover } from "./components/AppearanceQuickPopover";
 import { PetLayer } from "./components/PetLayer";
 import { SkinMascotsLayer } from "./components/SkinMascots";
 import { AppChrome } from "./components/AppChrome";
-import { OpenCodeLaunchButton } from "./components/OpenCodeLaunchButton";
 import { Sidebar } from "./components/Sidebar";
 import { SidebarResizer } from "./components/SidebarResizer";
 import { Launchpad, clientsFromCards } from "./components/Launchpad";
@@ -513,9 +512,6 @@ export function App() {
           if (event.command === "newTask") {
             dispatch({ type: "route", route: "main" });
             post({ type: "newSession", draftId: makeDraftId() });
-          } else if (event.command === "openEditor") {
-            const path = commandActionsRef.current.workspacePath();
-            if (path) commandActionsRef.current.openEditor(path);
           } else if (event.command === "openAgent") {
             commandActionsRef.current.focusAgent();
           } else if (event.command === "findInPage") {
@@ -2261,15 +2257,6 @@ export function App() {
         : []),
       { id: "togglePanel", labelKey: "cmd.togglePanel", run: () => dispatch({ type: "togglePanel" }) },
       {
-        id: "openEditorWindow",
-        labelKey: "cmd.openEditorWindow",
-        run: () => {
-          const path = state.workspace?.current?.path;
-          if (path) void openEditorForWorkspace(path);
-          else void pickWorkspace();
-        },
-      },
-      {
         id: "openAgentWindow",
         labelKey: "cmd.openAgentWindow",
         run: () => void focusAgentWindow(),
@@ -2580,9 +2567,6 @@ export function App() {
   if (topbarHidden.rename) {
     topbarMenuActions.push({ id: "rename", icon: "pencil", label: t("topbar.rename"), run: openTopbarRename });
   }
-  if (topbarHidden.openCode) {
-    topbarMenuActions.push({ id: "openCode", icon: "externalLaunch", label: t("sidebar.openCode"), run: () => openCodeFromHeader() });
-  }
   if (topbarHidden.share) {
     topbarMenuActions.push({ id: "share", icon: "upload", label: t("topbar.share"), run: shareTopbarSession });
   }
@@ -2829,22 +2813,6 @@ export function App() {
                     >
                       {ttySkin ? <span className="tty-cmd-chip">:rename</span> : <Icon name="pencil" size={22} />}
                     </button>
-                  )}
-                  {!topbarHidden.openCode && (
-                    <OpenCodeLaunchButton
-                      state={codeEditorState}
-                      tty={ttySkin}
-                      cmd=":code"
-                      title={
-                        codeEditorState === "open"
-                          ? t("sidebar.openCodeFocus")
-                          : ttySkin
-                            ? `:code — ${t("sidebar.openCodeTooltip")}`
-                            : t("sidebar.openCodeTooltip")
-                      }
-                      ariaLabel={t("sidebar.openCode")}
-                      onClick={() => openCodeFromHeader()}
-                    />
                   )}
                   {/* 产物入口：和右栏是同一个栏位——点它就是把右栏切到「产物」页签，
                       不再另开浮层盖住聊天（通知中心也是这个路子）。 */}

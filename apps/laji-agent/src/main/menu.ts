@@ -57,7 +57,6 @@ export function installMenu(
         { label: l.palette, accelerator: "CmdOrCtrl+K", click: () => send("palette") },
         { label: l.findInPage, accelerator: "CmdOrCtrl+F", click: () => send("findInPage") },
         { label: l.screenshot, click: () => onScreenshot?.() },
-        { label: l.openEditorWindow, accelerator: "CmdOrCtrl+Shift+E", click: () => send("openEditor") },
         { label: l.openAgentWindow, accelerator: "CmdOrCtrl+Shift+A", click: () => send("openAgent") },
         { type: "separator" },
         { label: l.usage, accelerator: "CmdOrCtrl+Shift+U", click: () => send("usage") },

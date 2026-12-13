@@ -94,12 +94,6 @@ export function GeneralSettings({ draft, onCommit }: Props) {
             onChange={(rename) => onCommit({ topbarHidden: { ...draft.topbarHidden, rename } })}
           />
           <ToggleRow
-            title={t("settings.general.topbar.openCode")}
-            hint={t("settings.general.topbar.openCode.hint")}
-            checked={draft.topbarHidden.openCode}
-            onChange={(openCode) => onCommit({ topbarHidden: { ...draft.topbarHidden, openCode } })}
-          />
-          <ToggleRow
             title={t("settings.general.topbar.more")}
             hint={t("settings.general.topbar.more.hint")}
             checked={draft.topbarHidden.more}

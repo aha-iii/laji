@@ -35,7 +35,6 @@ export const KEYBINDING_CATALOG: KeybindingDef[] = [
   { id: "newTask", labelKey: "cmd.newTask", category: "general", chord: "mod+n" },
   { id: "openFolder", labelKey: "menu.file.openFolder", category: "general", chord: "mod+o" },
   { id: "settings", labelKey: "cmd.settings", category: "general", chord: "mod+," },
-  { id: "openEditor", labelKey: "cmd.openEditorWindow", category: "general", chord: "mod+shift+e" },
   { id: "openAgent", labelKey: "cmd.openAgentWindow", category: "general", chord: "mod+shift+a", hideInAgentShell: true },
   { id: "usage", labelKey: "cmd.usage", category: "general", chord: "mod+shift+u" },
   { id: "mcp", labelKey: "connectors.title", category: "general", chord: "mod+shift+m" },

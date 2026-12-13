@@ -440,7 +440,7 @@ export const DEFAULT_SETTINGS: DesktopSettings = {
   workbenchWallpaperRotateMin: 0,
   onboardingDone: false,
   telemetry: false,
-  minimizeToTray: false,
+  minimizeToTray: true,
   tabCompletion: true,
   showSessionNav: true,
   showFloatToolRail: true,

@@ -96,7 +96,6 @@ export function AppMenuBar(props: AppMenuBarProps) {
     { id: "screenshot", labelKey: "cmd.screenshot", shortcut: "Ctrl+Alt+S", onClick: props.onScreenshot },
     { id: "palette", labelKey: "menu.palette", shortcut: "Ctrl+K", onClick: props.onPalette },
     { id: "sep0", labelKey: "menu.palette", separator: true },
-    { id: "editor", labelKey: "cmd.openEditorWindow", shortcut: "Ctrl+Shift+E", onClick: props.onOpenEditor },
     ...(props.showOpenAgent && props.onOpenAgent
       ? ([
           { id: "agent", labelKey: "cmd.openAgentWindow", shortcut: "Ctrl+Shift+A", onClick: props.onOpenAgent },

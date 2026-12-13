@@ -42,12 +42,6 @@ export function buildTaskMenuItems(args: {
   }
   const label = sidebarTaskTitle(run, taskTitlesByPath);
   return [
-    {
-      id: "open-editor",
-      label: t("sidebar.tasks.menu.openEditorWindow"),
-      icon: "externalLaunch",
-      onClick: args.onOpenEditorWindow,
-    },
     // fork 副本的菜单第一项就是「打开源会话」：它是这类会话最想做的跳转，
     // 放在最上面才不用每次都在图标和菜单之间找。
     ...(args.onOpenForkSource
@@ -108,12 +102,6 @@ export function buildSpaceMenuItems(args: {
 }): ContextMenuItem[] {
   const { t } = args;
   const items: ContextMenuItem[] = [
-    {
-      id: "open-editor",
-      label: t("context.openInEditor"),
-      icon: "externalLaunch",
-      onClick: args.onOpenEditor,
-    },
     {
       id: "reveal-in-folder",
       label: t("context.revealInFolder"),
