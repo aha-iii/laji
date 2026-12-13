@@ -124,6 +124,31 @@ describe("composeReferenceFolders / stripReferenceFolders", () => {
     expect(parseReferenceFolders("plain prompt")).toEqual({ body: "plain prompt", dirs: [] });
   });
 
+  it("marks each folder with its read/write mode", () => {
+    const scopes = [
+      { path: "/a/b", mode: "read" as const },
+      { path: "/c d", mode: "write" as const },
+    ];
+    const out = composeReferenceFolders("go", header, ["/a/b", "/c d"], scopes);
+    expect(out).toContain("- /a/b（只读）");
+    expect(out).toContain("- /c d（读写）");
+  });
+
+  it("keeps the mode annotation out of the parsed folder list", () => {
+    const scopes = [
+      { path: "/a/b", mode: "read" as const },
+      { path: "/c d", mode: "write" as const },
+    ];
+    const out = composeReferenceFolders("go", header, ["/a/b", "/c d"], scopes);
+    expect(parseReferenceFolders(out).dirs).toEqual(["/a/b", "/c d"]);
+  });
+
+  it("leaves folders without a known mode unmarked", () => {
+    const out = composeReferenceFolders("go", header, ["/a/b"], []);
+    expect(out).toContain("- /a/b\n");
+    expect(out).not.toContain("只读");
+  });
+
   it("is a no-op when the tag is absent", () => {
     expect(stripReferenceFolders("plain prompt")).toBe("plain prompt");
   });

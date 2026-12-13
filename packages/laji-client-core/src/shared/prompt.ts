@@ -207,16 +207,31 @@ const REFERENCE_FOLDERS_TAG = "laji-reference-folders";
  * 不用 `@path`：`@` 在协议里是文件语义，目录只会解析成不存在的文件。
  * 用标记包起来是为了让气泡 / 重试回填能整块剥掉（`stripReferenceFolders`），
  * 用户看到的还是下面那排文件夹 chip。
+ *
+ * `scopes` 用来把只读 / 读写标到每一行上：权限本身由引擎的写根决定，
+ * 但模型看不到登记表，不标就只能先撞一次 `PathEscape` 才知道哪个目录不能写。
+ * 匹配不到的目录不标，保持和旧 prompt 一致。
  */
 export function composeReferenceFolders(
   body: string,
   header: string,
   dirs: readonly string[],
+  scopes?: ReadonlyArray<{ path: string; mode: "read" | "write" }>,
 ): string {
   if (dirs.length === 0) return body;
-  const lines = dirs.map((dir) => `- ${dir}`).join("\n");
+  const modeOf = new Map((scopes ?? []).map((s) => [s.path, s.mode]));
+  const lines = dirs
+    .map((dir) => {
+      const mode = modeOf.get(dir);
+      if (mode === undefined) return `- ${dir}`;
+      return `- ${dir}（${mode === "write" ? "读写" : "只读"}）`;
+    })
+    .join("\n");
   return `${body}\n\n<${REFERENCE_FOLDERS_TAG}>\n${header}\n${lines}\n</${REFERENCE_FOLDERS_TAG}>`;
 }
+
+/** 行尾的读写标注，只给模型看；解析时剥掉，气泡里的路径不带它。 */
+const REFERENCE_MODE_SUFFIX = /\s*[（(](?:只读|读写)[）)]\s*$/;
 
 /** 从 wire prompt 里分出正文与引用目录（气泡用：正文照旧，目录渲染成 chip）。 */
 export function parseReferenceFolders(text: string): { body: string; dirs: string[] } {
@@ -232,6 +247,7 @@ export function parseReferenceFolders(text: string): { body: string; dirs: strin
     .map((line) => line.trim())
     .filter((line) => line.startsWith("- "))
     .map((line) => line.slice(2).trim())
+    .map((dir) => dir.replace(REFERENCE_MODE_SUFFIX, "").trim())
     .filter((dir) => dir !== "");
   const before = text.slice(0, start).trimEnd();
   const after = text.slice(end + close.length).trimStart();
