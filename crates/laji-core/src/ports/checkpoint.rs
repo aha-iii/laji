@@ -212,10 +212,18 @@ pub struct RunContext {
     pub sandbox_net_isolated: bool,
     /// `sandbox=windows_job`（Windows）：Job Object 管进程树。**不约束文件系统。**
     pub sandbox_windows_job: bool,
+    /// Windows 文件系统沙箱：shell 用 Low Integrity 令牌运行，工作区树已降完整性标记。
+    /// 仅在 `windows_job` 适配器确认标记成功后置位，否则保持 `false`。
+    pub sandbox_windows_confine: bool,
     /// `sandbox=docker_exec`：`run_terminal` 用 `docker exec` 在该容器内执行。
     pub sandbox_docker: Option<String>,
     /// macOS Seatbelt profile 文本（`sandbox-exec -p`）；`None` = 不用 Seatbelt。
     pub sandbox_seatbelt: Option<String>,
+    /// `[runtime].sandbox_extra_writable` 解析后的额外可写目录（工作区之外）。
+    ///
+    /// Seatbelt 已在 profile 里内联；这里保留是为了让 bwrap / docker 等
+    /// 按同一份清单放开挂载，避免「macOS 能写、Linux 不能」的差异。
+    pub sandbox_extra_writable: Vec<std::path::PathBuf>,
     /// 本次 Run 执行层**实际**生效的能力声明（`SandboxPort` 的决策结果）。
     ///
     /// 策略层据此决定「还要不要逐次确认工作区外写入」：`fs_write_scoped == false`
@@ -250,8 +258,10 @@ impl RunContext {
             sandbox_bwrap: false,
             sandbox_net_isolated: false,
             sandbox_windows_job: false,
+            sandbox_windows_confine: false,
             sandbox_docker: None,
             sandbox_seatbelt: None,
+            sandbox_extra_writable: Vec::new(),
             sandbox_capability: crate::ports::sandbox::SandboxCapability::policy_only(),
             terminal_stream_bytes: Arc::new(AtomicUsize::new(0)),
             supports_vision: Arc::new(AtomicBool::new(false)),
@@ -327,6 +337,11 @@ impl RunContext {
         self
     }
 
+    pub fn with_sandbox_windows_confine(mut self, enabled: bool) -> Self {
+        self.sandbox_windows_confine = enabled;
+        self
+    }
+
     pub fn with_sandbox_docker(mut self, container: Option<String>) -> Self {
         self.sandbox_docker = container.filter(|s| !s.trim().is_empty());
         self
@@ -334,6 +349,11 @@ impl RunContext {
 
     pub fn with_sandbox_seatbelt(mut self, profile: Option<String>) -> Self {
         self.sandbox_seatbelt = profile.filter(|s| !s.trim().is_empty());
+        self
+    }
+
+    pub fn with_sandbox_extra_writable(mut self, paths: Vec<std::path::PathBuf>) -> Self {
+        self.sandbox_extra_writable = paths;
         self
     }
 

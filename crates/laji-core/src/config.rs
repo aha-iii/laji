@@ -313,6 +313,15 @@ pub struct RuntimeSection {
     /// 收紧到 fail-closed（工作区外写入逐次确认），不会假装有边界。
     #[serde(default = "default_sandbox_mode")]
     pub sandbox: String,
+    /// 沙箱的额外可写目录。沙箱生效时这些目录与工作区同等可写。
+    ///
+    /// 用于「工具必须写到工作区外」的场景：给 `/Applications` 下的 app 清隔离属性、
+    /// 写站点公共缓存等。不声明时执行层直接返回 `EPERM`，**连审批机会都没有**——
+    /// 这是它与 `[security].shell_allowlist` 的分工：后者只豁免审批打扰，不扩边界。
+    ///
+    /// 支持绝对路径与 `~/` 前缀。相对路径被忽略（无法确定落在哪）。
+    #[serde(default)]
+    pub sandbox_extra_writable: Vec<String>,
     #[serde(default)]
     pub subagent: SubagentRuntimeSection,
     pub session_tool_cache: bool,
@@ -429,6 +438,7 @@ impl Default for RuntimeSection {
             max_detached_subagents_per_parent: 4,
             max_grind_followups: 3,
             sandbox: default_sandbox_mode(),
+            sandbox_extra_writable: Vec::new(),
             subagent: SubagentRuntimeSection::default(),
             session_tool_cache: true,
             session_tool_cache_max_entries: 512,
@@ -443,6 +453,35 @@ impl RuntimeSection {
     /// StreamRun / 终端流式输出预算（解析 0 = 内置默认）。
     pub fn stream_limits(&self) -> crate::stream_limits::StreamLimits {
         crate::stream_limits::StreamLimits::from_section(&self.stream)
+    }
+
+    /// 解析 `[runtime].sandbox_extra_writable` 为绝对路径列表。
+    ///
+    /// 相对路径被丢弃：它无法确定落在哪里，静默当作工作区子目录反而会让用户
+    /// 以为已经放行。`~/` 按 `$HOME` 展开，展开失败同样丢弃。
+    ///
+    /// 这里**不做**存在性校验：目录可以稍后才创建（例如首次安装前就写好配置）。
+    pub fn sandbox_extra_writable_paths(&self) -> Vec<std::path::PathBuf> {
+        let home = std::env::var_os("HOME")
+            .or_else(|| std::env::var_os("USERPROFILE"))
+            .map(std::path::PathBuf::from);
+        self.sandbox_extra_writable
+            .iter()
+            .filter_map(|raw| {
+                let s = raw.trim();
+                if s.is_empty() {
+                    return None;
+                }
+                if let Some(rest) = s.strip_prefix("~/") {
+                    return home.as_ref().map(|h| h.join(rest));
+                }
+                if s == "~" {
+                    return home.clone();
+                }
+                let p = std::path::PathBuf::from(s);
+                p.is_absolute().then_some(p)
+            })
+            .collect()
     }
 
     /// 结构性校验：并发数与百分比必须在可用范围内。

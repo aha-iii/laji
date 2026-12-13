@@ -336,17 +336,69 @@ const REFERENCE_DIRS_FILE: &str = ".laji/reference-dirs.json";
 /// 最多登记多少个引用目录：剩余部分忽略，不把一个盘根塞进读白名单。
 const MAX_REFERENCE_DIRS: usize = 8;
 
+/// 引用目录条目：旧格式的 `"path"`（只读）或 `{"path": "…", "mode": "write"}`。
+///
+/// 两种形态必须同时认：`reference-dirs.json` 是界面状态，老版本写下的裸字符串数组
+/// 不能因为升级了一次客户端就整份失效。
+#[derive(serde::Deserialize)]
+#[serde(untagged)]
+enum ReferenceDirEntry {
+    Path(String),
+    Mode {
+        path: String,
+        #[serde(default)]
+        mode: Option<String>,
+    },
+}
+
+impl ReferenceDirEntry {
+    fn path(&self) -> &str {
+        match self {
+            Self::Path(p) => p,
+            Self::Mode { path, .. } => path,
+        }
+    }
+
+    /// 只有显式 `mode: "write"` 才升级成可写；其余（含旧格式）一律只读。
+    fn writable(&self) -> bool {
+        match self {
+            Self::Path(_) => false,
+            Self::Mode { mode, .. } => mode.as_deref() == Some("write"),
+        }
+    }
+}
+
 #[derive(serde::Deserialize)]
 struct ReferenceDirs {
     #[serde(default)]
-    dirs: Vec<String>,
+    dirs: Vec<ReferenceDirEntry>,
 }
 
 /// 桌面端写进 `.laji/reference-dirs.json` 的外部目录，按只读根使用。
+fn declared_read_roots(workspace: &Path) -> Vec<PathBuf> {
+    declared_roots(workspace)
+        .into_iter()
+        .map(|(path, _)| path)
+        .collect()
+}
+
+/// 用户显式切成「读写」的引用目录：写路径的附加根。
+///
+/// 放行依据是 `mode`，由桌面端在用户操作时写盘 —— 模型无法自己扩张这个范围。
+pub fn declared_write_roots(workspace: &Path) -> Vec<PathBuf> {
+    declared_roots(workspace)
+        .into_iter()
+        .filter(|(_, writable)| *writable)
+        .map(|(path, _)| path)
+        .collect()
+}
+
+/// 解析登记表：保留顺序、去重，跳过不合法项。
 ///
 /// 解析失败一律当作没有声明：这个文件是界面状态，坏了不应该让工具全线报错。
-/// 只收绝对路径且真实存在的目录，并跳过落在工作区内部的（工作区本来就能读）。
-fn declared_read_roots(workspace: &Path) -> Vec<PathBuf> {
+/// 只收绝对路径且真实存在的目录，并跳过落在工作区内部的（工作区本来就能访问）。
+/// 可写根额外拒绝系统目录与家目录本身 —— 那是把整份账号交出去，不是「多一个目录」。
+fn declared_roots(workspace: &Path) -> Vec<(PathBuf, bool)> {
     let Ok(text) = std::fs::read_to_string(workspace.join(REFERENCE_DIRS_FILE)) else {
         return Vec::new();
     };
@@ -354,21 +406,36 @@ fn declared_read_roots(workspace: &Path) -> Vec<PathBuf> {
         return Vec::new();
     };
     let ws = simplify_verbatim(workspace.to_path_buf());
-    let mut out: Vec<PathBuf> = Vec::new();
-    for raw in parsed.dirs.iter().take(MAX_REFERENCE_DIRS) {
-        let candidate = PathBuf::from(raw.trim());
+    let mut out: Vec<(PathBuf, bool)> = Vec::new();
+    for entry in parsed.dirs.iter().take(MAX_REFERENCE_DIRS) {
+        let candidate = PathBuf::from(entry.path().trim());
         if !candidate.is_absolute() {
             continue;
         }
         let Ok(canonical) = canonicalize_simplified(&candidate) else {
             continue;
         };
-        if !canonical.is_dir() || is_within(&canonical, &ws) || out.contains(&canonical) {
+        if !canonical.is_dir()
+            || is_within(&canonical, &ws)
+            || out.iter().any(|(p, _)| *p == canonical)
+        {
             continue;
         }
-        out.push(canonical);
+        let writable =
+            entry.writable() && !is_forbidden_root(&canonical) && !is_home_dir(&canonical);
+        out.push((canonical, writable));
     }
     out
+}
+
+/// 家目录本身不能作为可写根：等价于放开整份账号文件。
+fn is_home_dir(canonical: &Path) -> bool {
+    let Some(home) = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")) else {
+        return false;
+    };
+    canonicalize_simplified(Path::new(&home))
+        .map(|h| simplify_verbatim(h) == simplify_verbatim(canonical.to_path_buf()))
+        .unwrap_or(false)
 }
 
 /// 读路径解析：先按工作区解析，失败再按只读附加根（全局技能目录、引用目录）解析。
@@ -378,6 +445,24 @@ fn declared_read_roots(workspace: &Path) -> Vec<PathBuf> {
 pub fn resolve_read_path(workspace: &Path, user_path: &str) -> AgentResult<PathBuf> {
     let extra = extra_read_roots(workspace);
     resolve_in_roots(workspace, &extra, user_path)
+}
+
+/// 写路径解析：先按工作区解析，失败再按「读写」引用目录解析。
+///
+/// 与 [`resolve_read_path`] 的差别是不能以 `exists()` 作为命中条件 —— `write_file`
+/// 要新建文件，目标本来就不存在。这里的判据是「落在这一根之内」。
+/// 全部失败时返回工作区的原始错误，保持既有错误文案不变。
+pub fn resolve_write_path(workspace: &Path, user_path: &str) -> AgentResult<PathBuf> {
+    let primary = resolve_in_workspace(workspace, user_path);
+    if primary.is_ok() {
+        return primary;
+    }
+    for root in declared_write_roots(workspace) {
+        if let Ok(p) = resolve_in_workspace(&root, user_path) {
+            return Ok(p);
+        }
+    }
+    primary
 }
 
 /// 多根解析内核：工作区优先，其次逐个尝试只读附加根。
@@ -708,6 +793,44 @@ mod tests {
         ));
     }
 
+    #[test]
+    fn declared_write_dir_is_writable_but_other_dirs_still_rejected() {
+        let tmp = tempfile::tempdir().unwrap();
+        let ws = test_workspace(&tmp);
+        let extra = tempfile::tempdir().unwrap();
+        let extra_root = validate_workspace_root(&extra.path().to_string_lossy()).unwrap();
+
+        // 裸字符串 / 只读条目：不进写根
+        register_reference_dirs(&ws, &[extra_root.to_string_lossy().to_string()]);
+        assert!(declared_write_roots(&ws).is_empty());
+        assert!(matches!(
+            resolve_write_path(&ws, &extra_root.join("a.txt").to_string_lossy()),
+            Err(AgentError::PathEscape(_))
+        ));
+
+        // 切成读写：进入写根，新建文件能真正落盘
+        std::fs::write(
+            ws.join(".laji/reference-dirs.json"),
+            serde_json::json!({
+                "dirs": [{ "path": extra_root.to_string_lossy(), "mode": "write" }]
+            })
+            .to_string(),
+        )
+        .unwrap();
+        assert_eq!(declared_write_roots(&ws).len(), 1);
+        let target = extra_root.join("new.txt");
+        let resolved = resolve_write_path(&ws, &target.to_string_lossy()).unwrap();
+        std::fs::write(&resolved, "ok").unwrap();
+        assert_eq!(std::fs::read_to_string(&target).unwrap(), "ok");
+
+        // 没登记的另一个目录照旧拒绝（写根是白名单，不是「工作区外都行」）
+        let outside = tempfile::tempdir().unwrap();
+        assert!(matches!(
+            resolve_write_path(&ws, &outside.path().join("x.txt").to_string_lossy()),
+            Err(AgentError::PathEscape(_))
+        ));
+    }
+
     fn register_reference_dirs(ws: &Path, dirs: &[String]) {
         std::fs::create_dir_all(ws.join(".laji")).unwrap();
         std::fs::write(
@@ -715,6 +838,52 @@ mod tests {
             serde_json::json!({ "dirs": dirs }).to_string(),
         )
         .unwrap();
+    }
+
+    #[test]
+    fn mixed_read_and_write_dirs_split_by_mode() {
+        let tmp = tempfile::tempdir().unwrap();
+        let ws = test_workspace(&tmp);
+        let ro = tempfile::tempdir().unwrap();
+        let rw = tempfile::tempdir().unwrap();
+        let ro_root = validate_workspace_root(&ro.path().to_string_lossy()).unwrap();
+        let rw_root = validate_workspace_root(&rw.path().to_string_lossy()).unwrap();
+        std::fs::write(ro_root.join("a.md"), "ro").unwrap();
+        std::fs::write(rw_root.join("b.md"), "rw").unwrap();
+        std::fs::create_dir_all(ws.join(".laji")).unwrap();
+        std::fs::write(
+            ws.join(".laji/reference-dirs.json"),
+            serde_json::json!({
+                "dirs": [
+                    { "path": ro_root.to_string_lossy(), "mode": "read" },
+                    { "path": rw_root.to_string_lossy(), "mode": "write" }
+                ]
+            })
+            .to_string(),
+        )
+        .unwrap();
+
+        // 读通道：两份都在读根里，只读目录能读，读写目录自然也能读
+        assert_eq!(declared_read_roots(&ws).len(), 2);
+        assert_eq!(
+            std::fs::read_to_string(
+                resolve_read_path(&ws, &ro_root.join("a.md").to_string_lossy()).unwrap()
+            )
+            .unwrap(),
+            "ro"
+        );
+        assert!(resolve_read_path(&ws, &rw_root.join("b.md").to_string_lossy()).is_ok());
+
+        // 写通道：只留 writable 那一份，只读目录写进去仍然被拒
+        let write_roots = declared_write_roots(&ws);
+        assert_eq!(write_roots.len(), 1);
+        let rw_name = rw_root.file_name().unwrap().to_os_string();
+        assert!(write_roots.iter().any(|p| p.file_name() == Some(rw_name.as_os_str())));
+        assert!(matches!(
+            resolve_write_path(&ws, &ro_root.join("c.md").to_string_lossy()),
+            Err(AgentError::PathEscape(_))
+        ));
+        assert!(resolve_write_path(&ws, &rw_root.join("c.md").to_string_lossy()).is_ok());
     }
 
     #[test]

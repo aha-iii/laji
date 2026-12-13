@@ -54,6 +54,9 @@ pub enum IsolationKind {
     MacosSeatbelt,
     /// Job Object：管进程树，不管路径。
     WindowsJob,
+    /// Job Object + Low Integrity 令牌：工作区降完整性标记后，越界写被强制完整性策略
+    /// 拒绝（`ERROR_ACCESS_DENIED`）。这是 Windows 上第一个真正约束路径的形态。
+    WindowsLowIntegrity,
     DockerExec,
 }
 
@@ -64,7 +67,10 @@ impl IsolationKind {
     pub fn enforces_fs_write_scope(self) -> bool {
         matches!(
             self,
-            Self::LinuxBwrap | Self::MacosSeatbelt | Self::DockerExec
+            Self::LinuxBwrap
+                | Self::MacosSeatbelt
+                | Self::WindowsLowIntegrity
+                | Self::DockerExec
         )
     }
 
@@ -74,6 +80,7 @@ impl IsolationKind {
             Self::LinuxBwrap => "linux_bwrap",
             Self::MacosSeatbelt => "macos_seatbelt",
             Self::WindowsJob => "windows_job",
+            Self::WindowsLowIntegrity => "windows_low_integrity",
             Self::DockerExec => "docker_exec",
         }
     }
@@ -116,7 +123,14 @@ pub struct SandboxDecision {
     /// macOS Seatbelt：`sandbox-exec -p <profile>` 的 profile 文本。
     pub seatbelt_profile: Option<String>,
     pub windows_job: bool,
+    /// Windows 的 Low Integrity 沙箱是否已生效（工作区树已降完整性标记）。
+    /// `true` 时 `capability` 必为 [`IsolationKind::WindowsLowIntegrity`]。
+    pub windows_confined: bool,
     pub docker_container: Option<String>,
+    /// 用户声明的额外可写目录（`[runtime].sandbox_extra_writable`）。
+    ///
+    /// seatbelt 已把它烧进 profile；这里保留原始路径是为了 bwrap 等需要逐个挂载的实现。
+    pub extra_writable: Vec<std::path::PathBuf>,
     pub capability: SandboxCapability,
 }
 
@@ -134,5 +148,6 @@ pub trait SandboxPort: Send + Sync {
         configured: &str,
         workspace: &Path,
         docker_container: Option<&str>,
+        extra_writable: &[std::path::PathBuf],
     ) -> SandboxDecision;
 }

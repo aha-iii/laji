@@ -40,6 +40,7 @@ pub mod websearch;
 pub mod win_process;
 pub mod workspace;
 pub mod workspace_agent;
+pub mod workspace_config;
 
 // --- 稳定 re-export（便于上层 use laji_core::ChatMessage） ---
 pub use config::{
@@ -192,6 +193,6 @@ pub use user_rules::{
     LAJI_SKILLS_DIR, USER_RULES_DEFAULT_FILE, USER_RULES_DIR,
 };
 pub use workspace::{
-    path_escapes_workspace, relative_to_workspace, resolve_in_workspace, resolve_read_path,
-    validate_workspace_root, SOURCE_SEARCH_EXCLUDED_GLOBS,
+    declared_write_roots, path_escapes_workspace, relative_to_workspace, resolve_in_workspace,
+    resolve_read_path, resolve_write_path, validate_workspace_root, SOURCE_SEARCH_EXCLUDED_GLOBS,
 };
