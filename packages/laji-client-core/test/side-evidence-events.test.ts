@@ -68,6 +68,7 @@ describe("reducer finishTool", () => {
       toolName: "builtin:read_tool_artifact",
       argumentsJson: "{}",
       preview: "",
+      intent: "",
     });
     run = applyRunEvent(run, {
       seq: 2,

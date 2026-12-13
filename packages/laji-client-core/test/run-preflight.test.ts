@@ -79,7 +79,7 @@ describe("resolveRunPreflightPhase", () => {
       resolveRunPreflightPhase(
         baseRun({
           mode: "plan",
-          items: [{ kind: "plan", id: "p1", planMarkdown: "# Plan", decision: "pending" }],
+          items: [{ kind: "plan", callId: "", continuationRunId: "", id: "p1", planMarkdown: "# Plan", decision: "pending" }],
         }),
       ),
     ).toBe("understanding");

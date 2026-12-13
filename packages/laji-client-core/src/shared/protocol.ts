@@ -6,6 +6,8 @@
 // decimal strings. This file has no runtime dependencies so both the host and
 // the shared reducer can import it.
 
+import type { WireRunEvent } from "./proto-generated";
+
 export type RunStatusProto =
   | "RUN_STATUS_UNSPECIFIED"
   | "RUN_STATUS_CREATED"
@@ -915,67 +917,12 @@ export interface McpConnectorExcludedProto {
   tools_removed: number;
 }
 
-export interface RunEventProto {
+export interface RunEventProto extends WireRunEvent {
   run_id: string;
   event_seq: string;
   timestamp_ms: string;
-  /** Name of the populated oneof member (proto-loader `oneofs: true`). */
+  /** Name of the populated oneof member (proto-loader with oneofs: true). */
   payload?: string;
-  status_changed?: { status: RunStatusProto };
-  assistant_delta?: { text_delta: string; kind?: DeltaKindProto | number };
-  tool_args_streaming?: { call_id: string; tool_name: string };
-  tool_started?: { call_id: string; tool_name: string; arguments_json: string; preview?: string; intent?: string };
-  tool_finished?: {
-    call_id: string;
-    ok: boolean;
-    output: string;
-    output_bytes: number;
-    duration_ms: number;
-    side_evidence?: SideEvidenceMetaProto;
-  };
-  metrics?: {
-    input_tokens: number;
-    output_tokens: number;
-    tool_calls: number;
-    wall_ms: number;
-    /** Micro-USD (1 USD = 1_000_000); 0 when the model has no price entry. Absent on older daemons. */
-    cost_usd_micros?: string | number;
-    /** Prompt-cache hits, already included in `input_tokens`. */
-    cache_read_tokens?: number;
-    /** At least one response came from the local response cache. */
-    cached?: boolean;
-    profile?: string;
-    model_calls?: number;
-  };
-  error?: { code: string; message: string };
-  approval_requested?: {
-    call_id: string;
-    tool_name: string;
-    arguments_json: string;
-    reason: string;
-    preview: string;
-    /** 命中来源（`security:egress` 等）；旧 daemon 不下发，缺省视为未知。 */
-    source?: string;
-    /** `low` / `medium` / `high` / `critical`；旧 daemon 不下发。 */
-    risk?: string;
-    /** 剩余审批秒数；旧 daemon 不下发。 */
-    timeout_secs?: number;
-  };
-  files_changed?: FilesChangedProto;
-  context_compacted?: ContextCompactedProto;
-  memory_written?: MemoryWrittenProto;
-  reasoning_finished?: ReasoningFinishedProto;
-  context_breakdown?: ContextBreakdownProto;
-  tool_result_pruned?: ToolResultPrunedProto;
-  /** Tag 21: appended after the terminal status once `RestoreCheckpoint` ran for this run. */
-  checkpoint_restored?: CheckpointRestoredProto;
-  subagent_started?: SubagentStartedProto;
-  subagent_finished?: SubagentFinishedProto;
-  plan_proposed?: PlanProposedProto;
-  todos_updated?: TodosUpdatedProto;
-  plan_resolved?: PlanResolvedProto;
-  model_fallback?: ModelFallbackProto;
-  mcp_connector_excluded?: McpConnectorExcludedProto;
-  /** Members added by newer daemon builds (proto-loader decodes whatever the bundled .proto declares). */
+  /** Newer daemons may emit oneof members this client does not handle. */
   [futureMember: string]: unknown;
 }

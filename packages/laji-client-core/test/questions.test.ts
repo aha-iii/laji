@@ -16,3 +16,63 @@ test("formatQuestionAnswers keeps page indices when earlier pages were never ans
   assert.equal(formatQuestionAnswers(["保留", "A、B"], 2), '{"0":"保留","1":"A、B"}');
   assert.equal(formatQuestionAnswers(["单页"], 1), "单页");
 });
+import { describe, expect, it } from "vitest";
+import { normalizeRunEvent } from "../src/shared/events";
+
+const envelope = { run_id: "run-1", event_seq: "8", timestamp_ms: "42" };
+
+describe("question events", () => {
+  it("normalizes questions with steps even without a payload discriminator", () => {
+    expect(normalizeRunEvent({
+      ...envelope,
+      questions_proposed: {
+        call_id: "question-1",
+        steps: [
+          {
+            prompt: "Choose the files",
+            options: [{ id: "docs", label: "Docs" }],
+            allow_custom: false,
+            multi_select: true,
+          },
+          { prompt: "Choose a format" },
+        ],
+      },
+    })).toMatchObject({
+      kind: "questionsProposed",
+      seq: 8,
+      timestampMs: 42,
+      callId: "question-1",
+      steps: [
+        { prompt: "Choose the files", options: [{ id: "docs", label: "Docs" }], allowCustom: false, multiSelect: true },
+        { prompt: "Choose a format", options: [], allowCustom: true, customOptionId: "other", multiSelect: false },
+      ],
+    });
+  });
+
+  it("keeps the legacy single question and the resolution tied to the same call", () => {
+    expect(normalizeRunEvent({
+      ...envelope,
+      payload: "questions_proposed",
+      questions_proposed: {
+        call_id: "question-1",
+        prompt: "Continue?",
+        options: [{ id: "yes", label: "Yes" }],
+      },
+    })).toMatchObject({
+      kind: "questionsProposed",
+      callId: "question-1",
+      prompt: "Continue?",
+      options: [{ id: "yes", label: "Yes" }],
+      steps: undefined,
+    });
+    expect(normalizeRunEvent({
+      ...envelope,
+      questions_resolved: { call_id: "question-1", skipped: true },
+    })).toMatchObject({
+      kind: "questionsResolved",
+      callId: "question-1",
+      skipped: true,
+      answer: "",
+    });
+  });
+});

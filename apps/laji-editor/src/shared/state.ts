@@ -140,7 +140,7 @@ export function normalizePersistedState(raw: unknown): PersistedState {
     ? o.recentWorkspaces
         .filter((r): r is Record<string, unknown> => r !== null && typeof r === "object")
         .filter((r) => typeof r.path === "string" && r.path !== "")
-        .map((r) => ({
+        .map((r): RecentWorkspace => ({
           path: r.path as string,
           name: typeof r.name === "string" && r.name !== "" ? r.name : workspaceName(r.path as string),
           lastOpenedMs: typeof r.lastOpenedMs === "number" ? r.lastOpenedMs : 0,

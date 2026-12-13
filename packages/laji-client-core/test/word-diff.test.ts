@@ -6,6 +6,7 @@ import {
   diffInlinePair,
   diffWordPair,
   tokenizeDiffWords,
+  type WordDiffDisplayLine,
 } from "../src/shared/word-diff";
 
 describe("tokenizeDiffWords", () => {
@@ -71,7 +72,7 @@ describe("diffInlinePair", () => {
 
 describe("applyWordHighlightsToLines", () => {
   it("pairs consecutive del/add lines only", () => {
-    const lines = [
+    const lines: WordDiffDisplayLine[] = [
       { kind: "context" as const, text: " ctx" },
       { kind: "del" as const, text: "old word" },
       { kind: "add" as const, text: "new word" },

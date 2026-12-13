@@ -142,7 +142,17 @@ const TOOL_LABEL_KEYS: Record<string, ToolLabelKey> = {
 };
 
 function normalizeToolName(toolName: string): string {
-  return normalizeWireToolName(toolName);
+  switch (toolName) {
+    case "read":
+      return "builtin:read_file";
+    case "shell":
+      return "builtin:run_terminal";
+    case "grep":
+    case "edit_files":
+      return `builtin:${toolName}`;
+    default:
+      return normalizeWireToolName(toolName);
+  }
 }
 
 /** One-line description: shell → command, file tools → path, search → pattern, else compact JSON. */

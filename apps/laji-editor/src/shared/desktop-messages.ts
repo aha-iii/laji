@@ -452,7 +452,7 @@ export interface DesktopInvokeMap {
   /** Connection test for the wizard / settings: calls the provider's models endpoint from the main process. */
   "model:probe": { params: { request: ModelProbeRequest }; result: ModelProbeResult };
   /** Desensitized model list from lajid (SyncPlan / config.toml). */
-  "models:catalog": { params: Record<string, never>; result: DaemonModelCatalog };
+  "models:catalog": { params: Record<string, never>; result: DaemonModelCatalog | null };
   /** Usage page: `GetUsage` when the daemon has it, else the local ledger. */
   "usage:report": { params: { query: UsageQuery }; result: UsageReport };
   "mcp:list": { params: Record<string, never>; result: McpListView };
@@ -532,7 +532,7 @@ export type DesktopCommand = "newTask" | "palette" | "settings" | "toggleSidebar
 
 type BaseFieldType = "string" | "number" | "object" | "boolean" | "array";
 /** Optional fields use a trailing `?` (e.g. `boolean?` = boolean or omitted). */
-type FieldType = BaseFieldType | `${BaseFieldType}?`;
+type FieldType = BaseFieldType | `${BaseFieldType}?` | "string|null";
 type Schema = Record<string, FieldType>;
 
 const SCHEMAS: Record<InvokeMethod, Schema> = {
@@ -707,6 +707,7 @@ export function isInvokeMethod(v: unknown): v is InvokeMethod {
 }
 
 function matches(value: unknown, t: FieldType): boolean {
+  if (t === "string|null") return value === null || typeof value === "string";
   const optional = t.endsWith("?");
   const base = (optional ? t.slice(0, -1) : t) as BaseFieldType;
   if (optional && value === undefined) return true;

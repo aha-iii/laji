@@ -2,7 +2,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   codeToolDefaultsPath,
@@ -95,15 +95,20 @@ describe("Agent → Code tool-pick bridge", () => {
     expect(afterState.byWorkspaceComposer["d:/projects/demo"]?.mode).toBe("auto");
   });
 
-  it("keeps the composer stamp while the values are unchanged", () => {
-    publishCodeComposerState("D:\\Projects\\Demo", { mode: "ask" });
-    const first = readToolDefaultsFile(codeToolDefaultsPath()).byWorkspaceComposer["d:/projects/demo"]!.updatedAtMs;
-    publishCodeComposerState("D:\\Projects\\Demo", { mode: "ask" });
-    expect(readToolDefaultsFile(codeToolDefaultsPath()).byWorkspaceComposer["d:/projects/demo"]!.updatedAtMs).toBe(first);
-    publishCodeComposerState("D:\\Projects\\Demo", { mode: "auto" });
-    expect(readToolDefaultsFile(codeToolDefaultsPath()).byWorkspaceComposer["d:/projects/demo"]!.updatedAtMs).toBeGreaterThan(
-      first,
-    );
+  it("advances the composer stamp only when values change, including within one millisecond", () => {
+    const clock = vi.spyOn(Date, "now").mockReturnValue(Date.now());
+    const workspace = "D:\\Projects\\ComposerStamp";
+    const stamp = () => readToolDefaultsFile(codeToolDefaultsPath()).byWorkspaceComposer["d:/projects/composerstamp"]!.updatedAtMs;
+    try {
+      publishCodeComposerState(workspace, { mode: "ask" });
+      const first = stamp();
+      publishCodeComposerState(workspace, { mode: "ask" });
+      expect(stamp()).toBe(first);
+      publishCodeComposerState(workspace, { mode: "auto" });
+      expect(stamp()).toBe(first + 1);
+    } finally {
+      clock.mockRestore();
+    }
   });
 
   it("publishes the draft composer under the shared canonical key", () => {

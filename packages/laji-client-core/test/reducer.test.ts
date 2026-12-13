@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { normalizeRunEvent } from "../src/shared/events";
-import type { RunEvent } from "../src/shared/events";
+import type { RunEvent, RunEventBody } from "../src/shared/events";
 import type { CheckpointRestoredItem, FilesChangedItem, RunMeta, RunView, ToolItem, ConversationState } from "../src/shared/model";
 import { EMPTY_CONVERSATION } from "../src/shared/model";
 import {
@@ -49,13 +49,10 @@ const META: RunMeta = {
   replay: false,
 };
 
-type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
-type EventBody = DistributiveOmit<RunEvent, "seq" | "timestampMs">;
-
 let seq = 0;
-function ev(e: EventBody): RunEvent {
+function ev<E extends RunEventBody>(e: E): Pick<RunEvent, "seq" | "timestampMs"> & E {
   seq += 1;
-  return { seq, timestampMs: 1000 + seq, ...e } as RunEvent;
+  return { seq, timestampMs: 1000 + seq, ...e };
 }
 
 /** `RunMetrics` body with the gateway fields at their proto3 defaults (older daemon). */
@@ -132,6 +129,15 @@ describe("normalizeRunEvent", () => {
       intent: "off_repo",
       effectiveSurface: "chat",
     });
+  });
+
+  it.each([3, "BUDGET_LIMIT_KIND_WALL_CLOCK"] as const)("keeps wall-clock budgets distinct (%s)", (limitKind) => {
+    expect(normalizeRunEvent({
+      run_id: "r",
+      event_seq: "10",
+      timestamp_ms: "100",
+      budget_limit_reached: { tool_calls_used: 60, max_tool_calls: 60, limit_kind: limitKind },
+    })).toEqual({ kind: "budgetLimit", seq: 10, timestampMs: 100, used: 60, max: 60, limitKind: "wall" });
   });
 
   it("intent_routed advances lastSeq and adds an inspector timeline item", () => {
@@ -288,7 +294,7 @@ describe("reduceConversation", () => {
       ev({ kind: "status", status: "executing" }),
       ev({ kind: "delta", text: "Hel" }),
       ev({ kind: "delta", text: "lo" }),
-      ev({ kind: "toolStarted", callId: "c1", toolName: "builtin:read_file", argumentsJson: '{"path":"a"}' }),
+      ev({ kind: "toolStarted", callId: "c1", toolName: "builtin:read_file", argumentsJson: '{"path":"a"}', preview: "", intent: "" }),
       ev({ kind: "toolFinished", callId: "c1", ok: true, output: "1|x", outputBytes: 3, durationMs: 12 }),
       ev({ kind: "delta", text: "Done" }),
     ]);
@@ -306,7 +312,7 @@ describe("reduceConversation", () => {
   it("attaches approvals to the tool card, tracks decisions and infers from outcome on replay", () => {
     seq = 0;
     let state = play([
-      ev({ kind: "toolStarted", callId: "c1", toolName: "builtin:run_terminal", argumentsJson: '{"command":"rm x"}' }),
+      ev({ kind: "toolStarted", callId: "c1", toolName: "builtin:run_terminal", argumentsJson: '{"command":"rm x"}', preview: "", intent: "" }),
       ev({ kind: "approval", callId: "c1", toolName: "builtin:run_terminal", argumentsJson: '{"command":"rm x"}', reason: "not allow-listed", preview: "" }),
       ev({ kind: "status", status: "awaiting" }),
     ]);
@@ -327,7 +333,7 @@ describe("reduceConversation", () => {
     // Replay path: no local decision, tool finishes with ok=false → inferred denial.
     seq = 0;
     const replayed = play([
-      ev({ kind: "toolStarted", callId: "c2", toolName: "builtin:write_file", argumentsJson: "{}" }),
+      ev({ kind: "toolStarted", callId: "c2", toolName: "builtin:write_file", argumentsJson: "{}", preview: "", intent: "" }),
       ev({ kind: "approval", callId: "c2", toolName: "builtin:write_file", argumentsJson: "{}", reason: "r", preview: "@@ -1 +1 @@\n-a\n+b" }),
       ev({ kind: "toolFinished", callId: "c2", ok: false, output: "declined by user", outputBytes: 16, durationMs: 0 }),
     ]);
@@ -340,7 +346,7 @@ describe("reduceConversation", () => {
   it("records metrics, errors and terminal status; closes open tools on termination", () => {
     seq = 0;
     const state = play([
-      ev({ kind: "toolStarted", callId: "c1", toolName: "builtin:run_terminal", argumentsJson: "{}" }),
+      ev({ kind: "toolStarted", callId: "c1", toolName: "builtin:run_terminal", argumentsJson: "{}", preview: "", intent: "" }),
       ev({ kind: "error", code: "model_error", message: "401" }),
       ev(metrics(10, 5, 1, 1234)),
       ev({ kind: "status", status: "failed" }),
@@ -455,10 +461,10 @@ describe("reduceConversation", () => {
     seq = 0;
     const file = { path: "a.rs", kind: "modified" as const, addedLines: 1, removedLines: 0, previousPath: "" };
     const state = play([
-      ev({ kind: "toolStarted", callId: "c1", toolName: "builtin:write_file", argumentsJson: "{}" }),
+      ev({ kind: "toolStarted", callId: "c1", toolName: "builtin:write_file", argumentsJson: "{}", preview: "", intent: "" }),
       ev({ kind: "toolFinished", callId: "c1", ok: true, output: "", outputBytes: 0, durationMs: 1 }),
       ev({ kind: "filesChanged", checkpointId: "cp-1", files: [file], isSummary: false }),
-      ev({ kind: "contextCompacted", beforeTokens: 10, afterTokens: 5, messagesBefore: 4, messagesAfter: 2, summarizedByModel: false }),
+      ev({ kind: "contextCompacted", beforeTokens: 10, afterTokens: 5, messagesBefore: 4, messagesAfter: 2, summarizedByModel: false, prunedChars: 0, collapsedReads: 0, cacheAwareSummary: false, compactionId: "", strippedImages: 0, downsampledImages: 0, omittedImagePaths: [] }),
       ev({ kind: "filesChanged", checkpointId: "cp-1", files: [{ ...file, addedLines: 2 }], isSummary: true }),
       ev({ kind: "status", status: "completed" }),
     ]);
@@ -856,7 +862,7 @@ describe("reduceConversation", () => {
     let state = play([
       ev({ kind: "status", status: "executing" }),
       ev({ kind: "todosUpdated", todos: [{ id: "a", content: "read", status: "in_progress" }] }),
-      ev({ kind: "toolStarted", callId: "s1", toolName: "builtin:spawn_subagent", argumentsJson: '{"task":"x"}' }),
+      ev({ kind: "toolStarted", callId: "s1", toolName: "builtin:spawn_subagent", argumentsJson: '{"task":"x"}', preview: "", intent: "" }),
       ev({ kind: "subagentStarted", childRunId: "child", task: "x", subagentKind: "explore" }),
       ev({ kind: "subagentFinished", childRunId: "child", status: "completed", summaryLen: 40 }),
       ev({ kind: "toolFinished", callId: "s1", ok: true, output: "found it", outputBytes: 8, durationMs: 5 }),
@@ -955,7 +961,7 @@ describe("reduceConversation", () => {
     ]);
     const item = state.runs[0]!.items[0];
     expect(item).toMatchObject({ kind: "questions", multiSelect: true });
-    expect(item.kind === "questions" ? item.steps?.[0]?.multiSelect : undefined).toBe(true);
+    expect(item?.kind === "questions" ? item.steps?.[0]?.multiSelect : undefined).toBe(true);
   });
 
   it("ignores empty todosUpdated while the run is still executing", () => {
@@ -980,7 +986,7 @@ describe("reduceConversation", () => {
   it("appends tool output deltas while a shell tool is running", () => {
     seq = 0;
     const state = play([
-      ev({ kind: "toolStarted", callId: "sh1", toolName: "builtin:run_terminal", argumentsJson: '{"command":"echo hi"}' }),
+      ev({ kind: "toolStarted", callId: "sh1", toolName: "builtin:run_terminal", argumentsJson: '{"command":"echo hi"}', preview: "", intent: "" }),
       ev({ kind: "toolOutputDelta", callId: "sh1", text: "hi\n" }),
       ev({ kind: "toolOutputDelta", callId: "sh1", text: "done\n" }),
       ev({ kind: "toolFinished", callId: "sh1", ok: true, output: "exit_code=0\nhi\ndone\n", outputBytes: 20, durationMs: 12 }),
@@ -1236,6 +1242,8 @@ describe("reduceConversation", () => {
           output: "",
           state: "running" as const,
           startedAtMs: 1000,
+          outputBytes: 0,
+          durationMs: 0,
           summary: "",
         },
       ],
@@ -1264,6 +1272,7 @@ describe("reduceConversation", () => {
           childRunId: "child-1",
           task: "long task prompt that must not appear as its own timeline turn",
           subagentKind: "explore",
+          summaryLen: 0,
           status: "executing" as const,
         },
       ],
@@ -1373,6 +1382,7 @@ describe("reduceConversation", () => {
       toolName: "builtin:grep",
       argumentsJson: "{}",
       preview: "",
+      intent: "",
     });
     run = applyRunEvent(run, {
       kind: "toolFinished",
@@ -1502,7 +1512,7 @@ describe("reduceConversation", () => {
           ...createRunView(childMeta),
           status: "completed",
           endedAtMs: 2000,
-          items: [{ kind: "assistant", id: "a1", text: "done", seq: 1 }],
+          items: [{ kind: "assistant", id: "a1", text: "done" }],
           lastSeq: 1,
         },
       ],
@@ -1544,7 +1554,7 @@ describe("user attachments survive a session reload", () => {
   });
 });
 
-const APPROVAL_EVENT: EventBody = {
+const APPROVAL_EVENT: RunEventBody = {
   kind: "approval",
   callId: "call-1",
   toolName: "builtin:write_file",

@@ -19,11 +19,12 @@
     "build"
   ],
   "scripts": {
-    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "typecheck": "node build/proto-types.mjs --check && tsc --noEmit -p tsconfig.json",
     "lint": "eslint src test",
     "test": "vitest run",
     "test:watch": "vitest",
-    "proto:copy": "node build/proto.mjs"
+    "proto:copy": "node build/proto.mjs",
+    "proto:generate": "node build/proto-types.mjs"
   },
   "dependencies": {
     "@grpc/grpc-js": "^1.12.0",

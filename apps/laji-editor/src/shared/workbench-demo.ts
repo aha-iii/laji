@@ -2,7 +2,7 @@
 // major Laji chat interaction (thinking, tools, approval, plan, subagent, multitask).
 // Enabled when `<workbench>/.laji/ui-demo.json` exists (see scripts/seed-workbench-demo.mjs).
 
-import type { RunEvent } from "@laji/client-core/shared/events";
+import type { RunEvent, RunEventBody } from "@laji/client-core/shared/events";
 import type { RunMeta } from "@laji/client-core/shared/model";
 
 import type { RunListEntry } from "./run-list";
@@ -77,9 +77,9 @@ function resetSeq(): void {
   seq = 0;
 }
 
-function ev(body: Omit<RunEvent, "seq" | "timestampMs">): RunEvent {
+function ev(body: RunEventBody): RunEvent {
   seq += 1;
-  return { seq, timestampMs: Date.now() - (200 - seq) * 800, ...body } as RunEvent;
+  return { seq, timestampMs: Date.now() - (200 - seq) * 800, ...body };
 }
 
 function meta(
@@ -210,7 +210,7 @@ export const DEMO_FILE_OP_DIFFS = {
 
 export type DemoFileOpKind = "insert" | "inlineHello" | "inlineReadme" | "delete" | "create";
 
-type EvFn = (body: Omit<RunEvent, "seq" | "timestampMs">) => RunEvent;
+type EvFn = (body: RunEventBody) => RunEvent;
 
 /** Tool + optional filesChanged events for one file-op shape (insert / inline / delete / create). */
 export function demoFileOpEvents(
@@ -231,6 +231,7 @@ export function demoFileOpEvents(
           toolName: "builtin:read_file",
           argumentsJson: JSON.stringify({ path: "demo/hello.ts" }),
           preview: "",
+          intent: "",
         }),
         ev({ kind: "toolFinished", callId: `${prefix}-rd`, ok: true, output: "ok", outputBytes: 280, durationMs: 30 }),
       );
@@ -245,6 +246,7 @@ export function demoFileOpEvents(
           hunks: [{ old: "/** Demo fixture", new: "/** Workbench demo: module banner. */\n/** @module demo/greet */\n/** @since 2026-09 */\n/** Demo fixture" }],
         }),
         preview: DEMO_FILE_OP_DIFFS.insert,
+        intent: "",
       }),
       ev({ kind: "toolFinished", callId: `${prefix}-patch`, ok: true, output: "patched", outputBytes: 48, durationMs: 52 }),
     );
@@ -272,6 +274,7 @@ export function demoFileOpEvents(
           hunks: [{ old: "return `Hello, ${name}!`;", new: "return `Hi, ${name}! Welcome.`;" }],
         }),
         preview: DEMO_FILE_OP_DIFFS.inlineHello,
+        intent: "",
       }),
       ev({ kind: "toolFinished", callId: `${prefix}-patch`, ok: true, output: "patched", outputBytes: 36, durationMs: 48 }),
     );
@@ -296,6 +299,7 @@ export function demoFileOpEvents(
         toolName: "builtin:read_file",
         argumentsJson: JSON.stringify({ path: "demo/README.md" }),
         preview: "",
+        intent: "",
       }),
       ev({ kind: "toolFinished", callId: `${prefix}-rd`, ok: true, output: "ok", outputBytes: 80, durationMs: 25 }),
       ev({
@@ -307,6 +311,7 @@ export function demoFileOpEvents(
           hunks: [{ old: "# Workbench UI Demo", new: "# Laji Workbench UI Demo" }],
         }),
         preview: DEMO_FILE_OP_DIFFS.inlineReadme,
+        intent: "",
       }),
       ev({ kind: "toolFinished", callId: `${prefix}-patch`, ok: true, output: "patched", outputBytes: 32, durationMs: 40 }),
     );
@@ -331,6 +336,7 @@ export function demoFileOpEvents(
         toolName: "builtin:read_file",
         argumentsJson: JSON.stringify({ path: "demo/styles.css" }),
         preview: "",
+        intent: "",
       }),
       ev({ kind: "toolFinished", callId: `${prefix}-rd`, ok: true, output: "ok", outputBytes: 190, durationMs: 28 }),
       ev({
@@ -342,6 +348,7 @@ export function demoFileOpEvents(
           hunks: [{ old: "  padding: 12px 16px;\n  border-radius: 8px;\n", new: "" }],
         }),
         preview: DEMO_FILE_OP_DIFFS.delete,
+        intent: "",
       }),
       ev({ kind: "toolFinished", callId: `${prefix}-patch`, ok: true, output: "patched", outputBytes: 24, durationMs: 44 }),
     );
@@ -366,6 +373,7 @@ export function demoFileOpEvents(
       toolName: "builtin:write_file",
       argumentsJson: JSON.stringify({ path: "demo/utils.ts", content: DEMO_FILE_OP_DIFFS.utilsContent }),
       preview: DEMO_FILE_OP_DIFFS.create,
+      intent: "",
     }),
     ev({ kind: "toolFinished", callId: `${prefix}-wr`, ok: true, output: "written", outputBytes: DEMO_FILE_OP_DIFFS.utilsContent.length, durationMs: 40 }),
   );
@@ -421,6 +429,7 @@ function buildScenarios(workspaceRoot: string, nowMs: number): DemoScenario[] {
               toolName: "builtin:read_file",
               argumentsJson: JSON.stringify({ path: "demo/hello.ts", offset: 1, limit: 40 }),
               preview: "",
+              intent: "",
             }),
             ev({ kind: "toolFinished", callId: "r1", ok: true, output: "1..12 of demo/hello.ts", outputBytes: 280, durationMs: 42 }),
             ev({
@@ -429,6 +438,7 @@ function buildScenarios(workspaceRoot: string, nowMs: number): DemoScenario[] {
               toolName: "builtin:read_file",
               argumentsJson: JSON.stringify({ path: "demo/styles.css", offset: 1, limit: 40 }),
               preview: "",
+              intent: "",
             }),
             ev({ kind: "toolFinished", callId: "r2", ok: true, output: "1..8 of demo/styles.css", outputBytes: 190, durationMs: 35 }),
             ev({
@@ -437,6 +447,7 @@ function buildScenarios(workspaceRoot: string, nowMs: number): DemoScenario[] {
               toolName: "builtin:grep",
               argumentsJson: JSON.stringify({ pattern: "greet", path: "demo" }),
               preview: "",
+              intent: "",
             }),
             ev({ kind: "toolFinished", callId: "g1", ok: true, output: "demo/hello.ts:3:export function greet", outputBytes: 48, durationMs: 88 }),
             ev({
@@ -531,6 +542,7 @@ function buildScenarios(workspaceRoot: string, nowMs: number): DemoScenario[] {
               toolName: "builtin:run_terminal",
               argumentsJson: JSON.stringify({ command: "echo step-1 && sleep 5 && echo done", description: "Smoke echo" }),
               preview: "",
+              intent: "",
             }),
             ev({ kind: "toolOutputDelta", callId: "sh", text: "step-1\n" }),
           ],
@@ -576,6 +588,7 @@ function buildScenarios(workspaceRoot: string, nowMs: number): DemoScenario[] {
               toolName: "builtin:read_file",
               argumentsJson: JSON.stringify({ path: "demo/styles.css" }),
               preview: "",
+              intent: "",
             }),
             ev({ kind: "toolFinished", callId: "rd", ok: true, output: "ok", outputBytes: 190, durationMs: 28 }),
             ev({
@@ -584,6 +597,7 @@ function buildScenarios(workspaceRoot: string, nowMs: number): DemoScenario[] {
               toolName: "builtin:apply_patch",
               argumentsJson: JSON.stringify({ path: "demo/styles.css", hunks: [{ old: ".demo-card {", new: ".demo-card:hover { opacity: 0.92; }\n.demo-card {" }] }),
               preview: patchApprovalInsert,
+              intent: "",
             }),
             ev({
               kind: "approval",
@@ -681,6 +695,7 @@ function buildScenarios(workspaceRoot: string, nowMs: number): DemoScenario[] {
               toolName: "builtin:grep",
               argumentsJson: JSON.stringify({ pattern: "InspectVerdict", path: "Nerve-waf" }),
               preview: "",
+              intent: "",
             }),
             ev({ kind: "toolFinished", callId: "rg", ok: true, output: "hits", outputBytes: 40, durationMs: 55 }),
             ev({ kind: "delta", text: wafAnswerText }),
@@ -708,6 +723,7 @@ function buildScenarios(workspaceRoot: string, nowMs: number): DemoScenario[] {
                 "+3. Phase 2：normalize + CRS/core + InspectPipeline + /api/inspect 旁路",
                 "+4. Phase 3：PG 迁移 + Controller CRUD + 快照编译 + watch/ack 同步",
               ].join("\n"),
+              intent: "",
             }),
             ev({ kind: "toolFinished", callId: "wf", ok: true, output: "ok", outputBytes: planMarkdown.length, durationMs: 30 }),
             ev({
@@ -896,6 +912,7 @@ function buildScenarios(workspaceRoot: string, nowMs: number): DemoScenario[] {
                 toolName: "builtin:write_file",
                 argumentsJson: JSON.stringify({ path: "demo/utils.ts", content: DEMO_FILE_OP_DIFFS.utilsContent }),
                 preview: DEMO_FILE_OP_DIFFS.create,
+                intent: "",
               }),
             );
           }
@@ -952,6 +969,7 @@ function buildScenarios(workspaceRoot: string, nowMs: number): DemoScenario[] {
               toolName: "builtin:grep",
               argumentsJson: JSON.stringify({ pattern: ".", path: "demo", glob: "*" }),
               preview: "",
+              intent: "",
             }),
             ev({ kind: "toolFinished", callId: "ls", ok: true, output: "demo/hello.ts\ndemo/styles.css\ndemo/README.md", outputBytes: 52, durationMs: 40 }),
             ev({ kind: "delta", text: "demo 目录含 hello.ts、styles.css、README.md。\n" }),
@@ -989,6 +1007,7 @@ function buildScenarios(workspaceRoot: string, nowMs: number): DemoScenario[] {
               toolName: "builtin:read_file",
               argumentsJson: JSON.stringify({ path: "demo/missing.ts" }),
               preview: "",
+              intent: "",
             }),
             ev({ kind: "toolFinished", callId: "bad", ok: false, output: "ENOENT: demo/missing.ts", outputBytes: 24, durationMs: 12 }),
             ev({ kind: "error", code: "tool_failed", message: "read_file: demo/missing.ts not found" }),
@@ -1036,6 +1055,13 @@ function buildScenarios(workspaceRoot: string, nowMs: number): DemoScenario[] {
               messagesBefore: 42,
               messagesAfter: 14,
               summarizedByModel: true,
+              prunedChars: 0,
+              collapsedReads: 0,
+              cacheAwareSummary: false,
+              compactionId: "",
+              strippedImages: 0,
+              downsampledImages: 0,
+              omittedImagePaths: [],
             }),
             ev({ kind: "delta", text: "上下文已压缩，继续回答。\n" }),
             ev({ kind: "status", status: "completed" }),

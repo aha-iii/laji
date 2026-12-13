@@ -392,8 +392,9 @@ export type UpdaterStatus =
   /** 用户按了「暂停」：已下的块与状态文件留在 pending/ 里，继续时从断点接着下。 */
   | { state: "paused"; version: string; percent: number; transferred: number; total: number }
   | { state: "downloaded"; version: string }
-  /** 失败；transferred 为失败前已落盘字节数（未知则缺省），只用于展示，不承诺续传。 */
-  | { state: "error"; detail: string; transferred?: number };
+  /** 失败；transferred 为失败前已落盘字节数（未知则缺省），只用于展示，不承诺续传。
+   *  code === "signature" 表示包已下完但被 Squirrel.Mac 签名校验拒收，重试无意义，需手动重装。 */
+  | { state: "error"; detail: string; transferred?: number; code?: "signature" };
 
 /** 官方公告（`/laji/announcements.json`）：通知中心「官方消息」页签的唯一真实来源。
  *  服务端只放静态 JSON，客户端不需要任何凭据。 */
@@ -1500,7 +1501,7 @@ export interface DesktopInvokeMap {
   /** Connection test for the wizard / settings: calls the provider's models endpoint from the main process. */
   "model:probe": { params: { request: ModelProbeRequest }; result: ModelProbeResult };
   /** Desensitized model list from lajid (SyncPlan / config.toml). */
-  "models:catalog": { params: Record<string, never>; result: DaemonModelCatalog };
+  "models:catalog": { params: Record<string, never>; result: DaemonModelCatalog | null };
   /** Pre-send gate: whether the daemon can resolve the composer's model, plus dialog candidates. */
   "models:sendGuard": { params: { modelId: string }; result: SendModelVerdict };
   /** Usage page: `GetUsage` when the daemon has it, else the local ledger. */

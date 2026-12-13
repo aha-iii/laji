@@ -204,7 +204,9 @@ export function publishCodeComposerState(
   const key = toolDefaultsWorkspaceKey(workspaceRoot);
   const serialized = JSON.stringify(values);
   const cached = composerStamps.get(key);
-  const updatedAtMs = cached !== undefined && cached.values === serialized ? cached.updatedAtMs : Date.now();
+  const updatedAtMs = cached?.values === serialized
+    ? cached.updatedAtMs
+    : Math.max(Date.now(), (cached?.updatedAtMs ?? 0) + 1);
   composerStamps.set(key, { values: serialized, updatedAtMs });
   try {
     const file = codeToolDefaultsPath();

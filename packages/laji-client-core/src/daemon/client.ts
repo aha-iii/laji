@@ -4,15 +4,14 @@
 //
 // The .proto files are loaded at runtime from `dist/proto` (copied by
 // esbuild.mjs from `Nerve-agent/proto`), so the extension follows the daemon
-// contract without a code-generation step. Field naming follows the proto
-// (`keepCase: true`); see `shared/protocol.ts` for the resulting shapes.
+// contract at runtime. Request declarations use the same schema and field names
+// (`keepCase: true`); see `shared/protocol.ts` and `shared/proto-generated.ts`.
 
 import * as grpc from "@grpc/grpc-js";
 import * as protoLoader from "@grpc/proto-loader";
 import * as path from "node:path";
 
 import type {
-  CancelToolRequestProto,
   CancelToolResponseProto,
   CheckpointSummaryProto,
   CompleteRequestProto,
@@ -20,10 +19,10 @@ import type {
   CreateRunRequestProto,
   CreateRunResponseProto,
   ClearModelKeyResponseProto,
+  DeleteSessionResponseProto,
   DescribeModelKeysResponseProto,
-  GetCheckpointFileRequestProto,
+  ForkSessionResponseProto,
   GetCheckpointFileResponseProto,
-  GetCompactionArchiveRequestProto,
   GetCompactionArchiveResponseProto,
   GetConfigResponseProto,
   GetUsageRequestProto,
@@ -44,6 +43,7 @@ import type {
   RebuildIndexResponseProto,
   ReloadLocalConfigResponseProto,
   ReloadMcpServerResponseProto,
+  RemoveRunResponseProto,
   RestoreCheckpointResponseProto,
   RunEventProto,
   RunStatusProto,
@@ -51,7 +51,9 @@ import type {
   ListModelProfilesResponseProto,
   ListPluginsResponseProto,
   SetModelKeyResponseProto,
+  StartRunResponseProto,
   ToolCancelModeProto,
+  UpdateQueuedRunResponseProto,
   UpdateConfigResponseProto,
   SetRunPolicyRequestProto,
   SetRunPolicyResponseProto,
@@ -60,6 +62,7 @@ import type {
   MemoryPolicyProto,
   RunToolPicksProto,
 } from "../shared/protocol";
+import type { AgentDaemonRequests, AgentSessionRequests } from "../shared/proto-generated";
 import type { DaemonModelCatalog, DaemonPluginInfo } from "../shared/protocol";
 import { endpointDisplay, endpointInterceptors, endpointTarget } from "./socket";
 import type { DaemonEndpoint } from "./socket";
@@ -94,114 +97,118 @@ const RELOAD_LOCAL_CONFIG_DEADLINE_MS = 180_000;
 type UnaryCallback<R> = (err: grpc.ServiceError | null, res: R) => void;
 
 interface DaemonService extends grpc.Client {
-  Ping(req: object, opts: grpc.CallOptions, cb: UnaryCallback<PingResponseProto>): grpc.ClientUnaryCall;
-  GetVersion(req: object, opts: grpc.CallOptions, cb: UnaryCallback<{ version: string; git_sha: string }>): grpc.ClientUnaryCall;
-  ListTools(req: object, opts: grpc.CallOptions, cb: UnaryCallback<ListToolsResponseProto>): grpc.ClientUnaryCall;
-  Shutdown(req: object, opts: grpc.CallOptions, cb: UnaryCallback<{ active_runs: number }>): grpc.ClientUnaryCall;
+  Ping(req: AgentDaemonRequests["Ping"], opts: grpc.CallOptions, cb: UnaryCallback<PingResponseProto>): grpc.ClientUnaryCall;
+  GetVersion(req: AgentDaemonRequests["GetVersion"], opts: grpc.CallOptions, cb: UnaryCallback<{ version: string; git_sha: string }>): grpc.ClientUnaryCall;
+  ListTools(req: AgentDaemonRequests["ListTools"], opts: grpc.CallOptions, cb: UnaryCallback<ListToolsResponseProto>): grpc.ClientUnaryCall;
+  Shutdown(req: AgentDaemonRequests["Shutdown"], opts: grpc.CallOptions, cb: UnaryCallback<{ active_runs: number }>): grpc.ClientUnaryCall;
   /** Present in daemon.proto since the context engine landed; older daemons answer UNIMPLEMENTED. */
-  IndexStatus?(req: { workspace_root: string }, opts: grpc.CallOptions, cb: UnaryCallback<IndexStatusResponseProto>): grpc.ClientUnaryCall;
-  RebuildIndex?(req: { workspace_root: string }, opts: grpc.CallOptions, cb: UnaryCallback<RebuildIndexResponseProto>): grpc.ClientUnaryCall;
+  IndexStatus?(req: AgentDaemonRequests["IndexStatus"], opts: grpc.CallOptions, cb: UnaryCallback<IndexStatusResponseProto>): grpc.ClientUnaryCall;
+  RebuildIndex?(req: AgentDaemonRequests["RebuildIndex"], opts: grpc.CallOptions, cb: UnaryCallback<RebuildIndexResponseProto>): grpc.ClientUnaryCall;
   /** Present since MCP v2; older daemons answer UNIMPLEMENTED (callers fall back to `ListTools.mcp_servers`). */
-  ListMcpServers?(req: object, opts: grpc.CallOptions, cb: UnaryCallback<ListMcpServersResponseProto>): grpc.ClientUnaryCall;
-  ReloadMcpServer?(req: { name: string }, opts: grpc.CallOptions, cb: UnaryCallback<ReloadMcpServerResponseProto>): grpc.ClientUnaryCall;
+  ListMcpServers?(req: AgentDaemonRequests["ListMcpServers"], opts: grpc.CallOptions, cb: UnaryCallback<ListMcpServersResponseProto>): grpc.ClientUnaryCall;
+  LogoutMcpServer?(req: AgentDaemonRequests["LogoutMcpServer"], opts: grpc.CallOptions, cb: UnaryCallback<LogoutMcpServerResponseProto>): grpc.ClientUnaryCall;
+  GetConfig?(req: AgentDaemonRequests["GetConfig"], opts: grpc.CallOptions, cb: UnaryCallback<GetConfigResponseProto>): grpc.ClientUnaryCall;
+  UpdateConfig?(req: AgentDaemonRequests["UpdateConfig"], opts: grpc.CallOptions, cb: UnaryCallback<UpdateConfigResponseProto>): grpc.ClientUnaryCall;
+  ReloadMcpServer?(req: AgentDaemonRequests["ReloadMcpServer"], opts: grpc.CallOptions, cb: UnaryCallback<ReloadMcpServerResponseProto>): grpc.ClientUnaryCall;
   /** Present since config hot-reload; older daemons answer UNIMPLEMENTED. */
-  ReloadLocalConfig?(req: object, opts: grpc.CallOptions, cb: UnaryCallback<ReloadLocalConfigResponseProto>): grpc.ClientUnaryCall;
+  ReloadLocalConfig?(req: AgentDaemonRequests["ReloadLocalConfig"], opts: grpc.CallOptions, cb: UnaryCallback<ReloadLocalConfigResponseProto>): grpc.ClientUnaryCall;
   /** Present since model gateway task routing (G-03); older daemons answer UNIMPLEMENTED. */
-  ListModelProfiles?(req: object, opts: grpc.CallOptions, cb: UnaryCallback<import("../shared/protocol").ListModelProfilesResponseProto>): grpc.ClientUnaryCall;
+  ListModelProfiles?(req: AgentDaemonRequests["ListModelProfiles"], opts: grpc.CallOptions, cb: UnaryCallback<ListModelProfilesResponseProto>): grpc.ClientUnaryCall;
   /** Present since Laji plugin platform v1; older daemons answer UNIMPLEMENTED. */
-  ListPlugins?(req: object, opts: grpc.CallOptions, cb: UnaryCallback<ListPluginsResponseProto>): grpc.ClientUnaryCall;
+  ListPlugins?(req: AgentDaemonRequests["ListPlugins"], opts: grpc.CallOptions, cb: UnaryCallback<ListPluginsResponseProto>): grpc.ClientUnaryCall;
   /** Present since Settings → 记忆; older daemons answer UNIMPLEMENTED (UI falls back to read-only file view). */
-  ListMemory?(req: { workspace: string }, opts: grpc.CallOptions, cb: UnaryCallback<ListMemoryResponseProto>): grpc.ClientUnaryCall;
-  WriteMemory?(req: { workspace: string; content: string }, opts: grpc.CallOptions, cb: UnaryCallback<WriteMemoryResponseProto>): grpc.ClientUnaryCall;
-  RevokeMemory?(req: { workspace: string; id: string }, opts: grpc.CallOptions, cb: UnaryCallback<RevokeMemoryResponseProto>): grpc.ClientUnaryCall;
-  SupersedeMemory?(req: { workspace: string; id: string; content: string }, opts: grpc.CallOptions, cb: UnaryCallback<SupersedeMemoryResponseProto>): grpc.ClientUnaryCall;
+  ListMemory?(req: AgentDaemonRequests["ListMemory"], opts: grpc.CallOptions, cb: UnaryCallback<ListMemoryResponseProto>): grpc.ClientUnaryCall;
+  WriteMemory?(req: AgentDaemonRequests["WriteMemory"], opts: grpc.CallOptions, cb: UnaryCallback<WriteMemoryResponseProto>): grpc.ClientUnaryCall;
+  RevokeMemory?(req: AgentDaemonRequests["RevokeMemory"], opts: grpc.CallOptions, cb: UnaryCallback<RevokeMemoryResponseProto>): grpc.ClientUnaryCall;
+  SupersedeMemory?(req: AgentDaemonRequests["SupersedeMemory"], opts: grpc.CallOptions, cb: UnaryCallback<SupersedeMemoryResponseProto>): grpc.ClientUnaryCall;
   /** Belief-defer queue (Settings → 记忆「待裁决」); older daemons answer UNIMPLEMENTED → null. */
-  ListDeferredMemories?(req: { workspace: string }, opts: grpc.CallOptions, cb: UnaryCallback<ListDeferredMemoriesResponseProto>): grpc.ClientUnaryCall;
+  ListDeferredMemories?(req: AgentDaemonRequests["ListDeferredMemories"], opts: grpc.CallOptions, cb: UnaryCallback<ListDeferredMemoriesResponseProto>): grpc.ClientUnaryCall;
   ResolveDeferredMemory?(
-    req: { workspace: string; id: string; accept: boolean },
+    req: AgentDaemonRequests["ResolveDeferredMemory"],
     opts: grpc.CallOptions,
     cb: UnaryCallback<ResolveDeferredMemoryResponseProto>,
   ): grpc.ClientUnaryCall;
   /** Present since the security gate module; older daemons answer UNIMPLEMENTED (UI hides the lists). */
-  GetSecurityCatalog?(req: object, opts: grpc.CallOptions, cb: UnaryCallback<GetSecurityCatalogResponseProto>): grpc.ClientUnaryCall;
-  SetSecurityRelax?(req: { minutes: number }, opts: grpc.CallOptions, cb: UnaryCallback<SetSecurityRelaxResponseProto>): grpc.ClientUnaryCall;
+  GetSecurityCatalog?(req: AgentDaemonRequests["GetSecurityCatalog"], opts: grpc.CallOptions, cb: UnaryCallback<GetSecurityCatalogResponseProto>): grpc.ClientUnaryCall;
+  SetSecurityRelax?(req: AgentDaemonRequests["SetSecurityRelax"], opts: grpc.CallOptions, cb: UnaryCallback<SetSecurityRelaxResponseProto>): grpc.ClientUnaryCall;
   /** Present since Settings → 模型密钥（daemon 内存持有）; older daemons answer UNIMPLEMENTED. */
   SetModelKey?(
-    req: { model: string; api_key: string },
+    req: AgentDaemonRequests["SetModelKey"],
     opts: grpc.CallOptions,
     cb: UnaryCallback<SetModelKeyResponseProto>,
   ): grpc.ClientUnaryCall;
-  ClearModelKey?(req: { model: string }, opts: grpc.CallOptions, cb: UnaryCallback<ClearModelKeyResponseProto>): grpc.ClientUnaryCall;
-  DescribeModelKeys?(req: object, opts: grpc.CallOptions, cb: UnaryCallback<DescribeModelKeysResponseProto>): grpc.ClientUnaryCall;
+  ClearModelKey?(req: AgentDaemonRequests["ClearModelKey"], opts: grpc.CallOptions, cb: UnaryCallback<ClearModelKeyResponseProto>): grpc.ClientUnaryCall;
+  DescribeModelKeys?(req: AgentDaemonRequests["DescribeModelKeys"], opts: grpc.CallOptions, cb: UnaryCallback<DescribeModelKeysResponseProto>): grpc.ClientUnaryCall;
 }
 
 interface SessionService extends grpc.Client {
-  CreateRun(req: CreateRunRequestProto, opts: grpc.CallOptions, cb: UnaryCallback<CreateRunResponseProto>): grpc.ClientUnaryCall;
-  StreamRun(req: { run_id: string; after_event_seq: number }, opts?: grpc.CallOptions): grpc.ClientReadableStream<RunEventProto>;
-  CancelRun(req: { run_id: string }, opts: grpc.CallOptions, cb: UnaryCallback<{ status: RunStatusProto }>): grpc.ClientUnaryCall;
-  CancelTool(req: CancelToolRequestProto, opts: grpc.CallOptions, cb: UnaryCallback<CancelToolResponseProto>): grpc.ClientUnaryCall;
-  GetRun(req: { run_id: string }, opts: grpc.CallOptions, cb: UnaryCallback<{ run: RunSummaryProto | null }>): grpc.ClientUnaryCall;
-  ListRuns(req: { limit: number; include_subagents?: boolean; by_session?: boolean }, opts: grpc.CallOptions, cb: UnaryCallback<{ runs: RunSummaryProto[] }>): grpc.ClientUnaryCall;
+  Complete?(req: AgentSessionRequests["Complete"], opts: grpc.CallOptions, cb: UnaryCallback<CompleteResponseProto>): grpc.ClientUnaryCall;
+  CreateRun(req: AgentSessionRequests["CreateRun"], opts: grpc.CallOptions, cb: UnaryCallback<CreateRunResponseProto>): grpc.ClientUnaryCall;
+  StreamRun(req: AgentSessionRequests["StreamRun"], opts?: grpc.CallOptions): grpc.ClientReadableStream<RunEventProto>;
+  CancelRun(req: AgentSessionRequests["CancelRun"], opts: grpc.CallOptions, cb: UnaryCallback<{ status: RunStatusProto }>): grpc.ClientUnaryCall;
+  CancelTool(req: AgentSessionRequests["CancelTool"], opts: grpc.CallOptions, cb: UnaryCallback<CancelToolResponseProto>): grpc.ClientUnaryCall;
+  GetRun(req: AgentSessionRequests["GetRun"], opts: grpc.CallOptions, cb: UnaryCallback<{ run: RunSummaryProto | null }>): grpc.ClientUnaryCall;
+  ListRuns(req: AgentSessionRequests["ListRuns"], opts: grpc.CallOptions, cb: UnaryCallback<{ runs: RunSummaryProto[] }>): grpc.ClientUnaryCall;
   ApproveTool(
-    req: { run_id: string; call_id: string; approved: boolean; edited_plan?: string },
+    req: AgentSessionRequests["ApproveTool"],
     opts: grpc.CallOptions,
     cb: UnaryCallback<{ status: RunStatusProto }>,
   ): grpc.ClientUnaryCall;
   /** Present in session.proto since the edit pipeline landed; older daemons answer UNIMPLEMENTED. */
-  RestoreCheckpoint?(req: { checkpoint_id: string }, opts: grpc.CallOptions, cb: UnaryCallback<RestoreCheckpointResponseProto>): grpc.ClientUnaryCall;
-  ListCheckpoints?(req: { run_id: string }, opts: grpc.CallOptions, cb: UnaryCallback<{ checkpoints: CheckpointSummaryProto[] }>): grpc.ClientUnaryCall;
+  RestoreCheckpoint?(req: AgentSessionRequests["RestoreCheckpoint"], opts: grpc.CallOptions, cb: UnaryCallback<RestoreCheckpointResponseProto>): grpc.ClientUnaryCall;
+  ListCheckpoints?(req: AgentSessionRequests["ListCheckpoints"], opts: grpc.CallOptions, cb: UnaryCallback<{ checkpoints: CheckpointSummaryProto[] }>): grpc.ClientUnaryCall;
   /** Present in session.proto since the desktop client needed a diff base; older daemons answer UNIMPLEMENTED. */
   GetCheckpointFile?(
-    req: GetCheckpointFileRequestProto,
+    req: AgentSessionRequests["GetCheckpointFile"],
     opts: grpc.CallOptions,
     cb: UnaryCallback<GetCheckpointFileResponseProto>,
   ): grpc.ClientUnaryCall;
   /** Present since the model gateway landed (usage table); older daemons answer UNIMPLEMENTED. */
-  GetUsage?(req: GetUsageRequestProto, opts: grpc.CallOptions, cb: UnaryCallback<GetUsageResponseProto>): grpc.ClientUnaryCall;
+  GetUsage?(req: AgentSessionRequests["GetUsage"], opts: grpc.CallOptions, cb: UnaryCallback<GetUsageResponseProto>): grpc.ClientUnaryCall;
   /** Present since Context Plane V2; older daemons answer UNIMPLEMENTED. */
   GetCompactionArchive?(
-    req: GetCompactionArchiveRequestProto,
+    req: AgentSessionRequests["GetCompactionArchive"],
     opts: grpc.CallOptions,
     cb: UnaryCallback<GetCompactionArchiveResponseProto>,
   ): grpc.ClientUnaryCall;
   /** Present since sidebar session delete; older daemons answer UNIMPLEMENTED. */
   DeleteSession?(
-    req: import("../shared/protocol").DeleteSessionRequestProto,
+    req: AgentSessionRequests["DeleteSession"],
     opts: grpc.CallOptions,
-    cb: UnaryCallback<import("../shared/protocol").DeleteSessionResponseProto>,
+    cb: UnaryCallback<DeleteSessionResponseProto>,
   ): grpc.ClientUnaryCall;
   /** 分叉会话（复制整条会话）；旧 daemon 回答 UNIMPLEMENTED。 */
   ForkSession?(
-    req: import("../shared/protocol").ForkSessionRequestProto,
+    req: AgentSessionRequests["ForkSession"],
     opts: grpc.CallOptions,
-    cb: UnaryCallback<import("../shared/protocol").ForkSessionResponseProto>,
+    cb: UnaryCallback<ForkSessionResponseProto>,
   ): grpc.ClientUnaryCall;
   /** Present since the daemon-side run queue (start_held); older daemons answer UNIMPLEMENTED. */
   StartRun?(
-    req: import("../shared/protocol").StartRunRequestProto,
+    req: AgentSessionRequests["StartRun"],
     opts: grpc.CallOptions,
-    cb: UnaryCallback<import("../shared/protocol").StartRunResponseProto>,
+    cb: UnaryCallback<StartRunResponseProto>,
   ): grpc.ClientUnaryCall;
   RemoveRun?(
-    req: import("../shared/protocol").RemoveRunRequestProto,
+    req: AgentSessionRequests["RemoveRun"],
     opts: grpc.CallOptions,
-    cb: UnaryCallback<import("../shared/protocol").RemoveRunResponseProto>,
+    cb: UnaryCallback<RemoveRunResponseProto>,
   ): grpc.ClientUnaryCall;
   /** Edit a queued run's prompt before it starts; older daemons answer UNIMPLEMENTED. */
   UpdateQueuedRun?(
-    req: import("../shared/protocol").UpdateQueuedRunRequestProto,
+    req: AgentSessionRequests["UpdateQueuedRun"],
     opts: grpc.CallOptions,
-    cb: UnaryCallback<import("../shared/protocol").UpdateQueuedRunResponseProto>,
+    cb: UnaryCallback<UpdateQueuedRunResponseProto>,
   ): grpc.ClientUnaryCall;
   /** 运行中热切换审批模式 / 沙箱；旧 daemon 回答 UNIMPLEMENTED。 */
   SetRunPolicy?(
-    req: SetRunPolicyRequestProto,
+    req: AgentSessionRequests["SetRunPolicy"],
     opts: grpc.CallOptions,
     cb: UnaryCallback<SetRunPolicyResponseProto>,
   ): grpc.ClientUnaryCall;
   /** 计划交付即结束：Build / 拒绝时由客户端回报计划文件的终态；旧 daemon 回答 UNIMPLEMENTED。 */
   RecordPlanDecision?(
-    req: { run_id: string; plan_path: string; approved: boolean },
+    req: AgentSessionRequests["RecordPlanDecision"],
     opts: grpc.CallOptions,
     cb: UnaryCallback<{ updated: boolean; status: string }>,
   ): grpc.ClientUnaryCall;

@@ -26,6 +26,9 @@ const sample: ConversationState = {
       changes: null,
       restored: null,
       todos: [],
+      contextBreakdown: null,
+      queryRefined: null,
+      lastCompaction: null,
     },
   ],
 };

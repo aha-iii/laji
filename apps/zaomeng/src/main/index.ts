@@ -4,13 +4,7 @@
 import { app, BrowserWindow, ipcMain, nativeTheme } from "electron";
 import * as path from "node:path";
 
-import type {
-  AppInfo,
-  InvokeMethod,
-  InvokeParams,
-  InvokeResponse,
-  InvokeResult,
-} from "../shared/desktop-messages";
+import type { AppInfo, InvokeResponse } from "../shared/desktop-messages";
 import { IPC_CHANNELS } from "../shared/desktop-messages";
 import { createMainWindow, type Logger } from "./window";
 
@@ -34,27 +28,14 @@ function appInfo(): AppInfo {
   };
 }
 
-const HANDLERS: {
-  [M in InvokeMethod]: (params: InvokeParams<M>) => InvokeResult<M>;
-} = {
-  "app:info": () => appInfo(),
-};
-
 function registerIpc(): void {
-  ipcMain.handle(IPC_CHANNELS.invoke, (_event, raw: unknown) => {
-    const req = raw as { method?: InvokeMethod; params?: unknown };
-    const method = req?.method as InvokeMethod | undefined;
-    if (!method || !(method in HANDLERS)) {
-      const res: InvokeResponse<never> = { ok: false, error: `unknown method: ${String(method)}` };
-      return Promise.resolve(res);
-    }
+  ipcMain.handle(IPC_CHANNELS.invoke, (_event, raw: unknown): InvokeResponse<AppInfo> => {
+    const method = raw && typeof raw === "object" && "method" in raw ? raw.method : undefined;
+    if (method !== "app:info") return { ok: false, error: `unknown method: ${String(method)}` };
     try {
-      const result = HANDLERS[method]((req?.params ?? {}) as InvokeParams<typeof method>);
-      const res: InvokeResponse<typeof result> = { ok: true, result };
-      return Promise.resolve(res);
+      return { ok: true, result: appInfo() };
     } catch (e) {
-      const res: InvokeResponse<never> = { ok: false, error: e instanceof Error ? e.message : String(e) };
-      return Promise.resolve(res);
+      return { ok: false, error: e instanceof Error ? e.message : String(e) };
     }
   });
 }

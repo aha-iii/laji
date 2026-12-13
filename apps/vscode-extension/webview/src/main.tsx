@@ -5,7 +5,6 @@ import { configureHostBridge } from "@laji/ui/host-bridge";
 
 import { App } from "./App";
 import { onHostMessage, post } from "./vscode";
-import type { WebviewToHost } from "../../src/shared/messages";
 
 const root = document.getElementById("root");
 
@@ -242,7 +241,7 @@ try {
   if (!root) {
     throw new Error("webview root element missing");
   }
-  configureHostBridge((msg) => post(msg as WebviewToHost), onHostMessage);
+  configureHostBridge(post, onHostMessage);
   createRoot(root).render(
     <StrictMode>
       <App />

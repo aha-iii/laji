@@ -123,6 +123,7 @@ describe("host → webview messages", () => {
           workspaceRoot: "/w",
           models: [{ id: "", label: "daemon default", provider: "", modelId: "", baseUrl: "" }],
           defaultMode: "ask",
+          defaultToolSurface: "auto",
           defaultModelId: "",
         },
         connection: { status: "connected", version: "0.1.0", socketPath: "/tmp/s", detail: null },

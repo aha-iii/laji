@@ -7,6 +7,8 @@ import type { FileChange, RunStatus, TodoEntry } from "./events";
 import type { ModelInfo } from "./model-info";
 import type { ModelPickerSource, ModelVendorId } from "./model-vendor";
 
+export type { RunStatus } from "./events";
+
 /**
  * Composer mode; maps 1:1 onto `ApprovalMode`
  * (ask → ASK, auto → AUTO, readonly → READ_ONLY, plan → PLAN).

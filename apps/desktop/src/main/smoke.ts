@@ -38,7 +38,7 @@ async function main(): Promise<number> {
     protoRoot: path.join(appRoot, "dist", "proto"),
     sidecar: { resourcesBinDir: process.env.NERVE_SMOKE_BIN_DIR ?? null, devReleaseDirs: devReleaseDirs(appRoot) },
     settings: () => ({ daemonPath: process.env.NERVE_SMOKE_DAEMON_PATH ?? "", autoStart: true }),
-    spawnEnv: () => {
+    spawnEnv: (): Record<string, string> => {
       const key = process.env.NERVE_SMOKE_API_KEY ?? "";
       return key !== "" ? { LAJI_API_KEY: key } : {};
     },
@@ -73,7 +73,7 @@ async function main(): Promise<number> {
         workspace_root: workspace,
         user_prompt: "smoke: list the top-level entries of this workspace",
         mode: "RUN_MODE_AGENT",
-        hints: { open_files: [], explicit_paths: [], selections: [] },
+        hints: { open_files: [], explicit_paths: [], selections: [], diagnostics: [], terminals: [] },
         budget: { max_tool_calls: 0, max_output_tokens: 0, max_wall_seconds: 0 },
         model: { provider: "", model_id: "", base_url: "" },
         parent_run_id: "",

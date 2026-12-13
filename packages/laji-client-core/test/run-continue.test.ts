@@ -147,6 +147,8 @@ describe("run-continue", () => {
           argumentsJson: "{}",
           state: "failed",
           output: "",
+          outputBytes: 0,
+          durationMs: 0,
           startedAtMs: 1,
         },
       ],
@@ -264,7 +266,7 @@ describe("run-continue", () => {
     });
     state = reduceConversation(state, { type: "runCreated", run: child, status: "completed" });
 
-    // `payload_json` 在库里存的形状（`media_attached` 单成员 + snake_case + 字符串 long）。
+    // `payload_json` 历史事件重放经过 gRPC 后的形状（uint32 为 number，序号和时间戳为字符串）。
     const raw: RunEventProto = {
       run_id: "run-2",
       event_seq: "4",
@@ -274,7 +276,7 @@ describe("run-continue", () => {
         path: ".laji/paste/image-14.png",
         mime_type: "image/png",
         source: "user",
-        bytes: "37823",
+        bytes: 37823,
       },
     };
     const media = normalizeRunEvent(raw);
@@ -357,7 +359,7 @@ describe("run-continue", () => {
       status: "completed",
       items: [
         { kind: "budgetLimit", id: "b1", used: 1, max: 1, limitKind: "tool" },
-        { kind: "tool", id: "t1", callId: "c1", toolName: "mcp", argumentsJson: "{}", state: "ok", output: "", startedAtMs: 0 },
+        { kind: "tool", id: "t1", callId: "c1", toolName: "mcp", argumentsJson: "{}", state: "ok", output: "", outputBytes: 0, durationMs: 0, startedAtMs: 0 },
       ],
     });
     const child = baseRun({
@@ -391,6 +393,8 @@ describe("run-continue", () => {
           argumentsJson: "{}",
           state: "failed",
           output: "",
+          outputBytes: 0,
+          durationMs: 0,
           startedAtMs: 1,
         },
       ],

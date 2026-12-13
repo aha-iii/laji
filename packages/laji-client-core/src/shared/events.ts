@@ -4,7 +4,8 @@
 // discriminated union before posting them to the webview, so the webview never
 // depends on proto-loader field naming or 64-bit string encoding.
 
-import type { SideEvidenceMeta } from "./model";
+import type { BudgetLimitKindName, SideEvidenceMeta } from "./model";
+import { RUN_EVENT_PAYLOAD_MEMBERS } from "./proto-generated";
 import type {
   DeltaKindProto,
   FileChangeKindProto,
@@ -111,8 +112,9 @@ export function isReasoningDelta(k: DeltaKindProto | number | undefined): boolea
   return k === "DELTA_KIND_REASONING" || k === 1;
 }
 
-export type RunEvent = EventBase &
-  (
+export type RunEvent = EventBase & RunEventBody;
+
+export type RunEventBody =
     | { kind: "status"; status: RunStatus }
     | { kind: "delta"; text: string }
     /** `AssistantDelta` with `kind = REASONING`: the model's thinking, shown folded and never part of the answer. */
@@ -307,14 +309,13 @@ export type RunEvent = EventBase &
         targetMode: string;
         continuationRunId: string;
       }
-    /** Tag 38: tool/turn budget exhausted; client shows Resume (Cursor-style). */
-    | { kind: "budgetLimit"; used: number; max: number; limitKind: "tool" | "turn" }
+    /** Tag 38: tool, turn, or wall-clock budget exhausted; client shows Resume (Cursor-style). */
+    | { kind: "budgetLimit"; used: number; max: number; limitKind: BudgetLimitKindName }
     /**
      * Payload member this build does not know (a newer daemon appended to the
      * `oneof`). Kept so the UI can show a generic card instead of dropping data.
      */
-    | { kind: "unknown"; payloadName: string; detailJson: string }
-  );
+    | { kind: "unknown"; payloadName: string; detailJson: string };
 
 /** Upper bound for the JSON rendered in a generic event card; the daemon caps outputs at a few KiB anyway. */
 const UNKNOWN_DETAIL_MAX_CHARS = 4_000;
@@ -371,8 +372,8 @@ export function normalizeRunEvent(raw: RunEventProto): RunEvent | null {
       return {
         ...base,
         kind: "toolStarted",
-        callId: t.call_id,
-        toolName: t.tool_name,
+        callId: t.call_id ?? "",
+        toolName: t.tool_name ?? "",
         argumentsJson: t.arguments_json ?? "",
         preview: t.preview ?? "",
         intent: t.intent ?? "",
@@ -381,12 +382,10 @@ export function normalizeRunEvent(raw: RunEventProto): RunEvent | null {
     case "tool_output_delta": {
       const d = raw.tool_output_delta;
       if (!d) return null;
-      return { ...base, kind: "toolOutputDelta", callId: d.call_id, text: d.text_delta ?? "" };
+      return { ...base, kind: "toolOutputDelta", callId: d.call_id ?? "", text: d.text_delta ?? "" };
     }
     case "tool_progress": {
-      const p = raw.tool_progress as
-        | { call_id?: string; phase?: string; detail?: string; done?: number; total?: number }
-        | undefined;
+      const p = raw.tool_progress;
       if (!p?.call_id) return null;
       return {
         ...base,
@@ -405,7 +404,7 @@ export function normalizeRunEvent(raw: RunEventProto): RunEvent | null {
       return {
         ...base,
         kind: "toolFinished",
-        callId: t.call_id,
+        callId: t.call_id ?? "",
         ok: Boolean(t.ok),
         output: t.output ?? "",
         outputBytes: toNumber(t.output_bytes),
@@ -438,8 +437,8 @@ export function normalizeRunEvent(raw: RunEventProto): RunEvent | null {
       return {
         ...base,
         kind: "approval",
-        callId: a.call_id,
-        toolName: a.tool_name,
+        callId: a.call_id ?? "",
+        toolName: a.tool_name ?? "",
         argumentsJson: a.arguments_json ?? "",
         reason: a.reason ?? "",
         preview: a.preview ?? "",
@@ -639,38 +638,15 @@ export function normalizeRunEvent(raw: RunEventProto): RunEvent | null {
       return { ...base, kind: "queryClarification", question: q.question ?? "" };
     }
     case "questions_proposed": {
-      const q = raw.questions_proposed as
-        | {
-            call_id?: string;
-            prompt?: string;
-            options?: Array<{ id?: string; label?: string }>;
-            allow_custom?: boolean;
-            custom_option_id?: string;
-            multi_select?: boolean;
-            steps?: Array<{
-              prompt?: string;
-              options?: Array<{ id?: string; label?: string }>;
-              allow_custom?: boolean;
-              custom_option_id?: string;
-              multi_select?: boolean;
-            }>;
-          }
-        | undefined;
+      const q = raw.questions_proposed;
       if (!q) return null;
-      const mapStep = (s: {
-        prompt?: string;
-        options?: Array<{ id?: string; label?: string }>;
-        allow_custom?: boolean;
-        custom_option_id?: string;
-        multi_select?: boolean;
-      }) => ({
+      const steps = (q.steps ?? []).map((s) => ({
         prompt: s.prompt ?? "",
         options: (s.options ?? []).map((o) => ({ id: o.id ?? "", label: o.label ?? "" })),
         allowCustom: s.allow_custom ?? true,
         customOptionId: s.custom_option_id ?? "other",
         multiSelect: s.multi_select ?? false,
-      });
-      const steps = (q.steps ?? []).map(mapStep);
+      }));
       return {
         ...base,
         kind: "questionsProposed",
@@ -717,9 +693,7 @@ export function normalizeRunEvent(raw: RunEventProto): RunEvent | null {
       };
     }
     case "budget_limit_reached": {
-      const b = raw.budget_limit_reached as
-        | { tool_calls_used?: number; max_tool_calls?: number; limit_kind?: number | string }
-        | undefined;
+      const b = raw.budget_limit_reached;
       if (!b) return null;
       // WallClock 时 used/max 复用为秒数（daemon 端两值都填墙钟上限）。
       const limitKind =
@@ -794,43 +768,8 @@ function stringifyDetail(value: unknown): string {
   return text;
 }
 
-const PAYLOAD_MEMBERS = [
-  "status_changed",
-  "assistant_delta",
-  "reasoning_finished",
-  "tool_args_streaming",
-  "tool_started",
-  "tool_output_delta",
-  "tool_progress",
-  "tool_finished",
-  "metrics",
-  "error",
-  "approval_requested",
-  "files_changed",
-  "context_compacted",
-  "memory_written",
-  "context_breakdown",
-  "tool_result_pruned",
-  "checkpoint_restored",
-  "subagent_started",
-  "subagent_finished",
-  "plan_proposed",
-  "todos_updated",
-  "plan_resolved",
-  "model_fallback",
-  "mcp_connector_excluded",
-  "query_refined",
-  "query_clarification_requested",
-  "questions_proposed",
-  "questions_resolved",
-  "mode_switch_requested",
-  "mode_switch_resolved",
-  "budget_limit_reached",
-  "intent_routed",
-] as const;
-
 function detectPayload(raw: RunEventProto): string | undefined {
-  for (const m of PAYLOAD_MEMBERS) {
+  for (const m of RUN_EVENT_PAYLOAD_MEMBERS) {
     if (raw[m] !== undefined && raw[m] !== null) {
       return m;
     }
