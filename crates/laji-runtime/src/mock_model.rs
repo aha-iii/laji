@@ -655,11 +655,8 @@ args = ["{marker_toml}"]
                 "request {i}: first message must be system"
             );
             assert!(
-                req[0]
-                    .content
-                    .contains("Reply to the user in Simplified Chinese"),
-                "request {i}: system prompt lost the Chinese guidance:\n{}",
-                req[0].content
+                req.iter().any(|message| message.content.contains("Reply to the user in Simplified Chinese")),
+                "request {i}: prompt lost the Chinese guidance"
             );
         }
     }
@@ -695,9 +692,8 @@ args = ["{marker_toml}"]
                 "request {i}: first message must be system"
             );
             assert!(
-                req[0].content.contains("Reply to the user in English"),
-                "request {i}: system prompt lost the English guidance:\n{}",
-                req[0].content
+                req.iter().any(|message| message.content.contains("Reply to the user in English")),
+                "request {i}: prompt lost the English guidance"
             );
         }
     }
@@ -875,6 +871,45 @@ args = ["{marker_toml}"]
             .any(|e| e.payload_json.contains("\"tool_finished\"")
                 && e.payload_json.contains("\"ok\":false")
                 && e.payload_json.contains("declined")));
+        assert!(h.model.seen_tools.lock().unwrap()[1].is_empty());
+    }
+
+    #[tokio::test]
+    async fn tool_output_containing_denial_words_keeps_the_model_prefix() {
+        let h = harness(vec![vec![read_call("read")], vec![MockStep::Text("done".into())]]);
+        std::fs::write(h.ws.join("lib.rs"), "// denied by policy: documentation example\n").unwrap();
+        let id = h.exec.start_run(params(&h, "Read lib.rs", ApprovalMode::Ask, None)).await.unwrap();
+        assert_eq!(wait_terminal(&h.store, &id).await, RunStatus::Completed);
+
+        let tools = h.model.seen_tools.lock().unwrap();
+        let names = |i: usize| tools[i].iter().map(|tool| tool.name.as_str()).collect::<Vec<_>>();
+        assert!(!tools[0].is_empty());
+        assert_eq!(names(0), names(1));
+        let requests = h.model.seen.lock().unwrap();
+        assert_eq!(requests[0][0].content, requests[1][0].content);
+        assert!(requests[1].last().unwrap().content.contains("denied by policy"));
+    }
+
+    #[tokio::test]
+    async fn widening_a_visible_read_only_sends_the_unread_lines() {
+        let read = |id: &str, limit: u32| MockStep::ToolCall {
+            id: id.into(),
+            name: "builtin:read_file".into(),
+            args: serde_json::json!({"path":"lib.rs", "offset":1, "limit":limit}),
+        };
+        let h = harness(vec![vec![read("first", 80)], vec![read("second", 120)], vec![MockStep::Text("done".into())]]);
+        let body: String = (1..=150).map(|line| format!("line-{line:03}\n")).collect();
+        std::fs::write(h.ws.join("lib.rs"), body).unwrap();
+        let id = h.exec.start_run(params(&h, "Read lib.rs", ApprovalMode::Ask, None)).await.unwrap();
+        assert_eq!(wait_terminal(&h.store, &id).await, RunStatus::Completed);
+
+        let requests = h.model.seen.lock().unwrap();
+        let second_result = requests[2].last().unwrap();
+        assert_eq!(second_result.tool_call_id.as_deref(), Some("second"));
+        assert!(second_result.content.contains("tool result `first`"));
+        assert!(second_result.content.contains("line-081"));
+        assert!(second_result.content.contains("line-120"));
+        assert!(!second_result.content.contains("line-001"));
     }
 
     #[tokio::test]
@@ -1153,8 +1188,9 @@ args = ["{marker_toml}"]
     }
 
     #[tokio::test]
-    async fn child_run_gets_parent_history_without_old_system() {
+    async fn continued_run_reuses_unchanged_context_at_its_original_position() {
         let h = harness(vec![
+            vec![read_call("parent-read")],
             vec![MockStep::Text("first answer".into())],
             vec![MockStep::Text("second answer".into())],
         ]);
@@ -1173,27 +1209,255 @@ args = ["{marker_toml}"]
         assert_eq!(wait_terminal(&h.store, &r2).await, RunStatus::Completed);
 
         let seen = h.model.seen.lock().unwrap();
-        let second = &seen[1];
-        let roles: Vec<_> = second.iter().map(|m| m.role.clone()).collect();
-        assert_eq!(
-            roles,
-            vec![
-                laji_core::Role::System,
-                laji_core::Role::User,
-                laji_core::Role::Assistant,
-                laji_core::Role::User,
-                laji_core::Role::User
-            ]
-        );
-        assert_eq!(second[1].content, "q1");
-        assert_eq!(second[2].content, "first answer");
-        assert!(laji_context::is_dynamic_context_message(&second[3].content));
-        // 末尾 user 会带上 recitation（`[Task state]\n...`），比较用户可见正文时先剥掉。
-        assert_eq!(laji_context::strip_recitation(&second[4].content), "q2");
+        let parent_request = &seen[1];
+        let continuation = &seen[2];
+        assert_eq!(parent_request.last().unwrap().tool_call_id.as_deref(), Some("parent-read"));
+        assert!(laji_context::is_dynamic_context_message(&continuation[2].content), "CONT={:?}\nPAR={:?}", continuation.iter().map(|m| format!("{:?}:{}", m.role, m.content.chars().take(40).collect::<String>())).collect::<Vec<_>>(), &seen[1].iter().map(|m| format!("{:?}:{}", m.role, m.content.chars().take(40).collect::<String>())).collect::<Vec<_>>());
+        // The event cursor is rewritten for continuation. It isn't sent in the model payload.
+        for (original, continued) in parent_request.iter().zip(continuation) {
+            let mut original = original.clone();
+            original.tool_batch_after_seq = None;
+            assert_eq!(serde_json::to_value(original).unwrap(), serde_json::to_value(continued).unwrap());
+        }
+        assert_eq!(continuation[parent_request.len()].content, "first answer");
+        assert_eq!(continuation[parent_request.len() + 1].content, "q2");
         assert_eq!(
             h.store.get_run(&r2).unwrap().parent_run_id.as_deref(),
             Some(r1.as_str())
         );
+    }
+
+    #[tokio::test]
+    async fn continued_run_discards_context_when_the_attachment_is_no_longer_selected() {
+        let h = harness(vec![
+            vec![MockStep::Text("first answer".into())],
+            vec![MockStep::Text("done".into())],
+            vec![MockStep::Text("all removed".into())],
+        ]);
+        let marker = "private-context-attachment-removed";
+        let retained = "private-context-attachment-retained";
+        std::fs::write(h.ws.join("attachment.md"), format!("```rust\ntext\n```\n# {marker}")).unwrap();
+        std::fs::write(h.ws.join("keep.txt"), retained).unwrap();
+        let mut first = params(&h, "q1", ApprovalMode::Ask, None);
+        first.hints.explicit_paths = vec!["attachment.md".into(), "keep.txt".into()];
+        let parent = h.exec.start_run(first).await.unwrap();
+        assert_eq!(wait_terminal(&h.store, &parent).await, RunStatus::Completed);
+
+        let mut next = params(&h, "q2", ApprovalMode::Ask, Some(&parent));
+        next.hints.explicit_paths.push("keep.txt".into());
+        let child = h.exec.start_run(next).await.unwrap();
+        assert_eq!(wait_terminal(&h.store, &child).await, RunStatus::Completed);
+
+        let next = params(&h, "q3", ApprovalMode::Ask, Some(&child));
+        let grandchild = h.exec.start_run(next).await.unwrap();
+        assert_eq!(wait_terminal(&h.store, &grandchild).await, RunStatus::Completed);
+
+        let requests = h.model.seen.lock().unwrap();
+        assert!(requests[0].iter().any(|message| message.content.contains(marker)));
+        assert!(requests[1].iter().all(|message| !message.content.contains(marker)));
+        assert_eq!(requests[1].iter().filter(|message| message.content.contains(retained)).count(), 1);
+        assert!(requests[2].iter().all(|message| !message.content.contains(retained)));
+    }
+
+    #[tokio::test]
+    async fn continued_run_checks_injected_facts_against_the_active_store() {
+        use laji_core::{MemorySource, MemoryStore, MemoryWriteOutcome, MemoryWriteRequest};
+
+        let mut h = harness(vec![
+            vec![MockStep::Text("first answer".into())],
+            vec![MockStep::Text("second answer".into())],
+            vec![MockStep::Text("third answer".into())],
+        ]);
+        let memory: Arc<dyn MemoryStore> = h.exec.memory.clone();
+        let workspace_id = laji_core::workspace::workspace_key(&h.ws);
+        let marker = "private-fact-deleted-between-runs";
+        let retained = "private-fact-still-active";
+        let mut fact = MemoryWriteRequest {
+            workspace_id,
+            content: retained.into(),
+            source: MemorySource::UserConfirmed,
+            confidence: Some(1.0),
+            tool_name: None,
+            tool_call_id: None,
+            user_confirmed_inferred: false,
+        };
+        assert!(matches!(memory.write(&fact).unwrap(), MemoryWriteOutcome::Appended { .. }));
+        fact.content = marker.into();
+        let outcome = memory.write(&fact).unwrap();
+        let MemoryWriteOutcome::Appended { id } = outcome else {
+            panic!("failed to create memory: {outcome:?}");
+        };
+        let rag = laji_rag::build_pipeline(
+            &laji_core::RagSection::default(),
+            Some(memory.clone()),
+            laji_memory::MemoryPolicy::default(),
+            laji_core::WebToolsSection::default(),
+            Vec::new(),
+        );
+        let executor = Arc::get_mut(&mut h.exec).unwrap();
+        executor.memory = memory.clone();
+        executor.context = crate::context_engine::ContextEngine::new(
+            rag,
+            &laji_core::ContextSection::default(),
+            &laji_core::VisionFallbackSection::default(),
+        );
+        let first = h.exec.start_run(params(&h, "q1", ApprovalMode::Ask, None)).await.unwrap();
+        assert_eq!(wait_terminal(&h.store, &first).await, RunStatus::Completed);
+        assert!(memory.revoke(&id).unwrap());
+        let second = h.exec.start_run(params(&h, "q2", ApprovalMode::Ask, Some(&first))).await.unwrap();
+        assert_eq!(wait_terminal(&h.store, &second).await, RunStatus::Completed);
+
+        let mut off = params(&h, "q3", ApprovalMode::Ask, Some(&second));
+        off.memory_policy = laji_core::MemoryMode::Off;
+        let third = h.exec.start_run(off).await.unwrap();
+        assert_eq!(wait_terminal(&h.store, &third).await, RunStatus::Completed);
+
+        let requests = h.model.seen.lock().unwrap();
+        assert!(requests[0].iter().any(|message| message.content.contains(marker)));
+        assert!(requests[1].iter().all(|message| !message.content.contains(marker)));
+        assert!(requests[1].iter().any(|message| message.content.contains(retained)));
+        assert!(requests[2].iter().all(|message| !message.content.contains(retained)));
+    }
+
+    #[tokio::test]
+    async fn active_run_drops_memory_revoked_between_model_requests() {
+        use laji_core::{MemorySource, MemoryWriteOutcome, MemoryWriteRequest};
+
+        let mut h = harness(vec![
+            vec![
+                MockStep::SlowText {
+                    delay: Duration::from_millis(150),
+                    text: "reading".into(),
+                },
+                read_call("read"),
+            ],
+            vec![MockStep::Text("done".into())],
+        ]);
+        let memory = h.exec.memory.clone();
+        let marker = "private-fact-revoked-during-run";
+        let MemoryWriteOutcome::Appended { id } = memory.write(&MemoryWriteRequest {
+            workspace_id: laji_core::workspace::workspace_key(&h.ws),
+            content: marker.into(),
+            source: MemorySource::UserConfirmed,
+            confidence: Some(1.0),
+            tool_name: None,
+            tool_call_id: None,
+            user_confirmed_inferred: false,
+        }).unwrap() else {
+            panic!("test fact was not stored");
+        };
+        let rag = laji_rag::build_pipeline(
+            &laji_core::RagSection::default(),
+            Some(memory.clone()),
+            laji_memory::MemoryPolicy::default(),
+            laji_core::WebToolsSection::default(),
+            Vec::new(),
+        );
+        Arc::get_mut(&mut h.exec).unwrap().context = crate::context_engine::ContextEngine::new(
+            rag,
+            &laji_core::ContextSection::default(),
+            &laji_core::VisionFallbackSection::default(),
+        );
+        let run = h.exec.start_run(params(&h, "inspect the file", ApprovalMode::Ask, None)).await.unwrap();
+        tokio::time::timeout(WAIT_TIMEOUT, async {
+            while h.model.seen.lock().unwrap().is_empty() {
+                tokio::task::yield_now().await;
+            }
+        }).await.unwrap();
+        assert!(memory.revoke(&id).unwrap());
+        assert_eq!(wait_terminal(&h.store, &run).await, RunStatus::Completed);
+
+        let requests = h.model.seen.lock().unwrap();
+        assert!(requests[0].iter().any(|message| message.content.contains(marker)));
+        assert!(requests[1].iter().all(|message| !message.content.contains(marker)));
+    }
+
+    /// mens0 双通路召回的脚本化假件：`format_recall_inject` 按调用次序弹出预置文本。
+    struct ScriptedRecall {
+        calls: std::sync::Mutex<Vec<String>>,
+    }
+
+    impl laji_core::MemoryStore for ScriptedRecall {
+        fn list_active(&self, _workspace_id: &str) -> laji_core::AgentResult<Vec<laji_core::MemoryEntry>> {
+            Ok(Vec::new())
+        }
+        fn list_for_workspace(&self, _workspace_id: &str) -> laji_core::AgentResult<Vec<laji_core::MemoryEntry>> {
+            Ok(Vec::new())
+        }
+        fn get(&self, _id: &str) -> laji_core::AgentResult<Option<laji_core::MemoryEntry>> {
+            Ok(None)
+        }
+        fn write(&self, _req: &laji_core::MemoryWriteRequest) -> laji_core::AgentResult<laji_core::MemoryWriteOutcome> {
+            Ok(laji_core::MemoryWriteOutcome::Appended { id: "e1".into() })
+        }
+        fn revoke(&self, _id: &str) -> laji_core::AgentResult<bool> {
+            Ok(false)
+        }
+        fn supersede(&self, _old_id: &str, _req: &laji_core::MemoryWriteRequest) -> laji_core::AgentResult<laji_core::MemoryWriteOutcome> {
+            Ok(laji_core::MemoryWriteOutcome::Appended { id: "e2".into() })
+        }
+        fn import_markdown_file(&self, _workspace_id: &str, _path: &std::path::Path) -> laji_core::AgentResult<u32> {
+            Ok(0)
+        }
+        fn export_markdown(&self, _workspace_id: &str, _path: &std::path::Path) -> laji_core::AgentResult<()> {
+            Ok(())
+        }
+        fn format_recall_inject(
+            &self,
+            _workspace_id: &str,
+            _user_prompt: &str,
+            _max_chars: usize,
+        ) -> laji_core::AgentResult<Option<String>> {
+            let mut calls = self.calls.lock().unwrap();
+            Ok(if calls.is_empty() { None } else { Some(calls.remove(0)) })
+        }
+    }
+
+    #[tokio::test]
+    async fn continued_run_supersedes_updated_recalled_entry_in_place() {
+        let mut h = harness(vec![
+            vec![MockStep::Text("first".into())],
+            vec![MockStep::Text("second".into())],
+        ]);
+        let fake: std::sync::Arc<dyn laji_core::MemoryStore> = std::sync::Arc::new(ScriptedRecall {
+            calls: std::sync::Mutex::new(vec![
+                "# mens0 (semantic + episodic + procedural hints)\n\n## Semantic (facts)\n\n- [tentative·m0:a1b2c3d4] old fact".into(),
+                "# mens0 (semantic + episodic + procedural hints)\n\n## Semantic (facts)\n\n- [verified·m0:a1b2c3d4] new fact".into(),
+            ]),
+        });
+        let rag = laji_rag::build_pipeline(
+            &laji_core::RagSection::default(),
+            Some(fake),
+            laji_memory::MemoryPolicy::default(),
+            laji_core::WebToolsSection::default(),
+            Vec::new(),
+        );
+        let engine = crate::context_engine::ContextEngine::new(
+            rag,
+            &laji_core::ContextSection::default(),
+            &laji_core::VisionFallbackSection::default(),
+        );
+        Arc::get_mut(&mut h.exec).unwrap().context = engine;
+
+        let parent = h.exec.start_run(params(&h, "q1", ApprovalMode::Ask, None)).await.unwrap();
+        assert_eq!(wait_terminal(&h.store, &parent).await, RunStatus::Completed);
+        let child = h.exec.start_run(params(&h, "q2", ApprovalMode::Ask, Some(&parent))).await.unwrap();
+        assert_eq!(wait_terminal(&h.store, &child).await, RunStatus::Completed);
+
+        let requests = h.model.seen.lock().unwrap();
+        assert!(
+            requests[0].iter().any(|m| m.content.contains("old fact")),
+            "首 Run 注入旧版本"
+        );
+        assert!(
+            requests[1].iter().all(|m| !m.content.contains("old fact")),
+            "续跑后旧版本必须从历史里消失"
+        );
+        let new_fact_hits = requests[1]
+            .iter()
+            .filter(|m| m.content.contains("new fact"))
+            .count();
+        assert_eq!(new_fact_hits, 1, "新版本只出现一次（原位替换，不尾部追加）");
     }
 
     #[tokio::test]
@@ -1227,10 +1491,10 @@ args = ["{marker_toml}"]
                 laji_core::Role::User,
             ]
         );
-        assert!(parallel[1].content.starts_with("[Context]\n"));
+        assert!(parallel[2].content.starts_with("[Context]\n"));
         // 末尾 user 会被追加 recitation；这里断言的是「用户可见正文」，先剥掉注入段。
         assert_eq!(
-            laji_context::strip_recitation(&parallel[2].content),
+            laji_context::strip_recitation(&parallel[1].content),
             "q2 parallel"
         );
         assert_eq!(
@@ -1641,15 +1905,21 @@ args = ["{marker_toml}"]
             .collect();
         assert_eq!(tool_ids, vec!["c1", "c2", "c3"]);
         let seen = h.model.seen.lock().unwrap();
+        let first = &seen[0];
         let second = &seen[1];
         assert_eq!(
-            second[second.len() - 4..second.len() - 1]
+            serde_json::to_value(&second[..first.len()]).unwrap(),
+            serde_json::to_value(first).unwrap(),
+            "tool results extend the previous request without rewriting its prefix"
+        );
+        assert_eq!(
+            second[second.len() - 3..]
                 .iter()
                 .map(|message| message.tool_call_id.as_deref())
                 .collect::<Vec<_>>(),
             vec![Some("c1"), Some("c2"), Some("c3")]
         );
-        let context = &second.last().unwrap().content;
+        let context = &first.last().unwrap().content;
         assert!(laji_context::is_dynamic_context_message(context));
         assert!(context.contains("attachment-survives-tool-turn"));
         let finished = events_of(&h, &run_id)
@@ -1687,8 +1957,13 @@ args = ["{marker_toml}"]
                 .count(),
             1
         );
-        assert_eq!(retry[retry.len() - 2].tool_call_id.as_deref(), Some("c1"));
-        assert!(laji_context::is_dynamic_context_message(&retry.last().unwrap().content));
+        assert_eq!(retry.last().unwrap().tool_call_id.as_deref(), Some("c1"));
+        let context_position = |messages: &[ChatMessage]| {
+            messages
+                .iter()
+                .position(|m| laji_context::is_dynamic_context_message(&m.content))
+        };
+        assert_eq!(context_position(retry), context_position(&seen[1]));
     }
 
     #[tokio::test]

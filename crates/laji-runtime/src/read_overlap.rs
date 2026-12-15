@@ -29,7 +29,6 @@ struct ReadRangeState {
     seeded: CoverageSet,
     /// 工具读记录：能否短路要看内容此刻还在不在（缓存条目活着且仍切得出这些行）。
     reads: Vec<ReadRecord>,
-    last_args_json: String,
 }
 
 #[derive(Debug, Clone)]
@@ -144,8 +143,8 @@ impl ReadOverlapTracker {
         match plan_read(&live, req.start, req_end, self.max_chars) {
             CoveragePlan::Proceed => ReadOverlapPlan::Proceed,
             CoveragePlan::ProceedUnread { start, end } => {
-                if let Some(hit) = cache.get(workspace, session_root, READ_FILE, &state.last_args_json)
-                {
+                let prior = covering_read_args(cache, workspace, session_root, state, req.start, start - 1);
+                if let Some(hit) = prior.and_then(|args| cache.get(workspace, session_root, READ_FILE, &args)) {
                     let tail_limit = end.saturating_sub(start).saturating_add(1);
                     let tail_args = serde_json::json!({
                         "path": args.path,
@@ -225,7 +224,6 @@ impl ReadOverlapTracker {
             coverage: CoverageSet::default(),
             seeded: CoverageSet::default(),
             reads: Vec::new(),
-            last_args_json: arguments_json.to_string(),
         });
         state.coverage.record(start, end);
         if !state.reads.iter().any(|r| r.args_json == arguments_json) {
@@ -236,7 +234,6 @@ impl ReadOverlapTracker {
             });
         }
         state.coverage.record_usage(output.chars().count());
-        state.last_args_json = arguments_json.to_string();
     }
 
     pub fn invalidate_session(&self, workspace: &str, session_root: &str) {
@@ -281,7 +278,6 @@ impl ReadOverlapTracker {
             coverage: CoverageSet::default(),
             seeded: CoverageSet::default(),
             reads: Vec::new(),
-            last_args_json: String::new(),
         });
         state.coverage.record(start_line, end_line);
         state.seeded.record(start_line, end_line);

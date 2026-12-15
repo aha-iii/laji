@@ -174,6 +174,7 @@ impl ContextEngine {
         budget: &ContextBudget,
         injection_mode: ContextInjectionMode,
         bind_retrieval: bool,
+        bind_memory: bool,
         bind_symbols: bool,
     ) -> ContextSources {
         self.pipeline
@@ -189,6 +190,7 @@ impl ContextEngine {
                 self.personalized_repo_map,
                 injection_mode,
                 bind_retrieval,
+                bind_memory,
                 bind_symbols,
             )
             .await
@@ -341,11 +343,7 @@ impl ContextEngine {
 }
 
 fn pre_only_if_changed(pre: PreCompactReport) -> CompactResult {
-    if pre.pruned_chars > 0
-        || pre.extractive_chars > 0
-        || pre.collapsed_reads > 0
-        || pre.caveman_chars > 0
-    {
+    if pre.changed() {
         CompactResult::PreOnly(pre)
     } else {
         CompactResult::None

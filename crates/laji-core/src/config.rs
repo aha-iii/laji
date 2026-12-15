@@ -941,16 +941,16 @@ pub enum ContextInjectionMode {
     Full,
 }
 
-/// pre-query 阶段对 tool result 做 extractive/prune 的时机（LLM 摘要前的确定性剪枝）。
+/// pre-query 阶段改写旧工具结果的时机，含抽取、剪枝和旧读取折叠。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum PreQueryToolCompress {
     /// 默认：context 压力（compact_at_* / pressure_ratio）或 history 层超阈时才剪。
     #[default]
     Pressure,
-    /// 旧 lazy 行为：每轮 pre_query_maintenance 都 extractive/prune（热区仍豁免）。
+    /// 每轮 pre_query_maintenance 都处理（热区仍豁免）。
     Always,
-    /// pre-query 不剪；完整 LLM compact 路径仍会剪。
+    /// pre-query 不改写旧工具结果；完整压缩路径仍可处理。
     Off,
 }
 
@@ -1076,7 +1076,7 @@ impl Default for ArchiveToolsSection {
 /// ```toml
 /// [context]
 /// injection_mode = "lazy"           # lazy（默认）| full
-/// pre_turn_snip = true              # 每轮 chat 前剪 stale 只读 tool 链（lazy 默认开）
+/// pre_turn_snip = true              # 工具历史压缩触发时折叠过期只读工具链
 /// total_tokens = 12000              # lazy 默认较紧；full 可设 32000
 /// rules_tokens = 2000               # `.laji/rules/` 合计上限；full 可 6000
 /// memory_tokens = 1000            # L0 记忆；lazy 默认 1000
@@ -1097,8 +1097,8 @@ impl Default for ArchiveToolsSection {
 /// prompt_phase_split = true         # Code 面：工具环用 code_tool_loop profile；纯文本跳用 code_user_final
 /// text_only_after_terminal_tool = true  # 策略拒绝/审批拒绝后下一跳 tools=[] + 终局 profile
 /// compact_send_tool_schemas = false # LLM 摘要压缩时不附带 agent tool JSON（省 token；略减与下轮 cache 前缀一致度）
-/// pre_query_maintenance = true      # 每轮 query 前 collapse stale reads（无 LLM）
-/// pre_query_tool_compress = "pressure"  # pressure（默认）| always | off — pre-query 阶段 extractive/prune 时机
+/// pre_query_maintenance = true      # 开启请求前维护（无 LLM）
+/// pre_query_tool_compress = "pressure"  # pressure（默认）| always | off — 抽取、剪枝与旧读取折叠的时机
 /// pre_query_compact_history_tokens = 0  # history 层超此值则尝试 LLM 摘要压缩；0=关（默认）。
 ///                                  # 注意：勿设小值——它会绕过 pressure 闸，history 略超即每轮改写
 ///                                  # 消息序列，直接打断 provider 前缀缓存（实测 44%→命中崩塌）
@@ -1109,7 +1109,7 @@ impl Default for ArchiveToolsSection {
 /// read_min_limit = 80               # 文件在 offset 后仍有剩余时，模型 limit 下限（行）；0 = 不上抬
 /// read_max_chars_per_path = 200000  # 每 session 每 path 最多累计读入字符数；0 = 不熔断
 /// read_page_max_chars = 24000       # 单次 read_file 写入模型的字符顶；0 = 仅行 limit
-/// side_spill_threshold_bytes = 32768 # Side(MCP/shell/web) 超过则落盘 .laji/tool-results/；0 = 默认 32KiB
+/// side_spill_threshold_bytes = 12288 # 普通工具输出超过则落盘 .laji/tool-results/；0 = 默认 12KiB
 /// side_spill_preview_bytes = 2048    # spill 后进模型的预览字节；0 = 默认 2KiB
 /// side_inline_max_bytes = 32768      # Side 未 spill 时进模型上限；0 = 默认 32KiB
 /// confirm_before_edit = false        # true：写类工具前要求目标 path 已在 Coverage（Page/Cite）
@@ -1117,7 +1117,7 @@ impl Default for ArchiveToolsSection {
 /// compact_pressure_ratio = 0.80   # 占 model max_context 比例触发；0 = 仅 compact_at_tokens
 /// prune_before_compact = true     # 压缩前先确定性剪枝超长 tool result
 /// prune_tool_result_chars = 0     # 0 = 与 compact_tool_output_chars 相同
-/// collapse_stale_reads = true     # 同 path 的旧 read_file 结果折叠
+/// collapse_stale_reads = true     # 新 read_file 覆盖同文件旧行区间时，才折叠旧结果
 /// compact_overflow_aggressive = true # API overflow 时允许压到 keep_recent_turns=1
 /// caveman_enabled = false           # 压缩前对 assistant 文本做确定性 tier 缩写
 /// personalized_repo_map = true      # open_files / explicit_paths 加权 repo map
@@ -1138,7 +1138,7 @@ impl Default for ArchiveToolsSection {
 pub struct ContextSection {
     /// lazy：少给 / 懒加载 / 先剪再发；full：旧版 eager 注入。
     pub injection_mode: ContextInjectionMode,
-    /// 每轮 `chat_stream` 前对 history 做只读 tool 链 snip（lazy 默认 true）。
+    /// `pre_query_tool_compress` 触发时折叠过期只读工具链（默认开启）。
     pub pre_turn_snip: bool,
     /// 兼容旧配置。模型请求是无状态的，运行时始终发送动态上下文。
     pub skip_unchanged_dynamic: bool,
@@ -1150,9 +1150,9 @@ pub struct ContextSection {
     pub text_only_after_terminal_tool: bool,
     /// 为 true 时 compaction LLM 请求仍附带全量 tool schema。
     pub compact_send_tool_schemas: bool,
-    /// 每轮 query 前同步 collapse stale reads（无 LLM）；extractive/prune 见 `pre_query_tool_compress`。
+    /// 每轮查询前允许确定性维护；改写工具历史的时机见 `pre_query_tool_compress`。
     pub pre_query_maintenance: bool,
-    /// pre-query 阶段 extractive/prune 时机：`pressure`（默认）| `always` | `off`。
+    /// pre-query 阶段抽取、剪枝与旧读取折叠的时机：`pressure`（默认）| `always` | `off`。
     pub pre_query_tool_compress: PreQueryToolCompress,
     /// history 层 token 超过则尝试 LLM 摘要（续轮）；0 = 仅 compact_at_* 触发。
     pub pre_query_compact_history_tokens: u32,
@@ -1198,7 +1198,7 @@ pub struct ContextSection {
     pub read_max_chars_per_path: u32,
     /// 单次 `read_file` 写入模型的字符顶。`0` = 仅行 limit。
     pub read_page_max_chars: u32,
-    /// Side 输出超过此字节数则全文写入 `.laji/tool-results/`。`0` = 32KiB。
+    /// 普通工具输出超过此字节数则全文写入 `.laji/tool-results/`。`0` = 12KiB。
     pub side_spill_threshold_bytes: u32,
     /// spill 后进模型的预览字节。`0` = 2KiB。
     pub side_spill_preview_bytes: u32,
@@ -1277,7 +1277,7 @@ pub struct ContextSection {
 /// [context.gates]
 /// pull_cleared_result = true      # 拉：builtin:read_cleared_result
 /// clear_tool_results = true       # 清：超长 tool_result 可恢复淘汰
-/// clear_every_turn = true         # 清：每轮都执行（false = 仅压缩前）
+/// clear_every_turn = false        # 清：随上下文压缩批量执行，保留已发送的前缀
 /// ```
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
@@ -1286,10 +1286,8 @@ pub struct GatesSection {
     pub pull_cleared_result: bool,
     /// 清闸：超长 `tool_result` → 可恢复淘汰（丢内容、保 `tool_use` 调用记录）。
     pub clear_tool_results: bool,
-    /// 清闸执行时机：`true` = **每轮**（默认），`false` = 仅在压缩前。
-    ///
-    /// 每轮执行是安全的，前提是清闸保持三条性质：幂等 / 不动热区 / 原文可恢复。
-    /// 若你替换了清闸实现并破坏了其中任一条，请把它关回 `false`。
+    /// `false`（默认）随上下文压缩批量清理，避免逐轮改写已发送的历史。
+    /// `true` 显式开启每轮清理，适用于优先缩小历史而非复用前缀的会话。
     pub clear_every_turn: bool,
 }
 
@@ -1298,7 +1296,7 @@ impl Default for GatesSection {
         Self {
             pull_cleared_result: true,
             clear_tool_results: true,
-            clear_every_turn: true,
+            clear_every_turn: false,
         }
     }
 }
@@ -1308,18 +1306,24 @@ impl Default for GatesSection {
 /// ```toml
 /// [context.intent_routing]
 /// enabled = true                  # false = 仅尊重客户端显式 tool_surface
-/// auto_route_general = true       # general/off_repo 且无 @ 上下文时 effective=chat
+/// auto_route_general = false      # 默认关：意图只作审计信号，不再降 Chat 面（true 恢复旧行为）
 /// rule_routing_enabled = true     # Tier-1 规则（算术、关键词）；零 LLM
 /// rule_arithmetic = true          # 纯算术 → general
 /// rule_general_off_repo = true    # 天气等 off_repo 模式
-/// prompt_off_repo_guard = true    # 未 auto 到 Chat 时，Code 面追加禁止搜仓库 prompt 段
+/// prompt_off_repo_guard = false   # 默认关：off_repo 不再注入「别搜仓库」prompt 段
 /// ```
+///
+/// 默认行为：意图判定照跑并进审计（intent / tier / reasons），但**不驱动**工具面与
+/// 提示词 —— 工具表与词面由显式面选择 / Companion / media-only 决定。LLM refine 层由
+/// `[model.routing].query_refine` 控制，默认空 = 仅规则层。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct IntentRoutingSection {
     /// 总开关；false 时 [`laji_intent::route_intent`] 返回 passthrough。
     pub enabled: bool,
-    /// general / off_repo 意图是否自动将 effective surface 降为 Chat（0 builtin）。
+    /// general / off_repo 意图是否自动将 effective surface 降为 Chat。
+    ///
+    /// 默认 **false**：意图只作审计信号，不再拔工具；置 true 恢复旧行为。
     pub auto_route_general: bool,
     /// 是否启用 Tier-1 规则分类。
     pub rule_routing_enabled: bool,
@@ -1327,7 +1331,9 @@ pub struct IntentRoutingSection {
     pub rule_arithmetic: bool,
     /// 口语 off-repo 模式（天气、翻译等）→ OffRepo。
     pub rule_general_off_repo: bool,
-    /// Code 面检测到 off-repo 但未 auto_route 时，注入 off-repo prompt 守卫。
+    /// Code 面检测到 off-repo 且未 auto_route 时，注入 off-repo prompt 守卫。
+    ///
+    /// 默认 **false**：意图驱动的提示词注入与「意图只审计」的默认行为冲突；显式打开恢复。
     pub prompt_off_repo_guard: bool,
 }
 
@@ -1335,11 +1341,11 @@ impl Default for IntentRoutingSection {
     fn default() -> Self {
         Self {
             enabled: true,
-            auto_route_general: true,
+            auto_route_general: false,
             rule_routing_enabled: true,
             rule_arithmetic: true,
             rule_general_off_repo: true,
-            prompt_off_repo_guard: true,
+            prompt_off_repo_guard: false,
         }
     }
 }
@@ -1409,7 +1415,7 @@ pub enum MemoryInjectionMode {
 /// injection_mode = "recall"       # full | recall | minimal
 /// pinned_max_entries = 20
 /// recall_top_k = 8
-/// recall_min_score = 0.35
+/// recall_min_score = 0.10
 /// tentative_max_entries = 5
 /// extract_on_run_end = true
 /// consolidate_enabled = true
@@ -1573,7 +1579,7 @@ impl Default for MemorySection {
             injection_mode: MemoryInjectionMode::Recall,
             pinned_max_entries: 20,
             recall_top_k: 8,
-            recall_min_score: 0.35,
+            recall_min_score: 0.10,
             tentative_max_entries: 5,
             extract_on_run_end: true,
             consolidate_enabled: true,
@@ -3113,11 +3119,11 @@ mod tests {
         let cfg: AgentConfigFile = toml::from_str(
             r#"
 [context.gates]
-clear_every_turn = false
+clear_every_turn = true
 "#,
         )
         .unwrap();
-        assert!(!cfg.context.gates.clear_every_turn);
+        assert!(cfg.context.gates.clear_every_turn);
         assert!(
             cfg.context.gates.pull_cleared_result,
             "未写到的项应保持默认开"
@@ -3128,7 +3134,7 @@ clear_every_turn = false
     #[test]
     fn gates_section_defaults_keep_clear_and_its_pull() {
         let gates = GatesSection::default();
-        assert!(gates.clear_every_turn, "清闸默认每轮执行");
+        assert!(!gates.clear_every_turn, "清闸默认随压缩批量执行");
         assert!(gates.clear_tool_results);
         assert!(
             gates.pull_cleared_result,

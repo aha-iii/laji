@@ -66,6 +66,17 @@ pub struct PreCompactReport {
     pub actions: Vec<String>,
 }
 
+impl PreCompactReport {
+    pub(crate) fn changed(&self) -> bool {
+        self.pruned_chars > 0
+            || self.extractive_chars > 0
+            || self.collapsed_reads > 0
+            || self.caveman_chars > 0
+            || self.stripped_images > 0
+            || self.downsampled_images > 0
+    }
+}
+
 pub struct CompactionPipeline<'a> {
     cfg: &'a CompactionConfig,
     /// 清闸注册表；`None` = 退回内置 prune（兼容单测与不关心闸门的调用方）。
@@ -108,7 +119,7 @@ impl<'a> CompactionPipeline<'a> {
         self.gates.filter(|g| g.has_clear_gates())
     }
 
-    /// `tool_compress`：是否 extractive/prune；`false` 时仍可做 collapse stale reads。
+    /// `tool_compress` 控制工具结果的抽取、剪枝和折叠，以及同批的历史正文缩写。
     pub fn pre_compact(
         &self,
         messages: &mut Vec<ChatMessage>,
@@ -175,6 +186,31 @@ impl<'a> CompactionPipeline<'a> {
         }
         // 图片分级降级：T1 降采样 → T2 caption+path → T3 path。任何一档都可回看，
         // 不再出现「删掉之后只剩一句 stripped」的死胡同。
+        if tool_compress {
+            self.compact_images(messages, &mut report);
+        }
+        if tool_compress && self.cfg.collapse_stale_reads {
+            if let Some(p) = stale_read::plan::plan(messages, self.cfg.keep_recent_turns) {
+                report.collapsed_reads = collapse_stale_reads(messages, &p);
+                if report.collapsed_reads > 0 {
+                    report
+                        .actions
+                        .push(format!("collapsed:{}reads", report.collapsed_reads));
+                }
+                if self.cfg.caveman_enabled {
+                    report.caveman_chars = caveman_assistant_text(messages, &p);
+                    if report.caveman_chars > 0 {
+                        report
+                            .actions
+                            .push(format!("caveman:{}chars", report.caveman_chars));
+                    }
+                }
+            }
+        }
+        report
+    }
+
+    fn compact_images(&self, messages: &mut [ChatMessage], report: &mut PreCompactReport) {
         let strip_report = media_strip::strip_image_parts(
             messages,
             &media_strip::StripOptions {
@@ -205,25 +241,6 @@ impl<'a> CompactionPipeline<'a> {
                 .actions
                 .push(format!("kept_images:{}", strip_report.kept));
         }
-        if self.cfg.collapse_stale_reads {
-            if let Some(p) = stale_read::plan::plan(messages, self.cfg.keep_recent_turns) {
-                report.collapsed_reads = collapse_stale_reads(messages, &p);
-                if report.collapsed_reads > 0 {
-                    report
-                        .actions
-                        .push(format!("collapsed:{}reads", report.collapsed_reads));
-                }
-                if self.cfg.caveman_enabled {
-                    report.caveman_chars = caveman_assistant_text(messages, &p);
-                    if report.caveman_chars > 0 {
-                        report
-                            .actions
-                            .push(format!("caveman:{}chars", report.caveman_chars));
-                    }
-                }
-            }
-        }
-        report
     }
 
     pub fn resolve_plan(&self, messages: &[ChatMessage], force_overflow: bool) -> Option<Plan> {
@@ -258,14 +275,17 @@ impl<'a> CompactionPipeline<'a> {
         let prefix: Vec<ChatMessage> = messages[..plan.cut].to_vec();
         let compaction_id = deterministic_compaction_id(messages, plan);
 
-        let (summary, by_model, usage) = match summarize_cache_aware(
-            model,
-            model_cfg,
-            self.cfg.summary_max_tokens,
-            &prefix,
-            &original_task,
-            &transcript,
-            tools,
+        let (summary, by_model, usage) = match laji_core::ports::model_log::MODEL_CALL_KIND.scope(
+            "compaction",
+            summarize_cache_aware(
+                model,
+                model_cfg,
+                self.cfg.summary_max_tokens,
+                &prefix,
+                &original_task,
+                &transcript,
+                tools,
+            ),
         )
         .await
         {
@@ -524,6 +544,10 @@ fn apply_compaction_plan(
          Treat the following as ground truth for what already happened; do not redo completed work.\n\n\
          ## Original task\n{original_task}\n\n{summary}{state}{images}{span}"
     ));
+    let context = messages[plan.task_user + 1..plan.cut]
+        .iter()
+        .find(|m| m.role == Role::User && is_dynamic_context_message(&m.content))
+        .cloned();
     let tail: Vec<ChatMessage> = messages.drain(plan.cut..).collect();
     // 保留锚点那条 user（原始任务）本身。它一旦被删，下一轮 `plan()` 只能重新扫描出别的
     // 锚点，折叠窗口随之塌成贴着保留区的 2–5 条（实测 `taskUser=184 cut=188`）。留住它：
@@ -531,6 +555,8 @@ fn apply_compaction_plan(
     // 一次折叠只留一条摘要（INV-2 的形状前提）。
     messages.truncate(plan.task_user + 1);
     messages.push(summary_msg);
+    // The current Run's envelope can be inside the fold span. Keep it verbatim.
+    messages.extend(context);
     messages.extend(tail);
     // 切点可能落在「assistant tool_calls ↔ 结果」中间，切完会留下孤立结果或缺结果；
     // 压缩产物同样要满足网关的相邻约束，否则下一次请求就 400。
@@ -781,6 +807,7 @@ fn render_transcript(middle: &[ChatMessage], tool_output_max_chars: usize) -> St
     let mut s = String::new();
     for m in middle {
         match m.role {
+            Role::User if is_dynamic_context_message(&m.content) => continue,
             Role::User => {
                 s.push_str("[user] ");
                 s.push_str(&m.content);
@@ -816,6 +843,7 @@ fn mechanical_summary(middle: &[ChatMessage]) -> String {
     let mut items: Vec<String> = Vec::new();
     for m in middle {
         match m.role {
+            Role::User if is_dynamic_context_message(&m.content) => continue,
             // 旧摘要走单独预算（见 `FALLBACK_ABSORBED_SUMMARY_CHARS`），否则降级会把历史砍没。
             Role::User if m.content.starts_with(SUMMARY_MARKER) => items.push(format!(
                 "- prior summary: {}\n",
@@ -941,9 +969,19 @@ pub fn head_tail(s: &str, max_chars: usize) -> String {
 const CONTINUATION_PREP_MAX_PASSES: usize = 8;
 
 pub fn prepare_continuation_history(cfg: &CompactionConfig, history: &mut Vec<ChatMessage>) {
+    prepare_history(cfg, history, false);
+}
+
+pub(crate) fn prepare_history(
+    cfg: &CompactionConfig,
+    history: &mut Vec<ChatMessage>,
+    keep_context_candidate: bool,
+) {
     laji_core::repair_dangling_tool_calls(history);
     history.retain(|m| m.role != Role::System);
-    history.retain(|m| !is_dynamic_context_message(&m.content));
+    if !keep_context_candidate {
+        history.retain(|m| m.role != Role::User || !is_dynamic_context_message(&m.content));
+    }
     // Event sequences belong to the source Run. The next Run records its own batch cursor.
     for message in history.iter_mut() {
         message.tool_batch_after_seq = None;
@@ -1158,6 +1196,44 @@ mod tests {
         let t = head_tail(&"中".repeat(1_000), 120);
         assert!(t.chars().count() <= 120);
         assert!(t.contains("中"), "不能因为多字节就整条丢掉");
+    }
+
+    #[test]
+    fn old_images_change_only_when_compaction_is_enabled_for_the_request() {
+        let cfg = cfg();
+        let pipeline = CompactionPipeline::new(&cfg);
+        let mut messages = vec![ChatMessage::user_with_media("look", vec![
+            laji_core::ContentPart::Image {
+                mime_type: "image/png".into(),
+                source: laji_core::ImageSource::WorkspacePath { path: "screen.png".into() },
+            },
+        ])];
+        messages.extend((0..4).map(|_| ChatMessage::assistant("seen")));
+        let before = serde_json::to_value(&messages).unwrap();
+        assert!(!pipeline.pre_compact(&mut messages, false).changed());
+        assert_eq!(serde_json::to_value(&messages).unwrap(), before);
+
+        let report = pipeline.pre_compact(&mut messages, true);
+        assert!(report.changed());
+        assert_eq!(report.stripped_images, 1);
+        assert!(report.actions.iter().any(|action| action == "stripped_images:1"));
+        assert!(messages[0].content.contains("screen.png"));
+    }
+
+    #[test]
+    fn mechanical_fold_keeps_current_context_verbatim() {
+        let mut messages = conversation(5);
+        let context = "[Context]\ncurrent workspace rules";
+        messages.insert(2, ChatMessage::user(context));
+
+        let cfg = cfg();
+        let pipeline = CompactionPipeline::new(&cfg);
+        assert!(pipeline.compact_mechanical(&mut messages));
+        assert_eq!(messages.iter().filter(|m| m.content == context).count(), 1);
+        let summary = messages
+            .iter()
+            .find(|m| m.content.starts_with(SUMMARY_MARKER));
+        assert!(!summary.unwrap().content.contains("current workspace rules"));
     }
 
     #[test]

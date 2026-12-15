@@ -101,8 +101,11 @@ pub fn digest_message(m: &ChatMessage) -> String {
             let workspace = m
                 .content
                 .strip_prefix(laji_core::DYNAMIC_CONTEXT_PREFIX)
-                .and_then(|body| body.strip_prefix("# Environment\n"))
-                .and_then(|env| env.lines().next())
+                .and_then(|body| {
+                    let mut lines = body.lines();
+                    lines.find(|line| *line == "# Environment")?;
+                    lines.next()
+                })
                 .and_then(|line| {
                     line.strip_prefix("- Workspace: `")
                         .or_else(|| line.strip_prefix("- Workspace root: `"))

@@ -19,7 +19,7 @@ use tracing::warn;
 
 /// 交付物类工具的单次 spill 阈值。
 ///
-/// 子代理报告是「交付物」，不该与 MCP/shell 的偶发大 dump 共用 32KiB 阈值 + 2KiB 头部预览：
+/// 子代理报告是「交付物」，不与常规工具共用 12KiB 阈值 + 2KiB 预览：
 /// 一到手就该尽量完整。超此值仍落盘，但预览放大到 [`DELIVERABLE_SPILL_PREVIEW_BYTES`]。
 pub const DELIVERABLE_SPILL_THRESHOLD_BYTES: usize = 256 * 1024;
 /// 交付物类工具的 spill 预览上限（Aider 路线：头 + 尾 + 中段关键行）。

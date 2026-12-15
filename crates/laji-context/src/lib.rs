@@ -62,7 +62,6 @@ use laji_core::{
     ApprovalMode, ChatMessage, ContextInjectionMode, Role, SystemPromptComposerPort,
     SystemPromptInput, ToolDefinition,
 };
-use laji_system_prompt::compose_static;
 
 pub use breakdown::ContextBreakdown;
 pub use budget::{BudgetAllocator, ContextBudget, CHARS_PER_TOKEN};
@@ -75,8 +74,11 @@ pub use context_ref::{
 };
 pub use diagnostics::Diagnostic;
 pub use envelope::{
-    append_recitation, is_dynamic_context_message, is_recitation_message, strip_recitation,
-    strip_recitation_tail, PromptEnvelope, DYNAMIC_CONTEXT_PREFIX, RECITATION_PREFIX,
+    append_recitation, context_blocks, context_delta, context_reuse_blocks, context_sections,
+    drop_sections, is_dynamic_context_message, is_memory_context_header, is_recitation_message,
+    is_revocable_header, recalled_tag, strip_dynamic_context_prefix, strip_recitation,
+    strip_recitation_tail, supersede_recalled_blocks, tagged_recalled_blocks, PromptEnvelope,
+    DYNAMIC_CONTEXT_PREFIX, RECITATION_PREFIX,
 };
 pub use injection::{
     include_tool_name_list, should_bind_repo_map, should_bind_session_memory, should_bind_snippets,
@@ -213,6 +215,8 @@ pub struct ContextSources {
     pub exclude_session_root: Option<String>,
     /// Memory V2 预格式化段（runtime 注入）；有则跳过 legacy markdown 读取。
     pub formatted_memory: Option<String>,
+    /// The active store is authoritative, including empty or timed-out recall.
+    pub memory_is_authoritative: bool,
     /// ExtensionRegistry 渲染的 plugin context layers。
     pub plugin_context: Option<String>,
     /// `@Folder` 目录骨架（index `folder_map` 或 fallback）；空 = 不注入。
@@ -294,10 +298,19 @@ pub fn build_prompt_envelope(
             approval_mode: opts.approval_mode,
             now_local: None,
         })
-    } else if let Some(composer) = &opts.system_prompt_composer {
-        composer.compose_static(sp_input)
     } else {
-        compose_static(sp_input)
+        let (stable, selected) = if let Some(composer) = &opts.system_prompt_composer {
+            composer.compose_envelope(sp_input)
+        } else {
+            laji_core::SystemPromptComposerPort::compose_envelope(
+                &laji_system_prompt::default_composer(),
+                sp_input,
+            )
+        };
+        if !selected.is_empty() {
+            dynamic_parts.push(selected);
+        }
+        stable
     };
     static_parts.push(static_text);
     if let Some(now_local) = companion_now {
@@ -335,13 +348,28 @@ pub fn build_prompt_envelope(
     // → `full` 模式才回落读 markdown 文件。`recall` / `minimal` 不读文件：markdown 是
     // 导出视图不是注入源（`docs/design/memory-architecture-review.md` §4 L4）。
     if !(chat && opts.chat_policy.omit_memory) && opts.memory_mode.injects() {
-        let cap = alloc.grant(budget.memory_chars);
+        let mut cap = alloc.grant(budget.memory_chars);
+        if sources.memory_is_authoritative {
+            if let Some(global) = opts.global_memory.as_deref()
+                .and_then(|path| memory::global_memory_section(path, cap))
+            {
+                cap = cap.saturating_sub(global.chars().count() + 2);
+                alloc.charge_str(&global);
+                dynamic_parts.push(global);
+            }
+        }
         if cap > 0 {
             if let Some(pre) = sources.formatted_memory.as_ref().filter(|s| !s.is_empty()) {
-                let text = truncate_chars(pre, cap, "… (memory truncated: context budget)");
-                alloc.charge_str(&text);
-                dynamic_parts.push(text);
-            } else {
+                let text = if sources.memory_is_authoritative {
+                    envelope::fit_memory_sections(pre, cap)
+                } else {
+                    truncate_chars(pre, cap, "… (memory truncated: context budget)")
+                };
+                if !text.is_empty() {
+                    alloc.charge_str(&text);
+                    dynamic_parts.push(text);
+                }
+            } else if !sources.memory_is_authoritative {
                 // 最后一道兼底：召回（含 pinned 兼底）整段没有产出时才读整份 markdown。
                 // 首选路径始终是 `formatted_memory`（按查询 + pinned 组装），文件只是兼底：
                 // 少了它，召回一旦超时就会让用户确认过的事实整段消失。
@@ -478,13 +506,13 @@ pub fn build_prompt_envelope(
         }
     }
 
-    static_parts.push(opts.reply_language.guidance().trim().to_string());
+    dynamic_parts.push(opts.reply_language.guidance().trim().to_string());
 
     // L0 跨 Agent session 摘要。伙伴面不再整段跳过：桌宠的语义记忆库靠 `builtin:remember`
     // 与归纳作业慢慢长（现场实测 Pet 工作区一条都没长出来），而「记得昨天」只能靠会话摘要
     // —— 它每轮终态自动写入，不依赖模型主动记。之前这句 `!companion` 把宠物唯一的跨会话
     // 记忆整段删掉了，用户看到的就是「昨天说的啥被我尾巴扫没了」。
-    if !sources.session_summaries.is_empty() {
+    if opts.memory_mode.injects() && !sources.session_summaries.is_empty() {
         let cap = alloc.grant(budget.session_memory_chars);
         if cap > 0 {
             // 两套渲染：工程面要 status / files / session_root 这些坐标，伙伴面只要
@@ -1276,8 +1304,13 @@ mod tests {
             !s.contains("You are Laji, a helpful assistant"),
             "Chat 面身份句应被工作区人格覆盖: {s}"
         );
-        // Chat 面的工具边界不能跟着身份一起换掉。
-        assert!(s.contains("no repository read/write file tools"), "{s}");
+        // Chat 面的工具边界不能跟着身份一起换掉（能力断言已改为可判定的指令）。
+        assert!(
+            s.contains(
+                "Check the tool list for this run before deciding what you cannot do"
+            ),
+            "{s}"
+        );
     }
 
     #[test]
@@ -1685,8 +1718,9 @@ mod tests {
             &ContextSources::default(),
             &PromptOptions::default(),
         );
-        let system = &msgs[0].content;
-        assert!(system.contains("Simplified Chinese"));
+        assert!(!msgs[0].content.contains("Simplified Chinese"));
+        assert!(is_dynamic_context_message(&msgs[1].content));
+        assert!(msgs[1].content.contains("Simplified Chinese"));
     }
 
     #[test]

@@ -66,7 +66,6 @@ pub fn resolve_run_tools(input: ResolveRunToolsInput) -> ToolRegistry {
             repo_surface.is_companion(),
         ),
         repo_surface,
-        &input.mcp_servers,
         &input.chat_surface,
     );
     // 联网、浏览器和媒体工具可供 Chat 与 Code 使用，仓库 lint 仅供 Code 使用。
@@ -207,19 +206,22 @@ fn repo_tools_filtered(
 fn repo_tools_for_surface(
     repo: ToolRegistry,
     surface: ToolSurface,
-    mcp_servers: &[String],
     chat_cfg: &ChatSurfaceSection,
 ) -> ToolRegistry {
     match surface.resolve() {
         ToolSurface::Code | ToolSurface::Unspecified | ToolSurface::Auto => repo,
         // 桌宠：白名单求交。它既不是零工具面（要干活），也不该拿到仓库工具全集
         // （`run_terminal` / 子代理 / 浏览器在桌宠气泡里都是纯噪音）。
-        ToolSurface::Companion => companion_tools(repo, mcp_servers, chat_cfg),
+        ToolSurface::Companion => companion_tools(repo, chat_cfg),
+        // Chat / Creative 与 Code 面同一份 repo 工具（读 / 写 / 终端 / 搜索）——「要不要用」
+        // 交给模型，「能不能用」交给审批档（`repo_tools_filtered` 已先按 approval 过滤，
+        // Plan / ReadOnly 到这里只剩只读）。意图不再把闲聊轮剥成零工具；省流发生在
+        // 索引预检索与上下文层，不在工具表。MCP 仍受 `allow_mcp` 门禁（默认关）。
         ToolSurface::Chat | ToolSurface::Creative => {
-            if chat_cfg.allow_mcp && !mcp_servers.is_empty() {
-                repo.strip_repo_builtins().mcp_only(mcp_servers)
+            if chat_cfg.allow_mcp {
+                repo
             } else {
-                ToolRegistry::empty()
+                repo.without_mcp_tools()
             }
         }
     }
@@ -235,11 +237,7 @@ fn repo_tools_for_surface(
 /// `CreateRun.mcp_servers` 里点名），也不要求 `mcp_servers` 非空：桌宠客户端不知道宿主
 /// 装了哪些插件，交不出这份名单。`repo` 已按本次 Run 的 `mcp_servers` 过滤过
 /// （空 = 不过滤），所以 `strip_repo_builtins()` 拿到的正好是「这台机器上已登记的 MCP」。
-fn companion_tools(
-    repo: ToolRegistry,
-    _mcp_servers: &[String],
-    chat_cfg: &ChatSurfaceSection,
-) -> ToolRegistry {
+fn companion_tools(repo: ToolRegistry, chat_cfg: &ChatSurfaceSection) -> ToolRegistry {
     let allow: Vec<String> = laji_core::COMPANION_TOOL_NAMES
         .iter()
         .map(|s| (*s).to_string())
@@ -360,32 +358,34 @@ mod tests {
         assert!(!has(&n, APP_EVAL_TOOL));
     }
 
+    /// Chat / Creative 与 Code 面同一份 repo 工具（读 / 写 / 终端）——「要不要用」交给
+    /// 模型，「能不能用」交给审批档。意图路由不再把闲聊轮剥成零工具。
     #[test]
-    fn chat_surface_always_includes_session_tools() {
+    fn chat_surface_includes_full_repo_tools() {
         let reg = resolve_run_tools(base_input(ToolSurface::Chat, false));
         let n = names(&reg);
         assert!(n.iter().any(|x| x == ASK_QUESTIONS_TOOL));
         assert!(n.iter().any(|x| x == WEB_SEARCH_TOOL));
         assert!(n.iter().any(|x| x == WEB_FETCH_TOOL));
         for name in [
-            READ_LINTS_TOOL,
-            FIX_LINTS_TOOL,
             "builtin:read_file",
             "builtin:write_file",
             "builtin:grep",
             "builtin:run_terminal",
         ] {
-            assert!(!has(&n, name), "Chat must not expose {name}");
+            assert!(has(&n, name), "Chat must expose {name}");
         }
     }
 
+    /// Plan 档在面裁剪之前过滤：Chat 面 Plan 下只剩只读 repo 工具。
     #[test]
-    fn plan_on_chat_surface_keeps_session_without_repo() {
+    fn plan_on_chat_surface_is_read_only() {
         let reg = resolve_run_tools(base_input(ToolSurface::Chat, true));
         let n = names(&reg);
         assert!(n.iter().any(|x| x == ASK_QUESTIONS_TOOL));
-        assert!(!n.iter().any(|x| x == "builtin:read_file"));
+        assert!(n.iter().any(|x| x == "builtin:read_file"));
         assert!(!n.iter().any(|x| x == "builtin:write_file"));
+        assert!(!n.iter().any(|x| x == "builtin:run_terminal"));
     }
 
     #[test]

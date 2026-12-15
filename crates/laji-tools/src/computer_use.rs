@@ -88,6 +88,12 @@ struct Args {
     /// click_at 的走法：auto（默认，先试无光标的无障碍命中）/ ax（只要无光标那条）/ cursor（挪光标真点）。
     #[serde(default)]
     via: Option<String>,
+    /// cdp：CSS selector，和 index/name 互斥。
+    #[serde(default)]
+    selector: Option<String>,
+    /// policy set：目标档位 none / notify / allow。
+    #[serde(default)]
+    level: Option<String>,
 }
 
 impl Args {
@@ -95,7 +101,7 @@ impl Args {
         let mut map = serde_json::Map::new();
         map.insert("id".into(), json!(id));
         map.insert("op".into(), json!(self.op));
-        let pairs: [(&str, Option<Value>); 16] = [
+        let pairs: [(&str, Option<Value>); 18] = [
             ("app", self.app.clone().map(Value::String)),
             ("window", self.window.map(|v| json!(v))),
             ("index", self.index.map(|v| json!(v))),
@@ -112,6 +118,8 @@ impl Args {
             ("max_chars", self.max_chars.map(|v| json!(v))),
             ("force", self.force.map(|v| json!(v))),
             ("via", self.via.clone().map(Value::String)),
+            ("selector", self.selector.clone().map(Value::String)),
+            ("level", self.level.clone().map(Value::String)),
         ];
         for (k, v) in pairs {
             if let Some(v) = v {
@@ -481,8 +489,8 @@ Every call is a real action on the user's screen; a menu-bar item plus a floatin
                 "properties": {
                     "op": {
                         "type": "string",
-                        "enum": ["status", "list_apps", "get_app", "read", "write", "screenshot", "shadow", "cdp", "resume"],
-                        "description": "status: permission check (includes paused). list_apps: running apps. get_app: windows of one app. read: control tree of a window (returns numbered rows). write: click/type/key on one control. screenshot: save window PNG to a path. shadow: move an app's window onto a private virtual display that the user cannot see, so you can work there without touching their screen (action=on/off/off_all/status). cdp: drive an Electron/Chromium app through its DevTools protocol instead of accessibility — read its DOM as numbered rows and click/type by selector, works even when the accessibility tree is an empty shell (action=status/enable/read/click/type/key/eval). resume: clear a user_took_over pause."
+                        "enum": ["status", "list_apps", "get_app", "read", "write", "screenshot", "shadow", "cdp", "policy", "resume"],
+                        "description": "status: permission check (includes paused). list_apps: running apps. get_app: windows of one app. read: control tree of a window (returns numbered rows). write: click/type/key on one control. screenshot: save window PNG to a path. shadow: move an app's window onto a private virtual display that the user cannot see, so you can work there without touching their screen (action=on/off/off_all/status). cdp: drive an Electron/Chromium app through its DevTools protocol instead of accessibility — read its DOM as numbered rows and click/type by selector, works even when the accessibility tree is an empty shell (action=status/enable/read/click/type/key/eval). policy: read or change the打扰档位 (action=status/set with level=none/notify/allow; allow is the演示档 that permits抬窗/抢前台, the change persists to ~/.laji/cu.json). resume: clear a user_took_over pause."
                     },
                     "app": {
                         "type": "string",
@@ -531,7 +539,16 @@ Every call is a real action on the user's screen; a menu-bar item plus a floatin
                     "y": { "type": "number", "description": "Screen y for click_at" },
                     "dy": { "type": "integer", "description": "Vertical scroll delta in pixels (negative scrolls down)" },
                     "dx": { "type": "integer", "description": "Horizontal scroll delta" },
-                    "max_chars": { "type": "integer", "description": "read only: text budget, default 9000" }
+                    "max_chars": { "type": "integer", "description": "read only: text budget, default 9000" },
+                    "selector": {
+                        "type": "string",
+                        "description": "cdp only: CSS selector, used instead of index/name"
+                    },
+                    "level": {
+                        "type": "string",
+                        "enum": ["none", "notify", "allow"],
+                        "description": "policy set only: target打扰档位. none = read-only, notify = can click but not raise windows/steal focus, allow = full (演示档, use only when the task genuinely needs the front)"
+                    }
                 },
                 "required": ["op"]
             }),

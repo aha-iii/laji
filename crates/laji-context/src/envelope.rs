@@ -1,7 +1,7 @@
 //! Prompt envelope：static（可 prompt cache）与 dynamic（随 Run 变化）分离。
 //!
-//! 存储时首条 `user` 为 `[Context]\n` + dynamic，运行时将该块移到请求尾部附近。
-//! Anthropic：由 model 层把 dynamic 块映射为第二条 system（无 cache_control）。
+//! 新上下文放在继承历史之后。续聊命中同一份 `[Context]` 时保留旧位置，
+//! 工具调用继续在已有前缀之后追加。
 //!
 //! # 三段式：static / dynamic / recitation
 //!
@@ -10,7 +10,7 @@
 //! | 段 | 落位 | 变化频率 | 进 prompt cache 前缀 |
 //! |---|---|---|---|
 //! | `static_text` | `system` | 每 Run 一次 | ✅ |
-//! | `dynamic_text` | 最后一个完整工具结果之后，或最新用户消息之前 | 每轮发送 | 随历史一同复用稳定前缀 |
+//! | `dynamic_text` | 新 Run 的用户消息附近 | 每 Run 构造一次 | 同一 Run 内原位重发 |
 //! | `recitation_text` | **消息序列末尾**（`[Task state]`） | 每轮都发 | ❌（也正因此不会打断前缀） |
 //!
 //! recitation 单列一条通道的原因（Manus recitation 的同一判据）：这类
@@ -19,7 +19,7 @@
 
 use laji_core::{ChatMessage, Role};
 
-/// 首条 context user 消息的固定前缀；Anthropic 适配层据此识别并提升为 system block。
+/// context user 消息的固定前缀。
 ///
 /// 字面量定义在 `laji_core::prompt_markers`（「宿主注入的合成 user 消息」的单一来源，
 /// 记忆抽取等下游也要用同一组标记），这里只做本地别名保持调用点不变。
@@ -64,6 +64,271 @@ pub fn strip_dynamic_context_prefix(content: &str) -> &str {
     content
         .strip_prefix(DYNAMIC_CONTEXT_PREFIX)
         .unwrap_or(content)
+}
+
+/// 把 `[Context]` 正文切成「叶块」：空行分段，段落内再在未缩进 `- ` 行与 `# ` 标题行处切开。
+///
+/// 叶块是复用的最小单元：一条记忆是一行 bullet，一条变化只影响它自己所在的叶块，
+/// 其余叶块继续原位生效（见 `engine.rs` 的 append-only 链）。
+pub fn context_blocks(body: &str) -> Vec<String> {
+    let mut blocks: Vec<String> = Vec::new();
+    let mut cur: Vec<&str> = Vec::new();
+    let flush = |cur: &mut Vec<&str>, blocks: &mut Vec<String>| {
+        if !cur.is_empty() {
+            let text = cur.join("\n").trim_end().to_string();
+            if !text.is_empty() {
+                blocks.push(text);
+            }
+            cur.clear();
+        }
+    };
+    for line in body.lines() {
+        let starts_block = line.starts_with("- ") || line.starts_with("# ") || line.trim().is_empty();
+        if starts_block {
+            flush(&mut cur, &mut blocks);
+            if line.trim().is_empty() {
+                continue;
+            }
+        }
+        cur.push(line);
+    }
+    flush(&mut cur, &mut blocks);
+    blocks
+}
+
+/// Iterate lines with their block syntax suppressed inside Markdown code fences.
+fn markdown_lines(body: &str) -> impl Iterator<Item = (&str, bool)> {
+    let mut fence: Option<(char, usize)> = None;
+    body.lines().map(move |line| {
+        let text = line.trim_start_matches(' ');
+        let indent = line.len() - text.len();
+        let delimiter = text.chars().next().filter(|c| matches!(c, '`' | '~'));
+        let run = delimiter.map_or(0, |ch| text.chars().take_while(|c| *c == ch).count());
+        let outside = fence.is_none();
+        if indent <= 3 && run >= 3 {
+            if let Some((ch, len)) = fence {
+                if delimiter == Some(ch) && run >= len && text[run..].trim().is_empty() {
+                    fence = None;
+                }
+            } else {
+                fence = delimiter.map(|ch| (ch, run));
+            }
+            return (line, false);
+        }
+        (line, outside)
+    })
+}
+
+/// Return top-level sections while treating fenced attachments as opaque content.
+pub fn context_sections(body: &str) -> Vec<(String, String)> {
+    let mut sections = Vec::new();
+    let mut header = "";
+    let mut lines = Vec::new();
+    for (line, outside) in markdown_lines(body) {
+        if outside && line.starts_with("# ") {
+            if !header.is_empty() || !lines.is_empty() {
+                sections.push((header.to_string(), lines.join("\n").trim_matches('\n').to_string()));
+            }
+            header = line;
+            lines.clear();
+        } else {
+            lines.push(line);
+        }
+    }
+    if !header.is_empty() || !lines.is_empty() {
+        sections.push((header.to_string(), lines.join("\n").trim_matches('\n').to_string()));
+    }
+    sections
+}
+
+fn section_text(header: &str, text: &str) -> String {
+    match (header.is_empty(), text.is_empty()) {
+        (true, _) => text.to_string(),
+        (false, true) => header.to_string(),
+        _ => format!("{header}\n\n{text}"),
+    }
+}
+
+fn atomic_section(header: &str) -> bool {
+    is_revocable_header(header)
+        || header == crate::memory::GLOBAL_MEMORY_HEADER
+        || header.starts_with("# Memory fact ")
+        || header.starts_with("# mens0 episode ")
+}
+
+pub fn context_reuse_blocks(body: &str) -> Vec<String> {
+    context_sections(body).into_iter().flat_map(|(header, text)| {
+        if atomic_section(&header) {
+            vec![section_text(&header, &text)]
+        } else {
+            context_blocks(&text)
+        }
+    }).collect()
+}
+
+pub(crate) fn fit_memory_sections(body: &str, mut remaining: usize) -> String {
+    let mut parts = Vec::new();
+    for (header, text) in context_sections(body) {
+        let section = section_text(&header, &text);
+        let needed = section.chars().count() + if parts.is_empty() { 0 } else { 2 };
+        if needed <= remaining {
+            parts.push(section);
+            remaining -= needed;
+        }
+    }
+    parts.join("\n\n")
+}
+
+/// Identify historical context sections originating from memory retrieval.
+pub fn is_memory_context_header(header: &str) -> bool {
+    header == "# Memory"
+        || header == crate::memory::GLOBAL_MEMORY_HEADER
+        || header.starts_with("# Memory (")
+        || header.starts_with("# Memory fact ")
+        || header == "# mens0"
+        || header.starts_with("# mens0 ")
+}
+
+/// 从 `[Context]` 正文里删掉指定标题的节（撤销路径；允许因此重建缓存）。
+/// 标题行为空串的前言节不受撤销影响，原样保留；**存留节必须连同标题行一起原样保留**
+///（标题丢了，节下条目变孤儿，下一轮节级对比与缓存前缀全断）。
+pub fn drop_sections(body: &str, revoked_headers: &[String]) -> String {
+    context_sections(body)
+        .into_iter()
+        .filter(|(header, _)| !revoked_headers.contains(header))
+        .map(|(header, text)| section_text(&header, &text))
+        .collect::<Vec<_>>()
+        .join("\n\n")
+}
+
+/// 该节头是否来自**用户显式来源**（附件 / @引用 / 参考目录 / 选区）。
+/// 只有这类节从新 envelope 消失才算撤销，可以改写历史；工程面固定节（MCP、
+/// Environment、mens0 召回…）在零工具面或召回缺席时不注入，缺席 ≠ 撤销——
+/// 实测意图路由切面后逐轮误删全部节头，命中率从 97% 掉到 51%。
+pub fn is_revocable_header(header: &str) -> bool {
+    header.starts_with("# @Code `")
+        || header.starts_with("# @symbol `")
+        || header.starts_with("# Folder: `")
+        || header == "# Code selected in the editor"
+        || header == "# User-attached files"
+        || header.starts_with("# User-attached files: ")
+}
+
+/// 从叶块首行提取 mens0 稳定标签：`m0:` + 恰好 8 位 hex。
+/// 标签由 mens0 侧写进条目行，历史里的旧版本因此可被定位——这是条目级
+/// 替换（而非尾部追加）的前提。
+pub fn recalled_tag(line: &str) -> Option<String> {
+    let idx = line.find("m0:")?;
+    let hex: String = line[idx + 3..]
+        .chars()
+        .take_while(|c| c.is_ascii_hexdigit())
+        .collect();
+    if hex.len() == 8 {
+        Some(hex)
+    } else {
+        None
+    }
+}
+
+fn recalled_anchor(line: &str) -> Option<String> {
+    let tag = recalled_tag(line)?;
+    let field = if line.starts_with("### m0:") {
+        "episode"
+    } else if line.starts_with("- outcome: m0:") {
+        "outcome"
+    } else if line.starts_with("- files: m0:") {
+        "files"
+    } else if line.starts_with("- [") && line.split_once(']')?.0.contains("·m0:") {
+        return Some(tag);
+    } else {
+        return None;
+    };
+    Some(format!("{field}:{tag}"))
+}
+
+fn recalled_ranges(body: &str) -> Vec<(String, std::ops::Range<usize>)> {
+    let lines: Vec<_> = markdown_lines(body).collect();
+    let mut ranges = Vec::new();
+    let mut mens0 = false;
+    let mut i = 0;
+    while i < lines.len() {
+        let (line, outside) = lines[i];
+        if outside && line.starts_with("# ") {
+            mens0 = line == "# mens0" || line.starts_with("# mens0 (");
+        }
+        if let Some(tag) = (mens0 && outside).then(|| recalled_anchor(line)).flatten() {
+            let mut end = i + 1;
+            while let Some((next, outside)) = lines.get(end) {
+                if *outside && (next.is_empty() || next.starts_with("- ") || next.starts_with('#')) {
+                    break;
+                }
+                end += 1;
+            }
+            ranges.push((tag, i..end));
+            i = end;
+        } else {
+            i += 1;
+        }
+    }
+    ranges
+}
+
+/// Match legacy recall entries by ID and episode field.
+pub fn tagged_recalled_blocks(body: &str) -> Vec<(String, String)> {
+    let lines: Vec<_> = body.lines().collect();
+    recalled_ranges(body)
+        .into_iter()
+        .map(|(tag, range)| (tag, lines[range].join("\n")))
+        .collect()
+}
+
+/// Replace changed legacy entries in place, leaving other sections untouched.
+pub fn supersede_recalled_blocks(body: &str, fresh: &[(String, String)]) -> Option<String> {
+    let replacements: std::collections::HashMap<_, _> =
+        fresh.iter().map(|(tag, block)| (tag.as_str(), block.as_str())).collect();
+    let mut out: Vec<_> = body.lines().collect();
+    let mut changed = false;
+    for (tag, range) in recalled_ranges(body).into_iter().rev() {
+        if let Some(&replacement) = replacements.get(tag.as_str()) {
+            if out[range.clone()].join("\n") != replacement {
+                out.splice(range, replacement.lines());
+                changed = true;
+            }
+        }
+    }
+    changed.then(|| out.join("\n"))
+}
+
+/// Append newly recalled content. The continuation path reconciles revoked or changed sources
+/// before calculating the delta. Query-specific omission does not revoke a retrieved fact.
+pub fn context_delta(prev_blocks: &[String], new_body: &str) -> Option<String> {
+    let seen: std::collections::HashSet<&String> = prev_blocks.iter().collect();
+    let mut out: Vec<String> = Vec::new();
+    for (header, section) in context_sections(new_body) {
+        if atomic_section(&header) {
+            let block = section_text(&header, &section);
+            if !seen.contains(&block) {
+                out.push(block);
+            }
+            continue;
+        }
+        let fresh: Vec<String> = context_blocks(&section)
+            .into_iter()
+            .filter(|block| !seen.contains(block))
+            .collect();
+        if fresh.is_empty() {
+            continue;
+        }
+        if !header.is_empty() {
+            out.push(header);
+        }
+        out.extend(fresh);
+    }
+    if out.is_empty() {
+        None
+    } else {
+        Some(out.join("\n\n"))
+    }
 }
 
 /// 是否为**独立成条**的 recitation user 消息。
@@ -204,5 +469,70 @@ mod tests {
             ..PromptEnvelope::default()
         };
         assert_eq!(only_rec.joined(), "");
+    }
+
+    #[test]
+    fn drop_sections_keeps_surviving_headers() {
+        let body = "# A\n\n- a1\n\n# B\n\n- b1\n\n- b2\n\ntail";
+        let out = drop_sections(body, &["# A".to_string()]);
+        assert!(out.contains("# B"), "存留节必须保留标题行: {out}");
+        assert!(out.contains("- b1"));
+        assert!(!out.contains("# A"));
+        assert!(!out.contains("- a1"), "被撤节的条目应随节头一起删，孤儿条目才是历史 bug");
+    }
+
+    #[test]
+    fn only_explicit_sources_are_revocable() {
+        assert!(is_revocable_header("# @Code `src/lib.rs:1-20`"));
+        assert!(is_revocable_header("# @symbol `foo`"));
+        assert!(is_revocable_header("# Folder: `docs/`"));
+        assert!(is_revocable_header("# Code selected in the editor"));
+        assert!(is_revocable_header("# User-attached files"));
+        // 固定节/召回节缺席不等于撤销：切面、召回缺席都靠这里挡住。
+        assert!(!is_revocable_header("# Managing MCP servers"));
+        assert!(!is_revocable_header("# mens0 (semantic + episodic + procedural hints)"));
+        assert!(!is_revocable_header("# Environment"));
+        assert!(!is_revocable_header("# Git working tree"));
+    }
+
+    #[test]
+    fn recalled_tag_extracts_eight_hex() {
+        assert_eq!(
+            recalled_tag("- [verified·m0:a1b2c3d4] fact"),
+            Some("a1b2c3d4".to_string())
+        );
+        assert_eq!(recalled_tag("### m0:deadbeef title"), Some("deadbeef".to_string()));
+        // 非 8 位 hex / 无标签 → None，普通工程节不受影响。
+        assert_eq!(recalled_tag("- [verified·m0:short] fact"), None);
+        assert_eq!(recalled_tag("- plain bullet"), None);
+        assert_eq!(recalled_tag("# Managing MCP servers"), None);
+    }
+
+    #[test]
+    fn tagged_spans_cover_episode_continuation() {
+        let body = "# mens0\n\n## Episodic (past tasks)\n### m0:a1b2c3d4 task\n- outcome: m0:a1b2c3d4 ok\n- files: m0:a1b2c3d4 a.rs\n\n## Next\n\n- tail";
+        let spans = tagged_recalled_blocks(body);
+        assert_eq!(spans.len(), 3, "outcome/files 行各有自己的标签块: {spans:?}");
+        assert_eq!(spans[0].0, "episode:a1b2c3d4");
+        assert_eq!(spans[0].1, "### m0:a1b2c3d4 task");
+        assert_eq!(spans[1].1, "- outcome: m0:a1b2c3d4 ok");
+    }
+
+    #[test]
+    fn supersede_replaces_updated_entry_in_place() {
+        let body = "# mens0\n\n## Semantic\n\n- [tentative·m0:a1b2c3d4] old fact\n- [tentative·m0:11223344] other fact\n";
+        let fresh = vec![(
+            "a1b2c3d4".to_string(),
+            "- [verified·m0:a1b2c3d4] new fact".to_string(),
+        )];
+        let out = supersede_recalled_blocks(body, &fresh).unwrap();
+        assert!(out.contains("- [verified·m0:a1b2c3d4] new fact"));
+        assert!(!out.contains("old fact"));
+        assert!(out.contains("- [tentative·m0:11223344] other fact"), "未变化的同批条目不动");
+        assert!(out.contains("# mens0"), "节头与顺序保持");
+        // 替换后的文本在历史里已是新版本：再扫一遍应命中已见、无变化。
+        assert!(supersede_recalled_blocks(&out, &fresh).is_none());
+        // 无标签的历史正文不动。
+        assert!(supersede_recalled_blocks("# mens0\n\n- no tags here", &fresh).is_none());
     }
 }

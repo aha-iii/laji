@@ -3,6 +3,8 @@
 use laji_core::{ChatMessage, Role};
 
 const SNIP_MARKER: &str = "[Snipped stale read-only tool exchange]";
+// Leave room below the observed gateway limit of ten identical calls.
+const REPEATED_READ_HISTORY_LIMIT: usize = 8;
 
 const READONLY_TOOLS: &[&str] = &[
     "builtin:read_file",
@@ -117,7 +119,7 @@ fn is_readonly_tool_name(name: &str) -> bool {
     READONLY_TOOLS.contains(&name) || name.starts_with("mcp:")
 }
 
-/// 折叠历史里**完全重复**的只读调用，只保留最后一次。
+/// 完全重复的只读调用接近网关上限时折叠旧交换，只保留最后一次。
 ///
 /// 为什么要独立于 `snip_zombie_readonly_chains`：那条只处理「有文本、无 tool_calls」
 /// 的 assistant，而真正的重复调用恰恰是「有 tool_calls」的，一条都命中不了。
@@ -131,13 +133,18 @@ fn is_readonly_tool_name(name: &str) -> bool {
 pub fn dedupe_repeated_readonly_calls(messages: &mut [ChatMessage]) -> u32 {
     use std::collections::HashMap;
 
-    let mut last: HashMap<String, usize> = HashMap::new();
+    let mut repeats: HashMap<String, (usize, usize)> = HashMap::new();
     for (i, m) in messages.iter().enumerate() {
         if let Some(sig) = single_readonly_signature(m) {
-            last.insert(sig, i);
+            let (count, last) = repeats.entry(sig).or_default();
+            *count += 1;
+            *last = i;
         }
     }
-    if last.is_empty() {
+    if !repeats
+        .values()
+        .any(|(count, _)| *count >= REPEATED_READ_HISTORY_LIMIT)
+    {
         return 0;
     }
 
@@ -147,7 +154,8 @@ pub fn dedupe_repeated_readonly_calls(messages: &mut [ChatMessage]) -> u32 {
         let Some(sig) = single_readonly_signature(m) else {
             continue;
         };
-        if last.get(&sig) == Some(&i) {
+        let (count, last) = repeats[&sig];
+        if count < REPEATED_READ_HISTORY_LIMIT || last == i {
             continue;
         }
         let Some(cid) = m
@@ -232,33 +240,38 @@ mod tests {
 
     #[test]
     fn dedupes_repeated_readonly_calls_keeping_last() {
-        let mut msgs = vec![
-            ChatMessage::user("task"),
-            ro_assistant("c1"),
-            ChatMessage::tool_result("c1", "body-1"),
-            ro_assistant("c2"),
-            ChatMessage::tool_result("c2", "body-2"),
-            ro_assistant("c3"),
-            ChatMessage::tool_result("c3", "body-3"),
-        ];
+        let mut msgs = vec![ChatMessage::user("task")];
+        for i in 1..REPEATED_READ_HISTORY_LIMIT {
+            let id = format!("c{i}");
+            msgs.push(ro_assistant(&id));
+            msgs.push(ChatMessage::tool_result(&id, "previous version"));
+        }
+        let before = serde_json::to_value(&msgs).unwrap();
+        assert_eq!(dedupe_repeated_readonly_calls(&mut msgs), 0);
+        assert_eq!(serde_json::to_value(&msgs).unwrap(), before);
+
+        msgs.push(ro_assistant("last"));
+        msgs.push(ChatMessage::tool_result("last", "current version"));
         let n = dedupe_repeated_readonly_calls(&mut msgs);
-        assert_eq!(n, 4, "前两组各摘掉 assistant 调用 + 工具结果");
+        assert_eq!(n as usize, 2 * (REPEATED_READ_HISTORY_LIMIT - 1));
         assert!(msgs[1].tool_calls.is_none());
         assert_eq!(msgs[2].content, SNIP_MARKER);
-        assert!(msgs[5].tool_calls.as_ref().is_some_and(|t| t.len() == 1));
-        assert_eq!(msgs[6].content, "body-3");
+        assert_eq!(msgs.last().unwrap().content, "current version");
+        assert_eq!(
+            msgs[msgs.len() - 2].tool_calls.as_ref().unwrap()[0].id,
+            "last"
+        );
     }
 
     #[test]
     fn dedupe_leaves_no_orphan_tool_messages() {
-        let mut msgs = vec![
-            ChatMessage::user("task"),
-            ro_assistant("c1"),
-            ChatMessage::tool_result("c1", "body-1"),
-            ro_assistant("c2"),
-            ChatMessage::tool_result("c2", "body-2"),
-        ];
-        dedupe_repeated_readonly_calls(&mut msgs);
+        let mut msgs = vec![ChatMessage::user("task")];
+        for i in 0..REPEATED_READ_HISTORY_LIMIT {
+            let id = format!("c{i}");
+            msgs.push(ro_assistant(&id));
+            msgs.push(ChatMessage::tool_result(&id, "body"));
+        }
+        assert!(dedupe_repeated_readonly_calls(&mut msgs) > 0);
         let live_ids: Vec<String> = msgs
             .iter()
             .filter_map(|m| m.tool_calls.as_ref())

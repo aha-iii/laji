@@ -214,7 +214,7 @@ pub(crate) async fn apply_compaction_outcome(
     }
     if let Some(u) = &c.usage {
         let cost = router_read(deps).await.cost_micros(summarize_model, u);
-        total_usage.record(run_id, deps, summarize_model, u, cost);
+        total_usage.record(run_id, deps, summarize_model, u, cost, "compaction");
     }
     deps.store.replace_messages(run_id, messages)?;
     let actions = compaction_meter_actions(&c);
@@ -380,4 +380,200 @@ pub(crate) async fn try_compact_run_context(
             Ok(true)
         }
     }
+}
+
+/// Reconcile explicitly selected sources while leaving query-dependent recall in place.
+pub(super) fn merge_continuation_context(
+    messages: &mut Vec<ChatMessage>,
+    fresh: Option<ChatMessage>,
+    preserve_last_user: bool,
+) {
+    use laji_context::{
+        context_delta, context_reuse_blocks, context_sections, drop_sections,
+        is_dynamic_context_message, is_revocable_header, strip_dynamic_context_prefix,
+        supersede_recalled_blocks, tagged_recalled_blocks, DYNAMIC_CONTEXT_PREFIX,
+    };
+    let fresh_body = fresh.as_ref()
+        .map(|message| strip_dynamic_context_prefix(&message.content)).unwrap_or_default();
+    let refreshed_section = |header: &str| {
+        header.starts_with("# mens0 episode ") || header == laji_context::memory::GLOBAL_MEMORY_HEADER
+    };
+    let selected: std::collections::HashMap<_, _> = context_sections(fresh_body).into_iter()
+        .filter(|(header, _)| is_revocable_header(header) || refreshed_section(header))
+        .collect();
+    let fresh_tagged = tagged_recalled_blocks(fresh_body);
+    messages.retain_mut(|message| {
+        if message.role != laji_core::Role::User || !is_dynamic_context_message(&message.content) {
+            return true;
+        }
+        let body = strip_dynamic_context_prefix(&message.content);
+        // The old grouped attachment renderer used a fixed fence. Its body may
+        // contain apparent top-level headings that cannot be attributed safely.
+        if body.lines().any(|line| line == "# User-attached files") {
+            return false;
+        }
+        let revoked: Vec<_> = context_sections(body).into_iter()
+            .filter(|(header, text)| {
+                if is_revocable_header(header) {
+                    selected.get(header) != Some(text)
+                } else {
+                    refreshed_section(header)
+                        && selected.get(header).is_some_and(|current| current != text)
+                }
+            })
+            .map(|(header, _)| header)
+            .collect();
+        if !revoked.is_empty() {
+            let kept = drop_sections(body, &revoked);
+            if kept.is_empty() {
+                return false;
+            }
+            message.content = format!("{DYNAMIC_CONTEXT_PREFIX}{kept}");
+        }
+        if !fresh_tagged.is_empty() {
+            let body = strip_dynamic_context_prefix(&message.content);
+            if let Some(rewritten) = supersede_recalled_blocks(body, &fresh_tagged) {
+                message.content = format!("{DYNAMIC_CONTEXT_PREFIX}{rewritten}");
+            }
+        }
+        true
+    });
+    let seen: Vec<_> = messages.iter()
+        .filter(|message| message.role == laji_core::Role::User && is_dynamic_context_message(&message.content))
+        .flat_map(|message| context_reuse_blocks(strip_dynamic_context_prefix(&message.content)))
+        .collect();
+    if let Some(delta) = context_delta(&seen, fresh_body) {
+        let at = if preserve_last_user && messages.last().is_some_and(|m| m.role == laji_core::Role::User) {
+            messages.len() - 1
+        } else {
+            messages.len()
+        };
+        messages.insert(at, ChatMessage::user(format!("{DYNAMIC_CONTEXT_PREFIX}{delta}")));
+    }
+}
+
+/// Revalidate memory at the request boundary. On store failure, keep the request
+/// usable and omit facts whose current version cannot be checked.
+pub(super) async fn sanitize_recalled_facts(
+    messages: &mut Vec<ChatMessage>,
+    deps: &RunDeps,
+    workspace_id: &str,
+    mode: laji_core::MemoryMode,
+) -> bool {
+    use laji_context::{
+        context_sections, drop_sections, is_dynamic_context_message, is_memory_context_header,
+        strip_dynamic_context_prefix, DYNAMIC_CONTEXT_PREFIX,
+    };
+    use laji_context::memory::{global_memory_section, GLOBAL_MEMORY_HEADER};
+    use laji_core::Role;
+    use std::collections::{HashMap, HashSet};
+
+    let carries_memory = |msg: &ChatMessage| {
+        let context_message = msg.role == Role::User && is_dynamic_context_message(&msg.content);
+        let inline_system = msg.role == Role::System && !deps.context.envelope_dynamic_as_first_user;
+        (context_message || inline_system)
+            && (msg.content.contains("# Memory") || msg.content.contains("# mens0")
+                || msg.content.contains(GLOBAL_MEMORY_HEADER))
+    };
+    let headers: HashSet<_> = messages.iter()
+        .filter(|msg| carries_memory(msg))
+        .flat_map(|msg| context_sections(strip_dynamic_context_prefix(&msg.content)))
+        .map(|(header, _)| header)
+        .filter(|header| is_memory_context_header(header))
+        .collect();
+    if headers.is_empty() {
+        return false;
+    }
+
+    let identified = deps.memory.has_identified_recall();
+    let mut current = HashMap::new();
+    let mut global = HashMap::new();
+    if mode.injects() {
+        let ids = |prefix: &str| -> Vec<_> {
+            headers.iter().filter_map(|header| header.strip_prefix(prefix).map(str::to_owned)).collect()
+        };
+        let facts = ids("# Memory fact ");
+        let episodes = ids("# mens0 episode ");
+        let global_budgets: HashSet<_> = if headers.contains(GLOBAL_MEMORY_HEADER) {
+            messages.iter().filter(|msg| carries_memory(msg))
+                .flat_map(|msg| context_sections(strip_dynamic_context_prefix(&msg.content)))
+                .filter(|(header, _)| header == GLOBAL_MEMORY_HEADER)
+                .map(|(header, body)| header.chars().count() + 2 + body.chars().count())
+                .collect()
+        } else {
+            HashSet::new()
+        };
+        if !facts.is_empty() || !episodes.is_empty() || !global_budgets.is_empty() {
+            let memory = deps.memory.clone();
+            let workspace_id = workspace_id.to_string();
+            let threshold = deps.memory_policy.verified_threshold;
+            (current, global) = laji_core::blocking::run_within(
+                "context.active_memory",
+                std::time::Duration::from_secs(2),
+                move || {
+                    let facts = memory.get_recalled_facts(&facts).unwrap_or_default()
+                        .into_iter()
+                        .filter(|entry| !entry.revoked && (
+                            entry.workspace_id == workspace_id
+                                || entry.workspace_id == laji_core::GLOBAL_WORKSPACE_ID
+                        ))
+                        .map(|entry| laji_memory::format_fact(&entry, threshold));
+                    let episodes = memory.get_recalled_episodes(&workspace_id, &episodes)
+                        .unwrap_or_default();
+                    let sections = facts.chain(episodes)
+                        .filter_map(|section| section.split_once("\n\n")
+                            .map(|(header, body)| (header.to_owned(), body.to_owned())))
+                        .collect();
+                    let path = laji_core::memory::global_memory_path();
+                    let global = global_budgets.into_iter().filter_map(|budget| {
+                        let section = global_memory_section(&path, budget)?;
+                        let (_, body) = section.split_once("\n\n")?;
+                        Some((budget, body.to_owned()))
+                    }).collect();
+                    (sections, global)
+                },
+            ).await.unwrap_or_default();
+        }
+    }
+
+    let mut changed = false;
+    messages.retain_mut(|msg| {
+        if !carries_memory(msg) {
+            return true;
+        }
+        let body = strip_dynamic_context_prefix(&msg.content);
+        let remove: Vec<_> = context_sections(body).into_iter()
+            .filter(|(header, text)| {
+                if !mode.injects() {
+                    is_memory_context_header(header)
+                } else if header == GLOBAL_MEMORY_HEADER {
+                    let budget = header.chars().count() + 2 + text.chars().count();
+                    global.get(&budget) != Some(text)
+                } else if header.starts_with("# Memory fact ") || header.starts_with("# mens0 episode ") {
+                    current.get(header) != Some(text)
+                } else {
+                    identified && (
+                        header == "# Memory" || header.starts_with("# Memory (")
+                            || header == "# mens0" || header.starts_with("# mens0 (")
+                    )
+                }
+            })
+            .map(|(header, _)| header)
+            .collect();
+        if remove.is_empty() {
+            return true;
+        }
+        changed = true;
+        let kept = drop_sections(body, &remove);
+        if msg.role == Role::System {
+            msg.content = kept;
+            true
+        } else if kept.is_empty() {
+            false
+        } else {
+            msg.content = format!("{DYNAMIC_CONTEXT_PREFIX}{kept}");
+            true
+        }
+    });
+    changed
 }

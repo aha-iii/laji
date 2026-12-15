@@ -14,53 +14,57 @@ use laji_core::MediaKind;
 
 /// `file_cap`：单文件上限；`total_cap`：本次分配到 L2 的合计上限（已经过总预算分配器）。
 pub fn render(workspace: &Path, paths: &[String], file_cap: usize, total_cap: usize) -> String {
-    let mut out = String::from("# User-attached files\n");
+    let mut out = String::new();
     let mut remaining = total_cap;
 
     for p in paths {
+        let label = serde_json::to_string(p).expect("string serialization");
+        out.push_str(&format!("\n# User-attached files: {label}\n"));
         if matches!(
             classify_path(workspace, p, None),
             Ok(MediaKind::Image { .. })
         ) {
             out.push_str(&format!(
-                "\n- `{p}`: image (vision attachment; not inlined as text)\n"
+                "\n- {label}: image (vision attachment; not inlined as text)\n"
             ));
             continue;
         }
         let resolved = match resolve_in_workspace(workspace, p) {
             Ok(r) => r,
             Err(e) => {
-                out.push_str(&format!("\n- `{p}`: not included ({e})\n"));
+                let error = e.to_string().replace(['\r', '\n'], " ");
+                out.push_str(&format!("\n- {label}: not included ({error})\n"));
                 continue;
             }
         };
         if !resolved.exists() {
-            out.push_str(&format!("\n- `{p}`: not included (file not found)\n"));
+            out.push_str(&format!("\n- {label}: not included (file not found)\n"));
             continue;
         }
         if resolved.is_dir() {
             out.push_str(&format!(
-                "\n- `{p}/` (directory; use builtin:list_dir to explore)\n"
+                "\n- {label} (directory; use builtin:list_dir to explore)\n"
             ));
             continue;
         }
         let bytes = match std::fs::read(&resolved) {
             Ok(b) => b,
             Err(e) => {
-                out.push_str(&format!("\n- `{p}`: cannot read ({e})\n"));
+                let error = e.to_string().replace(['\r', '\n'], " ");
+                out.push_str(&format!("\n- {label}: cannot read ({error})\n"));
                 continue;
             }
         };
         if bytes[..bytes.len().min(8192)].contains(&0) {
             out.push_str(&format!(
-                "\n- `{p}`: binary ({} bytes), not included\n",
+                "\n- {label}: binary ({} bytes), not included\n",
                 bytes.len()
             ));
             continue;
         }
         if remaining == 0 {
             out.push_str(&format!(
-                "\n- `{p}` ({} bytes; attachment budget exhausted, read on demand)\n",
+                "\n- {label} ({} bytes; attachment budget exhausted, read on demand)\n",
                 bytes.len()
             ));
             continue;
@@ -79,8 +83,11 @@ pub fn render(workspace: &Path, paths: &[String], file_cap: usize, total_cap: us
             (&text[..], text_chars, false)
         };
         remaining -= body_chars;
-        let lang = resolved.extension().and_then(|e| e.to_str()).unwrap_or("");
-        out.push_str(&format!("\n## `{p}`\n```{lang}\n{body}\n```\n"));
+        let lang = resolved.extension().and_then(|ext| ext.to_str())
+            .filter(|ext| ext.chars().all(|ch| ch.is_ascii_alphanumeric()))
+            .unwrap_or("");
+        let fence = "`".repeat(3.max(body.split(|ch| ch != '`').map(str::len).max().unwrap_or(0) + 1));
+        out.push_str(&format!("\n{fence}{lang}\n{body}\n{fence}\n"));
         if truncated {
             out.push_str(&format!(
                 "[... truncated at {} of {} chars; use builtin:read_file with offset for the rest ...]\n",
@@ -89,7 +96,7 @@ pub fn render(workspace: &Path, paths: &[String], file_cap: usize, total_cap: us
             ));
         }
     }
-    out.trim_end().to_string()
+    out.trim().to_string()
 }
 
 #[cfg(test)]
@@ -117,6 +124,6 @@ mod tests {
         assert!(s.contains("fn a() {}"));
         assert!(s.contains("truncated at"));
         assert!(s.contains("budget exhausted"));
-        assert!(s.contains("missing.rs`: not included"));
+        assert!(s.contains("missing.rs\": not included"));
     }
 }

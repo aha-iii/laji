@@ -44,9 +44,38 @@ impl ContextPipeline {
         personalized_repo_map: bool,
         injection_mode: ContextInjectionMode,
         bind_retrieval: bool,
+        bind_memory: bool,
         bind_symbols: bool,
     ) -> ContextSources {
         let skip_retrieval = should_skip_pre_retrieval(user_prompt, search_queries, hints);
+        let coverage_ref = |path: &str, start_line, end_line| {
+            let path = Path::new(path);
+            let relative = if path.is_absolute() { path.strip_prefix(workspace).ok()? } else { path };
+            if relative.components().any(|part| part == std::path::Component::ParentDir) {
+                return None;
+            }
+            let path = relative.to_str()?.trim_start_matches("./").replace('\\', "/");
+            if path.is_empty() {
+                return None;
+            }
+            Some(laji_core::SessionCoverageRef {
+                path,
+                start_line,
+                end_line,
+            })
+        };
+        let mut memory_coverage: Vec<_> = hints.selections.iter()
+            .filter(|selection| selection.range_valid())
+            .filter_map(|selection| coverage_ref(&selection.path, selection.start_line, selection.end_line))
+            .chain(hints.code_ranges().into_iter().filter_map(|(path, start, end)| coverage_ref(path, start, end)))
+            .collect();
+        let selected_paths: std::collections::HashSet<_> =
+            memory_coverage.iter().map(|reference| reference.path.clone()).collect();
+        memory_coverage.extend(hints.explicit_paths.iter().chain(&hints.open_files)
+            .filter_map(|path| coverage_ref(path, 1, u32::MAX))
+            .filter(|reference| !selected_paths.contains(&reference.path)));
+        memory_coverage.sort_by(|a, b| (&a.path, a.start_line, a.end_line).cmp(&(&b.path, b.start_line, b.end_line)));
+        memory_coverage.dedup_by(|a, b| a.path == b.path && a.start_line == b.start_line && a.end_line == b.end_line);
         let req = BindRequest {
             workspace: workspace.to_path_buf(),
             workspace_id: workspace_id.to_string(),
@@ -57,7 +86,7 @@ impl ContextPipeline {
             skip_pre_retrieval: skip_retrieval,
             bind_repo_map: injection::should_bind_repo_map(injection_mode, hints),
             bind_snippets: bind_retrieval && injection::should_bind_snippets(injection_mode, hints),
-            bind_memory: bind_retrieval,
+            bind_memory,
             repo_map_chars: budget.repo_map_chars,
             snippet_count: budget.snippet_count as usize,
             snippets_chars: budget.snippets_chars,
@@ -75,6 +104,7 @@ impl ContextPipeline {
             } else {
                 Vec::new()
             },
+            memory_coverage,
             code_ranges: hints
                 .code_ranges()
                 .into_iter()

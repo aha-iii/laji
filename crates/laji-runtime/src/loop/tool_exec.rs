@@ -1,8 +1,10 @@
 //! 单轮 tool call 分类、并发批次与串行执行（含 Hook / 审批）。
 
+use std::collections::HashMap;
 use std::future::Future;
 use std::path::Path;
 use std::pin::Pin;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use futures::stream::FuturesUnordered;
@@ -10,9 +12,9 @@ use futures::StreamExt;
 use laji_core::{
     read_tool_artifact_path_from_args, side_harness_origin_label,
     spill_artifact_rel_path_from_reference, spill_call_id_from_artifact_rel_path,
-    spill_total_bytes_from_reference, AgentResult, ApprovalMode, FileChange, HookEvent,
+    spill_total_bytes_from_reference, AgentResult, ApprovalMode, ChatMessage, FileChange, HookEvent,
     ModelToolCall, PolicyDecision, PolicyRequest, ResolvedPreset, RunBudget, RunContext, RunPhase,
-    RunSideEvent, SandboxPolicy, ToolInvocationResult, ToolKind, CURRENT_RUN, READ_TOOL_ARTIFACT,
+    Role, RunSideEvent, SandboxPolicy, ToolInvocationResult, ToolKind, CURRENT_RUN, READ_TOOL_ARTIFACT,
 };
 use laji_protocol::v1::run_event::Payload;
 use laji_protocol::v1::{SideEvidenceMeta, ToolCallFinished, ToolCallStarted};
@@ -21,6 +23,7 @@ use laji_tools::{
     RESUME_SUBAGENT_TOOL, SEND_SUBAGENT_TOOL, SPAWN_SUBAGENT_TOOL, SUBAGENT_TOOL,
     SUSPEND_SUBAGENT_TOOL, WAIT_SUBAGENT_TOOL,
 };
+use sha2::{Digest, Sha256};
 use tokio::sync::mpsc;
 use tokio::time::timeout;
 use tracing::info;
@@ -43,7 +46,10 @@ use super::side_events::handle_side_event;
 /// 单个 tool call 的执行方式，由 [`classify_calls`] 在执行前一次算出。
 pub(crate) enum CallPlan {
     /// 不执行，直接以该结果回灌（超预算 / 未知工具 / 策略拒绝）；事件仍成对发出。
-    Immediate(ToolInvocationResult),
+    Immediate {
+        result: ToolInvocationResult,
+        terminal: bool,
+    },
     /// 只读且策略放行：与相邻的 `Parallel` / `Immediate` 组成一批并发执行。
     Parallel,
     /// 有副作用或需审批：等前一批结束后串行执行；`approval` = 策略要求审批的原因与来源。
@@ -137,22 +143,22 @@ pub(crate) fn classify_calls(
         .map(|(i, tc)| {
             if used_before + i as u32 >= budget.max_tool_calls {
                 info!(run_id, tool = %tc.name, "tool call skipped: budget reached mid-turn");
-                return CallPlan::Immediate(denied(format!(
-                    "not executed: tool call budget of {} reached",
-                    budget.max_tool_calls
-                )));
+                return CallPlan::Immediate {
+                    result: denied(format!(
+                        "not executed: tool call budget of {} reached", budget.max_tool_calls
+                    )),
+                    terminal: false,
+                };
             }
             let Some(kind) = tools.kind_of(&tc.name) else {
-                return CallPlan::Immediate(denied(format!(
-                    "unknown tool: {}. Available: {}",
-                    tc.name,
-                    tools
-                        .definitions()
-                        .iter()
-                        .map(|d| d.name.as_str())
-                        .collect::<Vec<_>>()
-                        .join(", ")
-                )));
+                return CallPlan::Immediate {
+                    result: denied(format!(
+                        "unknown tool: {}. Available: {}",
+                        tc.name,
+                        tools.definitions().iter().map(|d| d.name.as_str()).collect::<Vec<_>>().join(", ")
+                    )),
+                    terminal: false,
+                };
             };
             // Session 工具虽标记 ReadOnly，但必须串行走 mode_flow（发 Questions 卡片并等待作答）。
             if is_mode_flow_tool(&tc.name) {
@@ -179,10 +185,10 @@ pub(crate) fn classify_calls(
             match outcome.decision {
                 PolicyDecision::Deny(reason) => {
                     info!(run_id, tool = %tc.name, source = %outcome.source, %reason, "tool denied by governance");
-                    CallPlan::Immediate(denied(format!(
-                        "denied by {}: {reason}",
-                        outcome.source
-                    )))
+                    CallPlan::Immediate {
+                        result: denied(format!("denied by {}: {reason}", outcome.source)),
+                        terminal: true,
+                    }
                 }
                 PolicyDecision::RequireApproval(reason) => CallPlan::Serial {
                     approval: Some(ApprovalPrompt {
@@ -201,6 +207,38 @@ pub(crate) fn classify_calls(
 }
 
 type ToolFuture = Pin<Box<dyn Future<Output = (usize, ToolInvocationResult, u32)> + Send>>;
+
+pub(crate) fn visible_tool_results(
+    messages: &[ChatMessage],
+    calls: &[ModelToolCall],
+) -> Arc<HashMap<[u8; 32], String>> {
+    let mut visible = HashMap::new();
+    if calls.iter().any(|call| call.name == "builtin:read_file") {
+        for message in messages.iter().filter(|message| message.role == Role::Tool) {
+            if let Some(id) = &message.tool_call_id {
+                visible.insert(Sha256::digest(message.content.as_bytes()).into(), id.clone());
+            }
+        }
+    }
+    Arc::new(visible)
+}
+
+fn visible_read_reference(
+    result: ToolInvocationResult,
+    visible: &HashMap<[u8; 32], String>,
+) -> ToolInvocationResult {
+    let hash: [u8; 32] = Sha256::digest(result.output.as_bytes()).into();
+    if let Some(id) = visible.get(&hash).filter(|_| result.ok) {
+        let output = format!("The cached file lines are in tool result `{id}` above.");
+        ToolInvocationResult {
+            ok: true,
+            output_bytes: output.len() as u32,
+            output,
+        }
+    } else {
+        result
+    }
+}
 
 /// 一轮内工具执行所需的可变状态；把 `writer` 以参数传入，避免与 `side_rx` 同时被借用。
 pub(crate) struct ToolExec<'a> {
@@ -222,6 +260,9 @@ pub(crate) struct ToolExec<'a> {
     pub(crate) run_changes: &'a mut Vec<FileChange>,
     /// 本 Run 的取消信号；工具执行期间 race：取消立即返回 denied，不等 timeout 兜底。
     pub(crate) cancel_rx: Option<tokio::sync::watch::Receiver<bool>>,
+    /// Set by host governance or the approval flow. Tool output cannot change it.
+    pub(crate) terminal_denial: bool,
+    pub(crate) visible_tool_results: &'a Arc<HashMap<[u8; 32], String>>,
 }
 
 impl ToolExec<'_> {
@@ -259,6 +300,7 @@ impl ToolExec<'_> {
         let call_id = tc.id.clone();
         let cache = self.deps.session_tool_cache.clone();
         let read_cache = self.deps.read_content_cache.clone();
+        let visible_tool_results = Arc::clone(self.visible_tool_results);
         let side_spill_limits = self.deps.context.side_spill_limits;
         let confirm_before_edit = self.deps.context.confirm_before_edit;
         // 按工具类别裁剪：控制面子 agent / shell 自带走各自预算（见 `generic_tool_timeout`）。
@@ -285,31 +327,42 @@ impl ToolExec<'_> {
                 if is_session_cacheable(&name, kind) {
                     if let Some(hit) = cache.get(&workspace_key, &session_root, &name, &args) {
                         info!(tool = %name, session = %session_root, "session tool cache hit");
+                        let hit = if name == "builtin:read_file" {
+                            visible_read_reference(hit, &visible_tool_results)
+                        } else {
+                            hit
+                        };
                         return (idx, hit, 0);
                     }
                 }
             }
             let mut invoke_args = args.clone();
             let mut merge_prefix: Option<String> = None;
+            let mut visible_prefix = None;
             if name == "builtin:read_file" {
                 match cache.plan_read_file_overlap(&workspace_key, &session_root, &args) {
                     ReadOverlapPlan::Return(hit) => {
                         info!(tool = %name, session = %session_root, "read overlap cache hit");
-                        return (idx, hit, 0);
+                        return (idx, visible_read_reference(hit, &visible_tool_results), 0);
                     }
                     ReadOverlapPlan::Extend { prefix, args_json } => {
                         info!(tool = %name, session = %session_root, "read overlap extend");
-                        merge_prefix = Some(prefix);
+                        let hash: [u8; 32] = Sha256::digest(prefix.as_bytes()).into();
+                        if let Some(id) = visible_tool_results.get(&hash) {
+                            visible_prefix = Some(id);
+                        } else {
+                            merge_prefix = Some(prefix);
+                        }
                         invoke_args = args_json;
                     }
                     ReadOverlapPlan::Proceed => {}
                 }
-                if merge_prefix.is_none() {
+                if invoke_args == args {
                     if let Some(hit) =
                         read_cache.get(&workspace_key, &workspace, &name, &invoke_args)
                     {
                         info!(tool = %name, workspace = %workspace_key, "read content cache hit");
-                        return (idx, hit, 0);
+                        return (idx, visible_read_reference(hit, &visible_tool_results), 0);
                     }
                 }
             }
@@ -364,22 +417,13 @@ impl ToolExec<'_> {
                     Err(msg) => denied(msg),
                 },
             };
-            let merged_read = merge_prefix.is_some();
             if name == "builtin:read_file" && result.ok {
                 if let Some(prefix) = merge_prefix {
                     result.output = merge_read_outputs(&prefix, &result.output);
                     result.output_bytes = result.output.len() as u32;
                 }
             }
-            result = post_process_tool_result(
-                &workspace,
-                &session_root,
-                &call_id,
-                &name,
-                side_spill_limits,
-                result,
-            );
-            // DLP 脱敏：shell / 联网 / MCP 外部输出在回灌模型与落事件前剥离明文凭据。
+            // Redact external output before either the inline path or the full spill writes it.
             if name == "builtin:run_terminal"
                 || name == "builtin:web_fetch"
                 || name.starts_with("mcp:")
@@ -391,6 +435,14 @@ impl ToolExec<'_> {
                     result.output = redacted;
                 }
             }
+            result = post_process_tool_result(
+                &workspace,
+                &session_root,
+                &call_id,
+                &name,
+                side_spill_limits,
+                result,
+            );
             // Prompt Injection 边界防护：外部网络 / MCP 返回内容显式包裹在不可信数据边界中。
             if result.ok
                 && (name == "builtin:web_fetch"
@@ -402,16 +454,16 @@ impl ToolExec<'_> {
                 result.output_bytes = wrapped.len() as u32;
                 result.output = wrapped;
             }
+            let cache_args = if visible_prefix.is_some() {
+                &invoke_args
+            } else {
+                &args
+            };
             if let Some(kind) = kind {
                 if should_invalidate_session(&name, kind, result.ok) {
                     cache.invalidate_session(&workspace_key, &session_root);
                     read_cache.invalidate_workspace(&workspace_key);
                 } else if is_session_cacheable(&name, kind) {
-                    let cache_args = if name == "builtin:read_file" && merged_read {
-                        args.as_str()
-                    } else {
-                        invoke_args.as_str()
-                    };
                     cache.put(&workspace_key, &session_root, &name, cache_args, &result);
                 }
             }
@@ -419,10 +471,16 @@ impl ToolExec<'_> {
                 cache.record_read_file_overlap(
                     &workspace_key,
                     &session_root,
-                    &args,
+                    cache_args,
                     &result.output,
                 );
-                read_cache.put(&workspace_key, &workspace, &name, &args, &result);
+                read_cache.put(&workspace_key, &workspace, &name, cache_args, &result);
+                if let Some(id) = visible_prefix {
+                    result.output = format!(
+                        "Continues earlier file lines in tool result `{id}`.\n{}", result.output
+                    );
+                    result.output_bytes = result.output.len() as u32;
+                }
             }
             (idx, result, t0.elapsed().as_millis() as u32)
         }))
@@ -518,9 +576,10 @@ impl ToolExec<'_> {
                     // 让出调度，使 ToolStarted 先到达 UI 再开始耗时/缓存命中执行。
                     tokio::task::yield_now().await;
                     match plan {
-                        CallPlan::Immediate(r) => {
-                            self.emit_finished(tc, r, 0, writer).await?;
-                            results.push((idx, r.clone()));
+                        CallPlan::Immediate { result, terminal } => {
+                            self.terminal_denial |= *terminal;
+                            self.emit_finished(tc, result, 0, writer).await?;
+                            results.push((idx, result.clone()));
                         }
                         _ => {
                             let mut invoke_tc = tc.clone();
@@ -562,6 +621,7 @@ impl ToolExec<'_> {
                                             self.preset,
                                         );
                                         if !matches!(outcome.decision, PolicyDecision::Allow) {
+                                            self.terminal_denial = true;
                                             let r = denied(format!(
                                                 "denied by {} after PreToolUse arg modification in parallel read batch",
                                                 outcome.source
@@ -648,6 +708,7 @@ impl ToolExec<'_> {
             )
             .await?;
             if !approved {
+                self.terminal_denial = true;
                 let r = denied(format!(
                     "the user declined to approve this call ({}). Do not retry the same call; explain what you intended or choose another approach.",
                     prompt.reason
@@ -698,6 +759,7 @@ impl ToolExec<'_> {
                     );
                     match outcome.decision {
                         PolicyDecision::Deny(reason) => {
+                            self.terminal_denial = true;
                             let r = denied(format!(
                                 "denied by {} after PreToolUse arg modification: {reason}",
                                 outcome.source
@@ -730,6 +792,7 @@ impl ToolExec<'_> {
                             )
                             .await?;
                             if !approved {
+                                self.terminal_denial = true;
                                 let r = denied(format!(
                                     "the user declined to approve modified tool call ({}).",
                                     new_prompt.reason

@@ -7,9 +7,8 @@ use std::time::{Duration, Instant};
 use futures::StreamExt;
 use laji_context::injection;
 use laji_context::{
-    build_initial_messages, hints_request_workspace_context,
-    is_media_only_turn, media_plane::MediaPlaneOptions, normalize_explicit_paths,
-    patch_system_message_profile, relocate_dynamic_context_to_tail,
+    build_initial_messages, envelope_static_text_for_profile, hints_request_workspace_context,
+    is_dynamic_context_message, is_media_only_turn, media_plane::MediaPlaneOptions, normalize_explicit_paths,
     slim_tool_definitions, ChatSurfacePolicy, PromptOptions, PROMPT_PROFILE_TOOL_LOOP,
     PROMPT_PROFILE_USER_FINAL,
 };
@@ -53,15 +52,15 @@ use crate::plan::{
 use super::approval_flow::finish_cancelled;
 use super::context::{
     apply_pre_compact_report, emit_context_breakdown, emit_pruned_tool_events,
-    resolve_surface_messages, try_compact_run_context,
+    merge_continuation_context, resolve_surface_messages, sanitize_recalled_facts, try_compact_run_context,
 };
 use super::deps::{RunDeps, RunRequest};
 use super::model::{
-    decide_fallback, model_error_message, router_read, try_exclude_tool_on_schema_error,
+    decide_fallback, model_error_message, model_tool_definitions, router_read, try_exclude_tool_on_schema_error,
     FallbackDecision, FallbackState, RunUsage,
 };
 use super::plan_flow::{resolve_plan, run_external_plan, PlanContext, PlanFlowOutcome};
-use super::tool_exec::{classify_calls, CallPlan, ToolExec};
+use super::tool_exec::{classify_calls, visible_tool_results, CallPlan, ToolExec};
 
 /// 执行一次 Run 直到完成、失败、取消或 budget 耗尽。
 ///
@@ -115,7 +114,7 @@ pub(crate) async fn execute_run_impl(
         mut approval_mode,
         mut sandbox_policy,
         mut memory_policy,
-        history,
+        mut history,
         is_continuation,
         verify_interrupted_tools,
         kind,
@@ -212,9 +211,12 @@ pub(crate) async fn execute_run_impl(
             .as_ref()
             .map(|cfg| (deps.model_client.as_ref(), cfg))
     };
-    let refined = deps
-        .query_refiner
-        .refine(&user_prompt, &hints, &history, refine_model, allow_clarify)
+    // Validate inherited context against the new envelope before it can reach any model.
+    let refine_history = laji_context::omit_dynamic_context_messages(&history);
+    let refined = laji_core::ports::model_log::MODEL_CALL_KIND
+        .scope("query_refinement", deps.query_refiner.refine(
+            &user_prompt, &hints, &refine_history, refine_model, allow_clarify,
+        ))
         .await?;
 
     let media_only_turn = is_media_only_turn(&user_prompt, &hints);
@@ -297,7 +299,7 @@ pub(crate) async fn execute_run_impl(
             )?;
         }
     }
-    let mut tool_defs = tools.definitions();
+    let mut tool_defs = model_tool_definitions(&tools);
     let mut excluded_tools: HashSet<String> = HashSet::new();
 
     deps.store.update_run_status(run_id, RunStatus::Executing)?;
@@ -402,7 +404,7 @@ pub(crate) async fn execute_run_impl(
 
     if let (Some(usage), Some(cfg)) = (refined.usage.as_ref(), refine_cfg.as_ref()) {
         let cost = router_read(&deps).await.cost_micros(cfg, usage);
-        total_usage.record(run_id, &deps, cfg, usage, cost);
+        total_usage.record(run_id, &deps, cfg, usage, cost, "query_refinement");
     }
 
     writer
@@ -478,7 +480,7 @@ pub(crate) async fn execute_run_impl(
     // sync_workspace 是同步 SQLite 导入：必须走阻塞边界，否则占死 worker 线程
     // （历史上表现为 Run 停在 EXECUTING 11 分钟零事件）。超时/失败都只 warn ——
     // 记忆同步是尽力而为，不该失败整个 Run。
-    if !verify_interrupted_tools {
+    if !verify_interrupted_tools && memory_policy.allows_writes() {
         let memory = deps.memory.clone();
         let workspace_key = workspace_key.clone();
         let memory_path = project_memory_path(&workspace);
@@ -515,6 +517,7 @@ pub(crate) async fn execute_run_impl(
         &deps.context_budget,
         deps.context.injection_mode,
         !verify_interrupted_tools,
+        !verify_interrupted_tools && memory_policy.injects(),
         tools.kind_of("builtin:grep").is_some(),
     );
     let mut sources = match turn_start_deadline {
@@ -734,6 +737,7 @@ pub(crate) async fn execute_run_impl(
         }
     }
 
+    sources.memory_is_authoritative = deps.memory.has_identified_recall();
     turn_start_diag("turn_start_prompt_build");
     let mut messages = build_initial_messages(
         &workspace,
@@ -745,6 +749,14 @@ pub(crate) async fn execute_run_impl(
         &sources,
         &prompt_opts,
     );
+    if prompt_opts.envelope_dynamic_as_first_user {
+        // The builder adds one system message and the current user message. A
+        // third new message can only be the freshly generated context at index 1.
+        let history_len = history.iter().filter(|msg| msg.role != laji_core::Role::System).count();
+        let fresh = (messages.len() == history_len + 3).then(|| messages.remove(1));
+        merge_continuation_context(&mut messages, fresh, verify_interrupted_tools);
+    }
+    sanitize_recalled_facts(&mut messages, &deps, &workspace_key, memory_policy).await;
     if let Some(mp) = &prompt_opts.media_plane {
         let (bundle, _) = laji_context::media_plane::resolve_media_for_run(
             &workspace,
@@ -808,6 +820,8 @@ pub(crate) async fn execute_run_impl(
     let mut last_surface_revision = 0u64;
     // 策略/审批终止工具后，下一跳纯文本（无 tool schema）。
     let mut text_only_next_turn = false;
+    let mut tool_loop_system = None;
+    let mut user_final_system = None;
     let mut turns = 0u32;
     let mut tool_nudge_sent = false;
     let mut off_repo_nudge_sent = false;
@@ -894,11 +908,19 @@ pub(crate) async fn execute_run_impl(
                 sandbox_policy = next;
                 // 档位热切必须同时重算执行层：只改策略不改 profile 的话，
                 // 「完全权限」仍会被 Seatbelt 以 EPERM 挡在工作区里。
+                // 额外可写根与启动路径同一套合成：配置声明 + 参考目录读写根 +
+                // 内置根（全局技能目录），否则热切一次就把它们摘没了。
+                let mut lifted_extra = deps.runtime.sandbox_extra_writable_paths();
+                for root in laji_core::declared_write_roots(&workspace) {
+                    if !lifted_extra.contains(&root) {
+                        lifted_extra.push(root);
+                    }
+                }
                 let mut lifted = deps.sandbox_port.decide(
                     sandbox_configured,
                     &workspace,
                     sandbox_docker.as_deref(),
-                    &deps.runtime.sandbox_extra_writable_paths(),
+                    &lifted_extra,
                 );
                 apply_sandbox_policy(&mut lifted, sandbox_policy);
                 run_ctx = run_ctx
@@ -959,7 +981,21 @@ pub(crate) async fn execute_run_impl(
             if !memory_policy.allows_writes() {
                 tools = tools.without_tool_names(&memory_tool_names());
             }
-            tool_defs = tools.definitions();
+            tool_defs = model_tool_definitions(&tools);
+            tool_loop_system = None;
+            user_final_system = None;
+            last_input_tokens = 0;
+            let refreshed = build_initial_messages(
+                &workspace, &user_prompt_for_build, &hints, &tool_defs, &[],
+                &deps.context_budget, &sources, &prompt_opts,
+            );
+            messages[0] = refreshed[0].clone();
+            if prompt_opts.envelope_dynamic_as_first_user {
+                let fresh = refreshed.get(1).filter(|m| is_dynamic_context_message(&m.content));
+                merge_continuation_context(&mut messages, fresh.cloned(), false);
+            }
+            sanitize_recalled_facts(&mut messages, &deps, &workspace_key, memory_policy).await;
+            deps.store.replace_messages(run_id, &messages)?;
         }
         while deps.control.suspend.is_suspended(run_id).await {
             if deps.control.cancel.is_cancelled(run_id).await {
@@ -1007,10 +1043,9 @@ pub(crate) async fn execute_run_impl(
         // 静默失效（`pressure_limit` 返回 `None`），只剩网关溢出后的强制压缩兜底。
         let ctx_window =
             laji_context::effective_context_window(model.max_context_tokens, &model.model_id);
-        if turns > 0 && deps.context.pre_query_maintenance {
-            let pipeline = CompactionPipeline::with_gates(&deps.context.compaction, &deps.gates)
-                .with_workspace(&workspace);
-            let tool_compress = deps.context.pre_query_tool_compress_enabled(
+        let pre_query_maintenance = turns > 0 && deps.context.pre_query_maintenance;
+        let tool_compress = pre_query_maintenance
+            && deps.context.pre_query_tool_compress_enabled(
                 &messages,
                 last_input_tokens,
                 last_meter_message_count,
@@ -1019,12 +1054,11 @@ pub(crate) async fn execute_run_impl(
                 turns,
                 &tool_defs,
             );
+        if pre_query_maintenance {
+            let pipeline = CompactionPipeline::with_gates(&deps.context.compaction, &deps.gates)
+                .with_workspace(&workspace);
             let pre = pipeline.pre_compact(&mut messages, tool_compress);
-            if pre.pruned_chars > 0
-                || pre.extractive_chars > 0
-                || pre.collapsed_reads > 0
-                || pre.caveman_chars > 0
-            {
+            if pre.changed() {
                 apply_pre_compact_report(
                     &deps,
                     writer,
@@ -1037,15 +1071,11 @@ pub(crate) async fn execute_run_impl(
                     &tool_defs,
                 )
                 .await?;
-                last_meter_message_count = messages.len();
-                last_surface_revision = deps.context.surface_revision(&messages, &tool_defs);
+                last_input_tokens = 0;
             }
         }
-        // 清闸的**每轮**通道：超长 `tool_result` 不等压缩触发就做可恢复淘汰。
-        //
-        // 为什么不能只挂在压缩前：压缩是「窗口快满」才发生的低频事件，而 tool result 的
-        // 膨胀是高频的——一条 40KB 的 grep 输出来三次就能吃掉半个窗口，等压缩阈值触发时，
-        // 前几轮已经在拿被挤扁的注意力读历史了。
+        // 显式开启每轮清理时，超长 `tool_result` 不等压力触发就做可恢复淘汰。
+        // 默认随压缩批量清理，避免逐轮改写已经发送给模型的历史前缀。
         //
         // 安全性由三件事共同保证（缺一不可）：
         // ① 幂等——已淘汰的正文已落回阈值内，下一轮 `before <= max_chars` 直接跳过；
@@ -1073,8 +1103,7 @@ pub(crate) async fn execute_run_impl(
                 )
                 .await?;
                 deps.store.replace_messages(run_id, &messages)?;
-                last_meter_message_count = messages.len();
-                last_surface_revision = deps.context.surface_revision(&messages, &tool_defs);
+                last_input_tokens = 0;
             }
         }
         if tool_calls_used >= budget.max_tool_calls {
@@ -1135,13 +1164,14 @@ pub(crate) async fn execute_run_impl(
         if tool_nudge_sent && tool_calls_used == 0 && auto_mode {
             call_model.require_tool_call = true;
         }
-        if deps.context.pre_turn_snip && messages.len() > 3 {
+        if tool_compress && deps.context.pre_turn_snip && messages.len() > 3 {
             let snipped = snip_zombie_readonly_chains(
                 &mut messages,
                 deps.context.compaction.keep_recent_turns.max(1),
             );
             if snipped > 0 {
                 deps.store.replace_messages(run_id, &messages)?;
+                last_input_tokens = 0;
             }
         }
         // 重复只读调用的折叠不受 pre_turn_snip 开关控制：它不是省 token 的优化，而是
@@ -1150,6 +1180,7 @@ pub(crate) async fn execute_run_impl(
             let deduped = dedupe_repeated_readonly_calls(&mut messages);
             if deduped > 0 {
                 deps.store.replace_messages(run_id, &messages)?;
+                last_input_tokens = 0;
             }
         }
 
@@ -1211,12 +1242,12 @@ pub(crate) async fn execute_run_impl(
             .await?;
         }
 
+        if sanitize_recalled_facts(&mut messages, &deps, &workspace_key, memory_policy).await {
+            deps.store.replace_messages(run_id, &messages)?;
+        }
         let request_message_count = messages.len();
         let request_surface_revision = deps.context.surface_revision(&messages, &tool_defs);
         let mut model_messages = resolve_surface_messages(&deps, run_id, &messages);
-        // 模型请求是无状态的，必须重发动态上下文。放在尾部能保留历史的缓存前缀，
-        // 同时避免用合成 user 消息切断 assistant tool_calls 与工具结果。
-        relocate_dynamic_context_to_tail(&mut model_messages);
 
         let mut model_tools = tool_definitions_for_stage(
             &tool_defs,
@@ -1239,22 +1270,19 @@ pub(crate) async fn execute_run_impl(
             && !zero_tool_surface
             && !companion_surface
         {
-            let profile = if model_tools.is_empty() {
-                PROMPT_PROFILE_USER_FINAL
+            let (profile, system) = if model_tools.is_empty() {
+                (PROMPT_PROFILE_USER_FINAL, &mut user_final_system)
             } else {
-                PROMPT_PROFILE_TOOL_LOOP
+                (PROMPT_PROFILE_TOOL_LOOP, &mut tool_loop_system)
             };
-            patch_system_message_profile(
-                &mut model_messages,
-                &workspace,
-                &hints,
-                &model_tools,
-                &deps.context_budget,
-                &sources,
-                &prompt_opts,
-                &user_prompt,
-                profile,
-            );
+            if let Some(first) = model_messages.first_mut().filter(|m| m.role == laji_core::Role::System) {
+                first.content.clone_from(system.get_or_insert_with(|| {
+                    envelope_static_text_for_profile(
+                        &workspace, &hints, &model_tools, &deps.context_budget, &sources,
+                        &prompt_opts, &user_prompt, profile,
+                    )
+                }));
+            }
         }
 
         // 请求前配对清洗：`assistant tool_calls` 与它的结果必须严格相邻。历史可能已被
@@ -1382,6 +1410,9 @@ pub(crate) async fn execute_run_impl(
                 )
                 .await?
                 {
+                    tool_loop_system = None;
+                    user_final_system = None;
+                    last_input_tokens = 0;
                     deps.store.replace_messages(run_id, &messages)?;
                     continue;
                 }
@@ -1525,7 +1556,7 @@ pub(crate) async fn execute_run_impl(
                 ModelChunk::Truncated => output_truncated = true,
                 ModelChunk::Done { usage } => {
                     let cost = router_read(&deps).await.cost_micros(&call_model, &usage);
-                    total_usage.record(run_id, &deps, &call_model, &usage, cost);
+                    total_usage.record(run_id, &deps, &call_model, &usage, cost, "agent");
                     // 缓存命中没有真实 prompt token；保留上一轮的值作为压缩判据。
                     if !usage.cached {
                         last_input_tokens = usage.input_tokens;
@@ -1941,6 +1972,7 @@ pub(crate) async fn execute_run_impl(
 
         // 进入工具阶段（工具执行可能很久，但只要不产生事件就会被 stage 预算兜住）。
         crate::watchdog::stage(run_id, "tool");
+        let visible_results = visible_tool_results(&model_messages, &pending_tools);
         let mut i = 0;
         while i < pending_tools.len() {
             // 取消检查放在循环头：串行链里取消后不再启动下一个工具，立即收敛到终态。
@@ -1948,8 +1980,8 @@ pub(crate) async fn execute_run_impl(
                 return finish_cancelled(run_id, &deps, writer).await;
             }
             let parallel_ok =
-                |p: &CallPlan| matches!(p, CallPlan::Parallel | CallPlan::Immediate(_));
-            let (results, refresh_tools) = {
+                |p: &CallPlan| matches!(p, CallPlan::Parallel | CallPlan::Immediate { .. });
+            let (results, terminal_denial) = {
                 let mut exec = ToolExec {
                     run_id,
                     workspace: &workspace,
@@ -1968,8 +2000,9 @@ pub(crate) async fn execute_run_impl(
                     side_rx: &mut side_rx,
                     run_changes: &mut run_changes,
                     cancel_rx: deps.control.cancel.watch(run_id).await,
+                    terminal_denial: false,
+                    visible_tool_results: &visible_results,
                 };
-                let mut refresh_tools = false;
                 let results: Vec<(usize, ToolInvocationResult)> = if let Some(reason) =
                     repeat_blocked.get(i).and_then(|r| r.clone())
                 {
@@ -2017,22 +2050,11 @@ pub(crate) async fn execute_run_impl(
                     i += 1;
                     vec![(i - 1, r)]
                 };
-                (results, refresh_tools)
+                (results, exec.terminal_denial)
             };
-            if refresh_tools {
-                tools = resolve_tools_now!();
-                if !memory_policy.allows_writes() {
-                    tools = tools.without_tool_names(&memory_tool_names());
-                }
-                tool_defs = tools.definitions();
-            }
+            text_only_next_turn |= deps.context.text_only_after_terminal_tool && terminal_denial;
             // 结果按模型给出的原顺序回灌（并发批次内部完成顺序无关）。
             for (idx, result) in results {
-                if deps.context.text_only_after_terminal_tool
-                    && tool_result_is_terminal(&result.output)
-                {
-                    text_only_next_turn = true;
-                }
                 messages.push(ChatMessage::tool_result(
                     pending_tools[idx].id.clone(),
                     result.output,
@@ -2222,13 +2244,6 @@ fn intent_route_tier_to_proto(tier: IntentRouteTier) -> i32 {
 /// 发给模型的工具列表。Auto/Debug 全程暴露 read + write + execute；
 /// Plan/ReadOnly 的只读边界由 [`resolve_run_tools`] 在 registry 层处理，不在此按 stage 二次过滤。
 /// `[model.routing.by_stage]` 仅切换模型 profile（explore→execute），不锁工具。
-/// 工具结果被策略拒绝或用户拒批后，不应再重试同一调用；下一跳走纯文本终局。
-fn tool_result_is_terminal(output: &str) -> bool {
-    output.contains("denied by policy")
-        || output.contains("declined to approve")
-        || output.contains("Do not retry the same call")
-}
-
 fn tool_definitions_for_stage(
     tool_defs: &[ToolDefinition],
     _stage: RunModelStage,

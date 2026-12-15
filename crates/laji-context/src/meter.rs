@@ -63,13 +63,13 @@ pub fn omit_dynamic_context_messages(messages: &[ChatMessage]) -> Vec<ChatMessag
         .collect()
 }
 
-/// 把 `[Context]` user 挪到最后一条用户消息前，或完整工具结果之后。
-///
-/// 为什么必须挪：provider 前缀缓存按「第一个差异字节」截断，dynamic 内容每轮都会
-/// 变（mens0 记忆、快照），钉在 msg1 等于把断裂点钉死在 system 之后，history 全部
-/// miss。挪到尾部后，history 保持 append-only 稳定前缀，只有尾部一小段按原价计费。
-/// 调用方只整理请求副本，持久消息保留原位供续跑和计量使用。
-pub fn relocate_dynamic_context_to_tail(messages: &mut Vec<ChatMessage>) {
+/// 新 Run 组装时将 `[Context]` 放在继承历史之后。工具循环应在原位重发此块，
+/// 让新消息追加在已发送的完整前缀之后。
+/// 恢复核对等特殊请求可要求最后一条用户消息保持在末尾。
+pub fn relocate_dynamic_context_to_tail(
+    messages: &mut Vec<ChatMessage>,
+    preserve_last_user: bool,
+) {
     let Some(pos) = messages
         .iter()
         .position(|m| m.role == Role::User && is_dynamic_context_message(&m.content))
@@ -80,7 +80,7 @@ pub fn relocate_dynamic_context_to_tail(messages: &mut Vec<ChatMessage>) {
         return;
     }
     let msg = messages.remove(pos);
-    let insert_at = if messages.last().is_some_and(|m| m.role == Role::User) {
+    let insert_at = if preserve_last_user && messages.last().is_some_and(|m| m.role == Role::User) {
         messages.len() - 1
     } else {
         messages.len()
@@ -384,29 +384,19 @@ pub fn history_layer_tokens(messages: &[ChatMessage]) -> u32 {
 
 /// envelope 三层 token 粗算（static system / `[Context]` user / 其余 history）。
 pub fn split_envelope_layers(messages: &[ChatMessage]) -> (u32, u32, u32) {
-    if messages.is_empty() {
-        return (0, 0, 0);
+    let mut static_tokens = 0;
+    let mut dynamic_tokens = 0;
+    let mut history_tokens = 0;
+    for (i, message) in messages.iter().enumerate() {
+        let tokens = estimate_messages_tokens(std::slice::from_ref(message));
+        if i == 0 && message.role == Role::System {
+            static_tokens = tokens;
+        } else if message.role == Role::User && is_dynamic_context_message(&message.content) {
+            dynamic_tokens += tokens;
+        } else {
+            history_tokens += tokens;
+        }
     }
-    let mut static_tokens = 0u32;
-    let mut dynamic_tokens = 0u32;
-    let mut history_start = 0usize;
-
-    if messages[0].role == Role::System {
-        static_tokens = estimate_messages_tokens(&messages[..1]);
-        history_start = 1;
-    }
-    if messages
-        .get(history_start)
-        .is_some_and(|m| m.role == Role::User && is_dynamic_context_message(&m.content))
-    {
-        dynamic_tokens = estimate_messages_tokens(&messages[history_start..=history_start]);
-        history_start += 1;
-    }
-    let history_tokens = if history_start < messages.len() {
-        estimate_messages_tokens(&messages[history_start..])
-    } else {
-        0
-    };
     (static_tokens, dynamic_tokens, history_tokens)
 }
 
@@ -414,6 +404,30 @@ pub fn split_envelope_layers(messages: &[ChatMessage]) -> (u32, u32, u32) {
 mod tests {
     use super::*;
     use laji_core::ChatMessage;
+
+    #[test]
+    fn counts_anchored_context_separately_from_history() {
+        let sys = ChatMessage::system("system");
+        let context = ChatMessage::user("[Context]\nworkspace facts");
+        let history = [
+            ChatMessage::user("new task"),
+            ChatMessage::assistant("answer"),
+        ];
+        let messages = [
+            sys.clone(),
+            history[0].clone(),
+            context.clone(),
+            history[1].clone(),
+        ];
+        assert_eq!(
+            split_envelope_layers(&messages),
+            (
+                estimate_messages_tokens(&[sys]),
+                estimate_messages_tokens(&[context]),
+                estimate_messages_tokens(&history),
+            )
+        );
+    }
 
     #[test]
     fn anchors_on_provider_baseline_for_tail_only() {

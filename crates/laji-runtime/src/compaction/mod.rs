@@ -26,6 +26,7 @@ pub use milestone::MilestoneCompactState;
 pub use overflow::is_context_overflow_error_message;
 pub(crate) use pipeline::{fold_anchor_id, folded_span_tokens};
 pub use pipeline::{head_tail, prepare_continuation_history, CompactionPipeline, PreCompactReport};
+pub(crate) use pipeline::prepare_history;
 pub use pruner::PrunedToolRecord;
 pub(crate) use pruner::{content_hash, prune_tool_results};
 pub use snip::{dedupe_repeated_readonly_calls, snip_zombie_readonly_chains};
@@ -446,5 +447,31 @@ mod tests {
             with.extractive_chars > 0 || with.pruned_chars > 0,
             "tool_compress=true should prune or extractive old tool results"
         );
+    }
+
+    #[test]
+    fn pre_compact_keeps_covered_reads_intact_without_tool_compression() {
+        let config = CompactionConfig {
+            keep_recent_turns: 1,
+            ..cfg()
+        };
+        let pipeline = CompactionPipeline::new(&config);
+        let mut messages = vec![ChatMessage::system("system"), ChatMessage::user("task")];
+        for (id, output) in [("old", "10|old"), ("new", "10|new")] {
+            messages.push(ChatMessage::assistant_with_tools(
+                "read",
+                vec![ToolCallRecord {
+                    id: id.into(),
+                    name: "builtin:read_file".into(),
+                    arguments_json: r#"{"path":"a.rs","offset":10}"#.into(),
+                }],
+            ));
+            messages.push(ChatMessage::tool_result(id, output));
+        }
+
+        assert_eq!(pipeline.pre_compact(&mut messages, false).collapsed_reads, 0);
+        assert_eq!(messages[3].content, "10|old");
+        assert_eq!(pipeline.pre_compact(&mut messages, true).collapsed_reads, 1);
+        assert!(messages[3].content.contains("call_id=new"));
     }
 }

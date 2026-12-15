@@ -265,9 +265,31 @@ mod tests {
         }
     }
 
+    /// 恢复旧行为的配置：`auto_route_general = true`（默认已改为 false，意图只作审计）。
+    fn cfg_with_auto_route() -> IntentRoutingSection {
+        IntentRoutingSection {
+            auto_route_general: true,
+            ..IntentRoutingSection::default()
+        }
+    }
+
+    /// 默认配置：general 意图只记审计，不降 Chat 面（写代码中途随口问一句不再拔工具）。
+    #[test]
+    fn default_config_keeps_general_on_code() {
+        let cfg = IntentRoutingSection::default();
+        let d = route_intent(&base_input("1+1=?", &cfg));
+        assert_eq!(d.effective_surface, ToolSurface::Code);
+        assert_eq!(d.intent, QueryIntent::General);
+        assert!(!d.suppress_repo_tools);
+        assert!(!d
+            .reasons
+            .iter()
+            .any(|r| *r == "auto_route_to_chat_surface"));
+    }
+
     #[test]
     fn routes_arithmetic_to_chat() {
-        let cfg = IntentRoutingSection::default();
+        let cfg = cfg_with_auto_route();
         let d = route_intent(&base_input("1+1=?", &cfg));
         assert_eq!(d.effective_surface, ToolSurface::Chat);
         assert_eq!(d.intent, QueryIntent::General);
@@ -277,7 +299,7 @@ mod tests {
 
     #[test]
     fn routes_weather_to_chat() {
-        let cfg = IntentRoutingSection::default();
+        let cfg = cfg_with_auto_route();
         let d = route_intent(&base_input("今天的天气怎么样", &cfg));
         assert_eq!(d.effective_surface, ToolSurface::Chat);
         assert_eq!(d.intent, QueryIntent::OffRepo);
@@ -356,7 +378,7 @@ mod tests {
     #[test]
     fn explicit_auto_is_routable_not_a_code_lock() {
         // UI 选「智能」→ Auto(4)：仍可路由到 Chat，但不会被当成未表态。
-        let cfg = IntentRoutingSection::default();
+        let cfg = cfg_with_auto_route();
         let mut inp = base_input("1+1=?", &cfg);
         inp.requested_surface = ToolSurface::Auto;
         inp.client_surface_explicit = true;
@@ -394,7 +416,7 @@ mod tests {
 
     #[test]
     fn plan_mode_ignores_explicit_code_lock_for_travel() {
-        let cfg = IntentRoutingSection::default();
+        let cfg = cfg_with_auto_route();
         let mut inp = base_input("我想去黄山", &cfg);
         inp.requested_surface = ToolSurface::Code;
         inp.client_surface_explicit = true;
@@ -461,7 +483,7 @@ mod tests {
 
     #[test]
     fn consult_prompt_on_auto_routes_to_chat() {
-        let cfg = IntentRoutingSection::default();
+        let cfg = cfg_with_auto_route();
         let mut inp = base_input(
             "Redis 和 Memcached 怎么选？用 2～4 句说明倾向即可。不要调用工具。",
             &cfg,
@@ -479,7 +501,7 @@ mod tests {
 
     #[test]
     fn llm_explain_without_workspace_stays_chat() {
-        let cfg = IntentRoutingSection::default();
+        let cfg = cfg_with_auto_route();
         let inp = IntentRouteInput {
             refine_intent: "explain",
             refined_by_model: true,

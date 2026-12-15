@@ -481,9 +481,16 @@ impl RunExecutor {
                         )?;
                         verify_interrupted_tools = crate::run_continue::needs_tool_verification(&history);
                     }
-                    crate::compaction::prepare_continuation_history(
+                    // Forks and recovery don't reuse a parent's injected context. A normal
+                    // continuation can compare it to the context resolved for the new request.
+                    let keep_context_candidate = parent.status == RunStatus::Completed
+                        && p.fork_from_run_id.is_none()
+                        && parent.approval_mode == p.approval_mode
+                        && parent.sandbox_policy == p.sandbox_policy;
+                    crate::compaction::prepare_history(
                         &self.context.compaction,
                         &mut history,
+                        keep_context_candidate,
                     );
                     history
                 } else {

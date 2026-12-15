@@ -13,7 +13,7 @@ pub struct SideSpillLimits {
     pub inline_max_bytes: usize,
 }
 
-pub const DEFAULT_SIDE_SPILL_THRESHOLD_BYTES: usize = 32 * 1024;
+pub const DEFAULT_SIDE_SPILL_THRESHOLD_BYTES: usize = 12 * 1024;
 pub const DEFAULT_SIDE_SPILL_PREVIEW_BYTES: usize = 2 * 1024;
 pub const DEFAULT_SIDE_INLINE_MAX_BYTES: usize = 32 * 1024;
 

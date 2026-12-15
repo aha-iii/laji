@@ -1,6 +1,7 @@
-//! 同一 path 的多次 `builtin:read_file` 只保留最新 tool result。
+//! 只有后一次 `builtin:read_file` 覆盖同一文件的旧行区间，才折叠旧结果。
 
 use std::collections::HashMap;
+use std::ops::RangeInclusive;
 
 use laji_core::{ChatMessage, Role};
 
@@ -8,7 +9,7 @@ const READ_FILE: &str = "builtin:read_file";
 
 /// 在可压缩区内折叠 stale read；返回折叠的 read 条数。
 pub fn collapse_stale_reads(messages: &mut [ChatMessage], plan: &Plan) -> u32 {
-    let mut call_meta: HashMap<String, (String, String)> = HashMap::new();
+    let mut call_paths = HashMap::new();
     for m in messages.iter() {
         if m.role != Role::Assistant {
             continue;
@@ -21,47 +22,73 @@ pub fn collapse_stale_reads(messages: &mut [ChatMessage], plan: &Plan) -> u32 {
                 continue;
             }
             if let Some(path) = read_path(&tc.arguments_json) {
-                call_meta.insert(tc.id.clone(), (path, tc.id.clone()));
+                call_paths.insert(tc.id.clone(), path);
             }
         }
     }
 
-    let mut last_by_path: HashMap<String, String> = HashMap::new();
-    for m in messages[plan.cut..].iter() {
-        if m.role != Role::Tool {
-            continue;
-        }
-        let Some(cid) = &m.tool_call_id else {
+    let (old, recent) = messages.split_at_mut(plan.cut);
+    let mut recent_by_path: HashMap<&str, Vec<(&str, RangeInclusive<u32>)>> = HashMap::new();
+    for m in recent.iter() {
+        let Some((call_id, path, lines)) = read_page(m, &call_paths) else {
             continue;
         };
-        let Some((path, _)) = call_meta.get(cid) else {
-            continue;
-        };
-        last_by_path.insert(path.clone(), cid.clone());
+        recent_by_path.entry(path).or_default().push((call_id, lines));
     }
 
     let mut collapsed = 0u32;
-    for m in messages.iter_mut().take(plan.cut).skip(plan.task_user + 1) {
-        if m.role != Role::Tool {
-            continue;
-        }
-        let Some(cid) = m.tool_call_id.clone() else {
+    for m in old.iter_mut().skip(plan.task_user + 1) {
+        let Some((call_id, path, old_lines)) = read_page(m, &call_paths) else {
             continue;
         };
-        let Some((path, _)) = call_meta.get(&cid) else {
+        let Some(newer_pages) = recent_by_path.get(path) else {
             continue;
         };
-        let Some(latest) = last_by_path.get(path) else {
+        let Some((latest, _)) = newer_pages.iter().rev().find(|(id, lines)| {
+            *id != call_id && lines.contains(old_lines.start()) && lines.contains(old_lines.end())
+        }) else {
             continue;
         };
-        if *latest == cid {
-            continue;
-        }
         m.content =
             format!("[Earlier read of `{path}` omitted; see tool result call_id={latest} below]");
         collapsed += 1;
     }
     collapsed
+}
+
+fn read_page<'a>(
+    message: &'a ChatMessage,
+    call_paths: &'a HashMap<String, String>,
+) -> Option<(&'a str, &'a str, RangeInclusive<u32>)> {
+    if message.role != Role::Tool || !message.parts.is_empty() {
+        return None;
+    }
+    let call_id = message.tool_call_id.as_deref()?;
+    let path = call_paths.get(call_id)?;
+    let lines = numbered_line_range(&message.content)?;
+    Some((call_id, path, lines))
+}
+
+/// Use the returned lines, since byte limits, EOF and tool failures can all
+/// cause a result to cover less than the original request.
+fn numbered_line_range(content: &str) -> Option<RangeInclusive<u32>> {
+    let mut numbers = content.lines().map(|line| {
+        line.split_once('|').and_then(|(n, _)| n.parse::<u32>().ok())
+    });
+    let first = numbers.next()??;
+    if first == 0 {
+        return None;
+    }
+    let mut last = first;
+    let mut footer = false;
+    for number in numbers {
+        match number {
+            Some(n) if !footer && last.checked_add(1) == Some(n) => last = n,
+            Some(_) => return None,
+            None => footer = true,
+        }
+    }
+    Some(first..=last)
 }
 
 fn read_path(arguments_json: &str) -> Option<String> {
@@ -137,13 +164,32 @@ mod tests {
     }
 
     #[test]
-    fn collapses_earlier_read_of_same_path() {
+    fn collapses_only_when_a_newer_read_covers_the_old_page() {
         let mut msgs = vec![ChatMessage::system("s"), ChatMessage::user("task")];
-        msgs.extend(read_turn("c1", "src/a.rs", "OLD"));
-        msgs.extend(read_turn("c2", "src/a.rs", "NEW"));
+        msgs.extend(read_turn("c1", "src/a.rs", "2|OLD"));
+        msgs.extend(read_turn("c2", "src/a.rs", "1|first\n2|NEW\n3|last\nEOF"));
         let p = plan(&msgs, 1).unwrap();
         assert_eq!(collapse_stale_reads(&mut msgs, &p), 1);
-        assert!(msgs[3].content.contains("omitted"));
-        assert_eq!(msgs[5].content, "NEW");
+        assert!(msgs[3].content.contains("call_id=c2"));
+        assert_eq!(msgs[5].content, "1|first\n2|NEW\n3|last\nEOF");
+        assert_eq!(collapse_stale_reads(&mut msgs, &p), 0);
+    }
+
+    #[test]
+    fn preserves_old_page_after_a_different_page_partial_read_or_error() {
+        for newer in [
+            "3030|another page",
+            "1110|only the first line\nbudget exceeded",
+            "1110|first\n[omitted]\n1111|second",
+            "cannot read file",
+        ] {
+            let mut msgs = vec![ChatMessage::system("s"), ChatMessage::user("task")];
+            let old = "1110|first\n1111|second";
+            msgs.extend(read_turn("c1", "src/a.rs", old));
+            msgs.extend(read_turn("c2", "src/a.rs", newer));
+            let p = plan(&msgs, 1).unwrap();
+            assert_eq!(collapse_stale_reads(&mut msgs, &p), 0, "{newer}");
+            assert_eq!(msgs[3].content, old);
+        }
     }
 }

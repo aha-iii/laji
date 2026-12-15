@@ -156,10 +156,14 @@ async fn replay_fixtures_run_end_to_end_and_seal_then_verify() {
     let first = sealed[0].digest.as_ref().unwrap();
     let final_turn = sealed[2].digest.as_ref().unwrap();
     assert_eq!(final_turn.len(), 7, "{final_turn:?}");
-    assert_eq!(final_turn[1], first[2], "user remains at the head of history");
-    assert_eq!(final_turn[6], first[1], "dynamic context survives tool turns");
-    assert!(final_turn[3].starts_with("tool:c1:"));
-    assert!(final_turn[5].starts_with("tool:c2:"));
+    for pair in sealed.windows(2) {
+        let previous = pair[0].digest.as_ref().unwrap();
+        let next = pair[1].digest.as_ref().unwrap();
+        assert_eq!(next[..previous.len()], previous[..]);
+    }
+    assert_eq!(final_turn[2], first[2], "dynamic context survives tool turns");
+    assert!(final_turn[4].starts_with("tool:c1:"));
+    assert!(final_turn[6].starts_with("tool:c2:"));
 
     // 严格回放：换临时目录仍能匹配请求指纹。
     let replay_root = tempfile::tempdir().unwrap();
@@ -208,7 +212,7 @@ async fn changed_workspace_breaks_the_fingerprint_and_reports_position() {
     assert!(!bad.passed);
     let err = bad.error.clone().unwrap_or_default();
     assert!(err.contains("replay mismatch at call 2"), "{err}");
-    assert!(err.contains("message #3"), "{err}");
+    assert!(err.contains("message #4"), "{err}");
     assert!(err.contains("tool:c1:1|start"), "{err}");
     assert!(err.contains("tool:c1:1|changed"), "{err}");
 }
