@@ -246,16 +246,17 @@ mod win {
 
     use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, WAIT_OBJECT_0};
     use windows_sys::Win32::Security::{
-        CreateRestrictedToken, CreateWellKnownSid, GetLengthSid, OpenProcessToken,
-        SetTokenInformation, TokenIntegrityLevel, WinLowLabelSid, DISABLE_MAX_PRIVILEGE,
-        LOGON_WITH_PROFILE, SECURITY_ATTRIBUTES, SE_GROUP_INTEGRITY, TOKEN_ADJUST_DEFAULT,
-        TOKEN_ASSIGN_PRIMARY, TOKEN_DUPLICATE, TOKEN_MANDATORY_LABEL, TOKEN_QUERY,
+        CreateRestrictedToken, CreateWellKnownSid, GetLengthSid, SetTokenInformation,
+        TokenIntegrityLevel, WinLowLabelSid, DISABLE_MAX_PRIVILEGE, SECURITY_ATTRIBUTES,
+        TOKEN_ADJUST_DEFAULT, TOKEN_ASSIGN_PRIMARY, TOKEN_DUPLICATE, TOKEN_MANDATORY_LABEL,
+        TOKEN_QUERY,
     };
     use windows_sys::Win32::System::Pipes::CreatePipe;
+    use windows_sys::Win32::System::SystemServices::SE_GROUP_INTEGRITY;
     use windows_sys::Win32::System::Threading::{
         CreateProcessAsUserW, CreateProcessWithTokenW, GetCurrentProcess, GetExitCodeProcess,
-        TerminateProcess, WaitForSingleObject, CREATE_NO_WINDOW, INFINITE, PROCESS_INFORMATION,
-        STARTF_USESTDHANDLES, STARTUPINFOW,
+        OpenProcessToken, TerminateProcess, WaitForSingleObject, CREATE_NO_WINDOW, INFINITE,
+        LOGON_WITH_PROFILE, PROCESS_INFORMATION, STARTF_USESTDHANDLES, STARTUPINFOW,
     };
 
     /// `ERROR_PRIVILEGE_NOT_HELD`：CreateProcessAsUser 缺 SeAssignPrimaryTokenPrivilege 时的错码。
@@ -403,7 +404,7 @@ mod win {
             .await
             .map_err(|e| io::Error::other(e.to_string()))??;
             self.reaped = true;
-            Ok(ExitStatus::from_raw(code as i32))
+            Ok(ExitStatus::from_raw(code))
         }
 
         pub async fn kill(&mut self) -> io::Result<()> {
