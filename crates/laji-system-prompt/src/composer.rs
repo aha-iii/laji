@@ -61,28 +61,45 @@ impl Composer {
             self.catalog.resolve_profile_name(input.opts)
         }
     }
-}
-
-impl SystemPromptComposerPort for Composer {
-    fn compose_static(&self, input: SystemPromptInput<'_>) -> String {
+    fn fragments(&self, input: SystemPromptInput<'_>) -> Vec<(String, bool)> {
         let profile_name = self.effective_profile_name(input);
         let effective = SystemPromptInput {
             profile_name: Some(profile_name),
             ..input
         };
-        let mut parts: Vec<String> = Vec::new();
+        let mut parts = Vec::new();
         for slot in SectionSlot::CANONICAL_ORDER {
             if !self.catalog.allows_slot(profile_name, *slot) {
                 continue;
             }
             let frags = self
                 .registry
-                .render_slot(*slot, &effective, &self.catalog, profile_name);
-            if frags.is_empty() {
-                continue;
-            }
-            parts.push(frags.join("\n\n"));
+                .render_slot_fragments(*slot, &effective, &self.catalog, profile_name);
+            parts.extend(frags);
         }
-        parts.join("\n\n")
+        parts
+    }
+}
+
+impl SystemPromptComposerPort for Composer {
+    fn compose_static(&self, input: SystemPromptInput<'_>) -> String {
+        self.fragments(input)
+            .into_iter()
+            .map(|(text, _)| text)
+            .collect::<Vec<_>>()
+            .join("\n\n")
+    }
+
+    fn compose_envelope(&self, input: SystemPromptInput<'_>) -> (String, String) {
+        let mut stable = Vec::new();
+        let mut dynamic = Vec::new();
+        for (text, varies) in self.fragments(input) {
+            if varies {
+                dynamic.push(text);
+            } else {
+                stable.push(text);
+            }
+        }
+        (stable.join("\n\n"), dynamic.join("\n\n"))
     }
 }

@@ -25,7 +25,7 @@ pub const SUMMARY_MARKER: &str = "[Conversation summary]";
 
 /// 首条 dynamic 上下文 user 消息的固定前缀（含换行，写入方保证紧跟换行）。
 ///
-/// 写入方：`laji-context::envelope`。Anthropic 适配层也据它识别并提升为 system block。
+/// 写入方：`laji-context::envelope`。
 pub const DYNAMIC_CONTEXT_PREFIX: &str = "[Context]\n";
 
 /// 末尾 recitation 段的固定前缀（每轮都发，不参与省略逻辑）。

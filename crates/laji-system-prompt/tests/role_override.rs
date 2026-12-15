@@ -94,5 +94,5 @@ fn chat_persona_replaces_only_the_chat_identity() {
     assert!(text.contains("You are 大肥鱼, a desktop pet."));
     assert!(!text.contains(CHAT_IDENTITY), "Chat 面身份句应被覆盖");
     // Chat 面的工具边界不跟着身份一起被换掉。
-    assert!(text.contains("no repository read/write file tools"));
+    assert!(text.contains("Check the tool list for this run before deciding"));
 }

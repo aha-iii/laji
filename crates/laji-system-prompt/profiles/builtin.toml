@@ -24,10 +24,10 @@ ask = "code_ask"
 debug = "code_debug"
 auto = "code_auto"
 
-# Chat 面（无**仓库**工具，不是无工具）。键名沿用历史 `chat_zero_tool`：它是
+# Chat 面。键名沿用历史 `chat_zero_tool`（Chat 面曾有零工具时代）：它是
 # `[routes] chat_surface` 的指向目标，运维 overlay 可能按这个名字覆盖，改名会让
 # 那些 overlay 静默失效。实际提供的工具集见 `# Web access in this session`
-# （`builtin:chat_tools`）—— 联网/浏览器/出图工具都在，只有仓库读写被抑制。
+# （`builtin:chat_tools`）—— 与 Code 面共用同一份 repo 工具（读/写/终端，受审批档约束）。
 [profiles.chat_zero_tool]
 slots = ["role", "communication", "verbosity", "reasoning", "extension"]
 contributors = [

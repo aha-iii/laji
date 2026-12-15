@@ -204,6 +204,10 @@ fn mode_auto(_: &SystemPromptInput<'_>) -> Option<String> {
 struct OutputGuideContributor;
 
 impl PromptSectionContributor for OutputGuideContributor {
+    fn varies_with_user_prompt(&self) -> bool {
+        true
+    }
+
     fn id(&self) -> &str {
         "builtin:output_guide"
     }
@@ -271,6 +275,10 @@ fn subagent_role_label(kind: &str) -> &str {
 struct McpConfigContributor;
 
 impl PromptSectionContributor for McpConfigContributor {
+    fn varies_with_user_prompt(&self) -> bool {
+        true
+    }
+
     fn id(&self) -> &str {
         "builtin:mcp_config"
     }

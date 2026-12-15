@@ -11,9 +11,17 @@ pub trait PromptSectionContributor: Send + Sync {
     fn trust(&self) -> ContributorTrust;
     fn applies(&self, input: &SystemPromptInput<'_>) -> bool;
     fn render(&self, input: &SystemPromptInput<'_>) -> Option<String>;
+    fn varies_with_user_prompt(&self) -> bool {
+        false
+    }
 }
 
 /// 组装 static system 文本；dynamic 由 `laji-context` 负责。
 pub trait SystemPromptComposerPort: Send + Sync {
     fn compose_static(&self, input: SystemPromptInput<'_>) -> String;
+
+    /// Return (stable instructions, instructions selected by the current user request).
+    fn compose_envelope(&self, input: SystemPromptInput<'_>) -> (String, String) {
+        (self.compose_static(input), String::new())
+    }
 }

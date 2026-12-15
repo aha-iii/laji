@@ -69,7 +69,20 @@ impl PromptSectionRegistry {
         catalog: &PromptProfileCatalog,
         profile_name: &str,
     ) -> Vec<String> {
-        let mut items: Vec<(i32, String)> = self
+        self.render_slot_fragments(slot, input, catalog, profile_name)
+            .into_iter()
+            .map(|(text, _)| text)
+            .collect()
+    }
+
+    pub(crate) fn render_slot_fragments(
+        &self,
+        slot: SectionSlot,
+        input: &SystemPromptInput<'_>,
+        catalog: &PromptProfileCatalog,
+        profile_name: &str,
+    ) -> Vec<(String, bool)> {
+        let mut items: Vec<_> = self
             .all_contributors()
             .iter()
             .filter(|c| {
@@ -83,10 +96,10 @@ impl PromptSectionRegistry {
                 }
             })
             .filter(|c| c.applies(input))
-            .filter_map(|c| c.render(input).map(|s| (c.priority(), s)))
+            .filter_map(|c| c.render(input).map(|s| (c.priority(), s, c.varies_with_user_prompt())))
             .collect();
-        items.sort_by_key(|(p, _)| *p);
-        items.into_iter().map(|(_, s)| s).collect()
+        items.sort_by_key(|(priority, _, _)| *priority);
+        items.into_iter().map(|(_, text, varies)| (text, varies)).collect()
     }
 
     fn all_contributors(&self) -> Vec<&Arc<dyn PromptSectionContributor>> {
