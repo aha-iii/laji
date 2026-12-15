@@ -447,8 +447,9 @@ describe("template delivery wiring", () => {
 
   it.skipIf(!hasWiring)("syncs the templates into the dev mirror", () => {
     const ps = fs.readFileSync(devScript, "utf8");
-    const packsAt = ps.indexOf('@{ From = "packs"; To = "packs" }');
-    const tplAt = ps.indexOf('@{ From = "templates"; To = "templates" }');
+    // Match the item head only: entries may carry `Exclude = @(...)` after it.
+    const packsAt = ps.indexOf('@{ From = "packs"; To = "packs"');
+    const tplAt = ps.indexOf('@{ From = "templates"; To = "templates"');
     expect(packsAt).toBeGreaterThanOrEqual(0);
     // Order is load-bearing: the `packs` item is a /MIR robocopy, so an entry placed before it
     // would be purged on the very next dev run.
