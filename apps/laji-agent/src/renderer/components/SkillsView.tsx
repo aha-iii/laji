@@ -23,8 +23,19 @@ import { SkillEditorDialog, type SkillEditorMode } from "./SkillEditorDialog";
 import { SkillInstallDialog } from "./SkillInstallDialog";
 import { SkillSourcesDialog } from "./SkillSourcesDialog";
 
+/** 侧栏可见的工作区；`skills` = 该空间已绑定的技能名（per-workspace defaultSkills）。 */
+interface WorkspaceOption {
+  path: string;
+  name: string;
+  skills?: string[];
+}
+
 interface Props {
   workspacePath: string | null;
+  /** 侧栏可见的工作区（宠场空间已滤掉）；安装弹窗「自选」与「生效空间」的数据源。 */
+  workspaces: ReadonlyArray<WorkspaceOption>;
+  /** 改写某空间的技能绑定（落 workspace:setToolDefaults.defaultSkills）。 */
+  onSetSkillBinding?(path: string, skills: string[]): void | Promise<void>;
   focusName?: string | null;
   onFocusHandled?(): void;
   onNotify(level: "info" | "error", message: string, opts?: { archive?: boolean }): void;
@@ -85,7 +96,7 @@ function skillEntryFromCard(card: SkillCard): SkillMarketEntry {
   };
 }
 
-export function SkillsView({ workspacePath, focusName, onFocusHandled, onNotify, onNavigate, onComingSoon }: Props) {
+export function SkillsView({ workspacePath, workspaces, onSetSkillBinding, focusName, onFocusHandled, onNotify, onNavigate, onComingSoon }: Props) {
   const t = useT();
   const [view, setView] = useState<View>("market");
   const [installed, setInstalled] = useState<SkillListView | null>(null);
@@ -98,7 +109,8 @@ export function SkillsView({ workspacePath, focusName, onFocusHandled, onNotify,
   const [busy, setBusy] = useState(false);
   const [editor, setEditor] = useState<EditorState | null>(null);
   const [addMenuOpen, setAddMenuOpen] = useState(false);
-  const [toggling, setToggling] = useState<string | null>(null);
+  /** 已安装页的工作区筛选：工作区路径，或 "all"。 */
+  const [spaceScope, setSpaceScope] = useState<string>("all");
   const [installTarget, setInstallTarget] = useState<SkillMarketEntry | null>(null);
   const [detailTarget, setDetailTarget] = useState<SkillMarketEntry | null>(null);
   const [sourcesOpen, setSourcesOpen] = useState(false);
@@ -292,12 +304,46 @@ export function SkillsView({ workspacePath, focusName, onFocusHandled, onNotify,
   // still offered by the composer picker, so the list never depends on which workspace is open.
   const filteredInstalled = useMemo(() => {
     const q = query.trim().toLowerCase();
+    const scopeSkills = spaceScope === "all" ? null : (workspaces.find((w) => w.path === spaceScope)?.skills ?? []);
     return (installed?.skills ?? []).filter((s) => {
       if (s.scope !== "global") return false;
+      if (scopeSkills !== null && !scopeSkills.includes(s.name)) return false;
       if (q === "") return true;
       return s.name.toLowerCase().includes(q) || s.description.toLowerCase().includes(q);
     });
-  }, [installed, query]);
+  }, [installed, query, spaceScope, workspaces]);
+
+  const skillsInSpace = useCallback(
+    (path: string) => workspaces.find((w) => w.path === path)?.skills ?? [],
+    [workspaces],
+  );
+
+  /** 一个技能当前生效的空间（按侧栏顺序）。 */
+  const boundSpaces = useCallback(
+    (name: string) => workspaces.filter((w) => (w.skills ?? []).includes(name)),
+    [workspaces],
+  );
+
+  const setBindingIn = useCallback(
+    (name: string, path: string, on: boolean) => {
+      const cur = skillsInSpace(path);
+      const next = on ? (cur.includes(name) ? cur : [...cur, name]) : cur.filter((n) => n !== name);
+      void onSetSkillBinding?.(path, next);
+    },
+    [onSetSkillBinding, skillsInSpace],
+  );
+
+  /** 全部生效 / 全部取消：逐空间串行写，并发回包会把 state 互相覆盖回去。 */
+  const setBindingEverywhere = useCallback(
+    async (name: string, on: boolean) => {
+      for (const w of workspaces) {
+        const cur = w.skills ?? [];
+        if (cur.includes(name) === on) continue;
+        await onSetSkillBinding?.(w.path, on ? [...cur, name] : cur.filter((n) => n !== name));
+      }
+    },
+    [onSetSkillBinding, workspaces],
+  );
 
   const runAction = async (run: () => Promise<void>) => {
     setBusy(true);
@@ -311,9 +357,15 @@ export function SkillsView({ workspacePath, focusName, onFocusHandled, onNotify,
     }
   };
 
-  const install = (id: string, scope: SkillScope) => {
+  const install = (id: string, picked: string[] | null) => {
     void runAction(async () => {
-      await invoke("skills:install", { id, scope });
+      // 「全部工作区」也显式传清单：渲染层的空间树（含孤儿空间）才是权威，
+      // 主进程侧不再自己算（旧逻辑只遍历 recentWorkspaces，孤儿空间会漏绑）。
+      await invoke("skills:install", {
+        id,
+        scope: "global",
+        workspaces: picked ?? workspaces.map((w) => w.path),
+      });
       onNotify("info", t("skills.market.installed", { name: id }));
       setInstallTarget(null);
       setDetailTarget(null);
@@ -340,17 +392,13 @@ export function SkillsView({ workspacePath, focusName, onFocusHandled, onNotify,
   };
 
   const toggle = (card: SkillCard, enabled: boolean) => {
-    const key = `${card.scope}:${card.name}`;
-    setToggling(key);
     void (async () => {
       try {
         await invoke("skills:toggle", { name: card.name, scope: card.scope, enabled });
-        refresh();
       } catch (e) {
         onNotify("error", e instanceof Error ? e.message : String(e));
-        refresh();
       } finally {
-        setToggling((cur) => (cur === key ? null : cur));
+        refresh();
       }
     })();
   };
@@ -437,6 +485,53 @@ export function SkillsView({ workspacePath, focusName, onFocusHandled, onNotify,
   };
 
   const installedCount = installed?.skills.filter((s) => s.scope === "global").length ?? 0;
+
+  /** 顶部筛选里的空间计数：该空间绑定了几多个已装技能（不受搜索影响）。 */
+  const installedInSpace = (path: string) => {
+    const bound = skillsInSpace(path);
+    return (installed?.skills ?? []).filter((s) => s.scope === "global" && bound.includes(s.name)).length;
+  };
+
+  const scopeBar =
+    installedCount === 0 ? null : (
+      <div className="nd-skill-space-bar">
+        <span className="nd-skill-space-bar-cap">{t("skills.scope.label")}</span>
+        <div className="nd-skill-space-filters" role="tablist" aria-label={t("skills.scope.label")}>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={spaceScope === "all"}
+            className={`nd-skill-space-fchip${spaceScope === "all" ? " on" : ""}`}
+            onClick={() => setSpaceScope("all")}
+          >
+            {t("skills.filter.all")}
+            <span className="nd-skill-space-fcount">{installedCount}</span>
+          </button>
+          {workspaces.map((w) => (
+            <button
+              key={w.path}
+              type="button"
+              role="tab"
+              aria-selected={spaceScope === w.path}
+              className={`nd-skill-space-fchip${spaceScope === w.path ? " on" : ""}`}
+              title={w.path}
+              onClick={() => setSpaceScope(spaceScope === w.path ? "all" : w.path)}
+            >
+              <span
+                className="nd-skill-space-dot"
+                style={{ ["--space-h" as string]: `${avatarHue(w.path)}` }}
+                aria-hidden
+              />
+              {w.name}
+              <span className="nd-skill-space-fcount">{installedInSpace(w.path)}</span>
+            </button>
+          ))}
+        </div>
+        <span className="nd-skill-space-count">
+          {t("skills.installed.count", { count: filteredInstalled.length })}
+        </span>
+      </div>
+    );
 
   const getInstallState = (name: string): InstallState => installStateByName.get(name) ?? { global: false, workspace: false };
 
@@ -540,17 +635,24 @@ export function SkillsView({ workspacePath, focusName, onFocusHandled, onNotify,
       ) : installed === null || market === null ? (
         <div className="nd-page-empty">{t("settings.mcp.loading")}</div>
       ) : view === "installed" ? (
-        <InstalledSection
-          cards={filteredInstalled}
-          busy={busy}
-          toggling={toggling}
-          onBrowse={() => setView("market")}
-          onAdd={() => openAdd("global")}
-          onToggle={toggle}
-          onEdit={(c) => void openEdit(c)}
-          onRemove={deleteSkill}
-          t={t}
-        />
+        <>
+          {scopeBar}
+          <InstalledSection
+            cards={filteredInstalled}
+            busy={busy}
+            spaceScope={spaceScope}
+            spaces={workspaces}
+            boundSpaces={boundSpaces}
+            onBrowse={() => setView("market")}
+            onAdd={() => openAdd("global")}
+            onToggle={toggle}
+            onToggleSpace={(card, path, on) => setBindingIn(card.name, path, on)}
+            onSetEverywhere={(card, on) => void setBindingEverywhere(card.name, on)}
+            onEdit={(c) => void openEdit(c)}
+            onRemove={deleteSkill}
+            t={t}
+          />
+        </>
       ) : (
         <>
         <div className="nd-skills-market-layout">
@@ -690,14 +792,12 @@ export function SkillsView({ workspacePath, focusName, onFocusHandled, onNotify,
       {installTarget !== null ? (
         <SkillInstallDialog
           entry={installTarget}
-          workspacePath={workspacePath}
-          installedGlobal={getInstallState(installTarget.name).global}
-          installedWorkspace={getInstallState(installTarget.name).workspace}
+          workspaces={workspaces}
           busy={busy}
           onClose={() => {
             if (!busy) setInstallTarget(null);
           }}
-          onInstall={(scope) => install(installTarget.id, scope)}
+          onInstall={(picked) => install(installTarget.id, picked)}
         />
       ) : null}
 
@@ -805,24 +905,35 @@ function MarketSkillCard({
 function InstalledSection({
   cards,
   busy,
-  toggling,
+  spaceScope,
+  spaces,
+  boundSpaces,
   onBrowse,
   onAdd,
   onToggle,
+  onToggleSpace,
+  onSetEverywhere,
   onEdit,
   onRemove,
   t,
 }: {
   cards: SkillCard[];
   busy: boolean;
-  toggling: string | null;
+  /** 顶部选中的空间路径；"all" = 全部视图（此时卡片上没有开关）。 */
+  spaceScope: string;
+  spaces: ReadonlyArray<WorkspaceOption>;
+  boundSpaces(name: string): Array<{ path: string; name: string }>;
   onBrowse(): void;
   onAdd(): void;
   onToggle(card: SkillCard, enabled: boolean): void;
+  onToggleSpace(card: SkillCard, path: string, on: boolean): void;
+  onSetEverywhere(card: SkillCard, on: boolean): void;
   onEdit(card: SkillCard): void;
   onRemove(card: SkillCard): void;
   t: (k: MessageKey, p?: Record<string, string | number>) => string;
 }) {
+  const scopedPath = spaceScope === "all" ? null : spaceScope;
+  const scopeName = scopedPath === null ? null : (spaces.find((w) => w.path === scopedPath)?.name ?? null);
   const sourceLabel = (card: SkillCard): MessageKey => {
     switch (card.source) {
       case "market":
@@ -860,6 +971,8 @@ function InstalledSection({
     <div className="nd-skills-tile-grid nd-skills-tile-grid-installed">
       {cards.map((card) => {
         const key = `${card.scope}:${card.name}`;
+        const bound = boundSpaces(card.name);
+        const boundHere = scopedPath !== null && bound.some((b) => b.path === scopedPath);
         return (
           <article key={key} className={`nd-skill-tile nd-skill-tile-installed${card.enabled ? "" : " disabled"}`}>
             <div className="nd-skill-tile-head">
@@ -870,16 +983,17 @@ function InstalledSection({
                 <h3 className="nd-skill-tile-title">{displayTitle(card.name)}</h3>
               </button>
               <div className="nd-skill-tile-ops">
-                <label className={`nd-switch sm ${toggling === key ? "pending" : ""}`} title={t("skills.toggle")}>
-                  <input
-                    type="checkbox"
-                    checked={card.enabled}
-                    disabled={toggling === key}
-                    aria-label={t("skills.toggle")}
-                    onChange={(e) => onToggle(card, e.target.checked)}
-                  />
-                  <span className="nd-switch-track" />
-                </label>
+                {scopedPath !== null ? (
+                  <label className="nd-switch sm" title={t("skills.scope.toggleIn", { name: scopeName ?? "" })}>
+                    <input
+                      type="checkbox"
+                      checked={boundHere}
+                      aria-label={t("skills.scope.toggleIn", { name: scopeName ?? "" })}
+                      onChange={(e) => onToggleSpace(card, scopedPath, e.target.checked)}
+                    />
+                    <span className="nd-switch-track" />
+                  </label>
+                ) : null}
                 <button
                   type="button"
                   className="nd-skill-tile-add danger"
@@ -895,10 +1009,190 @@ function InstalledSection({
             <p className="nd-skill-tile-desc">{card.description}</p>
             <div className="nd-skill-tile-foot">
               <span className="nd-skill-tile-tag">{t(sourceLabel(card))}</span>
+              {card.enabled ? null : <span className="nd-skill-tile-tag warn">{t("skills.scope.disabled")}</span>}
             </div>
+            <SkillSpaceScope
+              scopedPath={scopedPath}
+              spaces={spaces}
+              bound={bound}
+              canEnable={!card.enabled}
+              onToggle={(path, on) => onToggleSpace(card, path, on)}
+              onSetEverywhere={(on) => onSetEverywhere(card, on)}
+              onEnableSkill={() => onToggle(card, true)}
+              t={t}
+            />
           </article>
         );
       })}
+    </div>
+  );
+}
+
+/**
+ * 一张已装技能卡片的「生效空间」行：胶囊 + 管理弹层。
+ * 胶囊始终显示完整绑定清单（含当前空间，否则空间视图下只绑当前空间的行会全空）。
+ */
+function SkillSpaceScope({
+  scopedPath,
+  spaces,
+  bound,
+  canEnable,
+  onToggle,
+  onSetEverywhere,
+  onEnableSkill,
+  t,
+}: {
+  scopedPath: string | null;
+  spaces: ReadonlyArray<WorkspaceOption>;
+  bound: Array<{ path: string; name: string }>;
+  canEnable: boolean;
+  onToggle(path: string, on: boolean): void;
+  onSetEverywhere(on: boolean): void;
+  onEnableSkill(): void;
+  t: (k: MessageKey, p?: Record<string, string | number>) => string;
+}) {
+  const [open, setOpen] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const [q, setQ] = useState("");
+
+  const MAX = 3;
+  const shown = expanded ? bound : bound.slice(0, MAX);
+  const rest = bound.length - shown.length;
+  const isBound = (path: string) => bound.some((b) => b.path === path);
+  const picked = bound.length;
+  const filtered = spaces.filter((w) => {
+    // 只按名字搜：路径里含关键词的空间太多（如 ~/workspace/aha/*），按路径搜会把不相干的空间全拉出来。
+    const s = q.trim().toLowerCase();
+    return s === "" || w.name.toLowerCase().includes(s);
+  });
+
+  return (
+    <div className="nd-skill-scope">
+      <span className="nd-skill-scope-cap">{t("skills.scope.label")}</span>
+      <div className="nd-skill-scope-chips">
+        {shown.map((b) => (
+          <span key={b.path} className="nd-skill-scope-chip" title={b.path}>
+            <span
+              className="nd-skill-space-dot"
+              style={{ ["--space-h" as string]: `${avatarHue(b.path)}` }}
+              aria-hidden
+            />
+            {b.name}
+          </span>
+        ))}
+        {rest > 0 ? (
+          <button
+            type="button"
+            className="nd-skill-scope-more"
+            onClick={() => setExpanded(true)}
+            title={bound.map((b) => b.name).join("、")}
+          >
+            +{rest}
+          </button>
+        ) : null}
+      </div>
+      <button
+        type="button"
+        className="nd-skill-scope-manage"
+        onClick={() => {
+          setQ("");
+          setOpen(true);
+        }}
+      >
+        {t("skills.scope.manage")}
+      </button>
+
+      {open ? (
+        <div className="nd-skill-space-dialog-backdrop" role="presentation" onClick={() => setOpen(false)}>
+          <div
+            className="nd-skill-space-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-label={t("skills.scope.title")}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="nd-skill-space-dialog-head">
+              <span className="nd-skill-space-dialog-title">{t("skills.scope.title")}</span>
+              <span className="nd-skill-space-dialog-count">
+                {t("skills.scope.picked", { picked, all: spaces.length })}
+              </span>
+              <button
+                type="button"
+                className="nd-skill-space-dialog-close"
+                aria-label={t("common.close")}
+                onClick={() => setOpen(false)}
+              >
+                ×
+              </button>
+            </div>
+            {spaces.length > 6 ? (
+              <input
+                className="nd-skill-space-dialog-search"
+                value={q}
+                placeholder={t("skills.scope.search")}
+                onChange={(e) => setQ(e.target.value)}
+              />
+            ) : null}
+            <div className="nd-skill-space-dialog-list">
+              {filtered.length === 0 ? (
+                <div className="nd-skill-space-dialog-empty">{t("skills.scope.noMatch")}</div>
+              ) : (
+                filtered.map((w) => (
+                <label key={w.path} className="nd-skill-space-dialog-row">
+                  <input
+                    type="checkbox"
+                    checked={isBound(w.path)}
+                    onChange={(e) => onToggle(w.path, e.target.checked)}
+                  />
+                  <span className="nd-skill-space-dialog-check" aria-hidden />
+                  <span
+                    className="nd-skill-space-dot"
+                    style={{ ["--space-h" as string]: `${avatarHue(w.path)}` }}
+                    aria-hidden
+                  />
+                  <span className="nd-skill-space-dialog-main">
+                    <span className="nd-skill-space-dialog-name">
+                      {w.name}
+                      {scopedPath === w.path ? (
+                        <span className="nd-skill-space-dialog-cur">{t("skills.scope.current")}</span>
+                      ) : null}
+                    </span>
+                    <span className="nd-skill-space-dialog-path" title={w.path}>
+                      {w.path}
+                    </span>
+                  </span>
+                </label>
+                ))
+              )}
+            </div>
+            <div className="nd-skill-space-dialog-foot">
+              {canEnable ? (
+                <button
+                  type="button"
+                  className="nd-skill-space-dialog-act"
+                  onClick={() => {
+                    onEnableSkill();
+                    setOpen(false);
+                  }}
+                >
+                  {t("skills.scope.enable")}
+                </button>
+              ) : null}
+              <span className="nd-skill-space-dialog-spacer" />
+              <button
+                type="button"
+                className="nd-skill-space-dialog-act is-primary"
+                onClick={() => onSetEverywhere(true)}
+              >
+                {t("skills.scope.all")}
+              </button>
+              <button type="button" className="nd-skill-space-dialog-act" onClick={() => onSetEverywhere(false)}>
+                {t("skills.scope.clear")}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

@@ -42,11 +42,13 @@ import type { RunListEntry } from "../shared/run-list";
 import { prototypePreviewUrl } from "../shared/prototype-preview-path";
 import { studioMediaUrl } from "../shared/studio-media-path";
 import {
+  buildWorkspaceTaskTree,
   isSidebarDraftRunId,
   makeSidebarDraftEntry,
   runsVisibleInWorkspaceSidebar,
   sessionTaskRuns,
   sameWorkspace,
+  workspaceKey,
 } from "../shared/run-list";
 import { isSessionDraft, sessionPane, sidebarActiveId } from "../shared/session-view";
 import { composerToolSelection } from "../shared/state";
@@ -1055,6 +1057,15 @@ export function App() {
     return runs;
   }, [sessionRuns, state.sessionView, workspace, t, draftSuppressed, keptDraft, studioBindings]);
 
+  /** 技能页的空间清单：和侧栏同一棵树（recent + 有会话的孤儿目录），绑定状态从 toolDefaultsByPath 取。 */
+  const skillSpaces = useMemo(() => {
+    const tree = buildWorkspaceTaskTree(state.workspace?.recent ?? [], sidebarRuns, {});
+    const byKey = new Map(
+      Object.entries(state.workspace?.toolDefaultsByPath ?? {}).map(([p, v]) => [workspaceKey(p), v]),
+    );
+    return tree.map((n) => ({ path: n.path, name: n.name, skills: byKey.get(workspaceKey(n.path))?.skills ?? [] }));
+  }, [state.workspace, sidebarRuns]);
+
   // ---------------------------------------------------------------- actions
 
   // 与首页「选择工作空间」同一套系统目录对话框。只返回路径，不切换当前工作区。
@@ -1279,12 +1290,15 @@ export function App() {
         openBlankComposer();
         return;
       }
+      /** 打开成局后让侧栏把这条会话滚进可视区（命令面板/搜索入口可能落在折叠空间或窗口外）。 */
+      const requestReveal = () => setSidebarReveal((prev) => ({ runId: run.runId, n: (prev?.n ?? 0) + 1 }));
       const ws = state.workspace?.current?.path;
       if (
         state.sessionView.phase === "ready" &&
         state.sessionView.sessionRootRunId === run.runId &&
         sameWorkspace(run.workspaceRoot, ws)
       ) {
+        requestReveal();
         return;
       }
       dispatch({ type: "route", route: "main" });
@@ -1292,6 +1306,7 @@ export function App() {
         await invoke("runs:open", { runId: run.runId, workspaceRoot: run.workspaceRoot });
         const wsState = await invoke("workspace:state", {});
         dispatch({ type: "workspace", state: wsState });
+        requestReveal();
       } catch (e) {
         notify("error", message(e));
       }
@@ -1910,6 +1925,15 @@ export function App() {
     setGlobalEffort(budget);
     post({ type: "setGlobalEffort", budget });
   }, []);
+  // 切工作区时主进程把该工作区记住的档位随 config 整份下发；没有这条回填，界面会一直挂着
+  // 上一个工作区的值，看起来就不分工作区了。
+  useEffect(() => {
+    const config = state.chat.config;
+    if (!config) return;
+    const effort = config.globalEffort;
+    setGlobalEffort(typeof effort === "number" && Number.isFinite(effort) && effort > 0 ? effort : 1024);
+    setModelEfforts({ ...(config.modelEfforts ?? {}) });
+  }, [state.chat.config]);
   const approve = useCallback((runId: string, callId: string, choice: ApprovalChoice) => post({ type: "approve", runId, callId, choice }), []);
 
   /**
@@ -2217,6 +2241,9 @@ export function App() {
   // ---------------------------------------------------------------- palette
 
   const sidebarActiveRunId = sidebarActiveId(state.sessionView);
+  /** 面板等入口请求侧栏把某条会话滚进可视区；`n` 递增保证同一会话重复请求也能再触发。 */
+  const [sidebarReveal, setSidebarReveal] = useState<{ runId: string; n: number } | null>(null);
+  const revealSidebarDone = useCallback(() => setSidebarReveal(null), []);
 
   const dismissDraftRun = useCallback(
     async (run: RunListEntry) => {
@@ -2749,6 +2776,8 @@ export function App() {
             runs={sidebarRuns}
             runsError={state.runsError}
             activeRunId={sidebarActiveRunId}
+            revealRequest={sidebarReveal}
+            onRevealDone={revealSidebarDone}
             sessionView={state.sessionView}
             route={state.route}
             connection={state.chat.connection}
@@ -2991,6 +3020,10 @@ export function App() {
               ) : behindRoute === "skills" ? (
                 <SkillsView
                   workspacePath={workspace?.path ?? null}
+                  workspaces={skillSpaces}
+                  onSetSkillBinding={(path, skills) =>
+                    onWorkspaceToolDefaultsChange(path, { defaultSkills: skills })
+                  }
                   focusName={state.hubFocus}
                   onFocusHandled={clearHubFocus}
                   onNotify={notify}

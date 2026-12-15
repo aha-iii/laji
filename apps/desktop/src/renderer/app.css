@@ -2611,6 +2611,13 @@
 }
 
 .nd-skill-install-option input {
+  /* 豁免 .nd-dialog input 的 palette 规则：width:100% + 12px padding 会把勾选框拉成
+     整行宽、把旁边的名字 span 挤到 0 宽（同 .nd-git-drop-dontask input 的修法）。 */
+  width: auto;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
   flex-shrink: 0;
   accent-color: var(--laji-textLink-foreground, #1677ff);
 }

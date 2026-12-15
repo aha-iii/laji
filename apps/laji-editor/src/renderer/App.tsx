@@ -681,6 +681,7 @@ export function App() {
               ) : state.route === "skills" ? (
                 <SkillsView
                   workspacePath={workspace?.path ?? null}
+                  workspaces={state.workspace?.recent ?? []}
                   onNotify={notify}
                   onNavigate={(route) => dispatch({ type: "route", route })}
                   onComingSoon={(feature) => notify("info", t("sidebar.comingSoon", { feature }))}

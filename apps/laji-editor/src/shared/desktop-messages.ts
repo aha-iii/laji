@@ -359,6 +359,8 @@ export interface SkillSaveResult {
   scope: SkillScope;
   path: string;
   enabled: boolean;
+  /** 本机这个 scope 之前没有同名技能（新装），区别于覆盖安装/重新保存。 */
+  isNew?: boolean;
 }
 
 export interface UsageQuery {
@@ -469,7 +471,7 @@ export interface DesktopInvokeMap {
   "agent:focus": { params: { workspace: string }; result: null };
   "skills:list": { params: Record<string, never>; result: SkillListView };
   "skills:market": { params: { refresh?: boolean }; result: SkillMarketView };
-  "skills:install": { params: { id: string; scope: SkillScope }; result: SkillSaveResult };
+  "skills:install": { params: { id: string; scope: SkillScope; workspaces?: string[] }; result: SkillSaveResult };
   "skills:uninstall": { params: { name: string }; result: SkillSaveResult };
   "skills:toggle": { params: { name: string; scope: SkillScope; enabled: boolean }; result: SkillSaveResult };
   "skills:save": { params: { text: string; scope: SkillScope; previousName?: string }; result: SkillSaveResult };
@@ -597,7 +599,7 @@ const SCHEMAS: Record<InvokeMethod, Schema> = {
   "agent:focus": { workspace: "string" },
   "skills:list": {},
   "skills:market": { refresh: "boolean?" },
-  "skills:install": { id: "string", scope: "string" },
+  "skills:install": { id: "string", scope: "string", workspaces: "array?" },
   "skills:uninstall": { name: "string" },
   "skills:toggle": { name: "string", scope: "string", enabled: "boolean" },
   "skills:save": { text: "string", scope: "string" },
@@ -692,7 +694,15 @@ function validNested(method: InvokeMethod, p: Record<string, unknown>): boolean 
     case "skills:upload":
       return typeof p.sourcePath === "string" && ["global", "workspace"].includes(p.scope as string);
     case "skills:install":
-      return typeof p.id === "string" && ["global", "workspace"].includes(p.scope as string);
+      return (
+        typeof p.id === "string" &&
+        ["global", "workspace"].includes(p.scope as string) &&
+        (p.workspaces === undefined ||
+          (Array.isArray(p.workspaces) &&
+            p.workspaces.length > 0 &&
+            p.workspaces.length <= 64 &&
+            p.workspaces.every((w) => typeof w === "string" && w.length > 0 && w.length < 1024)))
+      );
     case "skills:uninstall":
       return typeof p.name === "string";
     default:

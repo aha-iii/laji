@@ -1,25 +1,19 @@
-// Install scope picker — Cursor-style "Add for Myself / Add to Project".
+// Install scope picker — segment choice "all workspaces / pick…", one action button.
 
 import { useState } from "react";
 
 import { Icon } from "@nerve-ext/webview/components/Icon";
 
-import type { SkillMarketEntry, SkillScope } from "../../shared/desktop-messages";
+import type { SkillMarketEntry } from "../../shared/desktop-messages";
 import { useT } from "../i18n";
 
 interface Props {
   entry: SkillMarketEntry;
-  workspacePath: string | null;
-  installedGlobal: boolean;
-  installedWorkspace: boolean;
+  workspaces: ReadonlyArray<{ path: string; name: string }>;
   busy: boolean;
   onClose(): void;
-  onInstall(scope: SkillScope): void;
-}
-
-function projectName(workspacePath: string): string {
-  const parts = workspacePath.split(/[/\\]/).filter(Boolean);
-  return parts[parts.length - 1] ?? workspacePath;
+  /** `null` = all workspaces; otherwise the explicitly picked paths (never empty). */
+  onInstall(workspaces: string[] | null): void;
 }
 
 function displayTitle(name: string): string {
@@ -42,23 +36,15 @@ function skillIconLetter(name: string): string {
   return (name[0] ?? "?").toUpperCase();
 }
 
-export function SkillInstallDialog({
-  entry,
-  workspacePath,
-  installedGlobal,
-  installedWorkspace,
-  busy,
-  onClose,
-  onInstall,
-}: Props) {
+export function SkillInstallDialog({ entry, workspaces, busy, onClose, onInstall }: Props) {
   const t = useT();
-  const defaultScope: SkillScope =
-    !installedGlobal ? "global" : workspacePath && !installedWorkspace ? "workspace" : "global";
-  const [scope, setScope] = useState<SkillScope>(defaultScope);
+  const [pick, setPick] = useState(false);
+  const [checked, setChecked] = useState<ReadonlySet<string>>(new Set());
 
-  const canGlobal = !installedGlobal;
-  const canWorkspace = Boolean(workspacePath) && !installedWorkspace;
-  const canInstall = (scope === "global" && canGlobal) || (scope === "workspace" && canWorkspace);
+  const canInstall = !pick || checked.size > 0;
+  const install = () => {
+    onInstall(pick ? [...checked] : null);
+  };
 
   return (
     <div className="nd-overlay" onMouseDown={busy ? undefined : onClose}>
@@ -69,7 +55,7 @@ export function SkillInstallDialog({
               {skillIconLetter(entry.name)}
             </div>
             <div>
-              <h2>{displayTitle(entry.name)}</h2>
+              <h2>{t("skills.install.title", { name: displayTitle(entry.name) })}</h2>
               <p className="nd-skill-install-meta">
                 {entry.catalog === "remote" ? t("skills.catalog.remote") : t("skills.catalog.bundled")}
                 {entry.version ? ` · ${t("skills.version", { version: entry.version })}` : ""}
@@ -81,59 +67,44 @@ export function SkillInstallDialog({
           </button>
         </header>
 
-        <p className="nd-skill-install-desc">{entry.description}</p>
-
-        <div className="nd-skill-install-options" role="radiogroup" aria-label={t("skills.install.scopeTitle")}>
-          <label className={`nd-skill-install-option ${scope === "global" ? "selected" : ""} ${!canGlobal ? "disabled" : ""}`}>
-            <input
-              type="radio"
-              name="skill-install-scope"
-              value="global"
-              checked={scope === "global"}
-              disabled={!canGlobal || busy}
-              onChange={() => setScope("global")}
-            />
-            <span className="nd-skill-install-option-body">
-              <span className="nd-skill-install-option-title">{t("skills.install.forMyself")}</span>
-              <span className="nd-skill-install-option-sub">{t("skills.install.forMyselfHint")}</span>
-            </span>
-            {installedGlobal ? <span className="nd-skill-install-badge">{t("skills.market.alreadyInstalled")}</span> : null}
-          </label>
-
-          <label
-            className={`nd-skill-install-option ${scope === "workspace" ? "selected" : ""} ${!canWorkspace ? "disabled" : ""}`}
-          >
-            <input
-              type="radio"
-              name="skill-install-scope"
-              value="workspace"
-              checked={scope === "workspace"}
-              disabled={!canWorkspace || busy}
-              onChange={() => setScope("workspace")}
-            />
-            <span className="nd-skill-install-option-body">
-              <span className="nd-skill-install-option-title">
-                {workspacePath ? t("skills.install.forProject", { name: projectName(workspacePath) }) : t("skills.install.forProjectEmpty")}
-              </span>
-              <span className="nd-skill-install-option-sub">
-                {workspacePath ? workspacePath : t("skills.install.noWorkspace")}
-              </span>
-            </span>
-            {installedWorkspace ? <span className="nd-skill-install-badge">{t("skills.market.alreadyInstalled")}</span> : null}
-          </label>
+        <div className="nd-skill-install-seg" role="radiogroup" aria-label={t("skills.install.scopeTitle")}>
+          <button type="button" className={pick ? "" : "on"} disabled={busy} onClick={() => setPick(false)}>
+            {t("skills.install.allWs")}
+          </button>
+          <button type="button" className={pick ? "on" : ""} disabled={busy} onClick={() => setPick(true)}>
+            {t("skills.install.pickWs")}
+          </button>
         </div>
 
-        <footer className="nd-mcp-dialog-foot">
-          <button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={onClose}>
-            {t("skills.editor.cancel")}
-          </button>
-          <button
-            type="button"
-            className="btn btn-primary btn-sm"
-            disabled={busy || !canInstall}
-            onClick={() => onInstall(scope)}
-          >
-            {busy ? t("skills.install.installing") : t("skills.market.get")}
+        {pick ? (
+          <div className="nd-skill-install-options" role="group" aria-label={t("skills.install.pickWs")}>
+            {workspaces.map((w) => (
+              <label key={w.path} className="nd-skill-install-option">
+                <input
+                  type="checkbox"
+                  checked={checked.has(w.path)}
+                  disabled={busy}
+                  onChange={() =>
+                    setChecked((prev) => {
+                      const next = new Set(prev);
+                      if (next.has(w.path)) next.delete(w.path);
+                      else next.add(w.path);
+                      return next;
+                    })
+                  }
+                />
+                <span className="nd-skill-install-option-body">
+                  <span className="nd-skill-install-option-title">{w.name}</span>
+                  <span className="nd-skill-install-option-sub" title={w.path}>{w.path}</span>
+                </span>
+              </label>
+            ))}
+          </div>
+        ) : null}
+
+        <footer className="nd-mcp-dialog-foot" style={{ justifyContent: "flex-end" }}>
+          <button type="button" className="btn btn-primary btn-sm" disabled={busy || !canInstall} onClick={install}>
+            {busy ? t("skills.install.installing") : t("skills.install.confirm")}
           </button>
         </footer>
       </div>

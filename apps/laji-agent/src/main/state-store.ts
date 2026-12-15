@@ -90,6 +90,14 @@ export class StateStore {
     return this.state.dismissedTaskKeys;
   }
 
+  get skillBindingsSeen(): string[] {
+    return this.state.skillBindingsSeen ?? [];
+  }
+
+  setSkillBindingsSeen(list: readonly string[]): void {
+    this.updateSession({ ...this.state, skillBindingsSeen: [...list] });
+  }
+
   get currentWorkspace(): RecentWorkspace | null {
     const p = this.state.currentWorkspace;
     return p === null ? null : (this.state.recentWorkspaces.find((r) => r.path === p) ?? null);

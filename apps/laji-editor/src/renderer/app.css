@@ -2524,6 +2524,35 @@
   color: var(--laji-descriptionForeground);
 }
 
+.nd-skill-install-seg {
+  display: flex;
+  margin: 16px 20px 0;
+  border: 1px solid var(--nd-border);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.nd-skill-install-seg button {
+  flex: 1;
+  padding: 10px 4px;
+  font-size: 13px;
+  background: transparent;
+  color: var(--laji-descriptionForeground);
+  border: none;
+  border-right: 1px solid var(--nd-border);
+  cursor: pointer;
+}
+
+.nd-skill-install-seg button:last-child {
+  border-right: none;
+}
+
+.nd-skill-install-seg button.on {
+  background: color-mix(in srgb, var(--laji-textLink-foreground, #1677ff) 10%, var(--nd-surface-2));
+  color: var(--laji-textLink-foreground, #1677ff);
+  font-weight: 600;
+}
+
 .nd-skill-install-options {
   display: flex;
   flex-direction: column;
@@ -2559,6 +2588,13 @@
 }
 
 .nd-skill-install-option input {
+  /* 豁免 .nd-dialog input 的 palette 规则：width:100% + 12px padding 会把勾选框拉成
+     整行宽、把旁边的名字 span 挤到 0 宽（同 .nd-git-drop-dontask input 的修法）。 */
+  width: auto;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
   flex-shrink: 0;
   accent-color: var(--laji-textLink-foreground, #1677ff);
 }

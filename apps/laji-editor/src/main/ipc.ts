@@ -149,6 +149,29 @@ export class IpcHub {
     };
   }
 
+  /** 新装技能装进工作区的 defaultSkills（手动取消勾选是唯一的关闭方式）。
+   *  mode=migrate 是改名场景：只把旧名的勾选迁到新名，不扩散到没勾过的工作区。
+   *  only 是安装弹窗显式勾选的工作区路径列表：给了就只绑这些，不给则按 mode 处理全部。 */
+  private bindSkillToWorkspaces(name: string, mode: "add" | "migrate", replace?: string, only?: readonly string[]): void {
+    const targets = only ? this.deps.store.recentWorkspaces.filter((w) => only.includes(w.path)) : this.deps.store.recentWorkspaces;
+    let changed = false;
+    for (const w of targets) {
+      const prev = workspaceToolDefaults(this.deps.store.session(w.path)).skills;
+      const hasOld = replace !== undefined && prev.includes(replace);
+      const hasNew = prev.includes(name);
+      if (hasOld) {
+        this.deps.store.setSession(w.path, {
+          defaultSkills: [...prev.filter((n) => n !== replace), ...(hasNew ? [] : [name])],
+        });
+        changed = true;
+      } else if (mode === "add" && !hasNew) {
+        this.deps.store.setSession(w.path, { defaultSkills: [...prev, name] });
+        changed = true;
+      }
+    }
+    if (changed) this.pushDesktop({ type: "workspace", state: this.workspaceState() });
+  }
+
   /**
    * Switch the session and persisted state to `p`; false when a run is active
    * (nothing changes then). Re-opening the current workspace only bumps `lastOpenedMs`.
@@ -505,10 +528,13 @@ export class IpcHub {
         return d.skills.list(ws);
       },
       "skills:market": ({ refresh }) => d.skills.market(Boolean(refresh)),
-      "skills:install": async ({ id, scope }) => {
+      "skills:install": async ({ id, scope, workspaces }) => {
         const ws = d.store.currentWorkspace?.path ?? null;
         const res = await d.skills.installFromMarket(id, scope, ws);
         d.log.info(`skill ${res.name} installed from market (${scope}) → ${res.path}`);
+        if (Array.isArray(workspaces) && workspaces.length > 0) {
+          this.bindSkillToWorkspaces(res.name, "add", undefined, workspaces);
+        } else if (res.isNew) this.bindSkillToWorkspaces(res.name, "add");
         return res;
       },
       "skills:uninstall": ({ name }) => {
@@ -526,6 +552,8 @@ export class IpcHub {
         const ws = d.store.currentWorkspace?.path ?? null;
         const res = d.skills.save(text, scope, ws, previousName);
         d.log.info(`skill ${res.name} saved (${scope}) → ${res.path}`);
+        if (previousName) this.bindSkillToWorkspaces(res.name, "migrate", previousName);
+        else if (res.isNew) this.bindSkillToWorkspaces(res.name, "add");
         return res;
       },
       "skills:read": ({ name, scope }) => {
@@ -552,6 +580,7 @@ export class IpcHub {
         const ws = d.store.currentWorkspace?.path ?? null;
         const res = d.skills.upload(sourcePath, scope, ws);
         d.log.info(`skill uploaded ${res.name} (${scope}) from ${sourcePath}`);
+        if (res.isNew) this.bindSkillToWorkspaces(res.name, "add");
         return res;
       },
       "plugins:market": ({ refresh }) => d.plugins.market(Boolean(refresh)),

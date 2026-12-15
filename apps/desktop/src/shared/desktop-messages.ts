@@ -352,6 +352,8 @@ export interface SkillSaveResult {
   scope: SkillScope;
   path: string;
   enabled: boolean;
+  /** 本机这个 scope 之前没有同名技能（新装），区别于覆盖安装/重新保存。 */
+  isNew?: boolean;
 }
 
 export interface UsageQuery {

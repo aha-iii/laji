@@ -222,6 +222,7 @@ export class SkillsStore {
     const name = parsed.front.name;
     const destDir =
       scope === "global" ? path.join(globalSkillsDir(), name) : this.requireWorkspaceDir(workspaceRoot, name);
+    const isNew = !fs.existsSync(path.join(destDir, "SKILL.md"));
     copySkillPack(srcDir, destDir);
     const registry = this.readRegistry();
     if (scope === "global") {
@@ -229,7 +230,7 @@ export class SkillsStore {
     }
     registry.overrides[skillKey(scope, name)] = { enabled: true };
     this.writeRegistry(registry);
-    return { name, scope, path: path.join(destDir, "SKILL.md"), enabled: true };
+    return { name, scope, path: path.join(destDir, "SKILL.md"), enabled: true, isNew };
   }
 
   /**
@@ -296,6 +297,7 @@ export class SkillsStore {
       this.delete(previousName, scope, workspaceRoot);
     }
     const dir = scope === "global" ? path.join(globalSkillsDir(), name) : this.requireWorkspaceDir(workspaceRoot, name);
+    const isNew = !fs.existsSync(path.join(dir, "SKILL.md"));
     fs.mkdirSync(dir, { recursive: true });
     const skillPath = path.join(dir, "SKILL.md");
     fs.writeFileSync(skillPath, raw, { mode: 0o644 });
@@ -308,7 +310,7 @@ export class SkillsStore {
       delete registry.overrides[skillKey(scope, previousName)];
     }
     this.writeRegistry(registry);
-    return { name, scope, path: skillPath, enabled: true };
+    return { name, scope, path: skillPath, enabled: true, isNew };
   }
 
   /**
@@ -334,6 +336,7 @@ export class SkillsStore {
     const name = parsed.front.name;
     const destDir =
       scope === "global" ? path.join(globalSkillsDir(), name) : this.requireWorkspaceDir(workspaceRoot, name);
+    const isNew = !fs.existsSync(path.join(destDir, "SKILL.md"));
     if (fs.existsSync(destDir)) {
       fs.rmSync(destDir, { recursive: true, force: true });
     }
@@ -344,7 +347,7 @@ export class SkillsStore {
     }
     registry.overrides[skillKey(scope, name)] = { enabled: true };
     this.writeRegistry(registry);
-    return { name, scope, path: path.join(destDir, "SKILL.md"), enabled: true };
+    return { name, scope, path: path.join(destDir, "SKILL.md"), enabled: true, isNew };
   }
 
   delete(name: string, scope: SkillScope, workspaceRoot: string | null): SkillSaveResult {

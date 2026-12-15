@@ -35,6 +35,10 @@ export interface WorkspaceSession {
   memoryPolicy?: import("@laji/client-core/shared/run-policy").UiMemoryPolicy | null;
   toolSurface: import("@laji/client-core/shared/model").UiToolSurface | null;
   modelId: string | null;
+  /** 本工作区选中的思考档位（budget tokens）；null/缺省 = 未显式选择，回落默认极速。 */
+  globalEffort?: number | null;
+  /** 本工作区按 composer 模型 id 记忆的档位覆盖（id → budget tokens）。 */
+  modelEfforts?: Record<string, number>;
   /** Continue-from anchor for the blank composer; not the sidebar selection. */
   parentRunId: string | null;
   /** Sidebar-selected task (`sessionTaskRuns` row id); drives middle-pane replay on reload. */
@@ -75,6 +79,9 @@ export interface AppPersistedState {
   panelWidth: number | null;
   /** Last window geometry; null = electron defaults (first launch or file predating the field). */
   windowBounds: WindowBounds | null;
+  /** 全局技能名清单：这些名字已经自动补进过所有 Agent 空间的 defaultSkills。
+   *  之后用户把某个技能从所有空间取消后，不能被自动勾回去（取消是唯一关闭方式）。 */
+  skillBindingsSeen?: string[];
 }
 
 /** In-memory merge used by IPC/tests; settings are loaded from `User/settings.json`. */
@@ -195,6 +202,7 @@ export function normalizeAppPersistedState(raw: unknown): AppPersistedState {
       if (v === null || typeof v !== "object") continue;
       const s = v as Record<string, unknown>;
       const taskToolDefaults = normalizeTaskToolDefaultsMap(s.taskToolDefaults);
+      const modelEfforts = normalizeEffortMap(s.modelEfforts);
       sessions[k] = {
         mode: s.mode === "ask" || s.mode === "auto" || s.mode === "plan" ? s.mode : null,
         toolSurface:
@@ -202,6 +210,11 @@ export function normalizeAppPersistedState(raw: unknown): AppPersistedState {
             ? s.toolSurface
             : null,
         modelId: typeof s.modelId === "string" ? s.modelId : null,
+        // 只有真正记过档位才落字段：老存档的归一化形状保持不变，`null` 与缺失等价。
+        ...(typeof s.globalEffort === "number" && Number.isFinite(s.globalEffort) && s.globalEffort > 0
+          ? { globalEffort: Math.round(s.globalEffort) }
+          : {}),
+        ...(modelEfforts ? { modelEfforts } : {}),
         parentRunId: typeof s.parentRunId === "string" && s.parentRunId !== "" ? s.parentRunId : null,
         selectedSessionRootRunId:
           typeof s.selectedSessionRootRunId === "string" && s.selectedSessionRootRunId !== ""
@@ -230,6 +243,13 @@ export function normalizeAppPersistedState(raw: unknown): AppPersistedState {
     dismissedTaskKeys,
     panelWidth: typeof o.panelWidth === "number" && o.panelWidth > 0 ? o.panelWidth : null,
     windowBounds: normalizeWindowBounds(o.windowBounds),
+    ...(Array.isArray(o.skillBindingsSeen)
+      ? {
+          skillBindingsSeen: o.skillBindingsSeen
+            .filter((n): n is string => typeof n === "string" && n.trim() !== "")
+            .slice(-2000),
+        }
+      : {}),
   };
 }
 
@@ -418,6 +438,17 @@ export function serializeAppState(state: AppPersistedState): string {
 /** @deprecated Writes legacy combined blob; prefer `serializeAppState` + `serializeSettingsFile`. */
 export function serializeState(state: PersistedState): string {
   return JSON.stringify(state, null, 2);
+}
+
+/** 模型 → 档位（budget tokens）映射；非正数、非有限值一并丢弃。 */
+function normalizeEffortMap(raw: unknown): Record<string, number> | undefined {
+  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+  const out: Record<string, number> = {};
+  for (const [id, budget] of Object.entries(raw as Record<string, unknown>)) {
+    if (id === "" || typeof budget !== "number" || !Number.isFinite(budget) || budget <= 0) continue;
+    out[id] = Math.round(budget);
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
 }
 
 function stringArrayField(raw: unknown): string[] | undefined {

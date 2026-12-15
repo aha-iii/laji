@@ -23,6 +23,14 @@ const BUILTIN_SKILLS: &[BuiltinSkillAsset] = &[
         name: "grill-me",
         skill_md: include_str!("../builtin_skills/grill-me/SKILL.md"),
     },
+    BuiltinSkillAsset {
+        name: "skill-installer",
+        skill_md: include_str!("../builtin_skills/skill-installer/SKILL.md"),
+    },
+    BuiltinSkillAsset {
+        name: "skill-creator",
+        skill_md: include_str!("../builtin_skills/skill-creator/SKILL.md"),
+    },
 ];
 
 /// 将内置技能幂等同步到 `target_dir`（仅在缺失或内容变化时写入）。

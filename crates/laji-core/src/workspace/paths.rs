@@ -1,5 +1,6 @@
 use std::path::{Component, Path, PathBuf};
 
+use crate::config::data_dir;
 use crate::error::{AgentError, AgentResult};
 
 /// 校验并 canonicalize workspace 根目录。
@@ -385,12 +386,24 @@ fn declared_read_roots(workspace: &Path) -> Vec<PathBuf> {
 /// 用户显式切成「读写」的引用目录：写路径的附加根。
 ///
 /// 放行依据是 `mode`，由桌面端在用户操作时写盘 —— 模型无法自己扩张这个范围。
+/// 另有一个**内置**可写根：全局技能目录（`data_dir()/skills`）。`skill-installer`
+/// / `skill-creator` 要往里装技能，写工具（[`resolve_write_path`]）与终端沙箱
+/// （engine 把这里的根并进 `extra_writable`）都从此处取范围；目录尚不存在时
+/// 也登记——Seatbelt / bwrap 的 subpath 规则不要求目录先存在，安装流程自己 mkdir。
 pub fn declared_write_roots(workspace: &Path) -> Vec<PathBuf> {
-    declared_roots(workspace)
+    let mut out: Vec<PathBuf> = declared_roots(workspace)
         .into_iter()
         .filter(|(_, writable)| *writable)
         .map(|(path, _)| path)
-        .collect()
+        .collect();
+    let skills = data_dir().join("skills");
+    // 文件工具的解析要求根目录真实存在（新建文件时最深已存在祖先必须落在根内），
+    // 首次安装前可能还没人建过它；这里顺手建好（幂等，失败不阳断解析）。
+    let _ = std::fs::create_dir_all(&skills);
+    if !out.iter().any(|p| p == &skills) {
+        out.push(skills);
+    }
+    out
 }
 
 /// 解析登记表：保留顺序、去重，跳过不合法项。
@@ -800,9 +813,9 @@ mod tests {
         let extra = tempfile::tempdir().unwrap();
         let extra_root = validate_workspace_root(&extra.path().to_string_lossy()).unwrap();
 
-        // 裸字符串 / 只读条目：不进写根
+        // 裸字符串 / 只读条目：不进写根（内置的全局技能根除外，那是始终在的）
         register_reference_dirs(&ws, &[extra_root.to_string_lossy().to_string()]);
-        assert!(declared_write_roots(&ws).is_empty());
+        assert!(!declared_write_roots(&ws).contains(&extra_root));
         assert!(matches!(
             resolve_write_path(&ws, &extra_root.join("a.txt").to_string_lossy()),
             Err(AgentError::PathEscape(_))
@@ -817,7 +830,7 @@ mod tests {
             .to_string(),
         )
         .unwrap();
-        assert_eq!(declared_write_roots(&ws).len(), 1);
+        assert!(declared_write_roots(&ws).contains(&extra_root));
         let target = extra_root.join("new.txt");
         let resolved = resolve_write_path(&ws, &target.to_string_lossy()).unwrap();
         std::fs::write(&resolved, "ok").unwrap();
@@ -829,6 +842,23 @@ mod tests {
             resolve_write_path(&ws, &outside.path().join("x.txt").to_string_lossy()),
             Err(AgentError::PathEscape(_))
         ));
+    }
+
+    #[test]
+    fn builtin_global_skills_dir_is_a_write_root() {
+        let tmp = tempfile::tempdir().unwrap();
+        let ws = test_workspace(&tmp);
+        // 把 data_dir 指到临时目录，避免依赖真实家目录的状态
+        std::env::set_var("LAJI_DATA_DIR", tmp.path());
+        let skills = data_dir().join("skills");
+        assert!(declared_write_roots(&ws).contains(&skills));
+        // 根目录由登记逻辑建好；技能子目录还不存在也能解析并落盘（新装场景）
+        let target = skills.join("brand-new-skill").join("SKILL.md");
+        let resolved = resolve_write_path(&ws, &target.to_string_lossy()).unwrap();
+        std::fs::create_dir_all(resolved.parent().unwrap()).unwrap();
+        std::fs::write(&resolved, "ok").unwrap();
+        assert_eq!(std::fs::read_to_string(&target).unwrap(), "ok");
+        std::env::remove_var("LAJI_DATA_DIR");
     }
 
     fn register_reference_dirs(ws: &Path, dirs: &[String]) {
@@ -874,9 +904,9 @@ mod tests {
         );
         assert!(resolve_read_path(&ws, &rw_root.join("b.md").to_string_lossy()).is_ok());
 
-        // 写通道：只留 writable 那一份，只读目录写进去仍然被拒
+        // 写通道：只留 writable 那一份（加上内置的全局技能根），只读目录写进去仍然被拒
         let write_roots = declared_write_roots(&ws);
-        assert_eq!(write_roots.len(), 1);
+        assert_eq!(write_roots.len(), 2);
         let rw_name = rw_root.file_name().unwrap().to_os_string();
         assert!(write_roots.iter().any(|p| p.file_name() == Some(rw_name.as_os_str())));
         assert!(matches!(

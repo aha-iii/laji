@@ -15,6 +15,8 @@ import { SkillInstallDialog } from "./SkillInstallDialog";
 
 interface Props {
   workspacePath: string | null;
+  /** Sidebar-visible workspaces; data source for the install dialog's "pick" list. */
+  workspaces: ReadonlyArray<{ path: string; name: string }>;
   onNotify(level: "info" | "error", message: string): void;
   onNavigate(route: "workshop" | "skills" | "connectors"): void;
   onComingSoon(feature: string): void;
@@ -54,7 +56,7 @@ function displayTitle(name: string): string {
     .join(" ");
 }
 
-export function SkillsView({ workspacePath, onNotify, onNavigate, onComingSoon }: Props) {
+export function SkillsView({ workspacePath, workspaces, onNotify, onNavigate, onComingSoon }: Props) {
   const t = useT();
   const [view, setView] = useState<View>("market");
   const [installed, setInstalled] = useState<SkillListView | null>(null);
@@ -160,9 +162,9 @@ export function SkillsView({ workspacePath, onNotify, onNavigate, onComingSoon }
     }
   };
 
-  const install = (id: string, scope: SkillScope) => {
+  const install = (id: string, picked: string[] | null) => {
     void runAction(async () => {
-      await invoke("skills:install", { id, scope });
+      await invoke("skills:install", { id, scope: "global", workspaces: picked ?? undefined });
       onNotify("info", t("skills.market.installed", { name: id }));
       setInstallTarget(null);
       setDetailTarget(null);
@@ -435,14 +437,12 @@ export function SkillsView({ workspacePath, onNotify, onNavigate, onComingSoon }
       {installTarget !== null ? (
         <SkillInstallDialog
           entry={installTarget}
-          workspacePath={workspacePath}
-          installedGlobal={getInstallState(installTarget.name).global}
-          installedWorkspace={getInstallState(installTarget.name).workspace}
+          workspaces={workspaces}
           busy={busy}
           onClose={() => {
             if (!busy) setInstallTarget(null);
           }}
-          onInstall={(scope) => install(installTarget.id, scope)}
+          onInstall={(picked) => install(installTarget.id, picked)}
         />
       ) : null}
 

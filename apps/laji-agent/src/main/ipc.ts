@@ -760,9 +760,11 @@ export class IpcHub {
       collectTaskMeta(w.path, sess);
     }
     // 侧栏也会渲染不在 recentWorkspaces 里的历史/孤儿工作区（如 daemon 返回的会话）；
-    // 这些工作区的置顶/归档/重命名同样落盘在 store.sessions 里，必须一并下发，否则点了没反应。
+    // 这些工作区的置顶/归档/重命名、技能绑定同样落盘在 store.sessions 里，必须一并下发，
+    // 否则点了没反应（技能页的筛选条也按这棵树列空间）。
     for (const [wsPath, sess] of Object.entries(this.deps.store.snapshot.sessions)) {
       if (recent.some((w) => sameWorkspace(w.path, wsPath))) continue;
+      if (!(wsPath in toolDefaultsByPath)) toolDefaultsByPath[wsPath] = workspaceToolDefaults(sess);
       collectTaskMeta(wsPath, sess);
     }
     return {
@@ -774,6 +776,49 @@ export class IpcHub {
       pinnedTaskIdsByPath,
       archivedTaskIdsByPath,
     };
+  }
+
+  /** 新装技能装进侧栏工作区的 defaultSkills（手动取消勾选是唯一的关闭方式）。
+   *  mode=migrate 是改名场景：只把旧名的勾选迁到新名，不扩散到没勾过的工作区。
+   *  only 是安装弹窗显式勾选的工作区路径列表：给了就只绑这些，不给则按 mode 处理全部。 */
+  /** 「装到全部工作区」的实际清单：侧栏可见空间 + 有历史会话的孤儿空间
+   *  （appdata / mens0 这类不在 recentWorkspaces 里的）。安装弹窗和技能页筛选条都按
+   *  侧栏树列空间，绑定清单必须同源，否则选中了也落不上 defaultSkills。 */
+  private skillBindableSpaces(): Array<{ path: string }> {
+    const petRoot = path.join(this.deps.appInfo().userDataDir, PET_SPACE_DIR_NAME);
+    const recent = agentVisibleWorkspaces(this.deps.store.recentWorkspaces, petRoot, null);
+    const out: Array<{ path: string }> = recent.map((w) => ({ path: w.path }));
+    for (const wsPath of Object.keys(this.deps.store.snapshot.sessions)) {
+      if (recent.some((w) => sameWorkspace(w.path, wsPath))) continue;
+      if (!isAgentVisibleSpacePath(wsPath, petRoot, null)) continue;
+      out.push({ path: wsPath });
+    }
+    return out;
+  }
+
+  private bindSkillToWorkspaces(name: string, mode: "add" | "migrate", replace?: string, only?: readonly string[]): void {
+    const petRoot = path.join(this.deps.appInfo().userDataDir, PET_SPACE_DIR_NAME);
+    const targets: Array<{ path: string }> = only
+      ? [...new Set(only.map((p) => p.trim()).filter((p) => p !== ""))]
+          .filter((p) => isAgentVisibleSpacePath(p, petRoot, null))
+          .map((p) => ({ path: p }))
+      : this.skillBindableSpaces();
+    let changed = false;
+    for (const w of targets) {
+      const prev = workspaceToolDefaults(this.deps.store.session(w.path)).skills;
+      const hasOld = replace !== undefined && prev.includes(replace);
+      const hasNew = prev.includes(name);
+      if (hasOld) {
+        this.deps.store.setSession(w.path, {
+          defaultSkills: [...prev.filter((n) => n !== replace), ...(hasNew ? [] : [name])],
+        });
+        changed = true;
+      } else if (mode === "add" && !hasNew) {
+        this.deps.store.setSession(w.path, { defaultSkills: [...prev, name] });
+        changed = true;
+      }
+    }
+    if (changed) this.pushDesktop({ type: "workspace", state: this.workspaceState() });
   }
 
   /**
@@ -918,8 +963,42 @@ export class IpcHub {
   }
 
   skillsList(): InvokeResult<"skills:list"> {
+    this.syncSkillBindings();
     const ws = this.deps.store.currentWorkspace?.path ?? null;
     return this.deps.skills.list(ws);
+  }
+
+  /** 存量 / 聊天里命令行装的技能（不走 IPC）没进过任何空间的清单时，补齐到所有 Agent
+   *  空间的 defaultSkills。名字见过一次就不再自动补：用户把某技能从所有空间取消后，
+   *  不能被自动勾回去（取消是唯一关闭方式）。 */
+  private syncSkillBindings(): void {
+    try {
+      const installed = this.deps.skills
+        .list(null)
+        .skills.filter((s) => s.scope === "global")
+        .map((s) => s.name);
+      if (installed.length === 0) return;
+      const spaces = this.skillBindableSpaces();
+      const bound = new Set<string>();
+      for (const w of spaces) {
+        for (const n of workspaceToolDefaults(this.deps.store.session(w.path)).skills) bound.add(n);
+      }
+      const seen = new Set(this.deps.store.skillBindingsSeen);
+      const fresh = installed.filter((n) => !bound.has(n) && !seen.has(n));
+      if (fresh.length === 0) return;
+      for (const w of spaces) {
+        const prev = workspaceToolDefaults(this.deps.store.session(w.path)).skills;
+        this.deps.store.setSession(w.path, {
+          defaultSkills: [...prev, ...fresh.filter((n) => !prev.includes(n))],
+        });
+      }
+      for (const n of fresh) seen.add(n);
+      this.deps.store.setSkillBindingsSeen([...seen]);
+      this.deps.log.info(`skills: backfilled ${fresh.length} unbound skill(s) into all agent spaces`);
+      this.pushDesktop({ type: "workspace", state: this.workspaceState() });
+    } catch (e) {
+      this.deps.log.warn(`skills: binding backfill failed: ${describeError(e)}`);
+    }
   }
 
   mcpList(): Promise<McpListView> {
@@ -2310,15 +2389,15 @@ export class IpcHub {
         await applyDaemonConfigReloadSafe(d.daemon, d.log, `mcp tools ${name}`);
         return res;
       },
-      "skills:list": () => {
-        const ws = d.store.currentWorkspace?.path ?? null;
-        return d.skills.list(ws);
-      },
+      "skills:list": () => this.skillsList(),
       "skills:market": ({ refresh }) => d.skills.market(Boolean(refresh)),
-      "skills:install": async ({ id, scope }) => {
+      "skills:install": async ({ id, scope, workspaces }) => {
         const ws = d.store.currentWorkspace?.path ?? null;
         const res = await d.skills.installFromMarket(id, scope, ws);
         d.log.info(`skill ${res.name} installed from market (${scope}) → ${res.path}`);
+        if (Array.isArray(workspaces) && workspaces.length > 0) {
+          this.bindSkillToWorkspaces(res.name, "add", undefined, workspaces);
+        } else if (res.isNew) this.bindSkillToWorkspaces(res.name, "add");
         return res;
       },
       "skills:uninstall": ({ name }) => {
@@ -2336,6 +2415,8 @@ export class IpcHub {
         const ws = d.store.currentWorkspace?.path ?? null;
         const res = d.skills.save(text, scope, ws, previousName);
         d.log.info(`skill ${res.name} saved (${scope}) → ${res.path}`);
+        if (previousName) this.bindSkillToWorkspaces(res.name, "migrate", previousName);
+        else if (res.isNew) this.bindSkillToWorkspaces(res.name, "add");
         return res;
       },
       "skills:read": ({ name, scope }) => {
@@ -2385,6 +2466,7 @@ export class IpcHub {
         const ws = d.store.currentWorkspace?.path ?? null;
         const res = d.skills.upload(sourcePath, scope, ws);
         d.log.info(`skill uploaded ${res.name} (${scope}) from ${sourcePath}`);
+        if (res.isNew) this.bindSkillToWorkspaces(res.name, "add");
         return res;
       },
       "skills:downloadTemplate": async () => {
@@ -2737,6 +2819,8 @@ export class IpcHub {
             confidence: Number(e.confidence ?? 0) || 0,
             createdAtMs: Number(e.created_at_ms ?? 0) || 0,
             supersedes: e.supersedes ?? "",
+            toolName: e.tool_name,
+            toolCallId: e.tool_call_id,
           })),
         };
       },
