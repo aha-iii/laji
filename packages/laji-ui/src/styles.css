@@ -10035,7 +10035,9 @@ html[data-laji-host="vscode"] .workspace-symmetric .chat-rail-wrap > .conversati
    （原型 docs/prototypes/composer-toolbar-ghost.html） */
 .picker-trigger {
   display: inline-flex;
-  align-items: center;
+  /* 文本件按基线对齐：label（11px 拉丁字形）与 level（10px CJK）字体度量不同，
+     垂直居中会让小字相对模型名浮起；基线对齐在任何字体栈下都稳。 */
+  align-items: baseline;
   gap: 4px;
   width: 100%;
   min-width: 0;
@@ -10079,6 +10081,14 @@ html[data-laji-host="vscode"] .workspace-symmetric .chat-rail-wrap > .conversati
   border-radius: 50%;
   flex: none;
   background: var(--nv-hunk-fg);
+}
+
+/* 图形件无文本基线，基线对齐下保持垂直居中。 */
+.picker-mode-dot,
+.picker-lead-icon,
+.picker-vendor-logo,
+.picker-chev {
+  align-self: center;
 }
 
 .picker-mode-dot.standard {
