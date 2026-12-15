@@ -154,7 +154,7 @@ Laji 底层针对 **大型仓库重构、多文件联调、几十轮长程研发
 
 ### 6. 沙箱隔离与安全治理中心（Security & Sandbox）
 
-提供 **6 大可视化安全面板**（权限与放行、文件与系统保护、脚本与自启、系统操作、网络与外部资源、数据与隐私），内置 **16 条系统目录 + 31 条凭据密钥 + 18 条自启钩子** 保护清单，结合 macOS Seatbelt（`sandbox-exec`）/ Linux `bwrap`（`--die-with-parent` / `--unshare-pid` / `--unshare-ipc` / 条件 `--unshare-net`）/ Docker 沙箱、零依赖 **DLP 秘钥脱敏**、`<untrusted_external_content>` **Prompt Injection 边界防护** 与 **SSRF 防护**，并支持对话内随时热切换沙箱档位。
+提供 **6 大可视化安全面板**（权限与放行、文件与系统保护、脚本与自启、系统操作、网络与外部资源、数据与隐私），内置 **16 条系统目录 + 31 条凭据密钥 + 18 条自启钩子** 保护清单，结合 macOS Seatbelt（`sandbox-exec`）/ Linux `bwrap`（`--die-with-parent` / `--unshare-pid` / `--unshare-ipc` / 条件 `--unshare-net`）/ Docker 沙箱、零依赖 **DLP 密钥脱敏**、`<untrusted_external_content>` **Prompt Injection 边界防护** 与 **SSRF 防护**，并支持对话内随时热切换沙箱档位。
 
 | 安全中心（权限策略 · 隔离方式 · 放行规则） | 受保护路径清单（系统目录 / 凭据密钥 / 自启钩子） |
 |---|---|
