@@ -85,6 +85,8 @@ win:
   extraResources:
     # 托盘 / 窗口图标。必须是 resources/ 下的真实文件：nativeImage 的文件加载器不认
     # asar 内部路径，读到空图时 Windows 只画一个空白托盘槽（index.ts 的 iconPath）。
+    - from: build/icon.ico
+      to: icon.ico
     - from: build/icon.png
       to: icon.png
     - from: ${env.NERVE_WIN_BIN_DIR}/laji.exe

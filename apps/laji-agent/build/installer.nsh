@@ -18,6 +18,16 @@
 
 !macro customInstall
   !insertmacro _LajiPathHelper "add"
+  ; The shell keeps separate taskbar links across upgrades. Repair existing
+  ; links before electron-builder starts the app through the Start menu.
+  File /oname=$PLUGINSDIR\repair-laji-links.ps1 "${BUILD_RESOURCES_DIR}\repair-laji-links.ps1"
+  nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\repair-laji-links.ps1" -Target "$appExe" -PreviousDirectory "$perUserInstallationFolder\."'
+  Pop $0
+  ${If} $0 == 10
+    System::Call 'Shell32::SHChangeNotify(i 0x8000000, i 0, i 0, i 0)'
+  ${ElseIf} $0 != 0
+    DetailPrint "Laji shortcut repair failed ($0)"
+  ${EndIf}
 !macroend
 
 !macro customUnInstall

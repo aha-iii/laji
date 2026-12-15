@@ -6,7 +6,7 @@
 import { Menu, Tray, app, nativeImage } from "electron";
 import type { BrowserWindow } from "electron";
 
-/** Tray icons are rendered at 16 px logical on every desktop; the source PNG is 512 px. */
+/** Logical size for PNG fallback. Keep all Windows ICO sizes intact. */
 const TRAY_ICON_PX = 16;
 
 export interface TrayLabels {
@@ -15,7 +15,7 @@ export interface TrayLabels {
 }
 
 export interface TrayOptions {
-  iconPath: string;
+  iconPath: string | null;
   window: () => BrowserWindow | null;
   /** Real quit (bypasses the hide-on-close interception). */
   quit: () => void;
@@ -73,10 +73,23 @@ export class TrayController {
   }
 
   private create(): void {
-    const image = nativeImage.createFromPath(this.opts.iconPath);
-    if (image.isEmpty()) this.opts.warn?.(`tray icon not loaded: ${this.opts.iconPath}`);
-    const icon = image.isEmpty() ? image : image.resize({ width: TRAY_ICON_PX, height: TRAY_ICON_PX });
-    this.tray = new Tray(icon);
+    const { iconPath } = this.opts;
+    if (!iconPath) return;
+    try {
+      if (process.platform === "win32" && iconPath.endsWith(".ico")) {
+        this.tray = new Tray(iconPath);
+      } else {
+        const image = nativeImage.createFromPath(iconPath);
+        if (image.isEmpty()) {
+          this.opts.warn?.(`tray icon not loaded: ${iconPath}`);
+          return;
+        }
+        this.tray = new Tray(image.resize({ width: TRAY_ICON_PX, height: TRAY_ICON_PX }));
+      }
+    } catch (error) {
+      this.opts.warn?.(`cannot create tray: ${error}`);
+      return;
+    }
     this.tray.setToolTip(`Laji ${app.getVersion()}`);
     this.tray.setContextMenu(this.buildMenu());
     // Left click toggles the window on Windows / Linux; macOS opens the menu on any click,
