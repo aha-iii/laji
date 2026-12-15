@@ -905,7 +905,7 @@ export const en: Record<MessageKey, string> = {
   "settings.general.autoStart": "Start engine automatically",
   "settings.general.autoStart.hint": "The desktop launches the engine when it is not reachable.",
   "settings.general.tray": "Close to tray",
-  "settings.general.tray.hint": "Minimise or close leaves the app in the tray.",
+  "settings.general.tray.hint": "Closing the window leaves the app in the tray (minimise still goes to the taskbar / Dock).",
   "settings.general.sessionNav": "Session list",
   "settings.general.sessionNav.hint": "The session rail on the left.",
   "settings.general.floatTools": "Floating tools",

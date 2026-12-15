@@ -50,8 +50,8 @@ export class TrayController {
   }
 
   /**
-   * Window `close` / `minimize` hook. Returns true when the event was consumed
-   * (window hidden) so the caller `preventDefault()`s it.
+   * Window `close` hook. Returns true when the event was consumed (window hidden)
+   * so the caller `preventDefault()`s it.
    */
   interceptHide(win: BrowserWindow): boolean {
     if (!this.hideOnClose || !this.tray) return false;
@@ -79,12 +79,16 @@ export class TrayController {
     this.tray = new Tray(icon);
     this.tray.setToolTip(`Laji ${app.getVersion()}`);
     this.tray.setContextMenu(this.buildMenu());
-    // Left click toggles the window on Windows / Linux; macOS opens the menu on any click.
-    this.tray.on("click", () => {
-      const win = this.opts.window();
-      if (win && win.isVisible() && !win.isMinimized() && win.isFocused()) win.hide();
-      else this.showWindow();
-    });
+    // Left click toggles the window on Windows / Linux; macOS opens the menu on any click,
+    // so the toggle must not be registered there — it would hide the focused window on the
+    // menu click, and every later click only reopens the menu (window never comes back).
+    if (process.platform !== "darwin") {
+      this.tray.on("click", () => {
+        const win = this.opts.window();
+        if (win && win.isVisible() && !win.isMinimized() && win.isFocused()) win.hide();
+        else this.showWindow();
+      });
+    }
   }
 
   private buildMenu(): Menu {

@@ -1460,6 +1460,20 @@ async function main(): Promise<void> {
   win.on("closed", () => {
     win = null;
   });
+  // 主窗口真正露过面之后才允许 `activate` 把它叫回来：macOS 启动时也会发一次 `activate`，
+  // 那时窗口还在启动闸门/开场动画后面，不能被抢先 show 出来。
+  let windowRevealedOnce = false;
+  // 主窗口当前是否在前台：Dock 图标点击要先分清「应用已在最前」和「从后台切回来」。
+  let mainWindowFocused = false;
+  win.on("show", () => {
+    windowRevealedOnce = true;
+  });
+  win.on("focus", () => {
+    mainWindowFocused = true;
+  });
+  win.on("blur", () => {
+    mainWindowFocused = false;
+  });
 
   const revealMainWindow = (): void => {
     const w = window();
@@ -1554,13 +1568,11 @@ async function main(): Promise<void> {
   } else {
     void bootEngine();
   }
-  // Minimise-to-tray: hide instead of closing / minimising while the setting is on and the app is not quitting.
+  // Close-to-tray: hide instead of closing while the setting is on and the app is not quitting.
+  // Minimise is deliberately NOT intercepted on any platform: 最小化必须走系统原生行为，
+  // 任务栏 / Dock 按钮和缩略图才在，再点一下就还原（win.hide() 会把它们一并弄没）。
   win.on("close", (event) => {
     if (quitting) return;
-    if (win && tray.interceptHide(win)) event.preventDefault();
-  });
-  // `minimize` is not in Electron's typed event map; the untyped listener form is used on purpose.
-  (win as unknown as { on(event: "minimize", listener: (event: Electron.Event) => void): void }).on("minimize", (event) => {
     if (win && tray.interceptHide(win)) event.preventDefault();
   });
   win.webContents.on("did-finish-load", () => {
@@ -1673,6 +1685,20 @@ async function main(): Promise<void> {
     log.info(`deep link opened workspace ${link.workspace}`);
     tray.showWindow();
   };
+
+  // macOS 点 Dock 图标发的是 `activate`：窗口已在前台就收进 Dock（走系统 miniaturize，见上面
+  // 的 minimize 监听），否则把窗口叫回来（最小化到 Dock、关闭到托盘藏起来的都走这里）。
+  // 首启那一次由 windowRevealedOnce 挡掉。
+  app.on("activate", () => {
+    if (!windowRevealedOnce) return;
+    const w = window();
+    if (!w) return;
+    if (mainWindowFocused && w.isVisible() && !w.isMinimized()) {
+      w.minimize();
+      return;
+    }
+    tray.showWindow();
+  });
 
   app.on("second-instance", (_event, argv) => {
     // 再点图标（新进程拿不到单实例锁就会落到这里）先上动画，再露主窗口。

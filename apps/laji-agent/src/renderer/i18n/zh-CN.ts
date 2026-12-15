@@ -914,7 +914,7 @@ export const zhCN = {
   "settings.general.autoStart": "自动启动引擎",
   "settings.general.autoStart.hint": "打不开引擎时由桌面拉起。",
   "settings.general.tray": "关闭时收到托盘",
-  "settings.general.tray.hint": "最小化或关闭窗口时留在托盘，不退出。",
+  "settings.general.tray.hint": "关闭窗口时留在托盘，不退出（最小化仍留在任务栏 / Dock）。",
   "settings.general.sessionNav": "会话列表",
   "settings.general.sessionNav.hint": "左侧会话栏。",
   "settings.general.floatTools": "浮动工具",
