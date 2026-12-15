@@ -12061,6 +12061,35 @@ body.vscode-dark .nd-doc-tab-plan.active {
 }
 
 
+.nd-skill-install-seg {
+  display: flex;
+  margin: 16px 20px 0;
+  border: 1px solid var(--nd-border);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.nd-skill-install-seg button {
+  flex: 1;
+  padding: 10px 4px;
+  font-size: 13px;
+  background: transparent;
+  color: var(--laji-descriptionForeground);
+  border: none;
+  border-right: 1px solid var(--nd-border);
+  cursor: pointer;
+}
+
+.nd-skill-install-seg button:last-child {
+  border-right: none;
+}
+
+.nd-skill-install-seg button.on {
+  background: color-mix(in srgb, var(--laji-textLink-foreground, #1677ff) 10%, var(--nd-surface-2));
+  color: var(--laji-textLink-foreground, #1677ff);
+  font-weight: 600;
+}
+
 .nd-skill-install-options {
   display: flex;
   flex-direction: column;
@@ -12096,6 +12125,13 @@ body.vscode-dark .nd-doc-tab-plan.active {
 }
 
 .nd-skill-install-option input {
+  /* 豁免 .nd-dialog input 的 palette 规则：width:100% + 12px padding 会把勾选框拉成
+     整行宽、把旁边的名字 span 挤到 0 宽（同 .nd-git-drop-dontask input 的修法）。 */
+  width: auto;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
   flex-shrink: 0;
   accent-color: var(--laji-textLink-foreground, #1677ff);
 }
@@ -13865,6 +13901,412 @@ body.vscode-dark .nd-doc-tab-plan.active {
   background: color-mix(in srgb, #e5484d 16%, var(--nd-surface));
   color: #e5484d;
   cursor: help;
+}
+
+/* ── 已安装页：顶部生效空间筛选 ───────────────────────────── */
+
+.nd-skill-space-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 0 12px;
+  border-bottom: 1px solid color-mix(in srgb, var(--laji-foreground) 7%, transparent);
+  margin-bottom: 14px;
+  min-width: 0;
+}
+
+.nd-skill-space-bar-cap {
+  flex: none;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--laji-descriptionForeground);
+}
+
+.nd-skill-space-filters {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.nd-skill-space-filters::-webkit-scrollbar {
+  display: none;
+}
+
+.nd-skill-space-fchip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  height: 24px;
+  padding: 0 9px;
+  border: 1px solid color-mix(in srgb, var(--laji-foreground) 9%, transparent);
+  border-radius: 999px;
+  background: transparent;
+  font-family: inherit;
+  font-size: 11.5px;
+  color: var(--laji-descriptionForeground);
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+.nd-skill-space-fchip:hover {
+  background: color-mix(in srgb, var(--laji-foreground) 5%, transparent);
+  color: var(--laji-foreground);
+}
+
+.nd-skill-space-fchip.on {
+  border-color: color-mix(in srgb, var(--laji-focusBorder) 55%, transparent);
+  background: color-mix(in srgb, var(--laji-focusBorder) 12%, transparent);
+  color: var(--laji-foreground);
+}
+
+.nd-skill-space-dot {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 999px;
+  background: hsl(var(--space-h, 220) 62% 56%);
+}
+
+.nd-skill-space-fcount {
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  color: var(--laji-descriptionForeground);
+  opacity: 0.8;
+}
+
+.nd-skill-space-count {
+  flex: none;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--laji-descriptionForeground);
+}
+
+/* ── 卡片里的「生效空间」行 ──────────────────────────────── */
+
+.nd-skill-scope {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  /* 卡片同排等高拉伸，行统一贴底，避免描述行数不同导致两列的「生效空间」高低不齐。 */
+  margin-top: auto;
+  padding-top: 8px;
+  min-width: 0;
+  font-size: 11px;
+}
+
+.nd-skill-scope-cap {
+  flex: none;
+  color: var(--laji-descriptionForeground);
+  font-size: 10.5px;
+}
+
+.nd-skill-scope-chips {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+  min-width: 0;
+  margin-right: auto;
+}
+
+.nd-skill-scope-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 96px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--laji-foreground) 4%, var(--nd-surface));
+  font-size: 10.5px;
+  color: var(--laji-descriptionForeground);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.nd-skill-scope-more {
+  flex: none;
+  height: 17px;
+  padding: 0 5px;
+  border: none;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--laji-foreground) 7%, transparent);
+  font-family: inherit;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  color: var(--laji-descriptionForeground);
+  cursor: pointer;
+}
+
+.nd-skill-scope-more:hover {
+  color: var(--laji-foreground);
+}
+
+.nd-skill-scope-manage {
+  flex: none;
+  height: 19px;
+  padding: 0 8px;
+  border: 1px solid color-mix(in srgb, var(--laji-foreground) 14%, transparent);
+  border-radius: 999px;
+  background: transparent;
+  font-family: inherit;
+  font-size: 10.5px;
+  line-height: 17px;
+  color: var(--laji-descriptionForeground);
+  cursor: pointer;
+  transition: background-color 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+}
+
+.nd-skill-scope-manage:hover {
+  border-color: color-mix(in srgb, var(--laji-foreground) 26%, transparent);
+  background: color-mix(in srgb, var(--laji-foreground) 6%, transparent);
+  color: var(--laji-foreground);
+}
+
+/* ── 「选择生效空间」弹层 ───────────────────────────────── */
+
+.nd-skill-space-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 320;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: color-mix(in srgb, #000 32%, transparent);
+  backdrop-filter: blur(2px);
+}
+
+.nd-skill-space-dialog {
+  display: flex;
+  flex-direction: column;
+  width: 384px;
+  max-width: 100%;
+  max-height: 72vh;
+  overflow: hidden;
+  border: 1px solid var(--nd-border);
+  border-radius: 14px;
+  background: var(--nd-surface);
+  box-shadow: 0 24px 64px color-mix(in srgb, #000 30%, transparent);
+}
+
+.nd-skill-space-dialog-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 12px 10px 16px;
+}
+
+.nd-skill-space-dialog-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--laji-foreground);
+}
+
+.nd-skill-space-dialog-count {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 9px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--laji-foreground) 7%, transparent);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--laji-descriptionForeground);
+}
+
+.nd-skill-space-dialog-close {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  margin-left: auto;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  font-family: inherit;
+  font-size: 16px;
+  line-height: 1;
+  color: var(--laji-descriptionForeground);
+  cursor: pointer;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.nd-skill-space-dialog-close:hover {
+  background: color-mix(in srgb, var(--laji-foreground) 8%, transparent);
+  color: var(--laji-foreground);
+}
+
+.nd-skill-space-dialog-empty {
+  padding: 22px 10px 16px;
+  text-align: center;
+  font-size: 11.5px;
+  color: var(--laji-descriptionForeground);
+}
+
+.nd-skill-space-dialog-search {
+  margin: 0 16px 10px;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--nd-border);
+  border-radius: 9px;
+  background: var(--nd-surface-2, var(--nd-surface));
+  font-family: inherit;
+  font-size: 12px;
+  color: var(--laji-foreground);
+  outline: none;
+}
+
+.nd-skill-space-dialog-search:focus {
+  border-color: var(--laji-focusBorder);
+}
+
+.nd-skill-space-dialog-list {
+  padding: 0 8px 8px;
+  overflow-y: auto;
+  min-height: 0;
+}
+
+.nd-skill-space-dialog-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  cursor: pointer;
+}
+
+.nd-skill-space-dialog-row:hover {
+  background: color-mix(in srgb, var(--laji-foreground) 5%, transparent);
+}
+
+.nd-skill-space-dialog-row:has(input:checked) {
+  background: color-mix(in srgb, var(--laji-focusBorder) 8%, transparent);
+}
+
+.nd-skill-space-dialog-row input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* 自绘勾选框：原生 checkbox 太琐碎，方块 + 打勾，选中随 accent 色。 */
+.nd-skill-space-dialog-check {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border: 1.5px solid color-mix(in srgb, var(--laji-foreground) 28%, transparent);
+  border-radius: 5px;
+  transition: border-color 0.12s ease, background-color 0.12s ease;
+}
+
+.nd-skill-space-dialog-check::after {
+  content: "";
+  width: 8px;
+  height: 4.5px;
+  border-left: 1.8px solid #fff;
+  border-bottom: 1.8px solid #fff;
+  transform: rotate(-45deg) translateY(-1px);
+  opacity: 0;
+  transition: opacity 0.1s ease;
+}
+
+.nd-skill-space-dialog-row input:checked ~ .nd-skill-space-dialog-check {
+  border-color: transparent;
+  background: var(--laji-focusBorder);
+}
+
+.nd-skill-space-dialog-row input:checked ~ .nd-skill-space-dialog-check::after {
+  opacity: 1;
+}
+
+.nd-skill-space-dialog-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.nd-skill-space-dialog-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--laji-foreground);
+}
+
+.nd-skill-space-dialog-cur {
+  padding: 0 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--laji-focusBorder) 16%, transparent);
+  font-size: 9.5px;
+  font-weight: 400;
+  color: var(--laji-focusBorder);
+}
+
+.nd-skill-space-dialog-path {
+  font-size: 10.5px;
+  color: var(--laji-descriptionForeground);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.nd-skill-space-dialog-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px 14px;
+  border-top: 1px solid var(--nd-border);
+}
+
+.nd-skill-space-dialog-act {
+  flex: none;
+  height: 27px;
+  padding: 0 13px;
+  border: 1px solid color-mix(in srgb, var(--laji-foreground) 14%, transparent);
+  border-radius: 999px;
+  background: transparent;
+  font-family: inherit;
+  font-size: 12px;
+  color: var(--laji-descriptionForeground);
+  cursor: pointer;
+  transition: background-color 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+}
+
+.nd-skill-space-dialog-act:hover {
+  border-color: color-mix(in srgb, var(--laji-foreground) 26%, transparent);
+  background: color-mix(in srgb, var(--laji-foreground) 6%, transparent);
+  color: var(--laji-foreground);
+}
+
+.nd-skill-space-dialog-act.is-primary {
+  border-color: transparent;
+  background: var(--laji-focusBorder);
+  color: var(--laji-titlebar-active-fg, #fff);
+}
+
+.nd-skill-space-dialog-act.is-primary:hover {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--laji-focusBorder) 86%, #000);
+  color: var(--laji-titlebar-active-fg, #fff);
+}
+
+.nd-skill-space-dialog-spacer {
+  flex: 1 1 auto;
 }
 
 /* 「注入界面」授权开关：跟标签同一个视觉重量，可点。 */
@@ -24421,6 +24863,12 @@ mark.nd-artifact-hl.is-focused {
 
 .composer-comments-mode:disabled {
   cursor: default;
+}
+
+/* 气泡弹层里的目录模式：发送时已写进 prompt，历史只读，所以是静态文字而非切换按钮。 */
+.composer-comments-dir-mode {
+  flex: none;
+  white-space: nowrap;
 }
 
 .composer-comments-text {

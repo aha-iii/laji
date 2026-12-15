@@ -1029,6 +1029,51 @@ kbd {
   -webkit-app-region: no-drag;
 }
 
+/* 气泡正文走 markdown 渲染时（粘进来的 md 保留格式）：段落结构由 md 自带，
+   pre-wrap 会把源换行叠成双倍空行，关掉。 */
+.user-msg-body.user-msg-body-md {
+  white-space: normal;
+}
+
+/* 借用答案排版宿主：去掉答案区自带的上下留白，字号压回气泡正文的 13.5px。 */
+.user-msg-body-md .assistant-answer {
+  padding: 0;
+  font-size: 13.5px;
+  letter-spacing: 0.01em;
+}
+
+/* 过长正文折叠：收起时限高裁切，底部「显示更多」展开（ChatGPT 同款交互）。 */
+.user-msg-body.is-folded {
+  max-height: 320px;
+  overflow: hidden;
+}
+
+.user-msg-body-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin: 2px 0 0 -4px;
+  padding: 2px 4px;
+  border: none;
+  background: none;
+  color: var(--nv-link);
+  font-size: 12.5px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.user-msg-body-toggle:hover {
+  color: color-mix(in srgb, var(--nv-link) 78%, var(--nv-fg));
+}
+
+.user-msg-body-toggle svg {
+  transition: transform 0.15s ease;
+}
+
+.user-msg-body-toggle.is-open svg {
+  transform: rotate(180deg);
+}
+
 .user-msg-head {
   /* Block, not flex. Flex items are atomic selection units: dragging
      from the end of the text upward flashes and never extends. */
@@ -8796,6 +8841,15 @@ html[data-laji-host="vscode"] .workspace-symmetric .chat-rail-wrap > .conversati
   font-weight: 700;
 }
 
+/* 同 ComposerSkillsFlyout 的彩色首字母块；22px 版适配菜单行高。 */
+.composer-tool-menu-mark.is-skill {
+  color: hsl(var(--skill-h, 220) 55% 32%);
+  background: color-mix(in srgb, hsl(var(--skill-h, 220) 70% 45%) 16%, var(--nv-input));
+  border: 1px solid color-mix(in srgb, hsl(var(--skill-h, 220) 50% 50%) 22%, var(--nv-border));
+  font-size: 10px;
+  font-weight: 700;
+}
+
 .composer-tool-menu-text {
   flex: 1;
   min-width: 0;
@@ -8814,6 +8868,16 @@ html[data-laji-host="vscode"] .workspace-symmetric .chat-rail-wrap > .conversati
 .composer-tool-menu-row.is-on .composer-tool-menu-label {
   color: var(--nv-focus);
   font-weight: 600;
+}
+
+/* 技能行对齐 ComposerSkillsFlyout：选中名不变蓝、底色同 6% 蓝，右侧是常驻开关。 */
+.composer-tool-menu-row.is-skill-row.is-on {
+  background: color-mix(in srgb, #1677ff 6%, transparent);
+}
+
+.composer-tool-menu-row.is-skill-row.is-on .composer-tool-menu-label {
+  color: var(--nv-fg);
+  font-weight: 500;
 }
 
 .composer-tool-menu-hint {
@@ -9769,11 +9833,6 @@ html[data-laji-host="vscode"] .workspace-symmetric .chat-rail-wrap > .conversati
   min-width: 0;
 }
 
-.queue-text-muted {
-  color: var(--nv-muted);
-  font-style: italic;
-}
-
 .queue-main {
   display: flex;
   flex-direction: column;
@@ -9786,6 +9845,15 @@ html[data-laji-host="vscode"] .workspace-symmetric .chat-rail-wrap > .conversati
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
+  min-width: 0;
+}
+
+/* 排队行的引用目录 / 批注 / 引用 chip：非编辑态只读（点击弹层），编辑态带 × 整组移除。 */
+.queue-context-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
   min-width: 0;
 }
 
@@ -9829,6 +9897,39 @@ html[data-laji-host="vscode"] .workspace-symmetric .chat-rail-wrap > .conversati
   text-overflow: ellipsis;
   white-space: nowrap;
   min-width: 0;
+}
+
+.queue-attach-thumb-wrap {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+.queue-attach-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  padding: 0;
+  border: 1px solid var(--nv-border);
+  border-radius: 50%;
+  background: var(--nv-card, var(--nv-surface));
+  color: var(--nv-muted);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.queue-attach-remove:hover {
+  color: var(--nv-fg);
+  border-color: var(--nv-focus);
+}
+
+.queue-attach-thumb-wrap .queue-attach-remove {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  z-index: 1;
 }
 
 .queue-edit {
@@ -10228,6 +10329,20 @@ html[data-laji-host="vscode"] .workspace-symmetric .chat-rail-wrap > .conversati
   display: none;
 }
 
+/* Live effort level, so the trigger carries both model and intensity. */
+.picker-trigger-level {
+  flex: none;
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  color: color-mix(in srgb, var(--nv-fg) 58%, transparent);
+  white-space: nowrap;
+}
+
+.picker-label.is-collapsed + .picker-trigger-level {
+  display: none;
+}
+
 /* 图标本体是右向 chevron：默认转正朝下（“往下展开”），展开后转朝上。 */
 .picker-chev {
   flex: none;
@@ -10287,6 +10402,12 @@ html[data-laji-host="vscode"] .workspace-symmetric .chat-rail-wrap > .conversati
   bottom: auto;
   max-height: min(420px, 55vh);
   overscroll-behavior: contain;
+}
+
+/* The compact card keeps one width, so the boost pill appearing on the last stop cannot resize the popover
+   and drag its fixed-position left edge around while the handle is dragged. */
+.picker-menu.picker-menu-fixed:has(.picker-compact) {
+  width: min(272px, calc(100vw - 24px));
 }
 
 .picker-item {
@@ -10726,6 +10847,317 @@ html[data-laji-host="vscode"] .workspace-symmetric .chat-rail-wrap > .conversati
   margin-left: auto;
   font-size: 11.5px;
   color: var(--nv-muted);
+}
+
+/* ---- 模型菜单紧凑态：当前模型 + 思考强度滑杆（列表按需展开） ---- */
+.picker-compact {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 12px 12px;
+  list-style: none;
+}
+
+.picker-compact-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--nv-fg);
+}
+
+.picker-compact-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 600;
+  letter-spacing: -0.006em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.picker-compact-level {
+  flex: none;
+  padding: 1.5px 8px;
+  border: 1px solid color-mix(in srgb, var(--level-to, var(--nv-fg)) 34%, transparent);
+  border-radius: 999px;
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--level-from, var(--nv-fg)) 18%, transparent),
+    color-mix(in srgb, var(--level-to, var(--nv-fg)) 26%, transparent)
+  );
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  color: color-mix(in srgb, var(--level-to, var(--nv-fg)) 55%, var(--nv-fg));
+  transition: color 0.2s ease, background 0.2s ease, border-color 0.2s ease;
+}
+
+.picker-compact-main {
+  display: inline-flex;
+  flex: 1;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  padding: 4px 6px 4px 4px;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  font: inherit;
+  color: var(--nv-fg);
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.16s ease;
+}
+
+.picker-compact-main:hover {
+  background: color-mix(in srgb, var(--nv-fg) 8%, transparent);
+}
+
+.picker-compact-main:focus-visible {
+  outline: 1px solid color-mix(in srgb, var(--nv-fg) 30%, transparent);
+  outline-offset: -1px;
+}
+
+.picker-boost-fire {
+  font-size: 10.5px;
+  line-height: 1;
+  transition: filter 0.2s ease, opacity 0.2s ease;
+}
+
+.picker-compact-chev {
+  flex: none;
+  opacity: 0.55;
+  transition: transform 0.18s ease, opacity 0.18s ease;
+}
+
+.picker-compact-main:hover .picker-compact-chev {
+  opacity: 0.9;
+}
+
+.picker-boost:not([data-stage="2"]) .picker-boost-fire {
+  filter: grayscale(1);
+  opacity: 0.6;
+}
+
+.picker-compact-chev.is-open {
+  transform: rotate(90deg);
+}
+
+/* Slider: five snap stops, fill carries a single soft sweep plus drifting light points. */
+.picker-slider {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.picker-slider-track {
+  position: relative;
+  height: 22px;
+  margin-top: 10px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--nv-fg) 9%, transparent);
+  isolation: isolate;
+}
+
+.picker-slider-fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  overflow: hidden;
+  border-radius: 999px;
+  transition: width 0.3s cubic-bezier(0.34, 1.3, 0.5, 1), background 0.3s ease, box-shadow 0.3s ease;
+}
+
+.picker-slider-fill::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, transparent 26%, rgba(255, 255, 255, 0.26) 50%, transparent 74%);
+  animation: picker-slider-sweep var(--sweep-dur, 3.8s) ease-in-out infinite;
+}
+
+@keyframes picker-slider-sweep {
+  0% {
+    transform: translateX(-120%);
+  }
+  62%,
+  100% {
+    transform: translateX(120%);
+  }
+}
+
+.picker-slider-pt {
+  position: absolute;
+  left: -6%;
+  border-radius: 50%;
+  background: #fff;
+  opacity: 0;
+  box-shadow: 0 0 6px 2px rgba(255, 255, 255, 0.4);
+  animation: picker-slider-drift var(--pt-dur, 3s) linear infinite;
+}
+
+@keyframes picker-slider-drift {
+  0% {
+    left: -6%;
+    opacity: 0;
+    transform: translateY(0);
+  }
+  14% {
+    opacity: 0.85;
+  }
+  50% {
+    transform: translateY(-2px);
+  }
+  84% {
+    opacity: 0.4;
+  }
+  100% {
+    left: 105%;
+    opacity: 0;
+    transform: translateY(1px);
+  }
+}
+
+.picker-slider-knob {
+  position: absolute;
+  top: 50%;
+  width: 16px;
+  height: 16px;
+  margin: -8px 0 0 -8px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+  pointer-events: none;
+  transition: left 0.3s cubic-bezier(0.34, 1.3, 0.5, 1);
+}
+
+/* The track itself is the control: a transparent native range covers it, so the knob can be
+   dragged, tapped or nudged with the arrow keys, always snapping to one of the five stops. */
+.picker-slider-range {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  appearance: none;
+  background: transparent;
+  opacity: 0;
+  cursor: grab;
+}
+
+.picker-slider-range:active {
+  cursor: grabbing;
+}
+
+.picker-slider-range::-webkit-slider-thumb {
+  appearance: none;
+  width: 26px;
+  height: 26px;
+}
+
+.picker-slider.is-dragging .picker-slider-fill,
+.picker-slider.is-dragging .picker-slider-knob {
+  transition: none;
+}
+
+.picker-slider:has(.picker-slider-range:focus-visible) .picker-slider-track {
+  outline: 2px solid var(--nv-focusBorder, var(--laji-focusBorder, #4f6ef2));
+  outline-offset: 2px;
+}
+
+.picker-boost {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  margin-left: auto;
+  height: 22px;
+  padding: 0 3px;
+  font: inherit;
+  color: color-mix(in srgb, var(--nv-fg) 72%, transparent);
+  cursor: pointer;
+  transition: color 0.2s ease, transform 0.12s ease;
+}
+
+.picker-boost:hover:not(:disabled) {
+  color: var(--nv-fg);
+}
+
+.picker-boost:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+/* Top stop: violet glow and faster particles, deliberately no embers. */
+.picker-slider.is-top .picker-slider-fill {
+  box-shadow: 0 0 14px rgba(168, 85, 247, 0.3);
+}
+
+/* Ignition on top of the top stop: red fill, hot particles and rising embers. */
+.picker-slider.is-burning .picker-slider-fill {
+  box-shadow: 0 0 18px rgba(239, 68, 68, 0.5);
+}
+
+.picker-slider.is-burning .picker-slider-pt {
+  box-shadow: 0 0 8px 3px rgba(255, 214, 170, 0.8);
+}
+
+.picker-slider-embers {
+  position: absolute;
+  top: -10px;
+  right: 0;
+  left: 0;
+  height: 10px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.25s ease;
+}
+
+.picker-slider.is-burning .picker-slider-embers {
+  opacity: 0.9;
+}
+
+.picker-slider-ember {
+  position: absolute;
+  bottom: 0;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fef3c7 0%, #ef4444 55%, rgba(239, 68, 68, 0) 82%);
+  animation: picker-slider-rise 1.4s ease-out infinite;
+}
+
+@keyframes picker-slider-rise {
+  0% {
+    opacity: 0;
+    transform: translateY(4px) scale(0.4);
+  }
+  24% {
+    opacity: 0.95;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-11px) scale(1.1);
+  }
+}
+
+/* 裸火焰：状态不再用胶囊底色块，全部改由火焰自身的光色表达。 */
+.picker-boost[aria-pressed="true"] .picker-boost-fire {
+  filter: drop-shadow(0 0 6px rgba(232, 121, 249, 0.9));
+  opacity: 1;
+}
+
+.picker-boost[aria-pressed="true"] {
+  color: #fbcfe8;
+}
+
+/* Second press on the top stop ignites it: red hot flame on the burning track. */
+.picker-boost[data-stage="2"] .picker-boost-fire {
+  filter: drop-shadow(0 0 7px rgba(239, 68, 68, 0.95))
+    drop-shadow(0 0 14px rgba(251, 146, 60, 0.5));
+  opacity: 1;
 }
 
 .picker-global-effort-btn.is-open .picker-global-effort-value,

@@ -231,32 +231,68 @@ export function composeReferenceFolders(
 }
 
 /** 行尾的读写标注，只给模型看；解析时剥掉，气泡里的路径不带它。 */
-const REFERENCE_MODE_SUFFIX = /\s*[（(](?:只读|读写)[）)]\s*$/;
+const REFERENCE_MODE_CAPTURE = /\s*[（(](只读|读写)[）)]\s*$/;
 
-/** 从 wire prompt 里分出正文与引用目录（气泡用：正文照旧，目录渲染成 chip）。 */
-export function parseReferenceFolders(text: string): { body: string; dirs: string[] } {
+/** 一条引用目录：路径 + 发送时标在行尾的读写模式（旧 prompt 没有标注时省略）。 */
+export interface ReferenceFolderEntry {
+  path: string;
+  mode?: "read" | "write";
+}
+
+/**
+ * 从 wire prompt 里分出正文与引用目录（含读写模式）。
+ * 气泡弹层要把「只读 / 读写」标回每一行：历史 run 只有 prompt 文本可读，
+ * 会话级登记表（`sandboxScopes`）早已被后续切换改写过，不能拿它回填。
+ */
+export function parseReferenceFolderEntries(text: string): { body: string; entries: ReferenceFolderEntry[] } {
   const open = `<${REFERENCE_FOLDERS_TAG}>`;
   const close = `</${REFERENCE_FOLDERS_TAG}>`;
   const start = text.indexOf(open);
-  if (start < 0) return { body: text, dirs: [] };
+  if (start < 0) return { body: text, entries: [] };
   const end = text.indexOf(close, start);
-  if (end < 0) return { body: text, dirs: [] };
+  if (end < 0) return { body: text, entries: [] };
   const block = text.slice(start + open.length, end);
-  const dirs = block
-    .split("\n")
-    .map((line) => line.trim())
-    .filter((line) => line.startsWith("- "))
-    .map((line) => line.slice(2).trim())
-    .map((dir) => dir.replace(REFERENCE_MODE_SUFFIX, "").trim())
-    .filter((dir) => dir !== "");
+  const entries: ReferenceFolderEntry[] = [];
+  for (const raw of block.split("\n")) {
+    const line = raw.trim();
+    if (!line.startsWith("- ")) continue;
+    const body = line.slice(2).trim();
+    const marked = REFERENCE_MODE_CAPTURE.exec(body);
+    const path = (marked ? body.slice(0, marked.index) : body).trim();
+    if (path === "") continue;
+    if (marked) entries.push({ path, mode: marked[1] === "读写" ? "write" : "read" });
+    else entries.push({ path });
+  }
   const before = text.slice(0, start).trimEnd();
   const after = text.slice(end + close.length).trimStart();
-  return { body: after === "" ? before : `${before}\n\n${after}`, dirs };
+  return { body: after === "" ? before : `${before}\n\n${after}`, entries };
+}
+
+/** 同上的简化形态：只要路径（老调用点用）。 */
+export function parseReferenceFolders(text: string): { body: string; dirs: string[] } {
+  const { body, entries } = parseReferenceFolderEntries(text);
+  return { body, dirs: entries.map((e) => e.path) };
 }
 
 /** 去掉 `composeReferenceFolders` 拼进去的那一段（模型看得到，气泡里不显示）。 */
 export function stripReferenceFolders(text: string): string {
   return parseReferenceFolders(text).body;
+}
+
+/**
+ * 正文与原始引用目录块分开：块原样留着（header / 读写标注都在里面），
+ * 编辑回填时整块还回去，不用重建。
+ */
+export function splitReferenceFolderBlock(text: string): { body: string; block: string } {
+  const open = `<${REFERENCE_FOLDERS_TAG}>`;
+  const close = `</${REFERENCE_FOLDERS_TAG}>`;
+  const start = text.indexOf(open);
+  const end = start < 0 ? -1 : text.indexOf(close, start);
+  if (start < 0 || end < 0) return { body: text, block: "" };
+  const block = text.slice(start, end + close.length);
+  const before = text.slice(0, start).trimEnd();
+  const after = text.slice(end + close.length).trimStart();
+  return { body: after === "" ? before : `${before}\n\n${after}`, block };
 }
 
 /** Compose the wire prompt: body text plus `@path` mentions for non-image attachments. */

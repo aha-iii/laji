@@ -13,10 +13,19 @@ export function nextRichId(): string {
   return `rc-${nextSeq}`;
 }
 
-/** Stable across repeated `splitMarkdownSegments` / `prepare()` for the same fence body. */
-export function stableFenceBlockId(bodyStart: number, lang: string, text: string): string {
+/**
+ * Key for a fence, derived from where it opens and its language — never from its body.
+ *
+ * The body changes on every streamed delta, and `RichMarkdown` keys fence segments by this id:
+ * hashing the text remounted the whole block ~25 times a second, which reset `CodeBlockView`'s
+ * async Shiki result to plain text each time and made the block visibly strobe while the model
+ * wrote it. A fence's opening offset is fixed for the life of the message (streaming only appends
+ * at the tail), and no two fences can start at the same offset, so this is unique within a
+ * document without tracking the body.
+ */
+export function stableFenceBlockId(bodyStart: number, lang: string): string {
   let h = 2166136261;
-  const payload = `${lang}\0${text}`;
+  const payload = `${bodyStart}\0${lang}`;
   for (let i = 0; i < payload.length; i++) {
     h ^= payload.charCodeAt(i);
     h = Math.imul(h, 16777619);
@@ -93,7 +102,7 @@ export function splitMarkdownSegments(source: string, registry: RichContentRegis
         appendTableMarkdown(segments, text, registry);
         break;
       }
-      const id = stableFenceBlockId(bodyStart, lang, text);
+      const id = stableFenceBlockId(bodyStart, lang);
       const block = registry.createFenceBlock(text, lang, id);
       segments.push({
         kind: "fence",
@@ -111,7 +120,7 @@ export function splitMarkdownSegments(source: string, registry: RichContentRegis
       pos = close.index + close[0].length;
       continue;
     }
-    const id = stableFenceBlockId(bodyStart, lang, text);
+    const id = stableFenceBlockId(bodyStart, lang);
     const block = registry.createFenceBlock(text, lang, id);
     segments.push({
       kind: "fence",

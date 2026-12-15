@@ -1217,8 +1217,8 @@ export function Composer({
   );
 
   const updateQueued = useCallback(
-    (id: number, prompt: string) => {
-      updateQueue(id, prompt);
+    (id: number, prompt: string, attachedPaths?: string[]) => {
+      updateQueue(id, prompt, attachedPaths);
     },
     [updateQueue],
   );
@@ -1579,6 +1579,8 @@ export function Composer({
                 onOpenTaskDetail={onOpenTaskDetail}
                 onCancelRun={onCancelRun}
                 loadPreview={resolveAttachmentPreview}
+                onPasteAttach={onPasteAttach}
+                onPasteAttachError={onPasteAttachError}
               />
             ) : null}
           </div>

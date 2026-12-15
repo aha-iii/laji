@@ -21,7 +21,7 @@ interface Props {
   canStart: boolean;
   onStartQueued(item: QueuedComposerPayload): void;
   onRemoveQueued(id: number): void;
-  onUpdateQueued(id: number, prompt: string): void;
+  onUpdateQueued(id: number, prompt: string, attachedPaths: string[]): void;
   onStartParallelQueued?(id: string): void;
   onRemoveParallelQueued?(id: string): void;
   onUpdateParallelQueued?(id: string, prompt: string): void;
@@ -29,6 +29,9 @@ interface Props {
   onCancelRun?(runId: string): void;
   /** 排队行的图片缩略图加载器；缺省时只显示占位。 */
   loadPreview?: (path: string) => Promise<string | null>;
+  /** 宿主的粘贴/拖拽落盘通道，透传给排队行编辑态。 */
+  onPasteAttach?: (files: File[], origin?: "paste" | "drop", extraPaths?: string[]) => Promise<string[]>;
+  onPasteAttachError?: (message: string) => void;
 }
 
 export function ComposerTaskHub({
@@ -46,6 +49,8 @@ export function ComposerTaskHub({
   onOpenTaskDetail,
   onCancelRun,
   loadPreview,
+  onPasteAttach,
+  onPasteAttachError,
 }: Props) {
   const t = useT();
   const liveRuns = useMemo(() => liveTaskHubRuns(runningRuns, runningRuns), [runningRuns]);
@@ -181,6 +186,8 @@ export function ComposerTaskHub({
                       onRemove={onRemoveQueued}
                       onUpdate={onUpdateQueued}
                       loadPreview={loadPreview}
+                      onPasteAttach={onPasteAttach}
+                      onPasteAttachError={onPasteAttachError}
                     />
                   ))}
                 </div>

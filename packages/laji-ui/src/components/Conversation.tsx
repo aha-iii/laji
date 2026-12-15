@@ -3,7 +3,7 @@ import { memo, useEffect, useMemo, useRef, useState, type RefObject } from "reac
 import type { ApprovalChoice, ModeSwitchChoice, PlanChoice, ToolCancelMode } from "@laji/client-core/shared/messages";
 import type { QuestionsChoice } from "./QuestionsCard";
 import { AUTO_MODEL_ID, type ConversationState, ModelOption, RunItem, RunView } from "@laji/client-core/shared/model";
-import { isImagePath, parseReferenceFolders, partitionExplicitPathsForDisplay, stripAttachmentMentions, stripReferenceFolders } from "@laji/client-core/shared/prompt";
+import { isImagePath, parseReferenceFolderEntries, partitionExplicitPathsForDisplay, stripAttachmentMentions, stripReferenceFolders } from "@laji/client-core/shared/prompt";
 import { FileTypeBadge } from "./FileTypeBadge";
 import { ForkSessionDialog } from "./ForkSessionDialog";
 import {
@@ -371,6 +371,57 @@ function QuoteSelectionPopup() {
   );
 }
 
+/**
+ * 用户气泡正文：粘进来的 markdown 保留格式渲染，过长时收起到底部「显示更多」。
+ *
+ * 渲染降级：只有命中 markdown 语法特征才走渲染器 —— 渲染管犸 breaks=false，
+ * 纯多行文字直接进会丢换行（软换行被并段），那种仍走原有的 pre-wrap 纯文本。
+ */
+const USER_MSG_MD_HINT =
+  /(^|\n)[ \t]{0,3}(#{1,6}\s|[-*+]\s|\d+[.)]\s|>\s|```|~~~)|\*\*[^*\n]+\*\*|~~[^~\n]+~~|`[^`\n]+`|\[[^\]\n]+\]\([^)\n]+\)|(^|\n)[^\n]*\|[^\n]*\|/;
+
+/** 收起时限高：超过这个高度才出「显示更多」。 */
+const USER_MSG_FOLD_MAX = 320;
+
+export function UserMsgBody({ body, onOpenFile }: { body: string; onOpenFile?: (path: string) => void }) {
+  const { t } = useI18n();
+  const md = useMemo(() => USER_MSG_MD_HINT.test(body), [body]);
+  const contentRef = useRef<HTMLDivElement | null>(null);
+  const [expanded, setExpanded] = useState(false);
+  /** null = 还没量过：先按收起渲染（限高对矮内容不可见），量完再定折叠是否可用。 */
+  const [overflowing, setOverflowing] = useState<boolean | null>(null);
+  useEffect(() => {
+    const el = contentRef.current;
+    if (!el) return;
+    const measure = () => setOverflowing(el.scrollHeight > USER_MSG_FOLD_MAX + 4);
+    measure();
+    // 字体/图片晚到会改高度，ResizeObserver 兑底重测。
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [body, md]);
+  const folded = !expanded && overflowing !== false;
+  return (
+    <>
+      <div className={`user-msg-body${md ? " user-msg-body-md" : ""}${folded ? " is-folded" : ""}`}>
+        <div ref={contentRef} className={md ? "assistant-answer" : undefined}>
+          {md ? <Markdown text={body} profile="interim" onOpenFile={onOpenFile} /> : body}
+        </div>
+      </div>
+      {overflowing ? (
+        <button
+          type="button"
+          className={`user-msg-body-toggle${expanded ? " is-open" : ""}`}
+          onClick={() => setExpanded((v) => !v)}
+        >
+          {expanded ? t("msg.showLess") : t("msg.showMore")}
+          <Icon name="chevron" size={12} />
+        </button>
+      ) : null}
+    </>
+  );
+}
+
 function SessionRootBanner({ prompt }: { prompt: string }) {
   const { t } = useI18n();
   const uiStyle = useUiStyle();
@@ -381,7 +432,7 @@ function SessionRootBanner({ prompt }: { prompt: string }) {
           <div className="user-msg-meta">
             <span className="mode-pill">{t("multitask.list.primary")}</span>
           </div>
-          <div className="user-msg-body">{stripReferenceFolders(prompt)}</div>
+          <UserMsgBody body={stripReferenceFolders(prompt)} />
         </div>
       </div>
       <div className="assistant">
@@ -911,7 +962,7 @@ export function RunBlock({
   const silentResumePrompt = isSilentContinuePrompt(run.prompt);
   /** 气泡下方动作行：复制/编辑要 onReusePrompt，收展过程只要终态，两者任一成立就出现。 */
   const haveMsgActions = (canReuse || canCollapseProcess) && !silentResumePrompt;
-  const refFolders = useMemo(() => parseReferenceFolders(run.prompt), [run.prompt]);
+  const refFolders = useMemo(() => parseReferenceFolderEntries(run.prompt), [run.prompt]);
   const displayPrompt = silentResumePrompt
     ? ""
     : stripAttachmentMentions(refFolders.body.trim(), attachmentPaths);
@@ -924,7 +975,7 @@ export function RunBlock({
   const msgComments = parsedComments.comments;
   const parsedQuotes = useMemo(() => extractQuotesFromPrompt(parsedComments.body), [parsedComments]);
   const msgQuotes = parsedQuotes.quotes;
-  const msgRefDirs = refFolders.dirs;
+  const msgRefDirs = refFolders.entries;
   const msgCommentGroups = useMemo(() => {
     const groups = new Map<string, (typeof msgComments)[number][]>();
     for (const c of msgComments) {
@@ -1146,8 +1197,13 @@ export function RunBlock({
                 {msgCtxOpen === "refs" ? (
                   <div className="composer-comments-popover" role="dialog" aria-label={t("composer.sandbox.dirs.head")}>
                     {msgRefDirs.map((dir) => (
-                      <div key={dir} className="composer-comments-file">
-                        <span className="composer-comments-filename" title={dir}>{dirTailLabel(dir)}</span>
+                      <div key={dir.path} className="composer-comments-file">
+                        <span className="composer-comments-filename" title={dir.path}>{dirTailLabel(dir.path)}</span>
+                        {dir.mode ? (
+                          <span className="composer-comments-line composer-comments-dir-mode">
+                            {dir.mode === "write" ? t("composer.sandbox.dirs.write") : t("composer.sandbox.dirs.read")}
+                          </span>
+                        ) : null}
                       </div>
                     ))}
                   </div>
@@ -1184,7 +1240,7 @@ export function RunBlock({
         ) : null}
         {msgBody !== "" ? (
           <div className="user-msg-head">
-            <div className="user-msg-body">{msgBody}</div>
+            <UserMsgBody body={msgBody} onOpenFile={onOpenFile} />
           </div>
         ) : null}
         {(run.openFilesCount > 0 || sel) && (
@@ -1824,8 +1880,12 @@ function RunFooter({
   }, [menuOpen]);
   if (!hasTokens && !showWall && (!run.streamError || hideStreamError) && !showArtifacts) return null;
 
+  const cachePct =
+    m && m.cacheReadTokens > 0 && m.inputTokens > 0
+      ? Math.round((m.cacheReadTokens / m.inputTokens) * 100)
+      : 0;
   const cacheTooltip =
-    m && m.cacheReadTokens > 0 ? t("run.metrics.cache", { n: formatTokensExact(m.cacheReadTokens) }) : "";
+    m && m.cacheReadTokens > 0 ? t("run.metrics.cache", { n: formatTokensExact(m.cacheReadTokens), pct: cachePct }) : "";
   const durationPart = showWall ? t("run.metrics.durationPart", { duration: formatDuration(wall) }) : "";
   const groupTooltip =
     hasTokens && m
@@ -2051,6 +2111,9 @@ function RunFooter({
                     ⚡
                   </span>
                   {t("run.metrics.cacheLabel")}
+                  {cachePct > 0 ? (
+                    <span className="run-usage-pct">{cachePct}%</span>
+                  ) : null}
                   <strong>{formatTokens(m.cacheReadTokens)}</strong>
                   <em>{formatTokensExact(m.cacheReadTokens)}</em>
                 </span>

@@ -621,6 +621,10 @@ export interface PanelConfig {
   defaultToolSurface: UiToolSurface;
   /** `ModelOption.id` preselected for new sessions (from `nerve.agent.model.*`). */
   defaultModelId: string;
+  /** 当前工作区选中的思考档位（budget tokens）；null = 未显式选择。 */
+  globalEffort?: number | null;
+  /** 当前工作区按模型记忆的档位覆盖；切工作区时整份下发。 */
+  modelEfforts?: Record<string, number>;
   /** Online MCP connectors available in the composer picker. */
   connectors?: ComposerConnectorOption[];
   /**

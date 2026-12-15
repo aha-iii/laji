@@ -7651,6 +7651,20 @@ html.as-selection-hold .activity-stream--virtualized > [data-row-skippable="1"] 
   font-variant-numeric: tabular-nums;
 }
 
+/* 命中率徽标：跟在标签后，不占右侧数字列，保证三行数字同一条右缘 */
+.run-usage-pct {
+  flex: none;
+  margin-left: 2px;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: color-mix(in srgb, #0f766e 10%, transparent);
+  color: #0f766e;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+}
+
 .run-work-time {
   display: inline-flex;
   align-items: center;

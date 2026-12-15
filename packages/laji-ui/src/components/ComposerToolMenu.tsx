@@ -52,6 +52,19 @@ function statusTextKey(kind: ComposerToolKind, status: NonNullable<ComposerToolM
   return "composer.tools.statusError" as const;
 }
 
+// 与 ComposerSkillsFlyout 同源：技能行用彩色首字母块，不再用通用 doc 图标。
+function skillHue(name: string): number {
+  let h = 0;
+  for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) % 360;
+  return h;
+}
+
+function skillIconLetter(name: string): string {
+  const parts = name.split("-").filter(Boolean);
+  if (parts.length >= 2) return (parts[0]![0]! + parts[1]![0]!).toUpperCase();
+  return (name[0] ?? "?").toUpperCase();
+}
+
 /**
  * Searchable tool menu that replaced the "enabled chips only" count panel:
  * header (已启用 N · 全部移除) → search → full toggleable list → 底部入口.
@@ -129,7 +142,7 @@ export function ComposerToolMenu({ kind, items, enabledIds, disabled, onToggle, 
                 key={item.id}
                 role="option"
                 aria-selected={on}
-                className={`composer-tool-menu-row${on ? " is-on" : ""}`}
+                className={`composer-tool-menu-row${on ? " is-on" : ""}${kind === "skill" ? " is-skill-row" : ""}`}
                 title={item.hint ?? item.label}
                 onClick={() => {
                   if (!disabled) onToggle(item.id, !on);
@@ -142,16 +155,37 @@ export function ComposerToolMenu({ kind, items, enabledIds, disabled, onToggle, 
                   >
                     <ExpertMarkGlyph id={item.markId ?? item.id} />
                   </span>
+                ) : kind === "skill" ? (
+                  <span
+                    className="composer-tool-menu-mark is-skill"
+                    style={{ ["--skill-h" as string]: String(skillHue(item.markId ?? item.id)) }}
+                  >
+                    {skillIconLetter(item.markId ?? item.id)}
+                  </span>
                 ) : (
                   <span className="composer-tool-menu-mark">
-                    <Icon name={kind === "skill" ? "skill" : "plug"} size={11} />
+                    <Icon name="plug" size={11} />
                   </span>
                 )}
                 <span className="composer-tool-menu-text">
                   <span className="composer-tool-menu-label">{item.label}</span>
                   {item.hint ? <span className="composer-tool-menu-hint">{item.hint}</span> : null}
                 </span>
-                {on ? (
+                {kind === "skill" ? (
+                  /* 与 ComposerSkillsFlyout 同款常驻开关：整行观感一致，点行/点开关都能切。 */
+                  <button
+                    type="button"
+                    role="switch"
+                    className={`composer-connector-toggle${on ? " on" : ""}`}
+                    aria-checked={on}
+                    aria-label={t("composer.skills.toggle", { name: item.label })}
+                    disabled={disabled}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      if (!disabled) onToggle(item.id, !on);
+                    }}
+                  />
+                ) : on ? (
                   <>
                     <span className="composer-tool-menu-check" aria-hidden>
                       <Icon name="check" size={13} />

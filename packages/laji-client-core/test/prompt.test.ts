@@ -3,8 +3,10 @@ import { describe, expect, it } from "vitest";
 import {
   composePrompt,
   composeReferenceFolders,
+  parseReferenceFolderEntries,
   parseReferenceFolders,
   stripReferenceFolders,
+  splitReferenceFolderBlock,
   buildContextHintsPathsForWire,
   explicitPathsForWire,
   extractMentionPaths,
@@ -143,6 +145,25 @@ describe("composeReferenceFolders / stripReferenceFolders", () => {
     expect(parseReferenceFolders(out).dirs).toEqual(["/a/b", "/c d"]);
   });
 
+  it("carries the read/write mode out to the bubble popover", () => {
+    const scopes = [
+      { path: "/a/b", mode: "read" as const },
+      { path: "/c d", mode: "write" as const },
+    ];
+    const out = composeReferenceFolders("go", header, ["/a/b", "/c d", "/no/mode"], scopes);
+    expect(parseReferenceFolderEntries(out).entries).toEqual([
+      { path: "/a/b", mode: "read" },
+      { path: "/c d", mode: "write" },
+      { path: "/no/mode" },
+    ]);
+  });
+
+  it("leaves the mode undefined for bare prompts and old blocks", () => {
+    expect(parseReferenceFolderEntries("plain prompt")).toEqual({ body: "plain prompt", entries: [] });
+    const legacy = "go\n\n<laji-reference-folders>\n可读目录\n- /a/b\n</laji-reference-folders>";
+    expect(parseReferenceFolderEntries(legacy).entries).toEqual([{ path: "/a/b" }]);
+  });
+
   it("leaves folders without a known mode unmarked", () => {
     const out = composeReferenceFolders("go", header, ["/a/b"], []);
     expect(out).toContain("- /a/b\n");
@@ -151,6 +172,29 @@ describe("composeReferenceFolders / stripReferenceFolders", () => {
 
   it("is a no-op when the tag is absent", () => {
     expect(stripReferenceFolders("plain prompt")).toBe("plain prompt");
+  });
+
+  it("splits body from the raw block so an editor can show the body alone", () => {
+    const prompt = composeReferenceFolders("qqqq", header, ["/Users/x/mens0"], [
+      { path: "/Users/x/mens0", mode: "write" },
+    ]);
+    const { body, block } = splitReferenceFolderBlock(prompt);
+    expect(body).toBe("qqqq");
+    expect(block.startsWith("<laji-reference-folders>")).toBe(true);
+    expect(block).toContain("- /Users/x/mens0（读写）");
+    expect(`${body}\n\n${block}`).toBe(prompt);
+  });
+
+  it("splits an empty block when the tag is absent", () => {
+    expect(splitReferenceFolderBlock("plain prompt")).toEqual({
+      body: "plain prompt",
+      block: "",
+    });
+  });
+
+  it("keeps text after the block in the body", () => {
+    const prompt = `${composeReferenceFolders("go", header, ["/a"])}\n\ntail`;
+    expect(splitReferenceFolderBlock(prompt).body).toBe("go\n\ntail");
   });
 });
 

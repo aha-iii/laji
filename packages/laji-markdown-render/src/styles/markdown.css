@@ -1140,6 +1140,12 @@
   animation: blink 1s infinite;
 }
 
+/* 代码块自带等宽底色，末尾再挂一根闪动光标只会让人以为整块在闪。 */
+.md-streaming > .code-block:last-child::after,
+.md-streaming > .rc-code:last-child::after {
+  content: none;
+}
+
 /* Code blocks 鈥?minimal: lang/file row + bordered pre (see demo/code-block-preview.html) */
 .code-block.rc-code,
 .rc-code {

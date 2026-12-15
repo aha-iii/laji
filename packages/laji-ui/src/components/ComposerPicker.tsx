@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 
 import type { ModelInfo } from "@laji/client-core/shared/model-info";
 import type { ModelPickerSource, ModelVendorId } from "@laji/client-core/shared/model";
@@ -90,26 +90,54 @@ interface Props {
  * "follow provider default" was ruled out (the row must never read 跟随默认). */
 const DEFAULT_EFFORT_BUDGET = 1024;
 
-/** Thinking levels shown in the submenus; aligned with daemon `effort_for_budget`. */
-type EffortLevelKey = "fast" | "std" | "deep";
+/**
+ * Thinking levels shown in the submenus and on the slider.
+ *
+ * Budgets are Anthropic extended-thinking tokens, so the extra two levels cost nothing on
+ * that side; the OpenAI-compatible wire folds them into low/high/max (`effort_for_budget`),
+ * which is why 16384 and 32768 share the `max` wire value there.
+ * Existing `deep` keeps its 16384 budget so stored settings keep their meaning.
+ */
+type EffortLevelKey = "fast" | "std" | "high" | "deep" | "max";
 
 const EFFORT_LEVELS: Array<{ budget: number; key: EffortLevelKey }> = [
   { budget: 1024, key: "fast" },
   { budget: 4096, key: "std" },
+  { budget: 8192, key: "high" },
   { budget: 16384, key: "deep" },
+  { budget: 32768, key: "max" },
 ];
 
 const EFFORT_LABEL_KEYS = {
   fast: "composer.model.effort.fast",
   std: "composer.model.effort.std",
+  high: "composer.model.effort.high",
   deep: "composer.model.effort.deep",
+  max: "composer.model.effort.max",
 } as const;
 
 const EFFORT_DESC_KEYS = {
   fast: "composer.model.effort.fastDesc",
   std: "composer.model.effort.stdDesc",
+  high: "composer.model.effort.highDesc",
   deep: "composer.model.effort.deepDesc",
+  max: "composer.model.effort.maxDesc",
 } as const;
+
+/** Slider stop offsets (%), one per level — the knob snaps to these, never in between. */
+const EFFORT_STOPS = [8, 29, 50, 71, 92] as const;
+
+/** Fill gradient per level: cool blue at the cheap end, violet at the expensive end. */
+const EFFORT_GRADIENTS: ReadonlyArray<readonly [string, string]> = [
+  ["#3b6bf5", "#5b8bff"],
+  ["#4f6ef2", "#6f8bff"],
+  ["#6d54f0", "#8b5cf6"],
+  ["#7c3aed", "#a855f7"],
+  ["#9333ea", "#e879f9"],
+];
+
+/** Ignition palette: the top stop turns red only once boost is fired. */
+const BURN_GRADIENT = ["#ef4444", "#fb923c"] as const;
 
 /** Budget tokens → level key (unknown budgets read as the fastest level, matching the daemon). */
 const effortLevelKey = (budget: number): EffortLevelKey =>
@@ -126,6 +154,20 @@ function EffortLevelIcon({ level }: { level: EffortLevelKey }) {
       </svg>
     );
   }
+  if (level === "high") {
+    return (
+      <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M3.9 7.4 8 3.4l4.1 4M3.9 12.2 8 8.2l4.1 4" />
+      </svg>
+    );
+  }
+  if (level === "max") {
+    return (
+      <svg viewBox="0 0 16 16" width="13" height="13" fill="currentColor" aria-hidden="true">
+        <path d="M8.4 1.3c.3 1.9.9 2.9 1.9 4 1.4 1.5 2.4 2.9 2.4 4.9a4.7 4.7 0 1 1-9.4 0c0-1.6.7-2.9 1.7-4.1.7-.9 1.1-1.6 1.1-2.6 1.1.5 1.9 1.4 2.1 2.9.4-.9.5-1.9.2-3.1z" />
+      </svg>
+    );
+  }
   if (level === "deep") {
     return (
       <svg viewBox="0 0 16 16" width="13" height="13" fill="currentColor" aria-hidden="true">
@@ -137,6 +179,78 @@ function EffortLevelIcon({ level }: { level: EffortLevelKey }) {
     <svg viewBox="0 0 16 16" width="13" height="13" fill="currentColor" aria-hidden="true">
       <path d="M9.3 1.3 3.6 8.8c-.25.33-.02.8.39.8h3.05l-1.05 5.1c-.1.5.53.78.87.4l5.7-7.5c.25-.33.02-.8-.39-.8H9.12l1.06-5.1c.1-.5-.53-.78-.88-.4z" />
     </svg>
+  );
+}
+
+/**
+ * Thinking-strength slider shown in the model menu's compact panel: five stops, a glow that
+ * intensifies with the level and embers once the top level is on. Pure presentational — the
+ * surrounding picker still owns the stored budget.
+ */
+function EffortSlider({
+  value,
+  burning,
+  onChange,
+}: {
+  value: number;
+  /** Ignited on the top stop only: red fill, faster particles and rising embers. */
+  burning: boolean;
+  onChange(budget: number): void;
+}) {
+  const t = useT();
+  const index = Math.max(0, EFFORT_LEVELS.findIndex((level) => level.budget === value));
+  const topIndex = EFFORT_LEVELS.length - 1;
+  const atTop = index === topIndex;
+  /** The top stop stays violet; only the ignition swaps in the ember palette. */
+  const [from, to] = burning ? BURN_GRADIENT : (EFFORT_GRADIENTS[index] ?? EFFORT_GRADIENTS[0]);
+  const stop = EFFORT_STOPS[index] ?? EFFORT_STOPS[0];
+  const [dragging, setDragging] = useState(false);
+  /** Particles and sweep speed up with the level, so a higher budget visibly works harder. */
+  const speed = {
+    "--pt-dur": `${burning ? 0.85 : 3.6 - index * 0.6}s`,
+    "--sweep-dur": `${burning ? 1 : 5 - index * 0.8}s`,
+  } as CSSProperties;
+  const shell = `picker-slider${atTop ? " is-top" : ""}${burning ? " is-burning" : ""}${dragging ? " is-dragging" : ""}`;
+  return (
+    <div className={shell} style={speed}>
+      <div className="picker-slider-track">
+        <div className="picker-slider-fill" style={{ width: `${stop}%`, background: `linear-gradient(90deg, ${from}, ${to})` }}>
+          {Array.from({ length: 8 }, (_, i) => (
+            <span
+              key={i}
+              className="picker-slider-pt"
+              style={{
+                width: `${2 + (i % 3)}px`,
+                height: `${2 + (i % 3)}px`,
+                top: `${34 + ((i * 17) % 32)}%`,
+                animationDelay: `${i * 0.33}s`,
+              }}
+            />
+          ))}
+        </div>
+        <div className="picker-slider-embers" aria-hidden="true">
+          {Array.from({ length: 5 }, (_, i) => (
+            <span key={i} className="picker-slider-ember" style={{ left: `${18 + i * 16}%`, animationDelay: `${i * 0.26}s` }} />
+          ))}
+        </div>
+        <div className="picker-slider-knob" style={{ left: `${stop}%` }} />
+        {}
+        <input
+          type="range"
+          className="picker-slider-range"
+          min={0}
+          max={EFFORT_LEVELS.length - 1}
+          step={1}
+          value={index}
+          aria-label={t("composer.model.info.reasoning")}
+          aria-valuetext={t(EFFORT_LABEL_KEYS[EFFORT_LEVELS[index].key])}
+          onChange={(e) => onChange(EFFORT_LEVELS[Number(e.target.value)].budget)}
+          onPointerDown={() => setDragging(true)}
+          onPointerUp={() => setDragging(false)}
+          onPointerCancel={() => setDragging(false)}
+        />
+      </div>
+    </div>
   );
 }
 
@@ -180,6 +294,10 @@ export function ComposerPicker({
 }: Props) {
   const t = useT();
   const [open, setOpen] = useState(false);
+  /** Compact panel first: current model + thinking slider, full list only when asked for. */
+  const [listExpanded, setListExpanded] = useState(false);
+  /** The boost pill only exists on the top stop, where it toggles ignition. */
+  const [boostStage, setBoostStage] = useState<0 | 1 | 2>(0);
   const [hoverId, setHoverId] = useState<string | null>(null);
   /** Which hovered row's detail card currently shows the effort submenu. */
   const [effortOpenFor, setEffortOpenFor] = useState<string | null>(null);
@@ -201,6 +319,8 @@ export function ComposerPicker({
   const label = selected?.vendorLabel?.trim()
     ? `${selected.vendorLabel.trim()} · ${selectionLabel}`
     : selectionLabel;
+  /** The logo already names the vendor, so the toolbar keeps only the model id; `label` stays for tooltips. */
+  const shortLabel = selectionLabel.split("/").pop()?.split("·").pop()?.trim() || selectionLabel;
   const modelPicker = variant === "model";
 
   // Hover card (prototype `docs/prototypes/composer-model-picker-details.html`): rows carry the
@@ -228,6 +348,18 @@ export function ComposerPicker({
   /** Global thinking level: the menu's bottom row, inherited by models without an override. */
   const effectiveGlobalEffort = globalEffort ?? DEFAULT_EFFORT_BUDGET;
   const showGlobalRow = modelPicker && Boolean(onGlobalEffortChange);
+  /** Open state starts on the compact card (model + slider) and swaps to the list on a name click. */
+  const compactPanel = showGlobalRow;
+  const maxEffortBudget = EFFORT_LEVELS[EFFORT_LEVELS.length - 1].budget;
+  /** The pill shows up only once the handle sits on the last stop. */
+  const atTopEffort = effectiveGlobalEffort >= maxEffortBudget;
+  const burning = boostStage === 2 && atTopEffort;
+  /** The trigger prints the live level next to the model name. */
+  const effortName = t(EFFORT_LABEL_KEYS[effortLevelKey(effectiveGlobalEffort)]);
+  /** Level pill wears the live stop's gradient so the header hints at the current intensity. */
+  const effortIndex = Math.max(0, EFFORT_LEVELS.findIndex((level) => level.budget === effectiveGlobalEffort));
+  const [levelFrom, levelTo] = burning ? BURN_GRADIENT : (EFFORT_GRADIENTS[effortIndex] ?? EFFORT_GRADIENTS[0]);
+  const levelVars = { "--level-from": levelFrom, "--level-to": levelTo } as CSSProperties;
   // 只有一行可点、菜单里也没有别的入口时才退化成纯文本：新装环境只暴露 auto，但菜单里的
   // 「思考强度」和「配置自定义模型」不走菜单就够不着，所以模型选择器要保持可打开。
   const singleOption = options.length <= 1 && (!modelPicker || (!showGlobalRow && !onManageModels));
@@ -335,6 +467,9 @@ export function ComposerPicker({
     setEffortOpenFor(null);
     setCtxOpenFor(null);
     setGlobalMenuOpen(false);
+    // Every open starts on the compact card again, never on the expanded list.
+    setListExpanded(false);
+    setBoostStage(0);
     cancelHoverClear();
   }, [cancelHoverClear]);
 
@@ -343,7 +478,7 @@ export function ComposerPicker({
     rootRef,
     labelRef,
     enabled: adaptiveLabel,
-    label,
+    label: showGlobalRow ? `${shortLabel} ${effortName}` : shortLabel,
   });
 
   useLayoutEffect(() => {
@@ -620,9 +755,7 @@ export function ComposerPicker({
     );
   };
 
-  const triggerTitle = labelCollapsed
-    ? `${label}${selected?.hint ? ` · ${selected.hint}` : ""}`
-    : selected?.hint;
+  const triggerTitle = selected?.hint ? `${label} · ${selected.hint}` : label;
 
   if (singleOption) {
     return (
@@ -630,8 +763,9 @@ export function ComposerPicker({
         <span className="picker-trigger picker-trigger-static" aria-label={ariaLabel} title={triggerTitle}>
           {lead(selected)}
           <span ref={labelRef} className={`${labelClass(selected)}${labelCollapsed ? " is-collapsed" : ""}`}>
-            {label}
+            {shortLabel}
           </span>
+          {showGlobalRow ? <span className="picker-trigger-level">{effortName}</span> : null}
         </span>
       </div>
     );
@@ -649,16 +783,82 @@ export function ComposerPicker({
         aria-controls={listId}
         title={triggerTitle}
         disabled={disabled}
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => {
+          // 打开总是回到紧凑卡：上次展开的模型列表/子弹菜单不能跟着带回来
+          //（close() 会重置，但 toggle 打开不走 close，之前只重置 listExpanded 导致卡丢失）。
+          if (!open) {
+            setListExpanded(false);
+            setGlobalMenuOpen(false);
+            setHoverId(null);
+            setEffortOpenFor(null);
+            setCtxOpenFor(null);
+            setBoostStage(0);
+          }
+          setOpen((v) => !v);
+        }}
       >
         {lead(selected)}
         <span ref={labelRef} className={`${labelClass(selected)}${labelCollapsed ? " is-collapsed" : ""}`}>
-          {label}
+          {shortLabel}
         </span>
+        {showGlobalRow ? <span className="picker-trigger-level">{effortName}</span> : null}
         <Icon name="chevron" size={11} className="picker-chev" />
       </button>
       {open ? (
         <ul className="picker-menu picker-menu-fixed" id={listId} role="listbox" aria-label={ariaLabel} ref={menuRef}>
+          {compactPanel && !listExpanded ? (
+            <li className="picker-compact" role="presentation" style={levelVars}>
+              <div className="picker-compact-head">
+                <button
+                  type="button"
+                  className="picker-compact-main"
+                  aria-expanded={listExpanded}
+                  onClick={() => {
+                    setListExpanded((v) => !v);
+                    setHoverId(null);
+                  }}
+                >
+                  {selected?.vendorId ? <ModelVendorLogo vendor={selected.vendorId} /> : null}
+                  <span className="picker-compact-name" title={label}>
+                    {shortLabel}
+                  </span>
+                  <span className="picker-compact-level">
+                    {t(EFFORT_LABEL_KEYS[effortLevelKey(effectiveGlobalEffort)])}
+                  </span>
+                  <Icon
+                    name="chevron"
+                    size={10}
+                    className={`picker-compact-chev${listExpanded ? " is-open" : ""}`}
+                  />
+                </button>
+                {atTopEffort ? (
+                  <button
+                    type="button"
+                    className="picker-boost"
+                    aria-pressed={burning}
+                    aria-label={t("composer.model.compact.boostHint")}
+                    data-stage={burning ? 2 : 0}
+                    title={t("composer.model.compact.boostHint")}
+                    onClick={() => setBoostStage((prev) => (prev === 2 ? 0 : 2))}
+                  >
+                    <span className="picker-boost-fire" aria-hidden="true">
+                      🔥
+                    </span>
+                  </button>
+                ) : null}
+              </div>
+              <EffortSlider
+                value={effectiveGlobalEffort}
+                burning={burning}
+                onChange={(budget) => {
+                  setBoostStage(0);
+                  onGlobalEffortChange?.(budget);
+                }}
+              />
+            </li>
+          ) : null}
+          {!compactPanel || listExpanded ? (
+            <>
           {/* Provider-grouped model list */}
           {providerGroups ? (
             <>
@@ -712,7 +912,9 @@ export function ComposerPicker({
               ) : null}
             </>
           )}
-          {showGlobalRow ? (
+            </>
+          ) : null}
+          {showGlobalRow && !compactPanel ? (
             <>
               <li className="picker-menu-divider" role="presentation" aria-hidden="true" />
               <li className="picker-global-effort" ref={globalRowRef} role="presentation">
@@ -740,7 +942,7 @@ export function ComposerPicker({
               </li>
             </>
           ) : null}
-          {modelPicker && onManageModels ? (
+          {(!compactPanel || listExpanded) && modelPicker && onManageModels ? (
             <li role="presentation">
               <button
                 type="button"

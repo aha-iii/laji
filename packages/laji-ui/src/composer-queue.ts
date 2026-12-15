@@ -6,6 +6,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 
+import { isImagePath } from "@laji/client-core/shared/prompt";
 import type { SendOptions } from "@laji/client-core/shared/messages";
 import type { UiMode } from "@laji/client-core/shared/model";
 
@@ -142,17 +143,35 @@ export function queuePreviewText(prompt: string): string {
   return line.length > 120 ? `${line.slice(0, 117)}…` : line;
 }
 
-export function updateComposerQueueItem(id: number, prompt: string): void {
+/**
+ * 改排队项的正文与附件。`attachedPaths` 缺省时保持旧行为（只改文字）；给全量列表时
+ * 快照与发送源一起回写：图片仍只走 `options.mediaPaths`，文件附件的 mention 在正文里。
+ */
+export function updateComposerQueueItem(id: number, prompt: string, attachedPaths?: string[]): void {
   const trimmed = prompt.trim();
-  if (!trimmed) return;
-  const idx = queueStore.findIndex((q) => q.id === id);
-  if (idx < 0) return;
-  const prev = queueStore[idx]!;
-  if (prev.prompt === trimmed) return;
-  queueStore = queueStore.map((q) =>
-    q.id === id ? { ...q, prompt: trimmed, preview: queuePreviewText(trimmed) } : q,
-  );
+  if (!trimmed && !(attachedPaths && attachedPaths.length > 0)) return;
+  const prev = queueStore.find((q) => q.id === id);
+  if (!prev) return;
+  if (attachedPaths === undefined) {
+    if (prev.prompt === trimmed) return;
+  } else if (prev.prompt === trimmed && samePathList(prev.attachedPaths ?? [], attachedPaths)) {
+    return;
+  }
+  queueStore = queueStore.map((q) => {
+    if (q.id !== id) return q;
+    const next: QueuedComposerPayload = { ...q, prompt: trimmed, preview: queuePreviewText(trimmed) };
+    if (attachedPaths) {
+      const mediaPaths = attachedPaths.filter(isImagePath);
+      next.attachedPaths = [...attachedPaths];
+      next.options = { ...q.options, mediaPaths: mediaPaths.length > 0 ? mediaPaths : undefined };
+    }
+    return next;
+  });
   bumpStore();
+}
+
+function samePathList(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((p, i) => p === b[i]);
 }
 
 export function shiftComposerQueue(sessionId: string): QueuedComposerPayload | null {
@@ -217,8 +236,8 @@ export function useComposerQueue(sessionId: string | null) {
     removeComposerQueueItem(id);
   }, []);
 
-  const update = useCallback((id: number, prompt: string) => {
-    updateComposerQueueItem(id, prompt);
+  const update = useCallback((id: number, prompt: string, attachedPaths?: string[]) => {
+    updateComposerQueueItem(id, prompt, attachedPaths);
   }, []);
 
   const shift = useCallback((): QueuedComposerPayload | null => {

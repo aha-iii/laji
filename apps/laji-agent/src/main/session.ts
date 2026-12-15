@@ -780,6 +780,7 @@ export class DesktopSessionController {
     this.memoryPolicy = remembered?.memoryPolicy ?? "inherit";
     this.toolSurface = remembered?.toolSurface ?? defaultToolSurfaceForPath(root);
     this.modelId = this.resolveModelId(remembered?.modelId ?? null);
+    this.restoreEfforts(remembered ?? null);
     this.editorBySession.clear();
     if (root !== null && isWorkbenchPath(root)) {
       const draftHome = (remembered?.selectedSessionRootRunId?.trim() ?? "") === "";
@@ -831,6 +832,7 @@ export class DesktopSessionController {
     this.memoryPolicy = remembered?.memoryPolicy ?? "inherit";
     this.toolSurface = remembered?.toolSurface ?? defaultToolSurfaceForPath(root);
     this.modelId = this.resolveModelId(remembered?.modelId ?? null);
+    this.restoreEfforts(remembered);
     this.parentRunId = remembered?.parentRunId ?? null;
     this.editorBySession.clear();
     this.post({ type: "config", config: this.panelConfig() });
@@ -923,6 +925,8 @@ export class DesktopSessionController {
       defaultMode: this.settings.defaultMode,
       defaultToolSurface: "auto",
       defaultModelId: defaultId,
+      globalEffort: this.globalEffort,
+      modelEfforts: Object.fromEntries(this.modelEfforts),
     };
   }
 
@@ -3818,6 +3822,7 @@ export class DesktopSessionController {
     const safe = Number.isFinite(budget) && budget > 0 ? Math.round(budget) : 0;
     if (safe === 0) this.modelEfforts.delete(modelId);
     else this.modelEfforts.set(modelId, safe);
+    this.rememberEfforts();
   }
 
   private setModelContext(modelId: string, tokens: number): void {
@@ -3829,6 +3834,24 @@ export class DesktopSessionController {
   /** 全局思考档位：0/非法值 = 清除（回到默认极速），由 CreateRun 兜底。 */
   private setGlobalEffort(budget: number): void {
     this.globalEffort = Number.isFinite(budget) && budget > 0 ? Math.round(budget) : null;
+    this.rememberEfforts();
+  }
+
+  /** 切工作区时整份换掉档位：档位跟工作区走，不跨工作区串。 */
+  private restoreEfforts(remembered: WorkspaceSession | null): void {
+    this.globalEffort = remembered?.globalEffort ?? null;
+    this.modelEfforts.clear();
+    for (const [id, budget] of Object.entries(remembered?.modelEfforts ?? {})) {
+      if (Number.isFinite(budget) && budget > 0) this.modelEfforts.set(id, Math.round(budget));
+    }
+  }
+
+  /** 档位写回当前工作区记忆：同工作区各会话共享，跨工作区互不影响。 */
+  private rememberEfforts(): void {
+    this.remember({
+      globalEffort: this.globalEffort,
+      modelEfforts: Object.fromEntries(this.modelEfforts),
+    });
   }
 
   // ---------------------------------------------------------------------
