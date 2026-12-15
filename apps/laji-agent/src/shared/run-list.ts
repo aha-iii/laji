@@ -30,6 +30,8 @@ export interface RunListEntry extends HistoryRun {
   scheduleJobId?: string | null;
   /** 非空 = 这条会话是 fork 出来的副本，值为源会话的锚点 run id（侧栏据此标「分叉」）。 */
   forkFromRunId?: string | null;
+  /** 会话内每一轮的用户 prompt（首条除外；命令面板按内容搜会话用）。 */
+  turnPrompts?: string[];
 }
 
 /** Automated-task runs stay off the workspace task tree until product opts in (see scheduled-tasks spec). */
@@ -161,6 +163,14 @@ export function collectSessionChain(sessionRootRunId: string, runs: readonly Run
   return chain;
 }
 
+/**
+ * 会话行的「活动时间」= 组内最新一轮 run 的创建时间。行顺序、相对时间标签、
+ * 命令面板的会话区都用它，续聊会把自己所在会话抬到最上面。
+ */
+function activityMs(r: RunListEntry): number {
+  return r.latestActivityAtMs ?? r.createdAtMs;
+}
+
 /** One sidebar row per chat session; title and `runId` come from the first turn. */
 export function sessionTaskRuns(runs: readonly RunListEntry[]): RunListEntry[] {
   const drafts = runs.filter((r) => r.isDraft);
@@ -198,17 +208,18 @@ export function sessionTaskRuns(runs: readonly RunListEntry[]): RunListEntry[] {
       runId: sessionRootId,
       prompt: titleRow.prompt,
       title: runTitle(titleRow.prompt),
-      // Sort by first turn so follow-ups do not bubble the row to the top.
+      // 行的身份与标题来自首轮，但排序看最新一轮（见 `activityMs`）。
       createdAtMs: rootRow?.createdAtMs ?? anchor.createdAtMs,
       latestActivityAtMs: latest.createdAtMs,
       status: active?.status ?? latest.status,
       latestRunId: latest.runId,
       turnCount: members.length > 1 ? members.length : undefined,
       forkFromRunId: titleRow.forkFromRunId ?? anchor.forkFromRunId ?? null,
+      turnPrompts: members.map((m) => m.prompt).filter((p) => p !== ""),
     });
   }
 
-  result.sort((a, b) => b.createdAtMs - a.createdAtMs);
+  result.sort((a, b) => activityMs(b) - activityMs(a) || b.createdAtMs - a.createdAtMs);
   return [...drafts, ...result];
 }
 
@@ -257,7 +268,7 @@ export function buildWorkspaceTaskTree(
         const bp = pinned.has(b.runId) ? 0 : 1;
         if (ap !== bp) return ap - bp;
       }
-      return b.createdAtMs - a.createdAtMs;
+      return activityMs(b) - activityMs(a) || b.createdAtMs - a.createdAtMs;
     });
   }
 
@@ -276,7 +287,11 @@ export function buildWorkspaceTaskTree(
   }
 
   const orphanKeys = [...runMap.keys()].filter((k) => !seen.has(k));
-  orphanKeys.sort((a, b) => (runMap.get(b)?.[0]?.createdAtMs ?? 0) - (runMap.get(a)?.[0]?.createdAtMs ?? 0));
+  const headActivity = (key: string) => {
+    const head = runMap.get(key)?.[0];
+    return head ? activityMs(head) : 0;
+  };
+  orphanKeys.sort((a, b) => headActivity(b) - headActivity(a));
   for (const key of orphanKeys) {
     const list = runMap.get(key)!;
     const root = list[0]!.workspaceRoot;

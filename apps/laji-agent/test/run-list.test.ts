@@ -178,13 +178,21 @@ describe("sessionTaskRuns", () => {
     });
   });
 
-  it("keeps sidebar order by session start time when a follow-up is newer", () => {
+  it("orders rows by the newest run inside each session", () => {
     const runs = [
       entry("old", "older session", 1000),
       entry("new", "newer session", 5000),
       entry("old-2", "follow-up", 9000, "old"),
     ];
-    expect(sessionTaskRuns(runs).map((t) => t.runId)).toEqual(["new", "old"]);
+    const rows = sessionTaskRuns(runs);
+    expect(rows.map((t) => t.runId)).toEqual(["old", "new"]);
+    // 行身份与标题仍取首轮，只有顺序和活动时间看最新一轮。
+    expect(rows[0]).toMatchObject({
+      title: "older session",
+      createdAtMs: 1000,
+      latestRunId: "old-2",
+      latestActivityAtMs: 9000,
+    });
   });
 });
 

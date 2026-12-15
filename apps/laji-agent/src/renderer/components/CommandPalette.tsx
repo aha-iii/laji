@@ -28,7 +28,7 @@ interface Props {
 type Row =
   | { kind: "command"; key: string; label: string; secondary: string; run(): void }
   | { kind: "space"; key: string; label: string; secondary: string; run(): void }
-  | { kind: "run"; key: string; label: string; secondary: string; run(): void };
+  | { kind: "run"; key: string; label: string; secondary: string; searchTexts: readonly string[]; run(): void };
 
 const MAX_PER_SECTION = 8;
 
@@ -52,7 +52,14 @@ export function CommandPalette({ commands, workspaces, runs, onOpenWorkspace, on
         secondary: onOpenEditor ? `${w.path} · ${t("cmd.openEditor")}` : w.path,
         run: () => onOpenWorkspace(w.path),
       })),
-      ...runs.map((r) => ({ kind: "run" as const, key: `r:${r.runId}`, label: r.title, secondary: r.runId.slice(0, 8), run: () => onOpenRun(r) })),
+      ...runs.map((r) => ({
+        kind: "run" as const,
+        key: `r:${r.runId}`,
+        label: r.title,
+        secondary: r.runId.slice(0, 8),
+        searchTexts: r.turnPrompts ?? [],
+        run: () => onOpenRun(r),
+      })),
     ];
     const q = query.trim();
     if (q === "") {
@@ -62,9 +69,13 @@ export function CommandPalette({ commands, workspaces, runs, onOpenWorkspace, on
         ...all.filter((r) => r.kind === "run").slice(0, MAX_PER_SECTION),
       ];
     }
-    return all
-      .map((row) => ({ row, score: fuzzyScore(q, `${row.label} ${row.secondary}`) }))
-      .filter((x): x is { row: Row; score: number } => x.score !== null)
+    const scored = all.map((row) => {
+      const { score, matchedTurn } = scoreRow(row, q);
+      if (matchedTurn !== "") return { row: { ...row, secondary: matchExcerpt(matchedTurn, q) }, score };
+      return { row, score };
+    });
+    return scored
+      .filter((x): x is { row: Row; score: number } => x.score > 0)
       .sort((a, b) => b.score - a.score)
       .map((x) => x.row)
       .slice(0, 3 * MAX_PER_SECTION);
@@ -121,6 +132,43 @@ export function CommandPalette({ commands, workspaces, runs, onOpenWorkspace, on
       </div>
     </div>
   );
+}
+
+/** 标题/空间/命令沿用路径式模糊分；会话行额外对每一轮 prompt 打分：
+ *  整串包含的内容命中排最前，子序列命中算弱命中，保证「这段话就在某个 run
+ *  里」的会话能被搜到。命中轮的原文摘录替换 runId 显示在副行。 */
+function scoreRow(row: Row, q: string): { score: number; matchedTurn: string } {
+  const titleScore = fuzzyScore(q, `${row.label} ${row.secondary}`);
+  if (row.kind !== "run" || row.searchTexts.length === 0) return { score: titleScore ?? 0, matchedTurn: "" };
+  let bestTurn = "";
+  let bestTurnScore = 0;
+  for (const text of row.searchTexts) {
+    const s = contentScore(q, text);
+    if (s !== null && s > bestTurnScore) {
+      bestTurnScore = s;
+      bestTurn = text;
+    }
+  }
+  if (titleScore !== null && (bestTurn === "" || titleScore >= bestTurnScore)) return { score: titleScore, matchedTurn: "" };
+  return { score: bestTurnScore, matchedTurn: bestTurn };
+}
+
+const CONTENT_CONTAINS_SCORE = 200;
+const CONTENT_FUZZY_CAP = 60;
+
+function contentScore(query: string, text: string): number | null {
+  const q = query.toLowerCase();
+  if (q === "") return null;
+  if (text.toLowerCase().includes(q)) return CONTENT_CONTAINS_SCORE;
+  const fuzzy = fuzzyScore(query, text);
+  return fuzzy === null ? null : Math.min(fuzzy, CONTENT_FUZZY_CAP);
+}
+
+function matchExcerpt(text: string, query: string): string {
+  const idx = text.toLowerCase().indexOf(query.toLowerCase());
+  const start = idx >= 0 ? Math.max(0, idx - 16) : 0;
+  const slice = text.slice(start, start + 64).trim();
+  return `${start > 0 ? "…" : ""}${slice}${start + 64 < text.length ? "…" : ""}`;
 }
 
 function sectionLabel(t: (k: MessageKey) => string, kind: Row["kind"]): string {

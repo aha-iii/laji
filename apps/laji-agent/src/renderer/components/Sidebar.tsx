@@ -56,7 +56,11 @@ function isLiveSession(status: string): boolean {
   return status === "executing" || status === "created" || status === "awaiting";
 }
 
-/** 扁平列表统一按最近活动倒序。 */
+/**
+ * 扁平列表排序：一律按会话内最新一轮 run 的创建时间倒序 —— 与空间树、命令面板同口径。
+ * 运行状态不参与排序：刚续聊过的会话自然就在最上面，长跑但没新消息的会话
+ * 回到它那一轮本该在的位置，不会因为有蓝点就锁在顶部。
+ */
 function byRecentActivity(a: RunListEntry, b: RunListEntry): number {
   return (b.latestActivityAtMs ?? b.createdAtMs) - (a.latestActivityAtMs ?? a.createdAtMs);
 }
@@ -81,6 +85,9 @@ interface Props {
   runs: RunListEntry[] | null;
   runsError: string | null;
   activeRunId: string | null;
+  /** 命令面板等入口请求把某条会话滚进可视区；`n` 递增触发一次新的定位。 */
+  revealRequest?: { runId: string; n: number } | null;
+  onRevealDone?(): void;
   /** Main chat route + blank/new-task composer (not an opened sidebar session). */
   sessionView: SessionView;
   route: "main" | "settings" | "connectors" | "usage" | "skills" | "experts" | "workshop" | "automation";
@@ -324,6 +331,45 @@ export function Sidebar(props: Props) {
     [listedSessions],
   );
   const flatSessions = spaceTab === "running" ? liveSessions : recentSessions;
+
+  /**
+   * 命令面板选中会话后的定位：只靠高亮人找不到落点 —— 行可能在折叠的空间里、
+   * 在默认露出条数之外、或停在别的页签。目标行在当前扁平页签里就原地滚动，
+   * 不把人拽回空间页签；否则切回空间页签、展开所属空间，等列表重绘后再滚动。
+   */
+  useEffect(() => {
+    const req = props.revealRequest;
+    if (!req) return;
+    const target = req.runId;
+    // 目标行就在当前扁平页签（运行中/最近）里时原地滚动，不要把人拽回空间页签；
+    // 只有行不在当前页签（折叠空间、默认露出条数外）才切回空间页签展开定位。
+    const flatIdx = flatSessions.findIndex((r) => r.runId === target);
+    const inCurrentTab = spaceTab !== "spaces" && flatIdx >= 0 && flatIdx < SPACE_FLAT_LIMIT;
+    if (!inCurrentTab) {
+      const space = spaceTree.find((s) => s.runs.some((r) => r.runId === target));
+      setSpaceTab("spaces");
+      if (space) {
+        const key = workspaceKey(space.path);
+        setCollapsedSpaces((prev) => {
+          if (!prev.has(key)) return prev;
+          const next = new Set(prev);
+          next.delete(key);
+          return next;
+        });
+      }
+    }
+    let elapsed = 0;
+    const timer = window.setInterval(() => {
+      elapsed += 80;
+      const el = rowRefs.current.get(target);
+      if (el || elapsed >= 1200) {
+        window.clearInterval(timer);
+        if (el) revealRow(target);
+        props.onRevealDone?.();
+      }
+    }, 80);
+    return () => window.clearInterval(timer);
+  }, [props.revealRequest, props.onRevealDone, revealRow, spaceTree, spaceTab, flatSessions]);
 
   useEffect(() => {
     void invoke("app:info", {}).then(
