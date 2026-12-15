@@ -60,6 +60,7 @@ function Test-RendererDistNeedBuild {
     if (Select-String -Path $distCss.FullName -Pattern 'min\(118px' -Quiet) { return $true }
     if (-not (Select-String -Path $distCss.FullName -Pattern 'workspace-symmetric' -Quiet)) { return $true }
     $sources = @(
+        (Join-Path $RepoRoot "apps\laji-agent\vite.config.mts"),
         (Join-Path $RepoRoot "packages\laji-ui\src\styles.css"),
         (Join-Path $RepoRoot "packages\laji-markdown-render\src\styles\markdown.css"),
         (Join-Path $RepoRoot "packages\laji-ui\src\ui-styles.css"),

@@ -637,6 +637,7 @@ function distFresh() {
     resolve(workspaceRoot, "packages/laji-bridge-client/src"),
     resolve(workspaceRoot, "proto"),
     resolve(appRoot, "static"),
+    resolve(appRoot, "assets"),
     resolve(appRoot, "esbuild.mjs"),
   ];
   const walk = (root, filter, fn) => {

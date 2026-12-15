@@ -728,14 +728,14 @@ foreach ($exe in @("laji.exe", "laji_host.dll", "libc++.dll", "libunwind.dll")) 
     if (-not (Test-Path $p)) { Fail "packaged app is missing $p (check NERVE_WIN_BIN_DIR in electron-builder.yml)" }
     Write-Host ("{0,-20} {1,10} bytes" -f $exe, (Get-Item $p).Length)
 }
-# 托盘 / 窗口图标：nativeImage 读不了 asar 内部路径，图标只能靠 extraResources 落成
-# resources\icon.png，而这一行的源文件是 `npm run icon` 的生成物 —— 缺了 electron-builder
-# 只会告警跳过，装机后就是右下角一个空白格（没有日志，2.0.9 就是这样发出去的）。
-$trayIcon = Join-Path $unpackedRes "icon.png"
-if (-not (Test-Path $trayIcon)) {
-    Fail "packaged app is missing resources\icon.png - the tray icon renders as a blank slot (check the icon row in electron-builder.yml and that npm run icon wrote build/icon.png)"
+# Windows loads the multi-size ICO directly and uses PNG as a fallback.
+foreach ($iconName in @("icon.ico", "icon.png")) {
+    $trayIcon = Join-Path $unpackedRes $iconName
+    if (-not (Test-Path -LiteralPath $trayIcon -PathType Leaf) -or (Get-Item -LiteralPath $trayIcon).Length -eq 0) {
+        Fail "packaged app is missing or has empty resources\$iconName - check extraResources and npm run icon"
+    }
+    Write-Host ("{0,-20} {1,10} bytes" -f $iconName, (Get-Item -LiteralPath $trayIcon).Length)
 }
-Write-Host ("icon.png {0,22} bytes" -f (Get-Item $trayIcon).Length)
 # 没有 app-update.yml 的包永远不会提醒更新：electron-updater 拿不到 feed，主进程
 # init() 直接 disabled，用户只能手动重装（2.0.1 就是这样发出去的）。在这里拦下。
 $feedFile = Join-Path $unpackedRes "app-update.yml"

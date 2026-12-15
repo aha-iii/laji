@@ -3,7 +3,7 @@
 // Deep links (`laji://open?workspace=…`) arrive as argv (first or second
 // instance) or `open-url` (macOS) and switch the window to that workspace.
 
-import { Notification, app, dialog, nativeTheme, protocol, safeStorage, screen, shell } from "electron";
+import { Notification, app, dialog, nativeImage, nativeTheme, protocol, safeStorage, screen, shell } from "electron";
 import type { BrowserWindow } from "electron";
 import * as fs from "node:fs";
 import * as os from "node:os";
@@ -375,17 +375,19 @@ async function main(): Promise<void> {
   // It is no longer pre-installed: nothing installed means nothing plays;
   // `LAJI_SKIP_INTRO=1` still overrides everything.
   // 判定只读 3 KB 注册表、locale 只读 settings.json，都不需要 StateStore，所以排这里安全。
-  // 打包后 build/ 不在 asar 里（`files` 只带 dist 与 package.json），nativeImage 的文件
-  // 加载器也读不了 asar 内部路径：这种情况下拿到的是空图，Windows 只画一个空白托盘槽。
-  // 图标必须经 extraResources 落到 `<resourcesPath>/icon.png`（见 electron-builder*.yml）。
-  // 开发态（`npm run dev:win`）跑的是 `node_modules/electron/dist` 下改名的
-  // Laji.exe，Electron 因此报 `app.isPackaged === true`（日志 `packaged=true,
-  // install=dev`），resourcesPath 指向 Electron 自己的 `dist/resources`——那里没有
-  // icon.png，只剩一个空白托盘槽。所以按候选顺序探测，别只信 isPackaged。
-  const iconPath =
-    [path.join(process.resourcesPath, "icon.png"), path.join(APP_ROOT, "build", "icon.png")].find((p) =>
-      fs.existsSync(p),
-    ) ?? path.join(process.resourcesPath, "icon.png");
+  // Renamed dev Electron also reports isPackaged. Probe both roots and verify
+  // decoding before sharing the selected file with BrowserWindow and Tray.
+  const iconNames = platform === "win32" ? ["icon.ico", "icon.png"] : ["icon.png"];
+  const iconPath = [process.resourcesPath, path.join(APP_ROOT, "build")]
+    .flatMap((dir) => iconNames.map((name) => path.join(dir, name)))
+    .find((file) => {
+      if (!fs.existsSync(file)) return false;
+      if (!nativeImage.createFromPath(file).isEmpty()) return true;
+      log.warn(`cannot decode application icon: ${file}`);
+      return false;
+    }) ?? null;
+  if (iconPath) log.info(`application icon: ${iconPath}`);
+  else log.warn("no usable application icon, close-to-tray disabled");
   const startupIntroEnabled = shouldPlayStartupIntro();
   let activeIntro: IntroController | null = null;
   let win: BrowserWindow | null = null;

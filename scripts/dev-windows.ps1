@@ -380,10 +380,23 @@ finally {
 if (Test-RendererDistNeedBuild -RepoRoot $repoRoot -DevRoot $DevRoot) {
     Step "refresh renderer dist (Vite fallback CSS; fixes stale 118px turn-nav)"
     Push-Location (Join-Path $DevRoot "apps\laji-agent")
+    # V8, Vite's WASM lexer and esbuild share the Windows commit limit.
+    # Leave room for native allocations during renderChunk / generateBundle.
+    $savedNodeOptions = $env:NODE_OPTIONS
+    $savedGoMemLimit = $env:GOMEMLIMIT
+    $savedGoMaxProcs = $env:GOMAXPROCS
     try {
+        if ($env:NODE_OPTIONS -notmatch 'max[-_]old[-_]space[-_]size') {
+            $env:NODE_OPTIONS = "$savedNodeOptions --max-old-space-size=2304".Trim()
+        }
+        if (-not $env:GOMEMLIMIT) { $env:GOMEMLIMIT = "384MiB" }
+        if (-not $env:GOMAXPROCS) { $env:GOMAXPROCS = "2" }
         Invoke-Checked "build:renderer laji-agent" { npm run build:renderer }
     }
     finally {
+        $env:NODE_OPTIONS = $savedNodeOptions
+        $env:GOMEMLIMIT = $savedGoMemLimit
+        $env:GOMAXPROCS = $savedGoMaxProcs
         Pop-Location
     }
     Sync-RendererDistToRepo -RepoRoot $repoRoot -DevRoot $DevRoot

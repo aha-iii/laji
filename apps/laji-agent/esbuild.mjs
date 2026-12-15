@@ -128,6 +128,8 @@ function copyStaticDir(name) {
 async function run() {
   copyProtoTo(protoDst);
   copyStaticDir("splash");
+  // Both startup dialogs use the same source as scripts/gen-icon.mjs.
+  cpSync(resolve(here, "assets/agent-corex-logo.svg"), resolve(here, "dist/splash/agent-corex-logo.svg"));
   copyStaticDir("snip");
   // dsh 桥：一个要交给外部 Node 进程执行的脚本，不能被打进 main bundle。
   copyStaticDir("bridge");
