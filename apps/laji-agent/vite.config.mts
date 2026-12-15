@@ -83,7 +83,14 @@ export default defineConfig({
         approvalToast: resolve(here, "src/renderer/approval-toast.html"),
       },
       output: {
-        manualChunks: (id: string) => (id.includes("monaco-editor") ? "monaco" : undefined),
+        // Keep language loaders out of the large editor chunk. Vite re-parses
+        // chunks containing dynamic preload markers in its WASM import lexer.
+        manualChunks(id: string) {
+          const file = norm(id);
+          if (!file.includes("/monaco-editor/esm/vs/")) return;
+          if (/\/vs\/languages?\//.test(file)) return;
+          return "monaco";
+        },
       },
     },
   },
