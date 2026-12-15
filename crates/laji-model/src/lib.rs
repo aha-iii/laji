@@ -40,6 +40,7 @@
 //! 做双向映射，Loop 与 store 始终只见内部名。
 
 mod anthropic;
+mod cache_trace;
 mod content_parts;
 mod content_tool_calls;
 pub mod model_limits;

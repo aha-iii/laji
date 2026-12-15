@@ -18,15 +18,16 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use futures::StreamExt;
 use laji_core::{
-    strip_dsml_blocks, tool_parameters_for_wire, AgentError, ChatMessage, DsmlStreamFilter,
-    ModelChunk, ModelConfig, ModelStream, ModelToolCall, Role, TokenUsage, ToolDefinition,
-    DSML_TOKEN,
+    strip_dsml_blocks, tool_parameters_for_wire, AgentError,
+    ChatMessage, DsmlStreamFilter, ModelChunk, ModelConfig, ModelStream,
+    ModelToolCall, Role, TokenUsage, ToolDefinition, DSML_TOKEN,
 };
 use reqwest::Client;
 use serde::Deserialize;
-use serde_json::json;
+use serde_json::{json, Value};
 use tokio_stream::wrappers::ReceiverStream;
 
+use crate::cache_trace::CachePrefixTrace;
 use crate::content_parts::{openai_message_content, MaterializedImages};
 use crate::content_tool_calls::parse_content_tool_calls;
 use crate::names::{wire_names_for_config, WireNames};
@@ -245,7 +246,7 @@ pub async fn stream(
             body["temperature"] = json!(t);
         }
     }
-    if base.to_ascii_lowercase().contains("api.openai.com") {
+    if reqwest::Url::parse(&base).ok().is_some_and(|url| url.host_str() == Some("api.openai.com")) {
         if let Some(sys) = messages.first().filter(|m| m.role == Role::System) {
             use sha2::{Digest, Sha256};
             let mut h = Sha256::new();
@@ -258,6 +259,7 @@ pub async fn stream(
         }
     }
     apply_reasoning_wire(&mut body, config);
+    let cache_trace = CachePrefixTrace::configured(&body, config).map(Box::new);
     // 估算用：无 usage 的网关按请求体字符数折算输入 token。
     let input_chars = body["messages"].to_string().len() + body["tools"].to_string().len();
 
@@ -285,6 +287,7 @@ pub async fn stream(
         let mut parser = SseParser::new(names)
             .with_input_chars(input_chars)
             .with_content_tool_call_promotion(promote_content);
+        parser.cache_trace = cache_trace;
 
         while let Some(item) = stream.next().await {
             let chunk = match item {
@@ -371,6 +374,8 @@ pub(crate) struct SseParser {
     usage: TokenUsage,
     /// 是否收到过 usage；否则流末按字符估算。
     usage_seen: bool,
+    input_reported: bool,
+    cache_trace: Option<Box<CachePrefixTrace>>,
     /// 请求体字符数（估算输入 token 用）。
     input_chars: usize,
     /// 已输出的正文 / 推理 / 参数字符数（估算输出 token 用）。
@@ -442,6 +447,8 @@ impl SseParser {
             tool_acc: BTreeMap::new(),
             usage: TokenUsage::default(),
             usage_seen: false,
+            input_reported: false,
+            cache_trace: None,
             input_chars: 0,
             output_chars: 0,
             text_acc: String::new(),
@@ -533,7 +540,10 @@ impl SseParser {
         }
         if let Some(u) = parsed.usage {
             self.usage_seen = true;
-            self.usage.input_tokens = u.prompt_tokens.unwrap_or(self.usage.input_tokens);
+            if let Some(input_tokens) = u.prompt_tokens {
+                self.usage.input_tokens = input_tokens;
+                self.input_reported = true;
+            }
             self.usage.output_tokens = u.completion_tokens.unwrap_or(self.usage.output_tokens);
             // OpenAI：prompt_tokens_details.cached_tokens；DeepSeek：顶层 prompt_cache_hit_tokens。
             let cached = u
@@ -542,6 +552,7 @@ impl SseParser {
                 .or(u.prompt_cache_hit_tokens);
             if let Some(c) = cached {
                 self.usage.cache_read_tokens = c;
+                self.usage.cache_read_reported = true;
             }
         }
         let Some(choice) = parsed.choices.and_then(|c| c.into_iter().next()) else {
@@ -695,10 +706,15 @@ impl SseParser {
                 }
             }
         }
-        if !self.usage_seen {
+        if !self.input_reported {
             self.usage.input_tokens = crate::estimate_tokens(self.input_chars);
-            self.usage.output_tokens = crate::estimate_tokens(self.output_chars);
             self.usage.estimated = true;
+        }
+        if !self.usage_seen {
+            self.usage.output_tokens = crate::estimate_tokens(self.output_chars);
+        }
+        if let Some(trace) = self.cache_trace.take() {
+            trace.log(&self.usage);
         }
         if self.truncated {
             out.push(Ok(ModelChunk::Truncated));
@@ -1333,6 +1349,7 @@ data: [DONE]
         match run_fixture(sse, WireNames::default()).last().unwrap() {
             ModelChunk::Done { usage } => {
                 assert_eq!((usage.input_tokens, usage.cache_read_tokens), (100, 60));
+                assert!(usage.cache_read_reported);
                 assert!(!usage.estimated);
             }
             other => panic!("unexpected {other:?}"),
@@ -1350,10 +1367,20 @@ data: [DONE]
         match done {
             ModelChunk::Done { usage } => {
                 assert!(usage.estimated);
+                assert!(!usage.cache_read_reported);
                 assert_eq!((usage.input_tokens, usage.output_tokens), (100, 2));
             }
             other => panic!("unexpected {other:?}"),
         }
+
+        let mut parser = SseParser::new(WireNames::default()).with_input_chars(400);
+        parser.feed_line("data: {\"choices\":[],\"usage\":{\"completion_tokens\":1,\"prompt_tokens_details\":{\"cached_tokens\":0}}}");
+        let ModelChunk::Done { usage } = parser.finish().pop().unwrap().unwrap() else {
+            panic!("expected usage");
+        };
+        assert!(usage.cache_read_reported);
+        assert!(usage.estimated);
+        assert_eq!((usage.input_tokens, usage.cache_read_tokens), (100, 0));
     }
 
     #[test]

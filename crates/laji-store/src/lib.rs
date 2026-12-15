@@ -90,6 +90,7 @@ pub const MIGRATIONS: &[(i64, &str)] = &[
         23,
         include_str!("../../../migrations/024_run_fork_from.sql"),
     ),
+    (24, include_str!("../../../migrations/025_usage_cache_metadata.sql")),
 ];
 
 /// `index.db`（代码索引）有序迁移列表；版本号与 `state.db` 独立计数。
@@ -1197,8 +1198,9 @@ impl SessionStore for SqliteStore {
         let conn = self.lock()?;
         conn.execute(
             "INSERT INTO usage (run_id, profile, provider, model_id, input_tokens, output_tokens,
-                                cache_read_tokens, cost_usd_micros, cached, ts_ms)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+                                cache_read_tokens, cost_usd_micros, cached, ts_ms,
+                                cache_read_reported, input_estimated, call_kind)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
             params![
                 u.run_id,
                 u.profile,
@@ -1210,6 +1212,9 @@ impl SessionStore for SqliteStore {
                 u.cost_usd_micros as i64,
                 u.cached as i32,
                 u.ts_ms,
+                u.cache_read_reported,
+                u.input_estimated,
+                u.call_kind,
             ],
         )
         .map_err(store_err)?;
@@ -2630,6 +2635,40 @@ mod tests {
     }
 
     #[test]
+    fn usage_metadata_migration_preserves_unknown_values_and_records_explicit_misses() {
+        let store = SqliteStore::open_in_memory().unwrap();
+        run_migrations(&mut store.lock().unwrap(), &MIGRATIONS[..MIGRATIONS.len() - 1]).unwrap();
+        store.create_run(&run("r1", None)).unwrap();
+        store.lock().unwrap().execute(
+            "INSERT INTO usage (run_id, provider, model_id, input_tokens, ts_ms) VALUES ('r1', 'mock', 'mock', 100, 1)",
+            [],
+        ).unwrap();
+        store.migrate().unwrap();
+        store.record_usage(&UsageRecord {
+            run_id: "r1".into(),
+            provider: "mock".into(),
+            model_id: "mock".into(),
+            input_tokens: 110,
+            cache_read_reported: Some(true),
+            input_estimated: Some(false),
+            call_kind: Some("agent".into()),
+            ts_ms: 2,
+            ..UsageRecord::default()
+        }).unwrap();
+
+        let conn = store.lock().unwrap();
+        let read = |ts: i64| -> (u32, Option<bool>, Option<bool>, Option<String>) {
+            conn.query_row(
+                "SELECT cache_read_tokens, cache_read_reported, input_estimated, call_kind FROM usage WHERE ts_ms = ?1",
+                [ts],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+            ).unwrap()
+        };
+        assert_eq!(read(1), (0, None, None, None));
+        assert_eq!(read(2), (0, Some(true), Some(false), Some("agent".into())));
+    }
+
+    #[test]
     fn usage_rows_aggregate_by_day_model_and_run_with_filters() {
         let store = SqliteStore::open_in_memory().unwrap();
         store.migrate().unwrap();
@@ -2658,6 +2697,7 @@ mod tests {
                 cost_usd_micros: cost,
                 cached,
                 ts_ms: ts,
+                ..UsageRecord::default()
             }
         };
         store

@@ -26,6 +26,12 @@ pub(crate) async fn router_read(deps: &RunDeps) -> tokio::sync::RwLockReadGuard<
     deps.router.read().await
 }
 
+pub(crate) fn model_tool_definitions(tools: &ToolRegistry) -> Vec<ToolDefinition> {
+    let mut definitions = tools.definitions();
+    definitions.sort_by(|left, right| left.name.cmp(&right.name));
+    definitions
+}
+
 /// 本 Run 的模型用量累计（`RunMetrics`）。
 #[derive(Default)]
 pub(crate) struct RunUsage {
@@ -46,6 +52,7 @@ impl RunUsage {
         model: &ModelConfig,
         usage: &TokenUsage,
         cost: u64,
+        call_kind: &'static str,
     ) {
         self.input_tokens += usage.input_tokens;
         self.output_tokens += usage.output_tokens;
@@ -61,6 +68,9 @@ impl RunUsage {
             input_tokens: usage.input_tokens,
             output_tokens: usage.output_tokens,
             cache_read_tokens: usage.cache_read_tokens,
+            cache_read_reported: Some(usage.cache_read_reported || usage.cache_read_tokens > 0),
+            input_estimated: Some(usage.estimated),
+            call_kind: Some(call_kind.into()),
             cost_usd_micros: cost,
             cached: usage.cached,
             ts_ms: std::time::SystemTime::now()
@@ -141,7 +151,7 @@ pub(crate) async fn try_exclude_tool_on_schema_error(
         return Ok(false);
     }
     *tools = tools.without_tool_names(std::slice::from_ref(&internal));
-    *tool_defs = tools.definitions();
+    *tool_defs = model_tool_definitions(tools);
     let envelope = build_prompt_envelope(
         workspace,
         hints,
@@ -160,13 +170,23 @@ pub(crate) async fn try_exclude_tool_on_schema_error(
         }
     }
     if prompt_opts.envelope_dynamic_as_first_user {
-        // 清理旧版本可能移到尾部的持久化信封，重建后仍只保留一份。
-        messages.retain(|m| m.role != Role::User || !is_dynamic_context_message(&m.content));
-        if !dynamic_text.is_empty() {
-            messages.insert(
-                1,
-                ChatMessage::user(format!("{DYNAMIC_CONTEXT_PREFIX}{dynamic_text}")),
-            );
+        let context_index = messages
+            .iter()
+            .position(|m| m.role == Role::User && is_dynamic_context_message(&m.content));
+        match (context_index, dynamic_text.is_empty()) {
+            (Some(index), true) => {
+                messages.remove(index);
+            }
+            (Some(index), false) => {
+                messages[index] =
+                    ChatMessage::user(format!("{DYNAMIC_CONTEXT_PREFIX}{dynamic_text}"));
+            }
+            (None, false) => {
+                messages.push(ChatMessage::user(format!(
+                    "{DYNAMIC_CONTEXT_PREFIX}{dynamic_text}"
+                )));
+            }
+            (None, true) => {}
         }
     } else if let Some(sys) = messages.first_mut() {
         if sys.role == Role::System {

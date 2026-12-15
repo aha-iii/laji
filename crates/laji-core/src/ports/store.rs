@@ -19,6 +19,14 @@ pub struct UsageRecord {
     pub output_tokens: u32,
     /// 已包含在 `input_tokens` 内的 prompt cache 命中部分。
     pub cache_read_tokens: u32,
+    /// `None` for records created before usage metadata was available.
+    #[serde(default)]
+    pub cache_read_reported: Option<bool>,
+    #[serde(default)]
+    pub input_estimated: Option<bool>,
+    /// `agent`, `query_refinement`, or `compaction`. Older rows have no value.
+    #[serde(default)]
+    pub call_kind: Option<String>,
     /// 微美元（1 USD = 1_000_000）；型号无价格时 0。
     pub cost_usd_micros: u64,
     /// 响应来自本地响应缓存（token 与成本均为 0）。

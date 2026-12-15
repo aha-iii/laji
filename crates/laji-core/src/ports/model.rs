@@ -19,6 +19,9 @@ pub struct TokenUsage {
     /// OpenAI `prompt_tokens_details.cached_tokens`）；按 cache_read 单价计费。缺失为 0。
     #[serde(default)]
     pub cache_read_tokens: u32,
+    /// Distinguishes an explicit zero from a provider that omitted its cache counter.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub cache_read_reported: bool,
     /// provider 未回传 usage，数值按字符数估算（4 字符 ≈ 1 token）；仅供统计，不作计费依据。
     #[serde(default)]
     pub estimated: bool,

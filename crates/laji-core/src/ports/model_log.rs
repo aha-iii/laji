@@ -15,6 +15,7 @@ pub struct ModelLogContext {
 tokio::task_local! {
     /// 当前 task 内的模型日志上下文；未设置时日志写入 `_orphan.jsonl`。
     pub static MODEL_LOG_CTX: ModelLogContext;
+    pub static MODEL_CALL_KIND: &'static str;
 }
 
 /// 读取当前 task 的模型日志上下文；Loop 外调用（如 inline complete）返回 `None`。

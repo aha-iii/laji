@@ -11,8 +11,8 @@
 //! 不这样映射会触发 400：`tool_result` 引用的 `tool_use_id` 必须出现在紧邻的
 //! assistant 消息里，且同一轮多个 tool_result 必须在同一条 user 消息中。
 //!
-//! Prompt cache：`system` 与最后一个 tool 定义打 `cache_control: ephemeral`，
-//! 多轮对话中这两块几乎不变，可显著降低 input token 成本。
+//! Prompt cache：给 `system`、最后一个 tool 定义与对话末段标记缓存断点。
+//! `[Context]` 按消息顺序发送，避免在继承历史前插入每个 Run 变化的数据。
 //!
 //! 推理：启用 extended thinking 的模型会先发 `content_block_start{type:"thinking"}` 与
 //! `thinking_delta` 分片，再发 text / tool_use 块。thinking 分片映射为
@@ -28,13 +28,14 @@
 use futures::StreamExt;
 use laji_core::{
     AgentError, ChatMessage, ModelChunk, ModelConfig, ModelStream, ModelToolCall, Role, TokenUsage,
-    ToolDefinition,
+    ToolDefinition, DYNAMIC_CONTEXT_PREFIX,
 };
 use reqwest::Client;
 use serde::Deserialize;
-use serde_json::json;
+use serde_json::{json, Value};
 use tokio_stream::wrappers::ReceiverStream;
 
+use crate::cache_trace::CachePrefixTrace;
 use crate::content_parts::{anthropic_message_content, MaterializedImages};
 use crate::names::wire_names_for_config;
 use crate::retry::{http_error, ProviderError};
@@ -59,7 +60,7 @@ pub async fn stream(
     let url = format!("{base}/v1/messages");
 
     let names = wire_names_for_config(config, tools);
-    let (static_system, dynamic_system, mut anthropic_messages) = convert_messages(messages, &names);
+    let (static_system, mut anthropic_messages) = convert_messages(messages, &names);
     attach_history_cache_breakpoint(&mut anthropic_messages);
 
     let mut tool_specs: Vec<serde_json::Value> = tools
@@ -83,22 +84,12 @@ pub async fn stream(
         "messages": anthropic_messages,
         "stream": true,
     });
-    if !static_system.is_empty() || !dynamic_system.is_empty() {
-        let mut blocks: Vec<serde_json::Value> = Vec::new();
-        if !static_system.is_empty() {
-            blocks.push(json!({
-                "type": "text",
-                "text": static_system,
-                "cache_control": { "type": "ephemeral" }
-            }));
-        }
-        if !dynamic_system.is_empty() {
-            blocks.push(json!({
-                "type": "text",
-                "text": dynamic_system,
-            }));
-        }
-        body["system"] = json!(blocks);
+    if !static_system.is_empty() {
+        body["system"] = json!([{
+            "type": "text",
+            "text": static_system,
+            "cache_control": { "type": "ephemeral" }
+        }]);
     }
     if !tool_specs.is_empty() {
         body["tools"] = json!(tool_specs);
@@ -109,6 +100,7 @@ pub async fn stream(
         body["temperature"] = json!(t);
     }
 
+    let cache_trace = CachePrefixTrace::configured(&body, config);
     let mut req = http.post(&url).header("anthropic-version", "2023-06-01");
     if let Some(key) = api_key {
         req = req.header("x-api-key", key);
@@ -131,6 +123,7 @@ pub async fn stream(
         let mut buf = String::new();
         let mut decoder = IncrementalUtf8::new();
         let mut parser = SseParser::new(names);
+        parser.cache_trace = cache_trace;
 
         while let Some(item) = stream.next().await {
             let chunk = match item {
@@ -185,36 +178,49 @@ fn effective_thinking_budget(config: &ModelConfig, max_tokens: u32) -> Option<u3
     (clamped >= MIN_THINKING_BUDGET).then_some(clamped)
 }
 
-/// 给 `messages` 末尾消息挂上滚动 `cache_control: ephemeral` 断点（连同 `system[0]` 与最后一个
-/// `tool` 共占 3/4 个断点），让多轮对话的历史前缀进入 Anthropic prompt cache。
-fn attach_history_cache_breakpoint(anthropic_messages: &mut [serde_json::Value]) {
-    let Some(last) = anthropic_messages.last_mut() else {
+/// Advance the cache through the latest exchange, with a second breakpoint before a new
+/// Run's context near the tail. Together with system and tools this uses at most four.
+fn attach_history_cache_breakpoint(messages: &mut [Value]) {
+    let Some((last, history)) = messages.split_last_mut() else {
         return;
     };
-    let Some(content) = last.get_mut("content") else {
+    let is_context = |message: &Value| {
+        message["role"] == "user"
+            && message["content"][0]["text"]
+                .as_str()
+                .is_some_and(|text| text.starts_with(DYNAMIC_CONTEXT_PREFIX))
+    };
+    let before_context = if is_context(last) {
+        history.len().checked_sub(1)
+    } else if history.last().is_some_and(is_context) {
+        history.len().checked_sub(2)
+    } else {
+        None
+    };
+    let previous_request = || {
+        // Anthropic only searches a limited number of blocks before each breakpoint.
+        // A wide tool batch can move the trailing marker beyond the prior cache write.
+        let assistant = history.iter().rposition(|message| message["role"] == "assistant")?;
+        let new_blocks = history[assistant..].iter().chain(std::iter::once(&*last))
+            .map(|message| message["content"].as_array().map_or(0, Vec::len))
+            .sum::<usize>();
+        (new_blocks >= 20).then(|| assistant.checked_sub(1)).flatten()
+    };
+    if let Some(index) = before_context.or_else(previous_request) {
+        mark_message_end(&mut history[index]);
+    }
+    mark_message_end(last);
+}
+
+fn mark_message_end(message: &mut Value) {
+    let Some(blocks) = message["content"].as_array_mut() else {
         return;
     };
-    match content {
-        serde_json::Value::String(s) => {
-            if !s.is_empty() {
-                let text = std::mem::take(s);
-                *content = json!([{
-                    "type": "text",
-                    "text": text,
-                    "cache_control": { "type": "ephemeral" }
-                }]);
-            }
-        }
-        serde_json::Value::Array(blocks) => {
-            // 优先挂在最后一个非 thinking/redacted_thinking 块（Anthropic 不允许给 thinking 块打断点）。
-            if let Some(block) = blocks.iter_mut().rev().find(|b| {
-                let ty = b.get("type").and_then(|v| v.as_str()).unwrap_or("");
-                ty != "thinking" && ty != "redacted_thinking"
-            }) {
-                block["cache_control"] = json!({ "type": "ephemeral" });
-            }
-        }
-        _ => {}
+    // Anthropic does not allow breakpoints on thinking blocks.
+    if let Some(block) = blocks.iter_mut().rev().find(|block| {
+        !matches!(block["type"].as_str(), Some("thinking" | "redacted_thinking"))
+    }) {
+        block["cache_control"] = json!({ "type": "ephemeral" });
     }
 }
 
@@ -252,6 +258,7 @@ pub(crate) struct SseParser {
     /// 进行中的 tool_use 块：(id, 内部工具名, 已累积的 JSON 参数)。
     current_tool: Option<(String, String, String)>,
     usage: TokenUsage,
+    cache_trace: Option<CachePrefixTrace>,
     /// true = `message_delta.stop_reason = "max_tokens"`：本轮输出被厂商截断。
     truncated: bool,
 }
@@ -262,6 +269,7 @@ impl SseParser {
             names,
             current_tool: None,
             usage: TokenUsage::default(),
+            cache_trace: None,
             truncated: false,
         }
     }
@@ -284,6 +292,7 @@ impl SseParser {
                         + cache_read
                         + u.cache_creation_input_tokens.unwrap_or(0);
                     self.usage.cache_read_tokens = cache_read;
+                    self.usage.cache_read_reported = u.cache_read_input_tokens.is_some();
                 }
             }
             "content_block_start" => {
@@ -382,7 +391,10 @@ impl SseParser {
         step
     }
 
-    pub(crate) fn done(&self) -> ModelChunk {
+    pub(crate) fn done(&mut self) -> ModelChunk {
+        if let Some(trace) = self.cache_trace.take() {
+            trace.log(&self.usage);
+        }
         ModelChunk::Done {
             usage: self.usage.clone(),
         }
@@ -390,15 +402,8 @@ impl SseParser {
 }
 
 /// 返回 (system 文本, messages)。见模块文档的映射表。
-/// 与 [`laji_context::DYNAMIC_CONTEXT_PREFIX`] 保持一致（model 层不依赖 context crate）。
-const DYNAMIC_CONTEXT_PREFIX: &str = "[Context]\n";
-
-fn convert_messages(
-    messages: &[ChatMessage],
-    names: &WireNames,
-) -> (String, String, Vec<serde_json::Value>) {
+fn convert_messages(messages: &[ChatMessage], names: &WireNames) -> (String, Vec<Value>) {
     let mut static_system = String::new();
-    let mut dynamic_system = String::new();
     let mut out: Vec<serde_json::Value> = Vec::new();
     let mut pending_tool_results: Vec<serde_json::Value> = Vec::new();
 
@@ -424,18 +429,16 @@ fn convert_messages(
                 }));
             }
             Role::User => {
-                if m.content.starts_with(DYNAMIC_CONTEXT_PREFIX) {
-                    dynamic_system = m
-                        .content
-                        .strip_prefix(DYNAMIC_CONTEXT_PREFIX)
-                        .unwrap_or(&m.content)
-                        .to_string();
-                    continue;
-                }
                 flush_tools(&mut pending_tool_results, &mut out);
+                // Use the same block representation whether or not this message ends a
+                // request. Advancing the breakpoint should only change cache metadata.
+                let content = match anthropic_message_content(m, &MaterializedImages::default()) {
+                    Value::String(text) => json!([{ "type": "text", "text": text }]),
+                    content => content,
+                };
                 out.push(json!({
                     "role": "user",
-                    "content": anthropic_message_content(m, &MaterializedImages::default()),
+                    "content": content,
                 }));
             }
             Role::Assistant => {
@@ -484,7 +487,7 @@ fn convert_messages(
         }
     }
     flush_tools(&mut pending_tool_results, &mut out);
-    (static_system, dynamic_system, out)
+    (static_system, out)
 }
 
 #[derive(Debug, Deserialize)]
@@ -568,9 +571,8 @@ mod tests {
             ChatMessage::tool_result("t2", "B"),
             ChatMessage::assistant("done"),
         ];
-        let (static_system, dynamic_system, out) = convert_messages(&msgs, &WireNames::default());
+        let (static_system, out) = convert_messages(&msgs, &WireNames::default());
         assert_eq!(static_system, "sys");
-        assert!(dynamic_system.is_empty());
         assert_eq!(out.len(), 4, "{out:#?}");
         assert_eq!(out[1]["role"], "assistant");
         assert_eq!(out[1]["content"][0]["type"], "tool_use");
@@ -719,7 +721,7 @@ data: {"type":"message_stop"}
             .with_redacted_thinking(vec!["opaque-blob".into()]),
             ChatMessage::tool_result("t1", "fn main() {}"),
         ];
-        let (_, _, mut out) = convert_messages(&msgs, &WireNames::default());
+        let (_, mut out) = convert_messages(&msgs, &WireNames::default());
         assert_eq!(out[1]["content"][0]["type"], "thinking");
         assert_eq!(out[1]["content"][0]["signature"], "sig-123");
         assert_eq!(out[1]["content"][1]["type"], "redacted_thinking");
@@ -730,6 +732,60 @@ data: {"type":"message_stop"}
             out.last().unwrap()["content"][0]["cache_control"]["type"],
             "ephemeral"
         );
+    }
+
+    #[test]
+    fn dynamic_context_extends_history_and_stays_in_the_cached_prefix() {
+        let mut messages = vec![
+            ChatMessage::system("stable system"),
+            ChatMessage::user("old request"),
+            ChatMessage::assistant("old reply"),
+            ChatMessage::user("new request"),
+            ChatMessage::user("[Context]\nupdated workspace facts"),
+        ];
+        let names = WireNames::default();
+        let (system, first) = convert_messages(&messages, &names);
+        assert_eq!(system, "stable system");
+        assert_eq!(first[3]["content"][0]["text"], messages[4].content);
+        let mut first_cached = first.clone();
+        attach_history_cache_breakpoint(&mut first_cached);
+        assert_eq!(
+            first_cached[2]["content"][0]["cache_control"]["type"],
+            "ephemeral"
+        );
+        assert_eq!(
+            first_cached[3]["content"][0]["cache_control"]["type"],
+            "ephemeral"
+        );
+
+        messages.push(ChatMessage::assistant_with_tools(
+            "checking",
+            vec![ToolCallRecord {
+                id: "t1".into(),
+                name: "builtin:read_file".into(),
+                arguments_json: r#"{"path":"a.rs"}"#.into(),
+            }],
+        ));
+        messages.push(ChatMessage::tool_result("t1", "fn main() {}"));
+        let (next_system, mut next) = convert_messages(&messages, &names);
+        assert_eq!(next_system, system);
+        assert_eq!(next[..first.len()], first[..]);
+        attach_history_cache_breakpoint(&mut next);
+        assert_eq!(next[4]["content"][1]["id"], "t1");
+        assert_eq!(next[5]["content"][0]["tool_use_id"], "t1");
+        assert_eq!(next[5]["content"][0]["cache_control"]["type"], "ephemeral");
+    }
+
+    #[test]
+    fn wide_tool_batch_keeps_the_previous_request_breakpoint() {
+        let mut wire = vec![json!({"role":"user", "content":[{"type":"text", "text":"task"}]})];
+        wire.push(json!({"role":"assistant", "content": (0..12)
+            .map(|i| json!({"type":"tool_use", "id":format!("t{i}")})).collect::<Vec<_>>() }));
+        wire.push(json!({"role":"user", "content": (0..12)
+            .map(|i| json!({"type":"tool_result", "tool_use_id":format!("t{i}")})).collect::<Vec<_>>() }));
+        attach_history_cache_breakpoint(&mut wire);
+        assert_eq!(wire[0]["content"][0]["cache_control"]["type"], "ephemeral");
+        assert_eq!(wire[2]["content"][11]["cache_control"]["type"], "ephemeral");
     }
 
     #[test]
