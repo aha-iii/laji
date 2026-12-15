@@ -15,6 +15,7 @@ pub struct SessionCoverageRef {
 pub struct SessionEpisodeCommit {
     pub workspace_id: String,
     pub session_root_run_id: String,
+    pub updated_at_ms: i64,
     pub title: String,
     pub narrative: String,
     pub files_changed: Vec<String>,

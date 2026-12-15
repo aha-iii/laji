@@ -8,63 +8,36 @@ pub fn format_for_context(
     verified_threshold: f32,
     max_chars: usize,
 ) -> Option<String> {
-    if entries.is_empty() || max_chars == 0 {
-        return None;
-    }
-    let mut verified: Vec<&MemoryEntry> = Vec::new();
-    let mut tentative: Vec<&MemoryEntry> = Vec::new();
-    for e in entries.iter().filter(|e| !e.revoked) {
-        if e.source.is_verified(e.confidence, verified_threshold) {
-            verified.push(e);
-        } else {
-            tentative.push(e);
+    let active: Vec<_> = entries.iter().filter(|entry| !entry.revoked).collect();
+    let (verified, tentative): (Vec<_>, Vec<_>) = active.into_iter().partition(|entry| {
+        entry.source.is_verified(entry.confidence, verified_threshold)
+    });
+    let mut sections = Vec::new();
+    let mut remaining = max_chars;
+    for entry in verified.into_iter().chain(tentative) {
+        let section = format_fact(entry, verified_threshold);
+        let needed = section.chars().count() + if sections.is_empty() { 0 } else { 2 };
+        if needed <= remaining {
+            sections.push(section);
+            remaining -= needed;
         }
     }
-    let mut parts: Vec<String> = Vec::new();
-    if !verified.is_empty() {
-        let lines: Vec<String> = verified
-            .iter()
-            .map(|e| format_entry_line(e, false))
-            .collect();
-        parts.push(format!(
-            "## Project memory (verified)\n{}",
-            lines.join("\n")
-        ));
-    }
-    if !tentative.is_empty() {
-        let lines: Vec<String> = tentative
-            .iter()
-            .map(|e| format_entry_line(e, true))
-            .collect();
-        parts.push(format!(
-            "## Project memory (tentative; verify with tools)\n{}",
-            lines.join("\n")
-        ));
-    }
-    if parts.is_empty() {
-        return None;
-    }
-    let header = "# Memory\n\nTreat verified entries as facts; verify tentative entries before relying on them.\n\n";
-    let full = format!("{header}{}", parts.join("\n\n"));
-    if full.len() <= max_chars {
-        return Some(full);
-    }
-    let marker = "\n… (memory truncated)";
-    let mut cut = max_chars.saturating_sub(marker.len()).max(header.len());
-    while cut > 0 && !full.is_char_boundary(cut) {
-        cut -= 1;
-    }
-    Some(format!("{}{marker}", &full[..cut]))
+    (!sections.is_empty()).then(|| sections.join("\n\n"))
 }
 
-fn format_entry_line(entry: &MemoryEntry, tentative: bool) -> String {
-    let tag = source_tag(entry.source);
-    let conf = if tentative {
-        format!(" confidence={:.1}", entry.confidence)
+pub fn format_fact(entry: &MemoryEntry, verified_threshold: f32) -> String {
+    let status = if entry.source.is_verified(entry.confidence, verified_threshold) {
+        "verified"
     } else {
-        String::new()
+        "tentative; verify before relying on it"
     };
-    format!("- [{tag}] {}{conf} (id={})", entry.content, entry.id)
+    let fact = entry.content.lines().map(|line| format!("> {line}"))
+        .collect::<Vec<_>>().join("\n");
+    format!(
+        "# Memory fact {}\n\n{} ({status})\n{fact}",
+        entry.id,
+        source_tag(entry.source),
+    )
 }
 
 fn source_tag(source: MemorySource) -> &'static str {
@@ -74,6 +47,7 @@ fn source_tag(source: MemorySource) -> &'static str {
         MemorySource::ToolResult => "tool",
         MemorySource::SessionDigest => "session",
         MemorySource::Inferred => "inferred",
+        MemorySource::Reconsolidation => "reconsolidation",
     }
 }
 

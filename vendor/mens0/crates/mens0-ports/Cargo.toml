@@ -1,0 +1,9 @@
+[package]
+name = "mens0-ports"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+async-trait = { workspace = true }
+mens0-contract = { workspace = true }

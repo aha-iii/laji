@@ -51,6 +51,21 @@ pub trait MemoryStore: Send + Sync {
         Ok(false)
     }
 
+    fn resolve_deferred_in_workspace(
+        &self,
+        workspace_id: &str,
+        id: &str,
+        decision: DeferDecision,
+    ) -> AgentResult<bool> {
+        if self.list_deferred(workspace_id)?.iter()
+            .any(|entry| entry.workspace_id == workspace_id && entry.id == id)
+        {
+            self.resolve_deferred(id, decision)
+        } else {
+            Ok(false)
+        }
+    }
+
     /// 列出未撤销条目；`workspace_id` 为 canonical workspace 或 [`GLOBAL_WORKSPACE_ID`](crate::GLOBAL_WORKSPACE_ID)。
     fn list_active(&self, workspace_id: &str) -> AgentResult<Vec<MemoryEntry>>;
 
@@ -59,9 +74,36 @@ pub trait MemoryStore: Send + Sync {
 
     fn get(&self, id: &str) -> AgentResult<Option<MemoryEntry>>;
 
+    fn get_recalled_facts(&self, ids: &[String]) -> AgentResult<Vec<MemoryEntry>> {
+        let mut entries = Vec::new();
+        for id in ids {
+            if let Some(entry) = self.get(id)? {
+                entries.push(entry);
+            }
+        }
+        Ok(entries)
+    }
+
+    /// Current rendered episode sections used to revalidate inherited context.
+    fn get_recalled_episodes(
+        &self,
+        _workspace_id: &str,
+        _ids: &[String],
+    ) -> AgentResult<Vec<String>> {
+        Ok(Vec::new())
+    }
+
     fn write(&self, req: &MemoryWriteRequest) -> AgentResult<MemoryWriteOutcome>;
 
     fn revoke(&self, id: &str) -> AgentResult<bool>;
+
+    fn revoke_in_workspace(&self, workspace_id: &str, id: &str) -> AgentResult<bool> {
+        if self.get(id)?.is_some_and(|entry| !entry.revoked && entry.workspace_id == workspace_id) {
+            self.revoke(id)
+        } else {
+            Ok(false)
+        }
+    }
 
     /// 更正：`new_entry.supersedes = old_id`，旧条目保留链。
     fn supersede(&self, old_id: &str, req: &MemoryWriteRequest) -> AgentResult<MemoryWriteOutcome>;
@@ -138,6 +180,22 @@ pub trait MemoryStore: Send + Sync {
     ) -> AgentResult<Option<MemoryIngestReport>> {
         let _ = (workspace_id, run_id, messages, skip_if_remember_tool);
         Ok(None)
+    }
+
+    /// True when this store formats each injected fact with its stable ID.
+    fn has_identified_recall(&self) -> bool {
+        false
+    }
+
+    /// Recall using file and line coverage as an additional signal.
+    fn format_recall_with_coverage(
+        &self,
+        workspace_id: &str,
+        user_prompt: &str,
+        max_chars: usize,
+        _coverage: &[crate::SessionCoverageRef],
+    ) -> AgentResult<Option<String>> {
+        self.format_recall_inject(workspace_id, user_prompt, max_chars)
     }
 
     /// mens0 双通路 inject（semantic + episodic + skill hints）；默认 None → 走 legacy plan_injection。

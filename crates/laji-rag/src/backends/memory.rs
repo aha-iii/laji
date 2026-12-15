@@ -28,12 +28,12 @@ impl MemoryRecallBackend {
         workspace_id: &str,
         user_prompt: &str,
         max_chars: usize,
+        coverage: &[laji_core::SessionCoverageRef],
     ) -> Option<String> {
-        if let Ok(Some(mens0)) =
-            self.memory
-                .format_recall_inject(workspace_id, user_prompt, max_chars)
-        {
-            if !mens0.is_empty() {
+        match self.memory.format_recall_with_coverage(
+            workspace_id, user_prompt, max_chars, coverage,
+        ) {
+            Ok(Some(mens0)) if !mens0.is_empty() => {
                 append_memory_ops(
                     "inject",
                     json!({
@@ -45,6 +45,11 @@ impl MemoryRecallBackend {
                 );
                 return Some(mens0);
             }
+            Ok(_) if self.memory.has_identified_recall() => return None,
+            Err(_) if self.memory.has_identified_recall() => {
+                return self.format_pinned_only(workspace_id, max_chars);
+            }
+            _ => {}
         }
         let entries = self
             .memory
@@ -231,7 +236,7 @@ mod tests {
             1.0,
         )]);
         let section = b
-            .format_section("ws", "随便问一句完全不相干的问题 zzz", 4000)
+            .format_section("ws", "随便问一句完全不相干的问题 zzz", 4000, &[])
             .expect("pinned 条目必须产出记忆段");
         assert!(section.contains("-j 2"), "{section}");
     }

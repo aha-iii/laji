@@ -16,6 +16,8 @@ pub enum MemorySource {
     SessionDigest,
     /// 模型推断；默认禁止直写。
     Inferred,
+    /// Derived by the memory consolidation pipeline.
+    Reconsolidation,
 }
 
 impl MemorySource {
@@ -26,6 +28,7 @@ impl MemorySource {
             Self::ToolResult => "tool_result",
             Self::SessionDigest => "session_digest",
             Self::Inferred => "inferred",
+            Self::Reconsolidation => "reconsolidation",
         }
     }
 
@@ -35,12 +38,13 @@ impl MemorySource {
             Self::UserSaid => 0.8,
             Self::SessionDigest => 0.7,
             Self::Inferred => 0.5,
+            Self::Reconsolidation => 0.85,
         }
     }
 
     /// 注入时视为 verified（高置信）分区。
     pub fn is_verified(self, confidence: f32, verified_threshold: f32) -> bool {
-        confidence >= verified_threshold && !matches!(self, Self::Inferred)
+        confidence >= verified_threshold && !matches!(self, Self::Inferred | Self::Reconsolidation)
     }
 }
 

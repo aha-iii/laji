@@ -1,0 +1,40 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/mens0-contract",
+    "crates/mens0-ports",
+    "crates/mens0-core",
+    "crates/mens0-config",
+    "crates/mens0-store",
+    "crates/mens0-service",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+rust-version = "1.75"
+
+[workspace.dependencies]
+mens0-contract = { path = "crates/mens0-contract" }
+mens0-ports = { path = "crates/mens0-ports" }
+mens0-core = { path = "crates/mens0-core" }
+mens0-config = { path = "crates/mens0-config" }
+mens0-store = { path = "crates/mens0-store" }
+mens0-service = { path = "crates/mens0-service" }
+
+chrono = { version = "0.4", default-features = false, features = ["std"] }
+anyhow = "1"
+async-trait = "0.1"
+clap = { version = "4", features = ["derive"] }
+prost = "0.13"
+rusqlite = { version = "0.32", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "1"
+tokio = { version = "1", features = ["full"] }
+tonic = "0.12"
+tonic-build = "0.12"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+uuid = { version = "1", features = ["v4"] }

@@ -134,13 +134,18 @@ pub fn persist_session_summary(
         mem.commit_session_episode(&SessionEpisodeCommit {
             workspace_id: ws_id,
             session_root_run_id: summary.session_root_run_id.clone(),
+            updated_at_ms,
             title: summary.title.clone(),
             narrative,
             files_changed: summary.files_changed.clone(),
             outcome_excerpt: summary.outcome_excerpt.clone(),
             // 恒为 `None`：语义记忆不接受会话正文（§4.2 的“永不写入语义”）。
             digest_line: None,
-            coverage: vec![],
+            coverage: summary.files_changed.iter().map(|path| crate::SessionCoverageRef {
+                path: path.replace('\\', "/"),
+                start_line: 1,
+                end_line: u32::MAX,
+            }).collect(),
         })?;
     }
     Ok(None)

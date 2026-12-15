@@ -54,7 +54,7 @@ fn pick_loser<'a>(a: &'a MemoryEntry, b: &'a MemoryEntry) -> &'a MemoryEntry {
             MemorySource::UserConfirmed | MemorySource::ToolResult => 0,
             MemorySource::UserSaid => 1,
             MemorySource::SessionDigest => 2,
-            MemorySource::Inferred => 3,
+            MemorySource::Inferred | MemorySource::Reconsolidation => 3,
         }
     }
     let ra = rank(a.source);

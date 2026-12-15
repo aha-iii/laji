@@ -7,6 +7,25 @@ use std::path::Path;
 
 use laji_core::memory::{project_memory_path, read_memory};
 
+/// The user-edited global file is a source of its own. Project Markdown is an
+/// export of the database and cannot be used to fill a missing authoritative recall.
+pub const GLOBAL_MEMORY_HEADER: &str = "# Global memory notes";
+
+pub fn global_memory_section(path: &Path, max_chars: usize) -> Option<String> {
+    let text = read_memory(path).ok().flatten()?;
+    let mut remaining = max_chars.checked_sub(GLOBAL_MEMORY_HEADER.chars().count() + 2)?;
+    let mut lines = Vec::new();
+    for line in text.trim_end().lines() {
+        let needed = line.chars().count() + 2 + usize::from(!lines.is_empty());
+        if needed > remaining {
+            break;
+        }
+        lines.push(format!("> {line}"));
+        remaining -= needed;
+    }
+    (!lines.is_empty()).then(|| format!("{GLOBAL_MEMORY_HEADER}\n\n{}", lines.join("\n")))
+}
+
 /// 渲染记忆段；`global` 为全局记忆文件路径（`None` = 不读全局）。两个文件都不存在返回 `None`。
 /// 合计超过 `max_chars` 时截断并标注。读文件失败不让 Run 失败：以一行说明代替该段内容。
 pub fn memory_section(workspace: &Path, global: Option<&Path>, max_chars: usize) -> Option<String> {
@@ -49,6 +68,19 @@ pub fn memory_section(workspace: &Path, global: Option<&Path>, max_chars: usize)
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn global_file_is_independent_of_the_project_export() {
+        let tmp = tempfile::tempdir().unwrap();
+        let file = tmp.path().join("memory.md");
+        std::fs::write(&file, "remember this\n# Literal content heading\n").unwrap();
+        let section = global_memory_section(&file, 100).unwrap();
+        assert_eq!(crate::context_sections(&section).len(), 1);
+        assert!(section.contains("> # Literal content heading"));
+        let cap = GLOBAL_MEMORY_HEADER.chars().count() + 2 + "> remember this".chars().count();
+        assert_eq!(global_memory_section(&file, cap).unwrap(),
+            format!("{GLOBAL_MEMORY_HEADER}\n\n> remember this"));
+    }
 
     #[test]
     fn project_then_global_and_truncation() {

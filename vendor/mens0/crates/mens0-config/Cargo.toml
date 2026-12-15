@@ -1,0 +1,9 @@
+[package]
+name = "mens0-config"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+mens0-core = { workspace = true }
+serde = { workspace = true }

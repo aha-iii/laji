@@ -18,7 +18,7 @@ fn req(workspace: &str, content: &str, confirm: bool) -> MemoryWriteRequest {
 ///
 /// 现场（2026-10-08）：用户用 `builtin:remember` 记「本项目跑 Java 测试必须走 WSL」，
 /// 与已有的 Rust 那条被判为相似 scope，进 `belief_defer_queue` 等裁决，带不带 `confirm` 都一样；
-/// 而该队列在本仓无消费端，条目就永久丢在那里。supersede（先 revoke 旧条目再写）是唯一有效路径。
+/// 而该队列在本仓无消费端，条目就永久丢在那里。supersede 可显式替换对应条目。
 #[test]
 fn similar_scope_defers_and_supersede_resolves_it() {
     let tmp = tempfile::tempdir().unwrap();
@@ -49,7 +49,7 @@ fn similar_scope_defers_and_supersede_resolves_it() {
         );
     }
 
-    // supersede 先撤旧条目再写新条目，冲突已不存在 → 落库且可召回。
+    // 显式更正由用户指定目标，成功后新条目应可召回且保留链。
     let superseded = store
         .supersede(
             &first_id,
@@ -60,6 +60,9 @@ fn similar_scope_defers_and_supersede_resolves_it() {
         matches!(superseded, MemoryWriteOutcome::Appended { .. }),
         "supersede 应能解开挂起，实际 {superseded:?}"
     );
+    let MemoryWriteOutcome::Appended { id } = superseded else { unreachable!() };
+    assert_eq!(store.get(&id).unwrap().unwrap().supersedes.as_deref(), Some(first_id.as_str()));
+    assert!(store.get(&first_id).unwrap().is_none());
     let recalled = store
         .recall_for_workspace(ws, "java test wsl", 5, 0.0)
         .unwrap();
@@ -150,4 +153,77 @@ fn embedded_retain_recall() {
         .recall_for_workspace(&ws, "cargo build", 5, 0.0)
         .unwrap();
     assert!(!recalled.is_empty());
+}
+
+
+#[test]
+fn failed_correction_rolls_back_without_revoking_the_original() {
+    let tmp = tempfile::tempdir().unwrap();
+    let path = tmp.path().join("m.db");
+    let store = Mens0MemoryStore::open(&path, &MemorySection::default()).unwrap();
+    let MemoryWriteOutcome::Appended { id } = store.write(&req("ws", "original", true)).unwrap() else {
+        panic!("original was not appended");
+    };
+    let conn = rusqlite::Connection::open(path).unwrap();
+    conn.execute_batch(
+        "CREATE TRIGGER fail_correction_index BEFORE INSERT ON semantic_index
+         BEGIN SELECT RAISE(ABORT, 'forced index write failure'); END;",
+    ).unwrap();
+
+    assert!(store.supersede(&id, &req("ws", "replacement", true)).is_err());
+    assert_eq!(store.get(&id).unwrap().unwrap().content, "original");
+    assert_eq!(store.list_active("ws").unwrap().len(), 1);
+}
+
+
+#[test]
+fn markdown_export_cannot_restore_a_revoked_entry() {
+    let tmp = tempfile::tempdir().unwrap();
+    let store = Mens0MemoryStore::open(&tmp.path().join("m.db"), &MemorySection::default()).unwrap();
+    let markdown = tmp.path().join("memory.md");
+    std::fs::write(&markdown, "- [2026-12-14] old exported fact\n").unwrap();
+
+    store.sync_workspace("ws", &markdown).unwrap();
+    let active = store.list_active("ws").unwrap();
+    assert_eq!(active.len(), 1);
+    assert!(store.revoke(&active[0].id).unwrap());
+    assert!(markdown.exists());
+
+    store.sync_workspace("ws", &markdown).unwrap();
+    assert!(store.list_active("ws").unwrap().is_empty());
+    assert!(!markdown.exists());
+}
+
+#[test]
+fn scoped_mutations_preserve_tool_provenance_and_other_workspaces() {
+    use laji_core::ports::memory::DeferDecision;
+
+    let tmp = tempfile::tempdir().unwrap();
+    let store = Mens0MemoryStore::open(&tmp.path().join("m.db"), &MemorySection::default()).unwrap();
+    let mut original = req("one", "release checks run with cargo", true);
+    original.tool_name = Some("builtin:remember".into());
+    original.tool_call_id = Some("remember-call".into());
+    let MemoryWriteOutcome::Appended { id } = store.write(&original).unwrap() else {
+        panic!("expected the initial memory to be active");
+    };
+    let entry = store.get(&id).unwrap().unwrap();
+    assert_eq!(entry.tool_name, original.tool_name);
+    assert_eq!(entry.tool_call_id, original.tool_call_id);
+    assert!(!store.revoke_in_workspace("two", &id).unwrap());
+    assert!(!store.get(&id).unwrap().unwrap().revoked);
+
+    let mut pending = req("one", "release checks run with cargo and clippy", true);
+    pending.tool_name = Some("builtin:remember".into());
+    pending.tool_call_id = Some("queued-call".into());
+    assert!(matches!(store.write(&pending).unwrap(), MemoryWriteOutcome::Deferred { .. }));
+    assert!(matches!(store.write(&pending).unwrap(), MemoryWriteOutcome::Deferred { .. }));
+    let queued = store.list_deferred("one").unwrap();
+    assert_eq!(queued.len(), 1);
+    assert!(!store.resolve_deferred_in_workspace("two", &queued[0].id, DeferDecision::Accept).unwrap());
+    assert!(store.resolve_deferred_in_workspace("one", &queued[0].id, DeferDecision::Accept).unwrap());
+    let mut active = store.list_active("one").unwrap();
+    assert_eq!(active.len(), 1);
+    let replacement = active.remove(0);
+    assert_eq!(replacement.supersedes.as_deref(), Some(id.as_str()));
+    assert_eq!(replacement.tool_call_id, pending.tool_call_id);
 }

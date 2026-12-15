@@ -61,6 +61,7 @@ pub struct BindRequest {
     pub repo_map_seeds: Vec<String>,
     pub folder_paths: Vec<String>,
     pub symbol_names: Vec<String>,
+    pub memory_coverage: Vec<laji_core::SessionCoverageRef>,
     pub code_ranges: Vec<(String, u32, u32)>,
 }
 
@@ -127,10 +128,11 @@ impl RagPipeline {
                 let fallback_ws = req.workspace_id.clone();
                 let prompt = req.user_prompt.clone();
                 let chars = req.memory_chars;
+                let coverage = req.memory_coverage.clone();
                 match laji_core::blocking::run_within(
                     "rag.memory_recall",
                     stage_budget,
-                    move || recall.format_section(&recall_ws, &prompt, chars),
+                    move || recall.format_section(&recall_ws, &prompt, chars, &coverage),
                 )
                 .await
                 {
@@ -394,6 +396,7 @@ mod tests {
             folder_paths: Vec::new(),
             symbol_names: Vec::new(),
             code_ranges: Vec::new(),
+            memory_coverage: Vec::new(),
         }
     }
 

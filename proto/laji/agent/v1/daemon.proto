@@ -409,13 +409,15 @@ message MemoryEntryInfo {
   string id = 1;
   // 单行要点（≤1024 字节）。
   string content = 2;
-  // user_confirmed | user_said | tool_result | session_digest | inferred。
+  // user_confirmed | user_said | tool_result | session_digest | inferred | reconsolidation。
   string source = 3;
   double confidence = 4;
   int64 created_at_ms = 5;
   // 本条目取代的旧 id（`correct` 产生）；空 = 全新条目。
   string supersedes = 6;
   bool revoked = 7;
+  string tool_name = 8;
+  string tool_call_id = 9;
 }
 
 message ListMemoryRequest {

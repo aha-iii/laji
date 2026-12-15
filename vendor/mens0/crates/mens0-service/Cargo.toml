@@ -1,0 +1,20 @@
+[package]
+name = "mens0-service"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+mens0-config = { workspace = true }
+mens0-contract = { workspace = true }
+mens0-core = { workspace = true }
+mens0-ports = { workspace = true }
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "rustls-tls"] }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tracing = { workspace = true }
+uuid = { workspace = true }
+
+[dev-dependencies]
+mens0-store = { workspace = true }
+tempfile = "3"

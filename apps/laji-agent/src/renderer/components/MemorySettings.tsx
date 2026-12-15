@@ -46,6 +46,7 @@ const SOURCE_KEYS: Record<string, MessageKey> = {
   tool_result: "settings.memory.source.toolResult",
   session_digest: "settings.memory.source.sessionDigest",
   inferred: "settings.memory.source.inferred",
+  reconsolidation: "settings.memory.source.reconsolidation",
 };
 
 type Bucket = "today" | "yesterday" | "week" | "month" | "earlier";
@@ -452,7 +453,10 @@ export function MemorySettings({ onNotify }: Props) {
                         >
                           {formatFull(entry.createdAtMs)}
                         </time>
-                        <span className={`nd-memory-source nd-memory-source-${entry.source}`}>
+                        <span
+                          className={`nd-memory-source nd-memory-source-${entry.source}`}
+                          title={[entry.toolName, entry.toolCallId].filter(Boolean).join(" · ") || undefined}
+                        >
                           {t(SOURCE_KEYS[entry.source] ?? "settings.memory.source.other")}
                         </span>
                         {entry.supersedes ? (

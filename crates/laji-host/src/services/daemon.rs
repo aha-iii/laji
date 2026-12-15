@@ -180,6 +180,8 @@ fn memory_entry_info(entry: MemoryEntry) -> MemoryEntryInfo {
         created_at_ms: entry.created_at_ms,
         supersedes: entry.supersedes.unwrap_or_default(),
         revoked: entry.revoked,
+        tool_name: entry.tool_name.unwrap_or_default(),
+        tool_call_id: entry.tool_call_id.unwrap_or_default(),
     }
 }
 
@@ -746,7 +748,7 @@ impl AgentDaemon for DaemonServiceImpl {
         let (workspace_id, markdown_path) = memory_scope(&req.workspace)?;
         let memory = self.state.executor.memory.clone();
         let removed = memory
-            .revoke(req.id.trim())
+            .revoke_in_workspace(&workspace_id, req.id.trim())
             .map_err(|e| Status::internal(e.to_string()))?;
         if !removed {
             return Err(Status::not_found(format!(
@@ -783,6 +785,7 @@ impl AgentDaemon for DaemonServiceImpl {
                     .conflicts_with_id
                     .as_deref()
                     .and_then(|id| memory.get(id).ok().flatten())
+                    .filter(|entry| entry.workspace_id == workspace_id)
                     .map(|e| e.content)
                     .unwrap_or_default();
                 DeferredMemoryInfo {
@@ -822,7 +825,7 @@ impl AgentDaemon for DaemonServiceImpl {
             DeferDecision::Dismiss
         };
         let applied = memory
-            .resolve_deferred(&id, decision)
+            .resolve_deferred_in_workspace(&workspace_id, &id, decision)
             .map_err(|e| Status::internal(e.to_string()))?;
         if !applied {
             return Ok(Response::new(ResolveDeferredMemoryResponse {

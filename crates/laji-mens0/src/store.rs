@@ -10,14 +10,14 @@ use laji_core::{
     SessionEpisodeCommit, GLOBAL_WORKSPACE_ID,
 };
 use laji_memory::import_legacy_markdown;
-use mens0_client::open_embedded;
 use mens0_config::MemorySection as M0MemorySection;
-use mens0_service::{format_inject_plan, MemoryEngine};
+use mens0_service::MemoryEngine;
+use mens0_store::SqliteMemoryStore;
 use serde_json::json;
 use tracing::{debug, info};
 
 use crate::convert::{
-    commit_session, ingest_request, map_ingest_report, map_write_outcome, recall_cue,
+    commit_session, ingest_request, map_coverage, map_ingest_report, map_write_outcome, recall_cue,
     retain_request, semantic_to_entry,
 };
 
@@ -30,8 +30,8 @@ impl Mens0MemoryStore {
     pub fn open(db_path: &Path, section: &MemorySection) -> AgentResult<Arc<Self>> {
         std::fs::create_dir_all(db_path.parent().unwrap_or_else(|| Path::new(".")))
             .map_err(|e| AgentError::Other(e.to_string()))?;
-        let engine =
-            open_embedded(db_path, map_config(section)).map_err(|e| AgentError::Store(e.0))?;
+        let repo = SqliteMemoryStore::open(db_path).map_err(|e| AgentError::Store(e.0))?;
+        let engine = MemoryEngine::new(Arc::new(repo), map_config(section));
         Ok(Arc::new(Self { engine }))
     }
 
@@ -67,6 +67,18 @@ fn map_config(s: &MemorySection) -> M0MemorySection {
         recall_embedding_api_key: s.recall_embedding_api_key.clone(),
         recall_embedding_pool: s.recall_embedding_pool.max(s.recall_top_k),
     }
+}
+
+fn quote_memory(text: &str) -> String {
+    text.lines().map(|line| format!("> {line}")).collect::<Vec<_>>().join("\n")
+}
+
+fn format_episode(episode: &mens0_contract::Episode) -> String {
+    let summary = format!(
+        "{}\n{}\nFiles: {}",
+        episode.title, episode.outcome_excerpt, episode.files_changed.join(", "),
+    );
+    format!("# mens0 episode {}\n\n{}", episode.id, quote_memory(&summary))
 }
 
 impl MemoryStore for Mens0MemoryStore {
@@ -115,13 +127,18 @@ impl MemoryStore for Mens0MemoryStore {
             .repo
             .list_semantic_active(workspace_id)
             .map_err(|e| AgentError::Store(e.0))?;
-        Ok(rows.iter().map(semantic_to_entry).collect())
+        Ok(rows
+            .iter()
+            .filter(|entry| entry.workspace_id == workspace_id)
+            .map(semantic_to_entry)
+            .collect())
     }
 
     fn list_for_workspace(&self, workspace_id: &str) -> AgentResult<Vec<MemoryEntry>> {
         let mut project = self.list_active(workspace_id)?;
-        let global = self.list_active(GLOBAL_WORKSPACE_ID)?;
-        project.extend(global);
+        if workspace_id != GLOBAL_WORKSPACE_ID {
+            project.extend(self.list_active(GLOBAL_WORKSPACE_ID)?);
+        }
         project.sort_by_key(|e| std::cmp::Reverse(e.created_at_ms));
         Ok(project)
     }
@@ -133,6 +150,22 @@ impl MemoryStore for Mens0MemoryStore {
             .get_semantic(id)
             .map_err(|e| AgentError::Store(e.0))?;
         Ok(row.as_ref().map(semantic_to_entry))
+    }
+
+    fn get_recalled_facts(&self, ids: &[String]) -> AgentResult<Vec<MemoryEntry>> {
+        self.engine.repo.get_semantic_batch(ids)
+            .map(|entries| entries.iter().map(semantic_to_entry).collect())
+            .map_err(|error| AgentError::Store(error.0))
+    }
+
+    fn get_recalled_episodes(
+        &self,
+        workspace_id: &str,
+        ids: &[String],
+    ) -> AgentResult<Vec<String>> {
+        self.engine.repo.get_current_episodes(workspace_id, ids)
+            .map(|entries| entries.iter().map(format_episode).collect())
+            .map_err(|error| AgentError::Store(error.0))
     }
 
     fn write(&self, req: &MemoryWriteRequest) -> AgentResult<MemoryWriteOutcome> {
@@ -162,15 +195,10 @@ impl MemoryStore for Mens0MemoryStore {
     }
 
     fn supersede(&self, old_id: &str, req: &MemoryWriteRequest) -> AgentResult<MemoryWriteOutcome> {
-        if self.get(old_id)?.is_none() {
-            return Ok(MemoryWriteOutcome::Rejected {
-                reason: format!("memory id not found: {old_id}"),
-            });
-        }
         self.engine
-            .revoke_semantic(old_id)
-            .map_err(|e| AgentError::Store(e.0))?;
-        self.write(req)
+            .replace_semantic(old_id, &retain_request(req))
+            .map(map_write_outcome)
+            .map_err(|e| AgentError::Store(e.0))
     }
 
     fn import_markdown_file(&self, workspace_id: &str, path: &Path) -> AgentResult<u32> {
@@ -217,6 +245,16 @@ impl MemoryStore for Mens0MemoryStore {
         Ok(())
     }
 
+    fn sync_workspace(&self, workspace_id: &str, markdown_path: &Path) -> AgentResult<()> {
+        if markdown_path.is_file()
+            && !self.engine.repo.has_semantic_history(workspace_id)
+                .map_err(|error| AgentError::Store(error.0))?
+        {
+            self.import_markdown_file(workspace_id, markdown_path)?;
+        }
+        self.export_markdown(workspace_id, markdown_path)
+    }
+
     fn recall_for_workspace(
         &self,
         workspace_id: &str,
@@ -224,10 +262,11 @@ impl MemoryStore for Mens0MemoryStore {
         top_k: usize,
         min_score: f32,
     ) -> AgentResult<Vec<MemoryEntry>> {
-        let _ = min_score;
-        let plan = self
-            .engine
-            .recall(&recall_cue(workspace_id, query))
+        let mut policy = self.engine.config.recall_policy();
+        policy.top_k_semantic = top_k.max(1);
+        policy.min_score = min_score;
+        let plan = self.engine
+            .recall_with_policy(&recall_cue(workspace_id, query), policy)
             .map_err(|e| AgentError::Store(e.0))?;
         let semantic_ids: Vec<String> = plan.semantic.iter().map(|e| e.id.clone()).collect();
         let episode_ids: Vec<String> = plan.episodes.iter().map(|e| e.id.clone()).collect();
@@ -340,22 +379,57 @@ impl MemoryStore for Mens0MemoryStore {
         Ok(Some(map_ingest_report(report)))
     }
 
+    fn has_identified_recall(&self) -> bool {
+        true
+    }
+
     fn format_recall_inject(
         &self,
         workspace_id: &str,
         user_prompt: &str,
         max_chars: usize,
     ) -> AgentResult<Option<String>> {
-        let plan = self
-            .engine
-            .recall(&recall_cue(workspace_id, user_prompt))
-            .map_err(|e| AgentError::Store(e.0))?;
-        Ok(format_inject_plan(&plan, max_chars))
+        self.format_recall_with_coverage(workspace_id, user_prompt, max_chars, &[])
+    }
+
+    fn format_recall_with_coverage(
+        &self,
+        workspace_id: &str,
+        user_prompt: &str,
+        max_chars: usize,
+        coverage: &[laji_core::SessionCoverageRef],
+    ) -> AgentResult<Option<String>> {
+        let mut cue = recall_cue(workspace_id, user_prompt);
+        cue.active_coverage = coverage.iter().map(map_coverage).collect();
+        let plan = self.engine.recall(&cue).map_err(|e| AgentError::Store(e.0))?;
+        let entries: Vec<_> = plan.semantic.iter().map(semantic_to_entry).collect();
+        let facts = laji_memory::format_for_context(
+            &entries,
+            self.engine.config.verified_threshold,
+            max_chars,
+        );
+        let mut parts: Vec<_> = facts.into_iter().collect();
+        let used = parts.first().map_or(0, |part| part.chars().count());
+        let mut remaining = max_chars.saturating_sub(used);
+        let mut append = |part: String| {
+            let needed = part.chars().count() + if parts.is_empty() { 0 } else { 2 };
+            if needed <= remaining {
+                parts.push(part);
+                remaining -= needed;
+            }
+        };
+        for episode in &plan.episodes {
+            append(format_episode(episode));
+        }
+        for hint in plan.skill_hints {
+            append(format!("# mens0 skill hint\n\n{}", quote_memory(&hint.skill_id)));
+        }
+        Ok((!parts.is_empty()).then(|| parts.join("\n\n")))
     }
 
     fn commit_session_episode(&self, req: &SessionEpisodeCommit) -> AgentResult<bool> {
         self.engine
-            .commit_session(&commit_session(req))
+            .commit_session_at(&commit_session(req), Some(req.updated_at_ms))
             .map_err(|e| AgentError::Store(e.0))?;
         append_memory_ops_for_session(
             &req.session_root_run_id,

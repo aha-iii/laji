@@ -1,5 +1,6 @@
 [workspace]
 resolver = "2"
+exclude = ["vendor/mens0"]
 members = [
     "crates/laji-protocol",
     "crates/laji-core",

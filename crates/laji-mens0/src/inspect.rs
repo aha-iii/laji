@@ -1,11 +1,9 @@
-//! 本地 mens0.db 只读排查（CLI `laji memory replay`）。
+//! Read-only episode history for `laji memory replay`, including older snapshots.
 
 use std::path::Path;
 
-use laji_core::AgentResult;
-use mens0_client::open_embedded;
-use mens0_config::MemorySection as M0MemorySection;
-use mens0_contract::Episode;
+use laji_core::{AgentError, AgentResult};
+use rusqlite::{Connection, OpenFlags};
 use serde::Serialize;
 
 #[derive(Debug, Clone, Serialize)]
@@ -17,40 +15,28 @@ pub struct SessionEpisodeRow {
     pub created_at_ms: i64,
 }
 
-/// 列出与 `session_root_run_id` 匹配的 episodic 行（跨 workspace 扫 active episodes）。
 pub fn list_episodes_for_session(
     db_path: &Path,
     session_root_run_id: &str,
 ) -> AgentResult<Vec<SessionEpisodeRow>> {
-    let engine = open_embedded(db_path, M0MemorySection::default())
-        .map_err(|e| laji_core::AgentError::Store(e.0))?;
-    let workspaces = engine
-        .repo
-        .list_tracked_workspace_ids()
-        .map_err(|e| laji_core::AgentError::Store(e.0))?;
-    let mut rows = Vec::new();
-    for ws in workspaces {
-        let eps = engine
-            .repo
-            .list_episodes_active(&ws, 256)
-            .map_err(|e| laji_core::AgentError::Store(e.0))?;
-        for e in eps
-            .iter()
-            .filter(|e| e.session_root_run_id == session_root_run_id && !e.revoked)
-        {
-            rows.push(episode_row(e));
-        }
+    if !db_path.is_file() {
+        return Ok(Vec::new());
     }
-    rows.sort_by_key(|r| r.created_at_ms);
-    Ok(rows)
-}
-
-fn episode_row(e: &Episode) -> SessionEpisodeRow {
-    SessionEpisodeRow {
-        id: e.id.clone(),
-        title: e.title.clone(),
-        narrative: e.narrative.clone(),
-        outcome_excerpt: e.outcome_excerpt.clone(),
-        created_at_ms: e.created_at_ms,
-    }
+    let store_error = |error: rusqlite::Error| AgentError::Store(error.to_string());
+    let conn = Connection::open_with_flags(db_path, OpenFlags::SQLITE_OPEN_READ_ONLY)
+        .map_err(store_error)?;
+    let mut stmt = conn.prepare(
+        "SELECT id, title, narrative, outcome_excerpt, created_at_ms FROM episodes
+         WHERE session_root_run_id = ?1 AND revoked = 0 ORDER BY created_at_ms, id",
+    ).map_err(store_error)?;
+    let rows = stmt.query_map([session_root_run_id], |row| {
+        Ok(SessionEpisodeRow {
+            id: row.get(0)?,
+            title: row.get(1)?,
+            narrative: row.get(2)?,
+            outcome_excerpt: row.get(3)?,
+            created_at_ms: row.get(4)?,
+        })
+    }).map_err(store_error)?;
+    rows.collect::<rusqlite::Result<_>>().map_err(store_error)
 }

@@ -5,7 +5,7 @@ use laji_core::{
 use mens0_contract::{
     CommitSessionRequest, ConversationTurn, CoverageRef, IngestConversationReport,
     IngestConversationRequest, MemorySource as M0Source, RecallCue, RetainSemanticRequest,
-    SemanticEntry, WriteOutcome,
+    MemoryProvenance, SemanticEntry, WriteOutcome,
 };
 
 pub fn to_m0_source(s: LajiSource) -> M0Source {
@@ -15,6 +15,7 @@ pub fn to_m0_source(s: LajiSource) -> M0Source {
         LajiSource::ToolResult => M0Source::ToolResult,
         LajiSource::SessionDigest => M0Source::SessionDigest,
         LajiSource::Inferred => M0Source::Inferred,
+        LajiSource::Reconsolidation => M0Source::Reconsolidation,
     }
 }
 
@@ -25,7 +26,7 @@ pub fn to_laji_source(s: M0Source) -> LajiSource {
         M0Source::ToolResult => LajiSource::ToolResult,
         M0Source::SessionDigest => LajiSource::SessionDigest,
         M0Source::Inferred => LajiSource::Inferred,
-        M0Source::Reconsolidation => LajiSource::UserConfirmed,
+        M0Source::Reconsolidation => LajiSource::Reconsolidation,
     }
 }
 
@@ -39,8 +40,8 @@ pub fn semantic_to_entry(e: &SemanticEntry) -> MemoryEntry {
         created_at_ms: e.created_at_ms,
         supersedes: e.supersedes.clone(),
         revoked: e.revoked,
-        tool_name: None,
-        tool_call_id: None,
+        tool_name: e.provenance.tool_name.clone(),
+        tool_call_id: e.provenance.tool_call_id.clone(),
     }
 }
 
@@ -51,6 +52,10 @@ pub fn retain_request(req: &MemoryWriteRequest) -> RetainSemanticRequest {
         source: to_m0_source(req.source),
         confidence: req.confidence,
         user_confirmed_inferred: req.user_confirmed_inferred,
+        provenance: MemoryProvenance {
+            tool_name: req.tool_name.clone(),
+            tool_call_id: req.tool_call_id.clone(),
+        },
     }
 }
 
@@ -83,7 +88,7 @@ pub fn recall_cue(workspace_id: &str, user_prompt: &str) -> RecallCue {
     }
 }
 
-fn map_coverage(c: &SessionCoverageRef) -> CoverageRef {
+pub(crate) fn map_coverage(c: &SessionCoverageRef) -> CoverageRef {
     CoverageRef {
         path: c.path.clone(),
         start_line: c.start_line,

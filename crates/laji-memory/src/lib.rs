@@ -22,7 +22,7 @@ pub use conflict::detect_conflict;
 pub use consolidate::{duplicate_ids_to_revoke, should_consolidate};
 pub use extract::{extract_candidates, messages_contain_remember_tool};
 pub use extract_config::FactExtractConfig;
-pub use format::format_for_context;
+pub use format::{format_fact, format_for_context};
 pub use import::{import_legacy_markdown, parse_markdown_line};
 pub use policy::MemoryPolicy;
 pub use profile::{plan_profile, ProfileItem, ProfilePlan, ProfileVerdict};

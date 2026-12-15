@@ -1,0 +1,18 @@
+[package]
+name = "mens0-store"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+mens0-contract = { workspace = true }
+mens0-core = { workspace = true }
+mens0-ports = { workspace = true }
+rusqlite = { workspace = true }
+serde_json = { workspace = true }
+uuid = { workspace = true }
+
+[dev-dependencies]
+mens0-service = { workspace = true }
+mens0-ports = { workspace = true }
+tempfile = "3"

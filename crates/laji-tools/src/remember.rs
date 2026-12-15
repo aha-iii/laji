@@ -235,7 +235,7 @@ impl Tool for ForgetMemoryTool {
             Some(id) => id,
             None => return Ok(err_output("memory entry not found")),
         };
-        if memory.revoke(&id)? {
+        if memory.revoke_in_workspace(&ws_id, &id)? {
             let _ = memory.export_markdown(&ws_id, &project_memory_path(workspace));
             let note = memory
                 .get(&id)
@@ -403,7 +403,9 @@ fn resolve_entry_id(
     args: &ForgetArgs,
 ) -> AgentResult<Option<String>> {
     if let Some(id) = args.id.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
-        return Ok(memory.get(id)?.map(|e| e.id));
+        return Ok(memory.get(id)?
+            .filter(|entry| !entry.revoked && entry.workspace_id == workspace_id)
+            .map(|entry| entry.id));
     }
     if let Some(note) = args
         .note
@@ -411,15 +413,10 @@ fn resolve_entry_id(
         .map(str::trim)
         .filter(|s| !s.is_empty())
     {
-        let entries = memory.list_for_workspace(workspace_id)?;
-        let norm = note.to_ascii_lowercase();
-        for e in entries {
-            if !e.revoked && e.content.trim().eq_ignore_ascii_case(note)
-                || e.content.trim().to_ascii_lowercase() == norm
-            {
-                return Ok(Some(e.id));
-            }
-        }
+        let entries = memory.list_active(workspace_id)?;
+        return Ok(entries.into_iter()
+            .find(|entry| !entry.revoked && entry.content.trim().eq_ignore_ascii_case(note))
+            .map(|entry| entry.id));
     }
     if args.id.is_some() || args.note.is_some() {
         return Ok(None);

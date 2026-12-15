@@ -181,6 +181,8 @@ export interface MemoryEntryInfoProto {
   /** Old entry id this one replaced (empty = new entry). */
   supersedes: string;
   revoked: boolean;
+  tool_name?: string;
+  tool_call_id?: string;
 }
 
 export interface ListMemoryResponseProto {
