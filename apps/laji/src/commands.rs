@@ -31,17 +31,20 @@ pub async fn ping(spawn: bool) -> CliResult {
 }
 
 /// `run` / `chat` 共享的已解析上下文。
-struct Session {
-    client: AgentSessionClient<RpcChannel>,
+pub(crate) struct Session {
+    pub(crate) client: AgentSessionClient<RpcChannel>,
     workspace: String,
     model: ModelSpec,
-    approval_mode: ApprovalMode,
+    pub(crate) approval_mode: ApprovalMode,
     tool_surface: ToolSurface,
     stream_opts: StreamOptions,
 }
 
 impl Session {
-    async fn open(opts: &RunOpts, chat_surface: bool) -> Result<Self, Box<dyn std::error::Error>> {
+    pub(crate) async fn open(
+        opts: &RunOpts,
+        chat_surface: bool,
+    ) -> Result<Self, Box<dyn std::error::Error>> {
         if opts.daemon {
             crate::in_process::set_prefer_external_daemon(true);
         }
@@ -121,14 +124,14 @@ impl Session {
         }
     }
 
-    async fn create(
+    pub(crate) async fn create(
         &mut self,
         prompt: String,
         files: Vec<String>,
         images: Vec<String>,
         selections: Vec<Selection>,
         parent_run_id: Option<String>,
-    ) -> Result<String, Box<dyn std::error::Error>> {
+    ) -> Result<String, tonic::Status> {
         let create = self
             .client
             .create_run(CreateRunRequest {
@@ -291,10 +294,11 @@ pub async fn run(
     }
 }
 
-pub async fn chat(opts: RunOpts) -> CliResult {
-    let mut s = Session::open(&opts, true).await?;
+pub async fn chat(opts: RunOpts, code: bool) -> CliResult {
+    let mut s = Session::open(&opts, !code).await?;
+    let surface = if code { "code" } else { "chat" };
     eprintln!(
-        "laji chat — workspace {}  model {}/{}  {}  surface=chat",
+        "laji chat — workspace {}  model {}/{}  {}  surface={surface}",
         s.workspace,
         s.model.provider,
         s.model.model_id,
@@ -335,7 +339,7 @@ pub async fn chat(opts: RunOpts) -> CliResult {
         {
             Ok(id) => id,
             Err(e) => {
-                eprintln!("error: {}", describe_error(e.as_ref()));
+                eprintln!("error: {}", describe_error(&e));
                 continue;
             }
         };

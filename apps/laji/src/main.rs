@@ -9,13 +9,15 @@
 //! | 命令 | 说明 |
 //! |------|------|
 //! | `run "<prompt>"` | 单次任务；`--file` / `--selection path:a-b` 注入上下文、`--yes` 自动放行、`--plan` 先出计划再执行、`--read-only` 只读、`--follow-subagents` 同步订阅子 Run、`--continue <run_id>` 续接 |
-//! | `chat` | 多轮 REPL，每轮自动以上一轮为父 Run |
+//! | `chat [--code]` | 多轮 REPL，每轮自动以上一轮为父 Run |
+//! | `acp` | ACP v1 标准输入输出端点，供 T3 Code 等客户端启动 |
 //! | `approve <run_id> <call_id> [--deny] [--plan-file <path>]` | 在另一个终端处理待审批的工具调用 / 计划 |
 //! | `runs list [--all] / show` | 历史 Run（`--all` 含子 agent Run） |
 //! | `memory status/list/replay/forget/…` | mens0/legacy 记忆 + `memory-ops` 审计回放 |
 //! | `checkpoints list <run_id>` / `checkpoints restore <checkpoint_id>` | 查看 / 回滚 Run 的文件改动 |
 //! | `daemon start/stop/status` | 管理 daemon |
 
+mod acp;
 mod client;
 mod commands;
 mod in_process;
@@ -112,9 +114,14 @@ enum Commands {
     },
     /// 多轮交互式会话（/new 开新会话，/last 显示当前父 Run，/exit 退出）
     Chat {
+        /// 在多轮会话中挂载编码工具
+        #[arg(long, conflicts_with = "chat")]
+        code: bool,
         #[command(flatten)]
         opts: RunOpts,
     },
+    /// 在标准输入输出上提供 Agent Client Protocol v1
+    Acp,
     /// 处理某个 Run 的待审批工具调用（Plan 模式的计划审批 call_id 为 `plan`）
     Approve {
         run_id: String,
@@ -179,7 +186,8 @@ async fn main() {
             )
             .await
         }
-        Commands::Chat { opts } => commands::chat(opts).await,
+        Commands::Chat { code, opts } => commands::chat(opts, code).await,
+        Commands::Acp => acp::serve().await,
         Commands::Approve {
             run_id,
             call_id,
