@@ -9,8 +9,15 @@ description_i18n: {"en": "Operate desktop apps and the OS via the GUI: clicks, t
 一句话：**先看屏，再动手；每步之后重新看屏确认。**
 
 macOS 上具体的手是 `builtin:computer_use`（`status` / `list_apps` / `get_app` / `read` /
-`write` / `screenshot` / `shadow` / `cdp` / `resume`）。Windows 上是 `pet-hands` 插件的 `look` / `act`。
-下面的规矩两套都适用。
+`write` / `screenshot` / `shadow` / `cdp` / `resume`）。
+
+Windows 使用内置 `builtin:computer_use`。多步前台任务用 `run`。用户要求后台操作时，先用
+`get_app`、`read` 确认窗口和控件，再用 `write` 携带 `via="uia"`、窗口句柄和控件标识，
+执行 `click` 或 `set_value` 并回读验证。后台控件不可用时报告原因，避免抢占前台。
+前台任务遇到明显鼠标移动会临时让出控制权，静止 1.5 秒后重新观察。点击、滚动、打字或手动暂停后，
+等待用户在顶部提示坞点「继续」。用户连按两次 Esc 或点「停止」后等待新指令。
+
+以下为 macOS 驱动的操作说明。
 
 **有一件事会打断你：人接管。** 你在动手时，用户一碰鼠标键盘，驱动就自己停下——屏幕上方
 会浮一条「你正在操作，Laji 已暂停」，菜单栏图标变成「Laji 已暂停」。这时候 `write` 会返回：

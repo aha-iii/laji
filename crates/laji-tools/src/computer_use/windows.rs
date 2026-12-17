@@ -41,6 +41,7 @@ pub(super) fn definition() -> ToolDefinition {
                 "max_steps":{"type":"integer","minimum":1,"maximum":20,"description":"run only: maximum visual planning rounds (default 12, max 20)."},
                 "window":{"type":"integer","description":"Stable window handle from get_app. Required when ambiguous."},
                 "action":{"type":"string","enum":["focus","click","click_at","doubleclick","rightclick","scroll","set_value","type","key","navigate","page_scan"]},
+                "via":{"type":"string","enum":["uia","cursor"],"description":"Use uia with write click/set_value on a named or indexed control to act without activating its window or moving the mouse. No coordinate fallback. Use cursor for foreground input."},
                 "index":{"type":"integer","description":"Control number from read. Include snapshot."},
                 "snapshot":{"type":"string"},
                 "name":{"type":"string","description":"Exact unique control label for click or set_value."},
@@ -69,6 +70,11 @@ pub(super) fn definition() -> ToolDefinition {
 // Check the complete queue before any input can reach a window. Nested
 // requests cannot override the target, run ID, or screenshot destination.
 pub(super) fn validate(args: &Args) -> Result<(), &'static str> {
+    if args.via.as_deref() == Some("uia")
+        && (args.op != "write" || !matches!(args.action.as_deref(), Some("click" | "set_value")))
+    {
+        return Err("后台 UI Automation 仅支持 write click 或 set_value。");
+    }
     match args.op.as_str() {
         "run" | "open" | "status" | "list_apps" => return Ok(()),
         "get_app" | "read" | "write" | "sequence" | "screenshot" | "watch" => {}
@@ -108,7 +114,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn windows_surface_is_builtin_and_foreground_only() {
+    fn windows_surface_supports_targeted_uia() {
         let tool = definition();
         assert_eq!(tool.name, "builtin:computer_use");
         assert_eq!(tool.kind, ToolKind::Execute);
@@ -174,6 +180,11 @@ mod tests {
                 $button = New-Object System.Windows.Forms.Button
                 $button.Text = 'LajiTestControl'
                 $button.AccessibleName = 'LajiTestControl'
+                $box = New-Object System.Windows.Forms.TextBox
+                $box.AccessibleName = 'LajiTestField'
+                $box.Top = 55
+                $form.Controls.Add($box)
+                $button.Add_Click({ $button.AccessibleName = 'LajiInvoked' })
                 $form.Controls.Add($button)
                 $form.Add_Shown({
                     [Console]::WriteLine($form.Handle.ToInt64())
@@ -196,6 +207,20 @@ mod tests {
         request["window"] = json!(handle);
         let read = tool.invoke(&request.to_string(), Path::new(".")).await.unwrap();
         assert!(read.ok && read.output.contains("LajiTestControl"), "{}",read.output);
+        // Reject stale frame geometry before touching even a named fixture control.
+        let outdated = tool.call_raw(&json!({
+            "op":"write", "app":pid, "window":handle, "frame_pid":child.id().unwrap(),
+            "frame_bounds":[0,0,1,1], "action":"click", "name":"LajiTestControl"
+        })).await.unwrap_err();
+        assert!(outdated.contains("E_REOBSERVE"), "{outdated}");
+        for (action, name) in [("set_value", "LajiTestField"), ("click", "LajiTestControl")] {
+            let write = json!({"op":"write","app":pid,"window":handle,"via":"uia",
+                "action":action,"name":name,"text":"Laji中文测试"});
+            let result = tool.invoke(&write.to_string(), Path::new(".")).await.unwrap();
+            assert!(result.ok, "{}", result.output);
+        }
+        let after = tool.invoke(&request.to_string(), Path::new(".")).await.unwrap();
+        assert!(after.output.contains("LajiInvoked"), "{}", after.output);
         child.kill().await.unwrap();
         let stale = tool.invoke(&request.to_string(), Path::new(".")).await.unwrap();
         assert!(!stale.ok && stale.output.contains("no matching visible window"));

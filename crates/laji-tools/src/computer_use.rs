@@ -262,7 +262,35 @@ struct ToolActionSink<'a> {
 #[async_trait]
 impl<'a> DesktopActionSink for ToolActionSink<'a> {
     async fn exec(&self, payload: Value) -> Result<Value, String> {
-        self.tool.call_raw(&payload).await
+        #[cfg(not(windows))]
+        return self.tool.call_raw(&payload).await;
+        #[cfg(windows)]
+        loop {
+            let result = self.tool.call_raw(&payload).await;
+            if !matches!(&result, Err(message) if message.contains("E_USER_PAUSED")) {
+                return result;
+            }
+            // A new movement may interrupt the replacement frame, too.
+            let deadline = tokio::time::Instant::now() + Duration::from_secs(120);
+            loop {
+                if tokio::time::Instant::now() >= deadline {
+                    return result;
+                }
+                tokio::time::sleep(Duration::from_millis(150)).await;
+                let status = self.tool.call_raw(&json!({"op":"status"})).await
+                    .map_err(|error| format!("E_INTERRUPTED {error}"))?;
+                if status["stopped"] == true {
+                    return Err("E_USER_STOPPED".into());
+                }
+                if status["suspended"] == false {
+                    if payload["op"] == "frame" {
+                        break;
+                    }
+                    // A write may have partially completed. Abort the batch and reobserve.
+                    return Err("E_REOBSERVE 用户已继续，请重新观察窗口，勿重放上一步".into());
+                }
+            }
+        }
     }
 
     fn progress(&self, detail: String, done: u32, total: u32) {
@@ -511,10 +539,12 @@ fn render_status(data: &Value) -> String {
     if data["platform"] == "windows" {
         return if data["stopped"] == true {
             "Windows UI Automation 已停止本轮操作，等待用户发出新指令。".into()
+        } else if data["temporary"] == true {
+            "用户正在移动鼠标，静止 1.5 秒后重新观察窗口。".into()
         } else if data["suspended"] == true {
             "Windows UI Automation 已暂停，等待用户在控制条继续。".into()
         } else {
-            "Windows UI Automation 已就绪。写入限前台窗口，按 Esc 停止。".into()
+            "Windows UI Automation 已就绪。后台控件点击和填写可用 via=uia。前台任务在鼠标静止 1.5 秒后重新观察，点击或打字后需手动继续。连按两次 Esc 停止。".into()
         };
     }
     let trusted = data.get("ax_trusted").and_then(Value::as_bool).unwrap_or(false);
@@ -600,7 +630,8 @@ fn render(op: &str, data: &Value) -> String {
             } else {
                 "当前模型无法直接查看图片。"
             };
-            format!("窗口截图 {path}（{} KB）。{hint}\n", bytes / 1024)
+            let geometry = data["hint"].as_str().unwrap_or("");
+            format!("窗口截图 {path}（{} KB）。{hint}{geometry}\n", bytes / 1024)
         }
         "shadow" => render_shadow(data),
         "cdp" => render_cdp(data),
@@ -849,7 +880,13 @@ impl ComputerUseTool {
             };
             let sink = ToolActionSink { tool: self };
             let max_steps = args.max_steps.unwrap_or(12).clamp(1, 20);
-            return Ok(match observer.run_task(goal, args.app.as_deref(), max_steps, &sink).await {
+            let outcome = observer.run_task(goal, args.app.as_deref(), max_steps, &sink).await;
+            #[cfg(any(windows, target_os = "macos"))]
+            {
+                let confirm = outcome.as_ref().is_ok_and(|text| text.starts_with("等待用户确认"));
+                let _ = self.call_raw(&json!({"op":"finish", "confirm":confirm})).await;
+            }
+            return Ok(match outcome {
                 Ok(summary) => ok_output(summary),
                 Err(msg) => err_output(msg),
             });
@@ -1066,6 +1103,9 @@ mod tests {
             .await
             .unwrap();
         assert!(!res2.ok);
+        #[cfg(windows)]
+        assert!(res2.output.contains("Windows 不支持该操作"));
+        #[cfg(not(windows))]
         assert!(res2.output.contains("op=\"policy\""));
     }
 

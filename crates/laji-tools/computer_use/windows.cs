@@ -2,6 +2,7 @@
 // Input is JSONL only. Do not evaluate scripts, launch apps or read the clipboard.
 using System;
 using System.Collections.Generic;
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Imaging;
@@ -15,10 +16,9 @@ using System.Windows.Automation;
 using Forms = System.Windows.Forms;
 using Map = System.Collections.Generic.Dictionary<string, object>;
 
-public static class LajiDesktop {
+public static partial class LajiDesktop {
     delegate bool Visitor(IntPtr hwnd, IntPtr state);
     [StructLayout(LayoutKind.Sequential)] struct Bounds { public int left, top, right, bottom; }
-    [StructLayout(LayoutKind.Sequential)] struct LastInput { public uint size, time; }
     [StructLayout(LayoutKind.Sequential)] struct Key {
         public ushort code, scan;
         public uint flags, time;
@@ -45,12 +45,19 @@ public static class LajiDesktop {
     [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr hwnd);
     [DllImport("user32.dll")] static extern short GetAsyncKeyState(int key);
-    [DllImport("user32.dll")] static extern bool GetLastInputInfo(ref LastInput info);
     [DllImport("user32.dll")] static extern uint SendInput(uint count, Input[] events, int size);
     [DllImport("user32.dll")] static extern bool PrintWindow(IntPtr hwnd, IntPtr dc, uint flags);
     [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
     [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr hwnd, int cmdShow);
     [DllImport("user32.dll")] static extern int GetSystemMetrics(int index);
+    [DllImport("user32.dll")] static extern bool IsChild(IntPtr parent, IntPtr child);
+    [DllImport("user32.dll", CharSet=CharSet.Unicode)]
+    static extern int GetClassName(IntPtr hwnd, StringBuilder name, int size);
+    [DllImport("user32.dll", CharSet=CharSet.Unicode)]
+    static extern IntPtr SendMessageTimeout(IntPtr hwnd, uint message, IntPtr wParam, IntPtr lParam,
+        uint flags, uint timeout, out UIntPtr result);
+    [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Point point);
+    [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr hwnd, uint flags);
 
     static readonly JavaScriptSerializer json = new JavaScriptSerializer();
     static readonly Dictionary<string, int> keys = new Dictionary<string, int> {
@@ -168,10 +175,10 @@ public static class LajiDesktop {
         bool truncated;
         snapshot = null;
         int budget = Math.Min(16000, Math.Max(256, Number(request, "max_chars", 9000)));
-        snapshotRevision = Volatile.Read(ref generation);
+        snapshotRevision = Volatile.Read(ref ControlFor(Str(request,"run_id")).generation);
         rows = Walk(win, budget, out truncated);
         CheckRun(Str(request, "run_id"));
-        if (snapshotRevision != Volatile.Read(ref generation)) throw new Exception("stale_control, inspect again");
+        if (snapshotRevision != Volatile.Read(ref ControlFor(Str(request,"run_id")).generation)) throw new Exception("stale_control, inspect again");
         ownerRun = Str(request, "run_id");
         ownerWindow = win.hwnd;
         snapshot = Guid.NewGuid().ToString("N");
@@ -179,12 +186,34 @@ public static class LajiDesktop {
         return new { app=win.name, window_title=win.title, snapshot, rows=rows.Count,
             nodes=rows.Count, truncated, text=String.Join("\n", lines), hint="window=" + win.handle };
     }
+    // One-use capability for a window image. Never guess whether an untagged
+    // point was relative, especially on desktops with negative origins.
+    sealed class Shot {
+        public string token=Guid.NewGuid().ToString("N"), run;
+        public Window target;
+        public Bounds bounds;
+        public int width,height,revision;
+        public Stopwatch age=Stopwatch.StartNew();
+        public bool Matches(Window win, string id) {
+            var b=win.Rect();
+            return run==id && target.hwnd==win.hwnd && target.pid==win.pid &&
+                revision==Volatile.Read(ref ControlFor(id).generation) && age.ElapsedMilliseconds<60000 &&
+                b.left==bounds.left && b.top==bounds.top && b.right==bounds.right && b.bottom==bounds.bottom;
+        }
+        public Point MapPoint(int x,int y) {
+            if (x<0 || y<0 || x>=width || y>=height) throw new Exception("E_REOBSERVE 截图坐标越界");
+            return new Point(bounds.left+(int)((x+0.5)*(bounds.right-bounds.left)/width),
+                bounds.top+(int)((y+0.5)*(bounds.bottom-bounds.top)/height));
+        }
+    }
+    static Shot lastShot;
+
     static AutomationElement Named(Window win, Map req, string run) {
         Row row;
         if (req.ContainsKey("index")) {
             int i = Number(req,"index",0);
             if (snapshot == null || snapshot != Str(req,"snapshot") || ownerWindow != win.hwnd ||
-                snapshotRevision != Volatile.Read(ref generation) || ownerRun != run || i < 1 || i > rows.Count) throw new Exception("stale_control, read again");
+                snapshotRevision != Volatile.Read(ref ControlFor(run).generation) || ownerRun != run || i < 1 || i > rows.Count) throw new Exception("stale_control, read again");
             row = rows[i-1];
         } else {
             string name = Str(req,"name");
@@ -217,27 +246,220 @@ public static class LajiDesktop {
     // queued tail, including a very quick pause followed by resume.
     static readonly System.Collections.Concurrent.ConcurrentDictionary<string,byte> stopped =
         new System.Collections.Concurrent.ConcurrentDictionary<string,byte>();
-    static volatile string paused;
-    static int generation;
+    sealed class RunControl {
+        public volatile bool paused;
+        public volatile bool needsFrame;
+        public volatile bool streaming;
+        public volatile bool temporary;
+        int lastMove;
+        public volatile string reason;
+        public int generation;
+        public void Pause(bool value, string message=null) {
+            lock (this) {
+                temporary=false;
+                reason=message;
+                needsFrame=true;
+                Interlocked.Increment(ref generation);
+                paused=value;
+            }
+        }
+        public void HumanInput(bool movement,int now) {
+            lock (this) {
+                if (!streaming || (paused && !temporary)) return;
+                if (movement) {
+                    lastMove=now;
+                    if (temporary) return;
+                }
+                Pause(true,movement ? "临时让出鼠标" : "你已接管");
+                temporary=movement;
+            }
+        }
+        public void ResumeIfIdle(int now) {
+            lock (this) {
+                if (temporary && unchecked((uint)(now-lastMove))>=1500) Pause(false);
+            }
+        }
+        public void Observed(int revision) {
+            lock (this) {
+                if (paused || generation!=revision) throw new Exception("E_USER_PAUSED 观察期间输入已变化");
+                needsFrame=false;
+            }
+        }
+    }
+    static readonly ConcurrentDictionary<string,RunControl> controls = new ConcurrentDictionary<string,RunControl>();
+    static RunControl ControlFor(string run) {
+        return controls.GetOrAdd(run, id => new RunControl());
+    }
     static void CheckRun(string run) {
         if (stopped.ContainsKey(run)) throw new Exception("E_USER_STOPPED");
-        if (paused==run) throw new Exception("E_USER_PAUSED");
+        if (ControlFor(run).paused) throw new Exception("E_USER_PAUSED");
     }
+    static void TakeOver(string run, string reason) {
+        var state=ControlFor(run);
+        if (state.streaming && run.Length>0 && Environment.UserInteractive) {
+            state.Pause(true,reason);
+            throw new Exception("E_USER_PAUSED "+reason);
+        }
+        if (run.Length>0) stopped[run]=1;
+        throw new Exception("user_took_over "+reason);
+    }
+
+    // A short-lived, click-through ring. It never receives focus or input.
+    sealed class ClickRing : Forms.Form {
+        readonly Forms.Timer timer = new Forms.Timer { Interval=240 };
+        protected override bool ShowWithoutActivation { get { return true; } }
+        protected override Forms.CreateParams CreateParams {
+            get {
+                var cp=base.CreateParams;
+                cp.ExStyle |= 0x08000000 | 0x80 | 0x20;
+                return cp;
+            }
+        }
+        public ClickRing() {
+            FormBorderStyle=Forms.FormBorderStyle.None;
+            ShowInTaskbar=false;
+            TopMost=true;
+            StartPosition=Forms.FormStartPosition.Manual;
+            TransparencyKey=BackColor=Color.Magenta;
+            timer.Tick+=delegate { timer.Stop(); Hide(); };
+        }
+        protected override void OnPaint(Forms.PaintEventArgs e) {
+            using (var border=new Pen(Color.FromArgb(26,64,57),5))
+            using (var mint=new Pen(Color.Aquamarine,3)) {
+                e.Graphics.DrawEllipse(border,3,3,Width-7,Height-7);
+                e.Graphics.DrawEllipse(mint,3,3,Width-7,Height-7);
+            }
+        }
+        public void Flash(int x,int y,int radius) {
+            timer.Stop();
+            SetBounds(x-radius,y-radius,2*radius,2*radius);
+            Show();
+            timer.Start();
+        }
+    }
+
     sealed class Bar : Forms.Form {
+        readonly ClickRing ring=new ClickRing();
+        readonly WindowGlow glow;
+        public static void CaptureDesktop(Action copy) {
+            var bar=instance;
+            if (bar==null) { copy(); return; }
+            // Keep the animation timer off the UI queue until the copy completes.
+            bar.Invoke((Action)delegate {
+                bar.glow.HideNow();
+                WindowGlow.DwmFlush();
+                copy();
+            });
+        }
+        public static void Highlight(string run,int x,int y) {
+            var bar=instance;
+            if (bar==null || run=="") return;
+            bar.BeginInvoke((Action)delegate {
+                if (!stopped.ContainsKey(run) && activities.ContainsKey(run))
+                    bar.ring.Flash(x,y,bar.D(17));
+            });
+        }
         class Activity {
             public Window window;
             public string run, label;
             public long expiry;
+            public bool ending;
+            public int palette;
         }
-        static volatile Activity pending;
+        static readonly ConcurrentDictionary<string,Activity> activities = new ConcurrentDictionary<string,Activity>();
+        static readonly Color mint=Color.FromArgb(110,242,201);
+        static readonly Color coral=Color.FromArgb(255,120,120);
+        readonly Forms.ToolTip tips=new Forms.ToolTip();
+        readonly Forms.Button tasks = new Forms.Button();
+        readonly Forms.ContextMenuStrip menu = new Forms.ContextMenuStrip();
+        string selected;
         static bool started;
+        static volatile Bar instance;
+        static volatile string visibleRun;
+        static volatile RectangleBox dockArea,menuArea;
+        sealed class RectangleBox {
+            public readonly Rectangle bounds;
+            public RectangleBox(Rectangle rect) { bounds=rect; }
+        }
+        void PublishBounds() {
+            dockArea=Visible ? new RectangleBox(Bounds) : null;
+            visibleRun=Visible && shown!=null ? shown.run : null;
+        }
+        public static bool IsDock(Point point) {
+            var dock=dockArea;
+            var popup=menuArea;
+            return (dock!=null && dock.bounds.Contains(point)) || (popup!=null && popup.bounds.Contains(point));
+        }
+        public static string CurrentRun { get { return visibleRun; } }
+        public static void Avoid(Point point) {
+            var bar=instance;
+            if (bar==null) return;
+            bar.Invoke((Action)delegate {
+                if (!bar.Visible || !bar.Bounds.Contains(point)) return;
+                var area=Forms.Screen.FromPoint(point).WorkingArea;
+                bar.Toggle(false);
+                bar.Top=point.Y<area.Top+area.Height/2 ? area.Bottom-bar.Height-bar.D(12) : area.Top+bar.D(12);
+            });
+        }
         Activity shown;
+        readonly Forms.Label title = new Forms.Label();
         readonly Forms.Label label = new Forms.Label();
+        readonly Forms.Button stop = new Forms.Button();
         readonly Forms.Button pause = new Forms.Button();
         readonly Forms.Button eye = new Forms.Button();
         readonly Forms.PictureBox preview = new Forms.PictureBox();
         readonly Forms.Timer ticker = new Forms.Timer();
         bool capturing;
+        bool dragging;
+        Point dragOrigin;
+        Color accent = mint;
+        readonly float scale;
+        int D(int value) { return (int)Math.Round(value*scale); }
+        static void Round(Forms.Control control, int radius) {
+            using (var path=new System.Drawing.Drawing2D.GraphicsPath()) {
+                int d=radius*2, x=control.Width-d, y=control.Height-d;
+                path.AddArc(0,0,d,d,180,90);
+                path.AddArc(x,0,d,d,270,90);
+                path.AddArc(x,y,d,d,0,90);
+                path.AddArc(0,y,d,d,90,90);
+                path.CloseFigure();
+                control.Region=new Region(path);
+            }
+        }
+        protected override void OnPaint(Forms.PaintEventArgs e) {
+            base.OnPaint(e);
+            var g=e.Graphics;
+            g.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            g.ScaleTransform(scale,scale);
+            using (var path=new System.Drawing.Drawing2D.GraphicsPath())
+            using (var brush=new SolidBrush(Color.FromArgb(36,accent))) {
+                path.AddArc(12,11,26,26,180,90);
+                path.AddArc(22,11,26,26,270,90);
+                path.AddArc(22,21,26,26,0,90);
+                path.AddArc(12,21,26,26,90,90);
+                path.CloseFigure();
+                g.FillPath(brush,path);
+            }
+            using (var brush=new SolidBrush(accent)) {
+                if (shown!=null && stopped.ContainsKey(shown.run)) g.FillRectangle(brush,24,23,12,12);
+                else if (shown!=null && ControlFor(shown.run).paused) {
+                    g.FillRectangle(brush,24,22,4,14);
+                    g.FillRectangle(brush,32,22,4,14);
+                } else {
+                    g.FillPolygon(brush,new Point[] {
+                        new Point(25,24), new Point(40,30), new Point(34,32),
+                        new Point(39,37), new Point(37,39), new Point(32,34), new Point(30,39)
+                    });
+                    using (var pen=new Pen(accent,1.5f)) {
+                        g.DrawLine(pen,20,20,23,23);
+                        g.DrawLine(pen,26,18,26,21);
+                        g.DrawLine(pen,19,26,22,26);
+                    }
+                }
+            }
+            if (pause.Visible) using (var divider=new Pen(Color.FromArgb(38,Color.White)))
+                g.DrawLine(divider,254,18,254,40);
+        }
         protected override bool ShowWithoutActivation { get { return true; } }
         protected override Forms.CreateParams CreateParams {
             get {
@@ -246,14 +468,68 @@ public static class LajiDesktop {
                 return cp;
             }
         }
-        void Button(Forms.Button b, string text, int x, Color fg, EventHandler click) {
-            b.SetBounds(x,10,66,34);
+        // Draw the symbols in logical pixels, independent of installed symbol fonts.
+        Bitmap Symbol(Forms.Button button, bool active) {
+            var icon=new Bitmap(D(button==eye ? 18 : 22),D(18));
+            using (var g=Graphics.FromImage(icon))
+            using (var brush=new SolidBrush(button.ForeColor))
+            using (var pen=new Pen(button.ForeColor,1.45f)) {
+                g.ScaleTransform(scale,scale);
+                g.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                pen.LineJoin=System.Drawing.Drawing2D.LineJoin.Round;
+                pen.StartCap=pen.EndCap=System.Drawing.Drawing2D.LineCap.Round;
+                if (button==eye) {
+                    using (var path=new System.Drawing.Drawing2D.GraphicsPath()) {
+                        path.AddBezier(1,9,5,2,13,2,17,9);
+                        path.AddBezier(17,9,13,16,5,16,1,9);
+                        path.CloseFigure();
+                        if (active) {
+                            g.FillPath(brush,path);
+                            g.FillEllipse(Brushes.Black,5.5f,5.5f,7,7);
+                            g.FillEllipse(brush,7,7,4,4);
+                        } else {
+                            g.DrawPath(pen,path);
+                            g.FillEllipse(brush,6.5f,6.5f,5,5);
+                        }
+                    }
+                } else if (button==tasks) {
+                    g.DrawPolygon(pen,new Point[] {new Point(1,6),new Point(9,2),new Point(17,6),new Point(9,10)});
+                    for (int y=9;y<=12;y+=3)
+                        g.DrawLines(pen,new Point[] {new Point(1,y),new Point(9,y+4),new Point(17,y)});
+                } else if (button==stop) {
+                    g.FillRectangle(brush,4,4,10,10);
+                } else if (active) {
+                    g.FillPolygon(brush,new Point[] {new Point(5,3),new Point(15,9),new Point(5,15)});
+                } else {
+                    g.FillRectangle(brush,4,3,3.5f,12);
+                    g.FillRectangle(brush,10.5f,3,3.5f,12);
+                }
+            }
+            return icon;
+        }
+        void SetSymbol(Forms.Button button,bool active,Color tint) {
+            if (button.Image!=null && button.ForeColor==tint && active.Equals(button.Tag)) return;
+            button.Tag=active;
+            var previous=button.Image;
+            button.ForeColor=tint;
+            button.Image=Symbol(button,active);
+            if (previous!=null) previous.Dispose();
+        }
+        void Button(Forms.Button b, string text, int x, int width, Color fg, EventHandler click) {
+            b.SetBounds(D(x),D(11),D(width),D(36));
             b.Text=text;
-            b.BackColor=Color.FromArgb(45,47,51);
-            b.ForeColor=fg;
+            b.BackColor=b==stop ? Color.FromArgb(55,37,41) : b==pause ? Color.FromArgb(43,45,48) : BackColor;
+            b.FlatAppearance.MouseOverBackColor=Color.FromArgb(b.BackColor.R+22,b.BackColor.G+22,b.BackColor.B+22);
+            b.TextImageRelation=Forms.TextImageRelation.ImageBeforeText;
+            SetSymbol(b,false,fg);
             b.FlatStyle=Forms.FlatStyle.Flat;
             b.FlatAppearance.BorderSize=0;
-            b.Click+=click;
+            b.TabStop=false;
+            b.Cursor=Forms.Cursors.Hand;
+            b.MouseDown+=delegate(object sender, Forms.MouseEventArgs e) {
+                if (e.Button==Forms.MouseButtons.Left) click(sender,e);
+            };
+            Round(b,D(11));
             Controls.Add(b);
         }
         void ClearImage() {
@@ -263,80 +539,178 @@ public static class LajiDesktop {
         }
         void Toggle(bool open) {
             preview.Visible=open;
-            ClientSize=new Size(430,open ? 278 : 54);
-            eye.ForeColor=open ? Color.Aquamarine : Color.White;
+            ClientSize=new Size(D(422),D(open ? 294 : 58));
+            Round(this,D(21));
+            SetSymbol(eye,open,open ? mint : Color.White);
+            eye.AccessibleName=open ? "收起窗口预览" : "查看窗口预览";
+            tips.SetToolTip(eye,eye.AccessibleName);
             if (!open) ClearImage();
         }
         void Stop() {
+            ring.Hide();
             stopped[shown.run]=1;
-            Interlocked.Increment(ref generation);
+            ControlFor(shown.run).paused=false;
             Toggle(false);
-            Hide();
+            RefreshBar();
         }
         Bar() {
+            AutoScaleMode=Forms.AutoScaleMode.None;
+            DoubleBuffered=true;
             FormBorderStyle=Forms.FormBorderStyle.None;
             ShowInTaskbar=false;
             StartPosition=Forms.FormStartPosition.Manual;
             TopMost=true;
-            BackColor=Color.FromArgb(25,26,28);
+            using (var g=CreateGraphics()) scale=g.DpiX/96f;
+            glow=new WindowGlow(scale);
+            menu.Font=new Font("Microsoft YaHei UI",9);
+            menu.ShowImageMargin=false;
+            menu.Opened+=delegate { menuArea=new RectangleBox(menu.Bounds); };
+            menu.Closed+=delegate { menuArea=null; };
+            LocationChanged+=delegate { PublishBounds(); };
+            SizeChanged+=delegate { PublishBounds(); };
+            VisibleChanged+=delegate { PublishBounds(); };
+            BackColor=Color.FromArgb(22,24,28);
             Font=new Font("Microsoft YaHei UI",9);
-            label.ForeColor=Color.White;
-            label.SetBounds(16,6,194,42);
-            label.TextAlign=ContentAlignment.MiddleLeft;
-            label.AutoEllipsis=true;
-            Controls.Add(label);
-            preview.SetBounds(10,54,410,214);
+            title.Font=new Font("Microsoft YaHei UI",9.75f,FontStyle.Bold);
+            label.Font=new Font("Microsoft YaHei UI",8.625f);
+            title.ForeColor=Color.White;
+            title.SetBounds(D(54),D(10),D(152),D(19));
+            label.ForeColor=Color.FromArgb(188,194,204);
+            label.SetBounds(D(54),D(30),D(152),D(17));
+            foreach (var line in new [] {title,label}) {
+                line.TextAlign=ContentAlignment.MiddleLeft;
+                line.AutoEllipsis=true;
+                line.UseMnemonic=false;
+                Controls.Add(line);
+            }
+            foreach (Forms.Control grip in new Forms.Control[] {this,title,label}) {
+                grip.MouseDown+=delegate(object sender, Forms.MouseEventArgs e) {
+                    dragging=e.Button==Forms.MouseButtons.Left;
+                    dragOrigin=PointToClient(Forms.Cursor.Position);
+                };
+                grip.MouseMove+=delegate(object sender, Forms.MouseEventArgs e) {
+                    if (!dragging || e.Button!=Forms.MouseButtons.Left) return;
+                    var p=Forms.Cursor.Position;
+                    var area=Forms.Screen.FromPoint(p).WorkingArea;
+                    Location=new Point(Math.Max(area.Left,Math.Min(p.X-dragOrigin.X,area.Right-Width)),
+                        Math.Max(area.Top,Math.Min(p.Y-dragOrigin.Y,area.Bottom-Height)));
+                };
+                grip.MouseUp+=delegate { dragging=false; };
+            }
+            preview.SetBounds(D(10),D(58),D(402),D(226));
             preview.SizeMode=Forms.PictureBoxSizeMode.Zoom;
             Controls.Add(preview);
-            Button(eye,"预览",210,Color.White,delegate { Toggle(!preview.Visible); });
-            Button(pause,"暂停",282,Color.White,delegate {
-                paused=paused==shown.run ? null : shown.run;
-                if (paused!=null) Toggle(false);
-                Interlocked.Increment(ref generation);
+            Button(tasks,"",155,56,Color.White,delegate {
+                menu.Items.Clear();
+                foreach (var item in activities.Values.OrderByDescending(a => a.expiry)) {
+                    if (stopped.ContainsKey(item.run)) continue;
+                    string state=ControlFor(item.run).paused ? "已暂停" : item.label;
+                    var entry=new Forms.ToolStripMenuItem(item.window.name+" · "+state+"   "+item.window.title.Replace("&","&&"));
+                    entry.Checked=item.run==shown.run;
+                    entry.Click+=delegate { selected=item.run; RefreshBar(); };
+                    menu.Items.Add(entry);
+                }
+                menu.Show(tasks,new Point(0,tasks.Height));
             });
-            Button(new Forms.Button(),"停止",354,Color.LightCoral,delegate { Stop(); });
+            tips.SetToolTip(tasks,"切换桌面任务");
+            Button(eye,"",213,36,Color.White,delegate { Toggle(!preview.Visible); });
+            Button(pause,"暂停",262,72,Color.White,delegate {
+                var control=ControlFor(shown.run);
+                control.Pause(!control.paused || control.temporary);
+                shown.expiry=DateTime.UtcNow.AddSeconds(15).Ticks;
+                RefreshBar();
+            });
+            Button(stop,"停止",340,72,coral,delegate { Stop(); });
+            tips.SetToolTip(stop,"停止本轮桌面操作（连按两次 Esc）");
             Toggle(false);
             ticker.Interval=100;
             ticker.Tick+=delegate { RefreshBar(); };
             ticker.Start();
         }
         void RefreshBar() {
-            Activity next=pending;
-            if (next==null || stopped.ContainsKey(next.run) ||
-                (paused!=next.run && DateTime.UtcNow.Ticks>next.expiry)) {
+            var now=DateTime.UtcNow.Ticks;
+            foreach (var item in activities.Values) {
+                if (now<=item.expiry) continue;
+                var state=ControlFor(item.run);
+                if ((state.paused || state.streaming) && now-item.expiry<TimeSpan.FromMinutes(2).Ticks) continue;
+                if (((ICollection<KeyValuePair<string,Activity>>)activities).Remove(new KeyValuePair<string,Activity>(item.run,item)))
+                    InputWatch.Detach(item.run);
+            }
+            Activity next;
+            if (selected==null || !activities.TryGetValue(selected,out next)) {
+                selected=null;
+                next=activities.Values.OrderByDescending(a => a.expiry).FirstOrDefault();
+            }
+            if (next==null) {
+                glow.Track(null,0);
                 if (Visible) { Toggle(false); Hide(); }
                 return;
             }
             if (shown!=next) {
-                if (shown==null || shown.run!=next.run || shown.window.hwnd!=next.window.hwnd) Toggle(false);
+                if (shown==null || shown.run!=next.run || shown.window.hwnd!=next.window.hwnd) {
+                    Toggle(false);
+                    var screen=Forms.Screen.FromHandle(next.window.hwnd).WorkingArea;
+                    Location=new Point(screen.Left+(screen.Width-Width)/2,screen.Top+D(12));
+                }
                 shown=next;
-                var screen=Forms.Screen.FromHandle(next.window.hwnd).WorkingArea;
-                Location=new Point(screen.Left+(screen.Width-Width)/2,screen.Top+12);
+                PublishBounds();
             }
-            if (GetAsyncKeyState(27)<0) { Stop(); return; }
-            bool suspended=paused==next.run;
-            pause.Text=suspended ? "继续" : "暂停";
-            label.Text=next.window.name+"\n"+(suspended ? "已暂停 · 继续后重新观察" : next.label);
+            bool ended=stopped.ContainsKey(next.run);
+            if (ended && !next.ending) {
+                ControlFor(next.run).streaming=false;
+                next.ending=true;
+                Toggle(false);
+                next.expiry=DateTime.UtcNow.AddSeconds(2).Ticks;
+            }
+            stop.Visible=pause.Visible=eye.Visible=!ended;
+            var current=ControlFor(next.run);
+            current.ResumeIfIdle(Environment.TickCount);
+            bool suspended=current.paused;
+            bool canResume=suspended && !current.temporary;
+            glow.Track(ended || suspended || !next.window.active ? null : next.window,next.palette);
+            int count=activities.Count;
+            tasks.Visible=!ended && count>1;
+            tasks.Text=count.ToString();
+            tasks.AccessibleName="切换桌面任务";
+            Color tint=ended ? coral : suspended ? Color.Orange : mint;
+            if (accent!=tint) { accent=tint; Invalidate(); }
+            pause.Text=canResume ? "继续" : "暂停";
+            SetSymbol(pause,canResume,canResume ? mint : Color.White);
+            title.Text=next.window.name=="chrome" ? "Chrome" :
+                next.window.name=="msedge" ? "Edge" : next.window.name;
+            title.Width=label.Width=D(ended ? 342 : count>1 ? 98 : 152);
+            label.Text=ended ? "桌面操作已停止" : suspended ? (ControlFor(next.run).reason ?? "已暂停") : next.label;
             if (!Visible) Show();
-            if (suspended || !preview.Visible || capturing) return;
+            if (ended || suspended || !preview.Visible || capturing) return;
             capturing=true;
             ThreadPool.QueueUserWorkItem(delegate {
                 Bitmap image=null;
                 try { image=Frame(next.window,720); } catch (Exception) {}
                 BeginInvoke((Action)delegate {
                     capturing=false;
-                    if (!preview.Visible || shown!=next || paused==next.run) {
+                    if (!preview.Visible || shown!=next || ControlFor(next.run).paused) {
                         if (image!=null) image.Dispose();
                         return;
                     }
                     ClearImage();
                     preview.Image=image;
-                    if (image==null) label.Text=next.window.name+"\n预览不可用";
+                    if (image==null) label.Text="预览不可用";
                 });
             });
         }
+        public static void Finish(string run,bool confirm) {
+            Activity activity;
+            if (confirm && activities.TryGetValue(run,out activity) && !stopped.ContainsKey(run)) {
+                activities[run]=new Activity {window=activity.window,run=run,label="等待确认",palette=2,
+                    expiry=DateTime.UtcNow.AddSeconds(4).Ticks};
+            } else if (!stopped.ContainsKey(run)) activities.TryRemove(run,out activity);
+            InputWatch.Detach(run);
+            RunControl control;
+            controls.TryRemove(run,out control);
+        }
         public static void UpdateTask(Window window, string run, string action) {
             if (!Environment.UserInteractive || run=="") return;
+            bool reading=action=="read" || action=="frame" || action=="watch" || action=="screenshot";
             switch (action) {
                 case "read": action="读取控件"; break;
                 case "click": case "click_at": case "doubleclick": case "rightclick": action="点击界面"; break;
@@ -347,16 +721,22 @@ public static class LajiDesktop {
                 case "focus": action="切换窗口"; break;
                 case "type": case "set_value": action="输入文字"; break;
                 case "watch": action="观察窗口变化"; break;
-                case "screenshot": case "frame": action="截取窗口"; break;
+                case "screenshot": action="截取窗口"; break;
+                case "frame": action="观察界面"; break;
                 case "navigate": action="打开网址"; break;
                 case "page_scan": action="向下翻页"; break;
                 case "sequence": action="执行连续操作"; break;
             }
-            pending=new Activity {window=window,run=run,label=action,expiry=DateTime.UtcNow.AddSeconds(10).Ticks};
+            InputWatch.Attach(run,ControlFor(run));
+            activities[run]=new Activity {window=window,run=run,label=action,palette=reading ? 1 : 0,expiry=DateTime.UtcNow.AddSeconds(30).Ticks};
             if (started) return;
             started=true;
             var ui=new Thread(new ThreadStart(delegate {
-                using (var bar=new Bar()) Forms.Application.Run();
+                using (var bar=new Bar()) {
+                    bar.CreateControl();
+                    instance=bar;
+                    Forms.Application.Run();
+                }
             }));
             ui.IsBackground=true;
             ui.SetApartmentState(ApartmentState.STA);
@@ -364,30 +744,196 @@ public static class LajiDesktop {
         }
     }
 
-    class Guard {
+    // Keep one listener through capture, model latency and pauses. Never record
+    // key values or suppress events. Identify our batches by injection flag and tag.
+    sealed class InputWatch : IDisposable {
+        delegate IntPtr Hook(int code, IntPtr message, IntPtr data);
+        [DllImport("user32.dll", CharSet=CharSet.Unicode)]
+        static extern IntPtr SetWindowsHookEx(int kind, Hook callback, IntPtr module, uint thread);
+        [DllImport("user32.dll")] static extern bool UnhookWindowsHookEx(IntPtr hook);
+        [DllImport("user32.dll")] static extern IntPtr CallNextHookEx(IntPtr hook, int code, IntPtr message, IntPtr data);
+        [DllImport("kernel32.dll", CharSet=CharSet.Unicode)] static extern IntPtr GetModuleHandle(string name);
+        readonly ManualResetEventSlim ready = new ManualResetEventSlim();
+        readonly Thread thread;
+        Forms.Control pump;
+        readonly uint tag = (uint)Guid.NewGuid().GetHashCode() & 0x7ffffffe;
+        static readonly object lifetime=new object();
+        static InputWatch shared;
+        static int writers;
+        readonly ConcurrentDictionary<string,RunControl> sessions=new ConcurrentDictionary<string,RunControl>();
+        public static void Attach(string run,RunControl control) {
+            lock (lifetime) {
+                if (shared==null) shared=new InputWatch();
+                shared.sessions[run]=control;
+            }
+        }
+        public static InputWatch Acquire() {
+            lock (lifetime) {
+                if (shared==null) shared=new InputWatch();
+                writers++;
+                return shared;
+            }
+        }
+        public static void Detach(string run) {
+            lock (lifetime) {
+                if (shared==null) return;
+                if (run==null) writers--;
+                else {
+                    RunControl removed;
+                    shared.sessions.TryRemove(run,out removed);
+                }
+                if (writers==0 && shared.sessions.IsEmpty) {
+                    shared.Dispose();
+                    shared=null;
+                }
+            }
+        }
+        public volatile int inputRevision;
+        Point anchor;
+        bool escapeDown,draggingDock;
+        string escapeTarget;
+        int lastEscape;
+        void Escape(bool down,int now) {
+            if (!down) { escapeDown=false; return; }
+            if (escapeDown) return;
+            escapeDown=true;
+            string run=Bar.CurrentRun;
+            if (run!=null && run==escapeTarget && unchecked((uint)(now-lastEscape))<=800) {
+                stopped[run]=1;
+                escapeTarget=null;
+                return;
+            }
+            escapeTarget=run;
+            lastEscape=now;
+        }
+        void Notify(bool movement) {
+            inputRevision++;
+            int now=Environment.TickCount;
+            foreach (var session in sessions) session.Value.HumanInput(movement,now);
+        }
+        void MouseInput(int message,Point point) {
+            bool move=message==0x200;
+            bool down=message==0x201 || message==0x204 || message==0x207 || message==0x20B;
+            bool up=message==0x202 || message==0x205 || message==0x208 || message==0x20C;
+            if (up) { draggingDock=false; anchor=point; return; }
+            if (Bar.IsDock(point) || (draggingDock && move)) {
+                if (down) draggingDock=true;
+                anchor=point;
+                return;
+            }
+            if (move && Math.Abs(point.X-anchor.X)+Math.Abs(point.Y-anchor.Y)<2) return;
+            anchor=point;
+            Notify(move);
+        }
+        volatile bool delivered;
+        public InputWatch() {
+            thread = new Thread(Listen) { IsBackground=true };
+            thread.Start();
+            ready.Wait();
+            if (pump==null) {
+                Dispose();
+                throw new Exception("E_INTERRUPTED 无法监测用户接管，未发送输入");
+            }
+        }
+        void Listen() {
+            // MSLLHOOKSTRUCT has an extra DWORD before flags and pointer
+            // alignment after time. Read only the injection flag and origin tag.
+            Hook keyboard = (code,msg,data) => Observe(code,msg,data,8,16,0x10);
+            Hook mouse = (code,msg,data) => Observe(code,msg,data,12,IntPtr.Size==8 ? 24 : 20,1);
+            anchor=Forms.Cursor.Position;
+            IntPtr module = GetModuleHandle(null);
+            IntPtr keys = SetWindowsHookEx(13,keyboard,module,0);
+            IntPtr pointer = SetWindowsHookEx(14,mouse,module,0);
+            try {
+                if (keys==IntPtr.Zero || pointer==IntPtr.Zero) return;
+                using (var control = new Forms.Control()) {
+                    control.CreateControl();
+                    pump=control;
+                    ready.Set();
+                    Forms.Application.Run();
+                }
+            } finally {
+                if (keys!=IntPtr.Zero) UnhookWindowsHookEx(keys);
+                if (pointer!=IntPtr.Zero) UnhookWindowsHookEx(pointer);
+                GC.KeepAlive(keyboard);
+                GC.KeepAlive(mouse);
+                ready.Set();
+            }
+        }
+        IntPtr Observe(int code, IntPtr message, IntPtr data, int offset, int extraOffset, int injected) {
+            if (code==0) {
+                long origin = Marshal.ReadIntPtr(data,extraOffset).ToInt64();
+                bool own=(Marshal.ReadInt32(data,offset) & injected)!=0 && (origin & ~1L)==tag;
+                int kind=message.ToInt32();
+                if (own) {
+                    if (kind==0x200) anchor=new Point(Marshal.ReadInt32(data),Marshal.ReadInt32(data,4));
+                    if (origin==tag+1) delivered=true;
+                } else if (kind>=0x200) {
+                    MouseInput(kind,new Point(Marshal.ReadInt32(data),Marshal.ReadInt32(data,4)));
+                } else {
+                    bool down=kind==0x100 || kind==0x104;
+                    if (Marshal.ReadInt32(data)==27) Escape(down,Environment.TickCount);
+                    else if (down) Notify(false);
+                }
+            }
+            return CallNextHookEx(IntPtr.Zero,code,message,data);
+        }
+        public bool Send(Input[] events,int expected) {
+            delivered=false;
+            for (int i=0; i<events.Length; i++) {
+                var marker = new UIntPtr(i==events.Length-1 ? tag+1 : tag);
+                if (events[i].type==0) events[i].data.mouse.extra=marker;
+                else events[i].data.key.extra=marker;
+            }
+            if (inputRevision!=expected) return false;
+            if (SendInput((uint)events.Length,events,Marshal.SizeOf(typeof(Input)))!=events.Length)
+                throw new Exception("E_INTERRUPTED 输入被拒绝或仅部分发送，请检查窗口，勿重放");
+            if (!SpinWait.SpinUntil(() => delivered || inputRevision!=expected, 300))
+                throw new Exception("E_INTERRUPTED 输入确认超时，请检查窗口，勿重放");
+            return inputRevision==expected;
+        }
+        public void Dispose() {
+            if (pump!=null) pump.BeginInvoke((Action)Forms.Application.ExitThread);
+            thread.Join();
+            ready.Dispose();
+        }
+    }
+
+    class Guard : IDisposable {
         readonly Window win;
         readonly string run;
-        uint baseline;
-        readonly int revision=Volatile.Read(ref generation);
-        static uint Last() {
-            var data = new LastInput { size=(uint)Marshal.SizeOf(typeof(LastInput)) };
-            if (!GetLastInputInfo(ref data)) throw new Exception("cannot check input state");
-            return data.time;
-        }
-        public Guard(Window target, string id) {
+        readonly InputWatch watch;
+        readonly bool background;
+        readonly int revision;
+        readonly int inputRevision;
+        public Guard(Window target, string id, bool background) {
+            this.background=background;
             win = target;
             run = id;
-            baseline = Last();
-            Check();
+            revision=Volatile.Read(ref ControlFor(run).generation);
+            if (background) return;
+            watch=InputWatch.Acquire();
+            inputRevision=watch.inputRevision;
+        }
+        public void Dispose() {
+            if (watch!=null) InputWatch.Detach(null);
         }
         public void Check() {
             CheckRun(run);
-            if (revision!=Volatile.Read(ref generation)) throw new Exception("E_USER_PAUSED, inspect again");
-            if (GetAsyncKeyState(27)<0 || GetAsyncKeyState(1)<0 || GetAsyncKeyState(2)<0 ||
+            if (ControlFor(run).needsFrame || revision!=Volatile.Read(ref ControlFor(run).generation)) throw new Exception("E_USER_PAUSED, inspect again");
+            if (background) {
+                win.Check(false);
+                return;
+            }
+            if (watch.inputRevision!=inputRevision) {
+                CheckRun(run);
+                if (ControlFor(run).streaming) throw new Exception("E_USER_PAUSED, inspect again");
+                TakeOver(run,"你已接管");
+            }
+            if ((!Bar.IsDock(Forms.Cursor.Position) && (GetAsyncKeyState(1)<0 || GetAsyncKeyState(2)<0)) ||
                 GetAsyncKeyState(16)<0 || GetAsyncKeyState(17)<0 || GetAsyncKeyState(18)<0 ||
-                GetAsyncKeyState(91)<0 || GetAsyncKeyState(92)<0 || Last()!=baseline || !win.active) {
-                if (run.Length > 0) stopped[run]=1;
-                throw new Exception("user_took_over");
+                GetAsyncKeyState(91)<0 || GetAsyncKeyState(92)<0 || !win.active) {
+                TakeOver(run,win.active ? "你已接管" : "前台窗口已切换");
             }
             win.Check(true);
         }
@@ -406,31 +952,25 @@ public static class LajiDesktop {
         }
         void Send(List<Input> input) {
             Check();
-            // Set the Win32 event time so a delayed delivery of our own batch
-            // is not mistaken for human input by GetLastInputInfo.
-            var events = input.ToArray();
-            uint stamp = unchecked((uint)Environment.TickCount);
-            for (int i=0; i<events.Length; i++) {
-                if (events[i].type == 0) events[i].data.mouse.time = stamp;
-                else events[i].data.key.time = stamp;
-            }
-            if (SendInput((uint)events.Length, events, Marshal.SizeOf(typeof(Input))) != events.Length)
-                throw new Exception("input rejected or partial, do not replay");
-            for (int i=0; i<10 && Last()==baseline && baseline!=stamp; i++) Thread.Sleep(1);
-            if (Last()!=stamp) {
-                if (run.Length>0) stopped[run]=1;
-                throw new Exception("user_took_over or delayed input, inspect before retrying");
-            }
-            baseline=stamp;
+            if (background) throw new Exception("background actions require UI Automation");
+            if (!watch.Send(input.ToArray(),inputRevision)) Check();
         }
         static Input MouseEvent(int absX, int absY, uint flags, uint data) {
             var m = new Mouse { x=absX, y=absY, flags=flags, data=data };
             return new Input { type=0, data=new Payload { mouse=m } };
         }
+        void CheckPoint(int x,int y) {
+            var point=new Point(x,y);
+            Bar.Avoid(point);
+            Check();
+            if (GetAncestor(WindowFromPoint(point),2)!=win.hwnd)
+                throw new Exception("E_REOBSERVE 目标位置被其他窗口遮挡，请重新观察");
+        }
         void ClickAt(int x, int y, string kind) {
             Bounds b = win.Rect();
-            if (x < b.left || x > b.right || y < b.top || y > b.bottom)
-                throw new Exception("click coordinates outside target window");
+            if (x < b.left || x >= b.right || y < b.top || y >= b.bottom)
+                throw new Exception("E_REOBSERVE 屏幕坐标越界。用 screenshot 返回的 snapshot 和图内像素坐标重试");
+            CheckPoint(x,y);
             int vx = GetSystemMetrics(76); // SM_XVIRTUALSCREEN
             int vy = GetSystemMetrics(77); // SM_YVIRTUALSCREEN
             int vw = Math.Max(1, GetSystemMetrics(78)); // SM_CXVIRTUALSCREEN
@@ -455,11 +995,13 @@ public static class LajiDesktop {
                 }
             }
             Send(input);
+            Bar.Highlight(run,x,y);
         }
         void MoveTo(int x, int y) {
             Bounds b = win.Rect();
-            if (x < b.left || x > b.right || y < b.top || y > b.bottom)
+            if (x < b.left || x >= b.right || y < b.top || y >= b.bottom)
                 throw new Exception("coordinates outside target window");
+            CheckPoint(x,y);
             int vx = GetSystemMetrics(76);
             int vy = GetSystemMetrics(77);
             int vw = Math.Max(1, GetSystemMetrics(78));
@@ -475,6 +1017,8 @@ public static class LajiDesktop {
                 MoveTo(Number(step, "x", 0), Number(step, "y", 0));
                 Thread.Sleep(20);
             }
+            var point=Forms.Cursor.Position;
+            CheckPoint(point.X,point.Y);
             const uint WHEEL = 0x0800;
             var input = new List<Input> { MouseEvent(0, 0, WHEEL, unchecked((uint)dy)) };
             Send(input);
@@ -538,15 +1082,45 @@ public static class LajiDesktop {
             }
             throw new Exception("address bar not found, no typing or Enter");
         }
+        // The legacy UIA WindowsButton proxy calls SetFocus and synthesizes
+        // global keystrokes. Address its native button directly in unattended mode.
+        bool InvokeNativeButton(AutomationElement element) {
+            if (element.Current.ControlType!=ControlType.Button) return false;
+            var handle=new IntPtr(element.Current.NativeWindowHandle);
+            if (handle==IntPtr.Zero) return false;
+            var name=new StringBuilder(256);
+            GetClassName(handle,name,name.Capacity);
+            var cls=name.ToString();
+            if (!cls.Equals("Button",StringComparison.OrdinalIgnoreCase) &&
+                !cls.StartsWith("WindowsForms10.BUTTON.",StringComparison.OrdinalIgnoreCase)) return false;
+            Check();
+            int pid;
+            if (!IsChild(win.hwnd,handle) || GetWindowThreadProcessId(handle,out pid)==0 ||
+                pid!=win.pid || !element.Current.IsEnabled) throw new Exception("stale_control");
+            UIntPtr result;
+            if (SendMessageTimeout(handle,0x00F5,IntPtr.Zero,IntPtr.Zero,2,1000,out result)==IntPtr.Zero)
+                throw new Exception("E_INTERRUPTED 后台按钮未确认，请检查结果，勿重放");
+            return true;
+        }
         public void Act(Map step) {
             Check();
             string action = Str(step,"action");
+            if (background && action!="click" && action!="set_value")
+                throw new Exception("background actions require a named control");
             switch(action) {
                 case "type": Type(Str(step,"text"), AutomationElement.FocusedElement); break;
                 case "key": Press(Str(step,"key").ToLowerInvariant()); break;
                 case "navigate": Navigate(Str(step,"text")); break;
                 case "click_at": case "doubleclick": case "rightclick":
-                    ClickAt(Number(step,"x",0), Number(step,"y",0), action);
+                    if (!step.ContainsKey("x") || !step.ContainsKey("y")) throw new Exception("missing x/y");
+                    var point=new Point(Number(step,"x",0),Number(step,"y",0));
+                    if (step.ContainsKey("snapshot")) {
+                        var shot=lastShot;
+                        if (shot==null || shot.token!=Str(step,"snapshot") || !shot.Matches(win,run))
+                            throw new Exception("E_REOBSERVE 截图已过期，请重新 screenshot");
+                        point=shot.MapPoint(point.X,point.Y);
+                    }
+                    ClickAt(point.X,point.Y,action);
                     break;
                 case "hover": case "move":
                     MoveTo(Number(step,"x",0), Number(step,"y",0));
@@ -564,6 +1138,7 @@ public static class LajiDesktop {
                     Check();
                     if (action=="wait_for") break;
                     if (action=="click") {
+                        if (background && InvokeNativeButton(el)) break;
                         var pattern = (InvokePattern)el.GetCurrentPattern(InvokePattern.Pattern);
                         Check();
                         pattern.Invoke();
@@ -826,7 +1401,7 @@ public static class LajiDesktop {
         var bounds = Forms.Screen.PrimaryScreen.Bounds;
         using (var full = new Bitmap(bounds.Width, bounds.Height, PixelFormat.Format24bppRgb)) {
             using (var g = Graphics.FromImage(full)) {
-                g.CopyFromScreen(bounds.Left, bounds.Top, 0, 0, bounds.Size);
+                Bar.CaptureDesktop(delegate { g.CopyFromScreen(bounds.Left,bounds.Top,0,0,bounds.Size); });
             }
             double scale = Math.Min(1.0, (double)maxEdge / Math.Max(bounds.Width, bounds.Height));
             using (var scaled = new Bitmap(full, Math.Max(1, (int)(bounds.Width * scale)), Math.Max(1, (int)(bounds.Height * scale)))) {
@@ -855,7 +1430,18 @@ public static class LajiDesktop {
 
     static object Dispatch(Map req) {
         string op=Str(req,"op"), run=Str(req,"run_id"), app=Str(req,"app");
-        if (op=="status") return new {platform="windows", stopped=stopped.ContainsKey(run), suspended=paused==run};
+        if (op=="status") {
+            var state=ControlFor(run);
+            state.ResumeIfIdle(Environment.TickCount);
+            return new {platform="windows", stopped=stopped.ContainsKey(run), suspended=state.paused, temporary=state.temporary};
+        }
+        if (op=="finish") {
+            Bar.Finish(run,Str(req,"confirm")=="True");
+            return new {finished=true};
+        }
+        CheckRun(run);
+        if (ControlFor(run).needsFrame && (op=="open" || op=="write" || op=="sequence"))
+            throw new Exception("E_REOBSERVE 请先重新观察目标窗口");
         if (op=="open" || op=="launch") return OpenApp(req, run);
         if (op=="list_apps") {
             var apps=Windows("").GroupBy(w => w.pid).Select(group => new {
@@ -866,7 +1452,7 @@ public static class LajiDesktop {
         }
         List<Window> found;
         if (String.IsNullOrWhiteSpace(app)) {
-            if (op == "frame" || op == "write") {
+            if ((op == "frame" || op == "write") && Str(req,"via")!="uia") {
                 IntPtr fg = GetForegroundWindow();
                 found = Windows("").Where(w => w.hwnd == fg).ToList();
                 if (found.Count == 0 && op == "frame") return CapturePrimaryScreen(req, run);
@@ -879,7 +1465,6 @@ public static class LajiDesktop {
         }
         if (req.ContainsKey("window")) found.RemoveAll(w => w.handle!=Convert.ToInt64(req["window"]));
         if (found.Count==0) {
-            if (op == "frame") return CapturePrimaryScreen(req, run);
             throw new Exception("no matching visible window");
         }
         Window win;
@@ -890,12 +1475,17 @@ public static class LajiDesktop {
                 window_count=found.Count, windows=found.Select(w=>w.Info()).ToArray()};
         }
         if (found.Count != 1) {
-            if (op == "frame" || op == "write") {
+            if (op=="write" && lastShot!=null && lastShot.token==Str(req,"snapshot") && lastShot.run==run) {
+                win=found.SingleOrDefault(w=>w.hwnd==lastShot.target.hwnd && w.pid==lastShot.target.pid);
+                if (win==null) throw new Exception("E_REOBSERVE 截图窗口已关闭");
+            } else if (Str(req,"via")!="uia" && (op == "frame" || (op=="write" && Str(req,"action")=="focus"))) {
                 // 流式执行时优先取前台窗口，其次按面积最大主窗口消歧。
                 win = found.FirstOrDefault(w => w.active) ?? found.OrderByDescending(w => {
                     try { var r = w.Rect(); return (long)(r.right - r.left) * (r.bottom - r.top); }
                     catch { return 0L; }
                 }).First();
+            } else if (op=="screenshot" && found.Any(w=>w.active)) {
+                win=found.First(w=>w.active);
             } else {
                 throw new Exception("multiple windows, specify window handle from get_app");
             }
@@ -904,19 +1494,46 @@ public static class LajiDesktop {
         }
         win.Check(false);
         CheckRun(run);
+        if (req.ContainsKey("frame_bounds")) {
+            var expected=(object[])req["frame_bounds"];
+            var rect=win.Rect();
+            if (win.pid!=Number(req,"frame_pid",-1) || rect.left!=Convert.ToInt32(expected[0]) ||
+                rect.top!=Convert.ToInt32(expected[1]) || rect.right-rect.left!=Convert.ToInt32(expected[2]) ||
+                rect.bottom-rect.top!=Convert.ToInt32(expected[3]))
+                throw new Exception("E_REOBSERVE 窗口位置或大小已变化，请重新观察");
+            if (!win.active) TakeOver(run,"前台窗口已切换");
+        }
         string label = op=="write" ? Str(req,"action") : op;
-        Bar.UpdateTask(win,run,label);
+        bool background=Str(req,"via")=="uia";
+        if (background && (op!="write" || (label!="click" && label!="set_value")))
+            throw new Exception("via=uia supports click and set_value only");
+        Bar.UpdateTask(win,run,background ? (label=="click" ? "后台点击" : "后台填写") : label);
 
-        if (op=="frame") return CaptureFrame(win, req, run);
-        if (op=="read") return Read(win,req);
+        if (op=="frame") ControlFor(run).streaming=true;
+        if (op=="frame" || op=="read") {
+            int revision=Volatile.Read(ref ControlFor(run).generation);
+            var observation=op=="frame" ? CaptureFrame(win,req,run) : Read(win,req);
+            CheckRun(run);
+            ControlFor(run).Observed(revision);
+            return observation;
+        }
         string path=Str(req,"output_path");
         CheckRun(run);
         if (op=="watch") return Watch(win,req["id"],run);
         if (op=="screenshot") {
             if (path=="") throw new Exception("screenshot requires a vision model");
+            lastShot=null;
+            var shot=new Shot {run=run,target=win,bounds=win.Rect(),revision=Volatile.Read(ref ControlFor(run).generation)};
             using (var image=Frame(win,1920)) {
                 CheckRun(run);
-                return new {path, bytes=Save(image,path)};
+                if (!shot.Matches(win,run)) throw new Exception("E_REOBSERVE 窗口已变化");
+                shot.width=image.Width;
+                shot.height=image.Height;
+                long bytes=Save(image,path);
+                lastShot=shot;
+                ControlFor(run).Observed(shot.revision);
+                return new {path,bytes,hint="window="+win.handle+" snapshot="+shot.token+" image="+shot.width+"x"+shot.height+
+                    " 点击请原样传 window、snapshot 和图内像素 x/y（左上角 0,0），无需加窗口偏移。"};
             }
         }
         if (op!="write" && op!="sequence") throw new Exception("unsupported operation");
@@ -927,8 +1544,9 @@ public static class LajiDesktop {
                 CheckRun(run);
                 if (IsIconic(win.hwnd)) ShowWindow(win.hwnd, 9); // SW_RESTORE
                 if (!win.active && !SetForegroundWindow(win.hwnd))
-                    throw new Exception("Windows denied focus, ask user to foreground the window");
+                    throw new Exception("E_INTERRUPTED Windows 未允许切换前台，请先激活目标窗口");
                 for (int i=0; i<15 && !win.active; i++) Thread.Sleep(20);
+                if (!win.active) throw new Exception("E_INTERRUPTED 请先激活目标窗口");
                 win.Check(true);
             } else {
                 if (action=="navigate" && !win.active) {
@@ -936,34 +1554,36 @@ public static class LajiDesktop {
                     SetForegroundWindow(win.hwnd);
                     for (int i=0; i<20 && !win.active; i++) Thread.Sleep(20);
                 }
-                win.Check(true);
-                var guard=new Guard(win,run);
-                if (op=="sequence") {
-                    var steps=(object[])req["steps"];
-                    foreach (Map step in steps) {
-                        Bar.UpdateTask(win,run,"执行步骤 " + (completed+1) + "/" + steps.Length);
-                        guard.Act(step);
-                        Emit(new {id=req["id"], @event="step", done=++completed, total=steps.Length});
-                        if (completed<steps.Length) guard.Wait(35);
+                win.Check(!background);
+                using (var guard=new Guard(win,run,background)) {
+                    if (op=="sequence") {
+                        var steps=(object[])req["steps"];
+                        foreach (Map step in steps) {
+                            Bar.UpdateTask(win,run,"执行步骤 " + (completed+1) + "/" + steps.Length);
+                            guard.Act(step);
+                            Emit(new {id=req["id"], @event="step", done=++completed, total=steps.Length});
+                            if (completed<steps.Length) guard.Wait(35);
+                        }
+                    } else if (action=="page_scan") {
+                        Scan(win,guard,path,Number(req,"pages",1));
+                    } else {
+                        guard.Act(req);
                     }
-                } else if (action=="page_scan") {
-                    Scan(win,guard,path,Number(req,"pages",1));
-                } else {
-                    guard.Act(req);
                 }
             }
         } catch (Exception e) {
             throw new Exception(e.Message+" (completed steps: "+completed+", inspect before retrying)");
         } finally {
+            lastShot=null;
             snapshot=null;
             rows=null;
         }
-        var result=new Map { {"action",action}, {"target",win.name}, {"via","Windows UI Automation / Win32"} };
+        var result=new Map { {"action",action}, {"target",win.name}, {"via",background ? "Windows UI Automation (background)" : "Windows UI Automation / Win32"} };
         if (action=="navigate") result["note"]="Address verified, Enter sent. Check page readiness.";
         if (action=="sequence") result["note"]="Completed steps: "+completed;
         if (Str(req,"observe")=="True") {
             try {
-                win.Check(true);
+                win.Check(!background);
                 result["observation"]=Read(win,req);
             } catch (Exception e) { result["observation_error"]=e.Message; }
         }

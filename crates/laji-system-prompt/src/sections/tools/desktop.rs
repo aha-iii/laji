@@ -5,6 +5,7 @@ pub const DESKTOP_CONTROL: &str = r#"# Driving other apps
 On Windows default to `builtin:computer_use` for desktop tasks. It drives UI Automation and Win32 directly. Never substitute MCP, shell commands, or the IDE browser when blocked. Report the blocker.
 - **Default fast path (`op="run"`, default)**: For multi-step desktop or browser workflows (opening a website, navigating Gmail, filling forms, scrolling/reading pages), prefer ONE call `{"goal":"...","app":"chrome"}`. It runs an isolated low-latency streaming vision loop that focuses the target app, captures downscaled change frames automatically, batches consecutive actions line-by-line, and stops to ask the user before irreversible actions (sending, deleting, paying, publishing).
 - For single deterministic steps, target an open app by process name or PID (`read` / `write` / `sequence`). For Chrome or Edge, `{"op":"write","app":"chrome","action":"navigate","text":"https://example.org/"}` automatically activates the window and verifies the URL before Enter.
+- For background work, use get_app and read, then write via="uia" with window and a unique name or snapshot/index for click or set_value. Verify by reading again. Report unsupported controls without switching to foreground input.
 - Ask before sending, deleting, paying or publishing. Never queue those actions. Stop on user_took_over, E_USER_PAUSED or E_USER_STOPPED and wait for the user. Never replay a partial sequence.
 "#;
 

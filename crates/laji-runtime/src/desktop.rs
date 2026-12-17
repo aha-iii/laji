@@ -398,6 +398,8 @@ fn parse_stream_action(raw: &str) -> Option<StreamAction> {
 #[derive(Debug, Clone, Default)]
 struct FrameGeometry {
     app: String,
+    window: Option<i64>,
+    pid: Option<i64>,
     origin_x: f64,
     origin_y: f64,
     logical_w: f64,
@@ -410,6 +412,8 @@ impl FrameGeometry {
     fn from_value(v: &Value) -> Self {
         Self {
             app: v.get("app").and_then(Value::as_str).unwrap_or("").to_string(),
+            window: v.get("window").and_then(Value::as_i64),
+            pid: v.get("pid").and_then(Value::as_i64),
             origin_x: v.get("origin_x").and_then(Value::as_f64).unwrap_or(0.0),
             origin_y: v.get("origin_y").and_then(Value::as_f64).unwrap_or(0.0),
             logical_w: v.get("logical_w").and_then(Value::as_f64).unwrap_or(0.0),
@@ -419,10 +423,23 @@ impl FrameGeometry {
         }
     }
 
+    fn bind_write(&self, mut request: Value) -> Value {
+        if cfg!(windows) {
+            if let (Some(window), Some(pid)) = (self.window, self.pid) {
+                request["window"] = json!(window);
+                request["frame_pid"] = json!(pid);
+                request["frame_bounds"] = json!([self.origin_x, self.origin_y, self.logical_w, self.logical_h]);
+            }
+        }
+        request
+    }
+
     fn map_norm(&self, nx: f64, ny: f64) -> (f64, f64) {
         let x = self.origin_x + (nx / 1000.0) * self.logical_w;
         let y = self.origin_y + (ny / 1000.0) * self.logical_h;
-        (x.round(), y.round())
+        let last_x = self.origin_x + (self.logical_w - 1.0).max(0.0);
+        let last_y = self.origin_y + (self.logical_h - 1.0).max(0.0);
+        (x.round().min(last_x), y.round().min(last_y))
     }
 }
 
@@ -458,7 +475,7 @@ impl Observer {
             StreamAction::Focus(app) => {
                 *active_app = Some(app.clone());
                 if let Err(e) = sink.exec(json!({"op": "write", "app": app, "action": "focus"})).await {
-                    if is_fatal_interrupt(&e) {
+                    if is_fatal_interrupt(&e) || e.contains("E_REOBSERVE") {
                         return Err(e);
                     }
                     // 应用未运行或找不到窗口时，自动启动该应用。
@@ -484,7 +501,7 @@ impl Observer {
                 if let Some(app) = target_app {
                     req["app"] = json!(app);
                 }
-                sink.exec(req).await?;
+                sink.exec(geom.bind_write(req)).await?;
                 Ok(format!("{kind} ({x:.0},{y:.0}) -> ({sx:.0},{sy:.0})"))
             }
             StreamAction::Hover { x, y } => {
@@ -493,7 +510,7 @@ impl Observer {
                 if let Some(app) = target_app {
                     req["app"] = json!(app);
                 }
-                sink.exec(req).await?;
+                sink.exec(geom.bind_write(req)).await?;
                 Ok(format!("HOVER ({x:.0},{y:.0}) -> ({sx:.0},{sy:.0})"))
             }
             StreamAction::Type(text) => {
@@ -501,7 +518,7 @@ impl Observer {
                 if let Some(app) = target_app {
                     req["app"] = json!(app);
                 }
-                sink.exec(req).await?;
+                sink.exec(geom.bind_write(req)).await?;
                 Ok(format!("TYPE {} chars", text.chars().count()))
             }
             StreamAction::Key(chord) => {
@@ -509,7 +526,7 @@ impl Observer {
                 if let Some(app) = target_app {
                     req["app"] = json!(app);
                 }
-                sink.exec(req).await?;
+                sink.exec(geom.bind_write(req)).await?;
                 Ok(format!("KEY {chord}"))
             }
             StreamAction::Scroll { x, y, dy } => {
@@ -522,7 +539,7 @@ impl Observer {
                 if let Some(app) = target_app {
                     req["app"] = json!(app);
                 }
-                sink.exec(req).await?;
+                sink.exec(geom.bind_write(req)).await?;
                 Ok(format!("SCROLL {dy}"))
             }
             StreamAction::Wait(ms) => {
@@ -589,6 +606,7 @@ impl DesktopObserver for Observer {
                     prev_acted = true;
                 }
                 Err(e) if is_fatal_interrupt(&e) => return Err(e),
+                Err(e) if e.contains("E_REOBSERVE") => history.push(e),
                 Err(_) => match sink.exec(json!({"op": "open", "app": target})).await {
                     Ok(_) => {
                         history.push(format!("OPEN {target} -> ok"));
@@ -744,7 +762,7 @@ impl DesktopObserver for Observer {
                                                 break;
                                             }
                                         }
-                                        if executed_in_round >= 6 {
+                                        if executed_in_round >= 6 || (cfg!(windows) && matches!(other, StreamAction::Open(_) | StreamAction::Focus(_) | StreamAction::Navigate(_))) {
                                             batch_aborted = true;
                                             break;
                                         }
@@ -1000,6 +1018,37 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn resume_discards_queued_input_and_observes_before_replanning() {
+        #[derive(Default)]
+        struct PausedSink(std::sync::Mutex<Vec<String>>);
+        #[async_trait::async_trait]
+        impl DesktopActionSink for PausedSink {
+            async fn exec(&self, payload: Value) -> Result<Value, String> {
+                let action = payload["action"].as_str().unwrap_or("frame");
+                self.0.lock().unwrap().push(action.to_owned());
+                match action {
+                    "focus" | "click_at" => Err("E_REOBSERVE".into()),
+                    "frame" if payload["op"] == "frame" => Ok(json!({
+                        "jpeg":"eA==", "logical_w":800, "logical_h":600, "app":"chrome"
+                    })),
+                    _ => panic!("unexpected action after resume: {payload}"),
+                }
+            }
+            fn progress(&self, _: String, _: u32, _: u32) {}
+        }
+        let client = Arc::new(MockModelClient::new(vec![
+            vec![MockStep::Text("CLICK 500 500\nTYPE stale\n".into())],
+            vec![MockStep::Text("DONE checked\n".into())],
+        ]));
+        let mut cfg = ModelConfig::direct("test", "fast", "");
+        cfg.supports_vision = true;
+        let service = observer(client, Some(&cfg), &cfg, MediaLimits::default(), None).unwrap();
+        let sink = PausedSink::default();
+        service.run_task("inspect", Some("chrome"), 2, &sink).await.unwrap();
+        assert_eq!(*sink.0.lock().unwrap(), ["focus", "frame", "click_at", "frame"]);
+    }
+
+    #[tokio::test]
     async fn streaming_task_executes_batched_lines_and_stops_on_ask_user() {
         use std::sync::Mutex;
         struct FakeSink {
@@ -1012,6 +1061,7 @@ mod tests {
                 if payload["op"] == "frame" {
                     Ok(json!({
                         "jpeg": "eA==",
+                        "window": 731, "pid": 904,
                         "origin_x": 0.0,
                         "origin_y": 0.0,
                         "logical_w": 1200.0,
@@ -1049,6 +1099,13 @@ mod tests {
         assert_eq!(calls[2]["y"], 400.0);
         assert_eq!(calls[3]["action"], "type");
         assert_eq!(calls[3]["text"], "hello@example.com");
+        if cfg!(windows) {
+            for write in &calls[2..] {
+                assert_eq!(write["window"], 731);
+                assert_eq!(write["frame_pid"], 904);
+                assert_eq!(write["frame_bounds"], json!([0.0, 0.0, 1200.0, 800.0]));
+            }
+        }
         // 模型只看到 2 条消息（system + 当前 1 帧），不背历史。
         assert_eq!(client.seen.lock().unwrap()[0].len(), 2);
     }
