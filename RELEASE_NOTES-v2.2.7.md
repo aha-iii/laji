@@ -39,10 +39,17 @@ Laji 2.2.7
 
 | 平台 | 文件 | 大小 | 说明 |
 | --- | --- | --- | --- |
-| macOS (Apple Silicon) | `Laji-2.2.7-arm64.dmg` | 见下 | 拖拽安装，推荐 |
-| macOS (Apple Silicon) | `Laji-2.2.7-arm64-mac.zip` | 见下 | 免安装，解压得 `Laji.app`，也是自动更新包 |
+| macOS (Apple Silicon) | `Laji-2.2.7-arm64.dmg` | 263.4 MB | 拖拽安装，推荐 |
+| macOS (Apple Silicon) | `Laji-2.2.7-arm64-mac.zip` | 262.1 MB | 免安装，解压得 `Laji.app`，也是自动更新包 |
 
 Windows 本版未重新打包，沿用 2.2.6 的 Windows 安装包，Windows 自动更新通道不受影响。
+
+`SHA256SUMS.txt`：
+
+```text
+e903b59d3d82a3ad615a004408b3c911ab21139f3b5d95826cf26b523f426c1e  Laji-2.2.7-arm64-mac.zip
+d0fded3d435d5193677771dd69a945a564ab402577b40b62424fafac1dc45f6c  Laji-2.2.7-arm64.dmg
+```
 
 ## 安装
 
