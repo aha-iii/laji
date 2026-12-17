@@ -20,7 +20,7 @@ export interface RunListEntry extends HistoryRun {
   title: string;
   /** Latest turn in the same chat session; equals `runId` when the session has one turn. */
   latestRunId?: string;
-  /** Last user turn time; sidebar age label only — does not affect row order. */
+  /** Latest turn's creation time; drives row order and sidebar relative-time label. */
   latestActivityAtMs?: number;
   /** User turns in the session; omitted when 1. */
   turnCount?: number;
@@ -201,8 +201,18 @@ export function sessionTaskRuns(runs: readonly RunListEntry[]): RunListEntry[] {
       members.find((r) => r.parentRunId === sessionRootId) ??
       members[0]!;
     const titleRow = rootRow ?? anchor;
-    const latest = members[members.length - 1]!;
+    // 支持幂等再聚合（App → Sidebar → buildWorkspaceTaskTree 会串联调用 sessionTaskRuns）：
+    // 已聚合行带着 latestActivityAtMs / latestRunId / turnCount / turnPrompts，再进一次不能用
+    // 首轮的 createdAtMs / runId 把它们覆盖掉。
+    let latest = members[0]!;
+    for (const m of members) {
+      if (activityMs(m) >= activityMs(latest)) latest = m;
+    }
     const active = members.find((r) => ACTIVE_STATUSES.has(r.status));
+    const totalTurns = members.reduce((sum, m) => sum + (m.turnCount ?? 1), 0);
+    const turnPrompts = members.flatMap((m) =>
+      m.turnPrompts && m.turnPrompts.length > 0 ? m.turnPrompts : m.prompt !== "" ? [m.prompt] : [],
+    );
     result.push({
       ...anchor,
       runId: sessionRootId,
@@ -210,12 +220,12 @@ export function sessionTaskRuns(runs: readonly RunListEntry[]): RunListEntry[] {
       title: runTitle(titleRow.prompt),
       // 行的身份与标题来自首轮，但排序看最新一轮（见 `activityMs`）。
       createdAtMs: rootRow?.createdAtMs ?? anchor.createdAtMs,
-      latestActivityAtMs: latest.createdAtMs,
+      latestActivityAtMs: activityMs(latest),
       status: active?.status ?? latest.status,
-      latestRunId: latest.runId,
-      turnCount: members.length > 1 ? members.length : undefined,
+      latestRunId: latest.latestRunId ?? latest.runId,
+      turnCount: totalTurns > 1 ? totalTurns : undefined,
       forkFromRunId: titleRow.forkFromRunId ?? anchor.forkFromRunId ?? null,
-      turnPrompts: members.map((m) => m.prompt).filter((p) => p !== ""),
+      turnPrompts,
     });
   }
 

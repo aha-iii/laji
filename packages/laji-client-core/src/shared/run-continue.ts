@@ -65,6 +65,74 @@ export function isDaemonRestartedRun(run: RunView): boolean {
 }
 
 /**
+ * 可恢复的瞬态/网络/上游故障（建连断网、超时、流中途被掐、429 限流、5xx 网关错误）：
+ * 这类失败不是配置或请求体错误，网络/上游恢复后可以直接沿用已落库的工具输出和 Todos 续跑。
+ */
+export function isRecoverableFailure(
+  code: string | null | undefined,
+  message: string | null | undefined,
+): boolean {
+  const lower = `${code ?? ""} ${message ?? ""}`.toLowerCase();
+  if (!lower.trim()) return false;
+  // 鉴权/配置/请求体类硬错不给续跑条（点继续只会原样再挂）。
+  if (
+    lower.includes("unauthorized") ||
+    lower.includes("401") ||
+    lower.includes("invalid api key") ||
+    lower.includes("no api key") ||
+    lower.includes("authentication") ||
+    lower.includes("model_not_found") ||
+    lower.includes("invalid model") ||
+    lower.includes("decommissioned") ||
+    lower.includes("bad request") ||
+    lower.includes("http 400")
+  ) {
+    return false;
+  }
+  return (
+    lower.includes("transport:") ||
+    lower.includes("stream_cut") ||
+    lower.includes("stream cut") ||
+    lower.includes("rst_stream") ||
+    lower.includes("call ended without grpc status") ||
+    lower.includes("timed out") ||
+    lower.includes("timeout") ||
+    lower.includes("connection reset") ||
+    lower.includes("connection refused") ||
+    lower.includes("connection closed") ||
+    lower.includes("econnreset") ||
+    lower.includes("econnrefused") ||
+    lower.includes("broken pipe") ||
+    lower.includes("unexpected eof") ||
+    lower.includes("network request failed") ||
+    lower.includes("fetch failed") ||
+    lower.includes("dns") ||
+    lower.includes("rate limit") ||
+    lower.includes("too many requests") ||
+    lower.includes("http 429") ||
+    lower.includes("overloaded") ||
+    lower.includes("http 500") ||
+    lower.includes("http 502") ||
+    lower.includes("http 503") ||
+    lower.includes("http 504") ||
+    lower.includes("bad gateway") ||
+    lower.includes("service unavailable") ||
+    lower.includes("gateway timeout")
+  );
+}
+
+/**
+ * 因网络抖动、上游超时、断流耗尽、429/5xx 等可恢复故障落成 failed 的一轮：
+ * 给暂停行和「继续工作」按钮，且不排 `replay`（重开会话后依旧可以一键接上进度）。
+ */
+export function isRecoverableFailedRun(run: RunView): boolean {
+  if (run.status !== "failed") return false;
+  // 只看 daemon 落盘的 run.error / 流内 error 行，不抢 `streamError`（本地 gRPC 断流需先尝试续流重连）。
+  if (isRecoverableFailure(run.error?.code, run.error?.message)) return true;
+  return run.items.some((i) => i.kind === "error" && isRecoverableFailure(i.code, i.message));
+}
+
+/**
  * 收了尾却没留下任何原因的一轮：daemon 被重启时连接先断，客户端重连回来只同步到
  * `status=failed`，那条 `daemon_restarted` 的 error 事件从没到过 renderer。
  *
@@ -105,7 +173,12 @@ export function isUserStoppedRun(run: RunView): boolean {
 
 function runContinueReasonSingle(run: RunView): RunContinueReason | null {
   if (isBudgetPausedRun(run)) return "budget";
-  if (isStreamInterruptedRun(run) || isDaemonRestartedRun(run) || isUnexplainedFailedRun(run)) {
+  if (
+    isStreamInterruptedRun(run) ||
+    isDaemonRestartedRun(run) ||
+    isRecoverableFailedRun(run) ||
+    isUnexplainedFailedRun(run)
+  ) {
     return "stream_interrupted";
   }
   // 用户按的停止不是暂停：这一轮结束了，不再提供「继续工作」。想接着做就再发一条——
@@ -211,9 +284,11 @@ export type ContinuePauseCheckpoint = {
 };
 
 function checkpointReasonForRun(run: RunView): RunContinueReason | null {
-  // daemon 重启判死的这一轮：引擎侧没有活着的流可重连，只能开新 turn 续跑 —— 和预算暂停、
-  // 用户停止同形，所以给它一条暂停行。普通断流仍然不插行（那个动作是去重连，不是暂停）。
-  if (isDaemonRestartedRun(run) || isUnexplainedFailedRun(run)) return "stream_interrupted";
+  // daemon 重启 / 可恢复网络或上游故障判死的这一轮：引擎侧没有活着的流可重连，只能开新 turn
+  // 续跑 —— 和预算暂停同形，所以给它一条暂停行。普通本地断流仍然不插行（那个动作是去重连，不是暂停）。
+  if (isDaemonRestartedRun(run) || isRecoverableFailedRun(run) || isUnexplainedFailedRun(run)) {
+    return "stream_interrupted";
+  }
   const direct = runContinueReasonSingle(run);
   if (direct && direct !== "stream_interrupted") return direct;
   if (budgetLimitItem(run)) return "budget";

@@ -966,7 +966,7 @@ export const zhCN = {
   "settings.runtime.invalidPath": "每行必须是以 / 、C:\\ 或 ~/ 开头的绝对路径",
   "settings.runtime.pathsPlaceholder": "/Users/you/out\n~/cache",
   "settings.runtime.maxWallSeconds": "墙钟上限",
-  "settings.runtime.maxWallSeconds.hint": "任务从开始到结束最多跑多久。到点即失败。",
+  "settings.runtime.maxWallSeconds.hint": "任务从开始到结束最多跑多久。到点自动暂停，可点击 Resume 续跑。",
   "settings.runtime.maxWallSeconds.unit": "秒",
   "settings.runtime.maxToolCalls": "工具调用上限",
   "settings.runtime.maxToolCalls.hint": "这次任务里工具最多调用多少次。用完后 Loop 停止。",

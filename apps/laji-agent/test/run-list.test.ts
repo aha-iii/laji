@@ -194,6 +194,29 @@ describe("sessionTaskRuns", () => {
       latestActivityAtMs: 9000,
     });
   });
+
+  it("is idempotent: re-aggregating session rows preserves latestActivityAtMs, order, and turn metadata", () => {
+    const raw = [
+      entry("old", "older session", 1000),
+      entry("new", "newer session", 5000),
+      entry("old-2", "follow-up", 9000, "old"),
+    ];
+    const first = sessionTaskRuns(raw);
+    const second = sessionTaskRuns(first);
+    expect(second.map((t) => t.runId)).toEqual(["old", "new"]);
+    expect(second[0]).toMatchObject({
+      runId: "old",
+      title: "older session",
+      createdAtMs: 1000,
+      latestActivityAtMs: 9000,
+      latestRunId: "old-2",
+      turnCount: 2,
+      turnPrompts: ["older session", "follow-up"],
+    });
+    const tree = buildWorkspaceTaskTree([{ path: "/w/a", name: "a" }], second);
+    expect(tree[0]?.runs.map((t) => t.runId)).toEqual(["old", "new"]);
+    expect(tree[0]?.runs[0]?.latestActivityAtMs).toBe(9000);
+  });
 });
 
 describe("collectSessionChain", () => {

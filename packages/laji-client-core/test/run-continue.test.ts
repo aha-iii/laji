@@ -13,6 +13,7 @@ import {
   isContinueMergedChildRun,
   isDaemonRestartedFailure,
   isDaemonRestartedRun,
+  isRecoverableFailedRun,
   isStreamInterruptedRun,
   isSilentContinuePrompt,
   isUserStoppedRun,
@@ -133,6 +134,39 @@ describe("run-continue", () => {
   it("does not give a plain stream interruption a pause row", () => {
     const run = baseRun({ status: "failed", streamError: "connection reset" });
     expect(continuePauseCheckpoints(run.runId, [run])).toHaveLength(0);
+  });
+
+  it("gives recoverable network/provider failures a pause row and resume action", () => {
+    const cases = [
+      { code: "model_error", message: "transport: error sending request for url (after 6 attempts)" },
+      { code: "model_error", message: "stream_cut: connection reset by peer (stream cut; 8 attempts in 120s window)" },
+      { code: "model_error", message: "http 502: bad gateway (after 6 attempts)" },
+      { code: "model_error", message: "http 429: rate limit exceeded (after 6 attempts)" },
+      { code: "timeout", message: "operation timed out" },
+    ];
+    for (const err of cases) {
+      const run = baseRun({ status: "failed", error: err });
+      expect(isRecoverableFailedRun(run), err.message).toBe(true);
+      expect(runContinueReason(run), err.message).toBe("stream_interrupted");
+      const cps = continuePauseCheckpoints(run.runId, [run]);
+      expect(cps, err.message).toHaveLength(1);
+      expect(cps[0]).toMatchObject({ reason: "stream_interrupted", active: true, resumeRunId: run.runId });
+    }
+    // 重开会话回放的断网失败同样可续跑。
+    const replayed = baseRun({
+      replay: true,
+      status: "failed",
+      error: { code: "model_error", message: "transport: dns error" },
+    });
+    expect(isRecoverableFailedRun(replayed)).toBe(true);
+    expect(continuePauseCheckpoints(replayed.runId, [replayed])).toHaveLength(1);
+    // 鉴权/配置类硬错不给续跑条。
+    const authFail = baseRun({
+      status: "failed",
+      error: { code: "model_error", message: "http 401: invalid api key" },
+    });
+    expect(isRecoverableFailedRun(authFail)).toBe(false);
+    expect(runContinueReason(authFail)).toBeNull();
   });
 
   it("treats a user stop as a final state, not a resumable pause", () => {

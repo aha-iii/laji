@@ -1,3 +1,4 @@
+import { desktopSummary } from "./desktop-summary";
 import type { WebviewI18n } from "./i18n";
 import { listWriteToolPaths, summarizeArgs, toolDisplayLabel, toolCategory, toolTargetPath } from "@laji/client-core/shared/args";
 import { parseUnknownToolFromFailure } from "@laji/client-core/shared/tool-failure";
@@ -403,9 +404,10 @@ export function buildStreamLines(
       continue;
     }
     const cat = toolCategory(item.toolName);
-    const summary = summarizeArgs(item.toolName, item.argumentsJson);
+    const desktop = desktopSummary(item.toolName, item.argumentsJson, t);
+    const summary = desktop?.detail ?? summarizeArgs(item.toolName, item.argumentsJson);
     const path = toolTargetPath(item.toolName, item.argumentsJson);
-    const label = toolDisplayLabel(item.toolName, t);
+    const label = desktop?.label ?? toolDisplayLabel(item.toolName, t);
     const failed = item.state === "failed";
 
     if (failed) {

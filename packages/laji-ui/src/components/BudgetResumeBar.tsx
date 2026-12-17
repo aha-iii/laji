@@ -5,7 +5,7 @@ import { useI18n } from "../i18n";
 export interface BudgetResumeBarProps {
   used: number;
   max: number;
-  limitKind: "tool" | "turn";
+  limitKind: "tool" | "turn" | "wall";
   onResume(): void;
 }
 
@@ -13,9 +13,11 @@ export function BudgetResumeBar({ used, max, limitKind, onResume }: BudgetResume
   const { t } = useI18n();
   const n = max > 0 ? max : used;
   const title =
-    limitKind === "turn"
-      ? t("budgetLimit.titleTurns", { n: String(n) })
-      : t("budgetLimit.titleTools", { n: String(n) });
+    limitKind === "wall"
+      ? t("budgetLimit.titleWall", { n: String(n) })
+      : limitKind === "turn"
+        ? t("budgetLimit.titleTurns", { n: String(n) })
+        : t("budgetLimit.titleTools", { n: String(n) });
 
   return (
     <div className="budget-resume-bar" role="status">

@@ -456,7 +456,7 @@ export const DEFAULT_SETTINGS: DesktopSettings = {
   maxWallSeconds: 3600,
   maxToolCalls: 5000,
   maxOutputTokens: 8192,
-  subagentMaxTurns: 15,
+  subagentMaxTurns: 30,
   subagentMaxToolCalls: 200,
   subagentMaxWallSeconds: 600,
   subagentMaxOutputTokens: 8192,

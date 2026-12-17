@@ -37,7 +37,12 @@ export function formatRunError(code: string, message: string): RunErrorView {
   }
   // 对端把流 RST 了却没给 gRPC status：这是连接层的事实，不是运行本身的产物，
   // 原始英文（`RST_STREAM code 0 (Call ended without gRPC status)`）不能直接当结论给用户。
-  if (lower.includes("call ended without grpc status") || lower.includes("rst_stream")) {
+  if (
+    lower.includes("call ended without grpc status") ||
+    lower.includes("rst_stream") ||
+    lower.includes("stream_cut") ||
+    lower.includes("stream cut")
+  ) {
     return { titleKey: "run.error.streamReset.title", bodyKey: "run.error.streamReset.body", detail: text };
   }
   // daemon 重启把上一任没跑完的 run 标死（`daemon_restarted`）。这不是任务失败，
@@ -49,11 +54,24 @@ export function formatRunError(code: string, message: string): RunErrorView {
     return { titleKey: "run.error.rateLimited.title", bodyKey: "run.error.rateLimited.body", detail: text };
   }
   if (
+    lower.includes("transport:") ||
     lower.includes("connection refused") ||
+    lower.includes("connection reset") ||
+    lower.includes("connection closed") ||
     lower.includes("econnrefused") ||
+    lower.includes("econnreset") ||
+    lower.includes("broken pipe") ||
+    lower.includes("timed out") ||
+    lower.includes("timeout") ||
     lower.includes("dns") ||
     lower.includes("network request failed") ||
-    lower.includes("fetch failed")
+    lower.includes("fetch failed") ||
+    lower.includes("http 502") ||
+    lower.includes("http 503") ||
+    lower.includes("http 504") ||
+    lower.includes("bad gateway") ||
+    lower.includes("service unavailable") ||
+    lower.includes("gateway timeout")
   ) {
     return { titleKey: "run.error.network.title", bodyKey: "run.error.network.body", detail: text, action: "reconnect" };
   }

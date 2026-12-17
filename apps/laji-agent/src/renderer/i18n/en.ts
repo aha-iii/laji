@@ -957,7 +957,7 @@ export const en: Record<MessageKey, string> = {
   "settings.runtime.invalidPath": "Each line must be an absolute path starting with /, C:\\ or ~/",
   "settings.runtime.pathsPlaceholder": "/Users/you/out\n~/cache",
   "settings.runtime.maxWallSeconds": "Wall-clock limit",
-  "settings.runtime.maxWallSeconds.hint": "How long one task may run before it fails.",
+  "settings.runtime.maxWallSeconds.hint": "How long one task may run before automatically pausing with a Resume bar.",
   "settings.runtime.maxWallSeconds.unit": "sec",
   "settings.runtime.maxToolCalls": "Tool-call limit",
   "settings.runtime.maxToolCalls.hint": "How many tool calls this task may make before the loop stops.",

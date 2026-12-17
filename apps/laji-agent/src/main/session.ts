@@ -40,7 +40,7 @@ import {
   dumpSubagentStreamOpen,
   subagentDumpEnabled,
 } from "./subagent-event-dump";
-import { isDaemonRestartedRun, isUserStoppedRun, SILENT_CONTINUE_PROMPT } from "@laji/client-core/shared/run-continue";
+import { isDaemonRestartedRun, isRecoverableFailedRun, isUserStoppedRun, SILENT_CONTINUE_PROMPT } from "@laji/client-core/shared/run-continue";
 import {
   createRunFieldsFromComposer,
   memoryPolicyProtoFromUi,
@@ -4408,10 +4408,10 @@ export class DesktopSessionController {
       return;
     }
 
-    // daemon 重启把这一轮判死了（`daemon_restarted`）：daemon 里它已经是终态，续流不可能，
-    // 而这一轮又没有结论。像预算暂停那样开一个续跑 turn 接上历史 + todos，
-    // 否则点「继续」只会弹一句「运行已结束」。
-    if (isDaemonRestartedRun(local)) {
+    // daemon 重启或网络/上游瞬态故障（断网、超时、断流耗尽、429/5xx）把这一轮判死了：
+    // daemon 里它已经是终态，续流不可能，而这一轮又没有结论。像预算暂停那样开一个续跑 turn
+    // 接上历史 + todos，否则点「继续」只会弹一句「运行已结束」。
+    if (isDaemonRestartedRun(local) || isRecoverableFailedRun(local)) {
       await this.resumeBudget(runId, followUpText, mediaPaths);
       return;
     }
