@@ -188,6 +188,10 @@ pub struct ToolInterrupt {
 ///   （深度超限或未注入）。
 #[derive(Clone)]
 pub struct RunContext {
+    /// Read-only visual decision service, scoped to this run. No model config is exposed to tools.
+    pub desktop_observer: Option<Arc<dyn DesktopObserver>>,
+    /// 完全权限档位（`SandboxPolicy::Unrestricted`）：放开 `resolve_read_path` / `resolve_write_path` 的工作区边界限制。
+    pub unrestricted_fs: bool,
     pub run_id: String,
     pub checkpoint_id: String,
     pub store: Arc<dyn CheckpointStore>,
@@ -263,6 +267,8 @@ impl RunContext {
             sandbox_seatbelt: None,
             sandbox_extra_writable: Vec::new(),
             sandbox_capability: crate::ports::sandbox::SandboxCapability::policy_only(),
+            desktop_observer: None,
+            unrestricted_fs: false,
             terminal_stream_bytes: Arc::new(AtomicUsize::new(0)),
             supports_vision: Arc::new(AtomicBool::new(false)),
             media_limits: MediaLimits::default(),
@@ -507,4 +513,37 @@ tokio::task_local! {
 /// 便捷读取当前 Run 上下文；不在 scope 内返回 `None`。
 pub fn current_run() -> Option<RunContext> {
     CURRENT_RUN.try_with(|c| c.clone()).ok()
+}
+
+/// 桌面驱动底层执行回调：由 `ComputerUseTool` 实现，交给流式桌面执行引擎驱动。
+#[async_trait::async_trait]
+pub trait DesktopActionSink: Send + Sync {
+    /// 调用底层桌面驱动（如 `frame` / `write` / `read` / `list_apps`），返回 JSON data。
+    async fn exec(&self, payload: serde_json::Value) -> Result<serde_json::Value, String>;
+    /// 向宿主 UI 汇报当前步骤进度。
+    fn progress(&self, detail: String, done: u32, total: u32);
+}
+
+// Bounded sample stream. A slow consumer cannot accumulate a history of the user's screen.
+#[async_trait::async_trait]
+pub trait DesktopObserver: Send + Sync {
+    async fn observe(
+        &self,
+        condition: &str,
+        frames: tokio::sync::watch::Receiver<Option<(u64, String)>>,
+    ) -> Result<String, String>;
+
+    /// 独立轻量流式桌面执行引擎（Freefall 模式）：
+    /// 不携带主对话历史，每轮仅传最新 1 帧缩放 JPEG + 紧凑动作日志，
+    /// 流式逐行解析模型输出的动作并边吐边执行。
+    async fn run_task(
+        &self,
+        goal: &str,
+        app: Option<&str>,
+        max_steps: u32,
+        sink: &dyn DesktopActionSink,
+    ) -> Result<String, String> {
+        let _ = (goal, app, max_steps, sink);
+        Err("当前环境未启用流式桌面执行器".into())
+    }
 }

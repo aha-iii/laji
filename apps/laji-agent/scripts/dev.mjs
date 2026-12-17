@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 
 import { applyElectronMirror, ensureElectronBinary } from "./ensure-electron-binary.mjs";
 import { spawnElectron } from "./electron-launch.mjs";
+import { ensureDesktopDriver } from "./dev-computer-use.mjs";
 import { freeDevPort } from "./free-dev-port.mjs";
 import { normalizeDevServerUrl, waitForVite } from "./wait-for-vite.mjs";
 
@@ -754,6 +755,7 @@ function runDev() {
   console.log(`[dev] data root: ${env.LAJI_CONFIG_DIR || join(process.env.LOCALAPPDATA || process.env.USERPROFILE || "", "laji")}${devRoot ? "" : " (default; set NERVE_DEV_ROOT to isolate)"}`);
   console.log("[dev] renderer hot reload via Vite — npm run build not required for UI tweaks");
 
+  ensureDesktopDriver(env.LAJI_DEV_REPO || workspaceRoot, env);
   ensureLogoIcons(env);
 
   if (process.platform === "win32" && !ensureElectronBinary({ env })) {

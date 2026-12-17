@@ -251,7 +251,10 @@ impl Tool for RunTerminalTool {
             .env("NERVE_AGENT", "1")
             .env("CI", "1")
             .env("TERM", "dumb")
-            .env("NO_COLOR", "1");
+            .env("NO_COLOR", "1")
+            // 防止开发态 Laji 进程的 Vite/Electron URL 泄漏给子命令启动的其它 Electron 应用（如 T3 Code / VS Code）。
+            .env_remove("VITE_DEV_SERVER_URL")
+            .env_remove("ELECTRON_RENDERER_URL");
 
         // Windows 的 Low Integrity 沙箱：令牌必须在**进程创建时**生效，`tokio::process::Command`
         // 拿不到自定义令牌，所以这条路径直接走 CreateProcessAsUserW。

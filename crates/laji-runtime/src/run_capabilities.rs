@@ -121,6 +121,8 @@ pub fn resolve_run_tools(input: ResolveRunToolsInput) -> ToolRegistry {
     if input.tool_surface.is_companion() {
         merged = merged.without_subagents();
     }
+    #[cfg(windows)]
+    let merged = crate::desktop_windows::attach(merged);
     merged
 }
 
@@ -423,8 +425,8 @@ mod tests {
         assert!(has(&n, WEB_FETCH_TOOL));
         assert!(has(&n, GENERATE_IMAGE_TOOL));
         assert!(has(&n, "builtin:remember"));
-        // 桌宠自己的桌面手：只在 macOS 注册，别处求交后为空是正常的。
-        #[cfg(target_os = "macos")]
+        // 桌宠自己的桌面手：在 macOS 和 Windows 注册，别处求交后为空是正常的。
+        #[cfg(any(windows, target_os = "macos"))]
         assert!(has(&n, "builtin:computer_use"), "pet must keep the builtin hand: {n:?}");
         // 仓库级工具不进宠物手。
         assert!(!has(&n, "builtin:run_terminal"));
@@ -432,6 +434,19 @@ mod tests {
         assert!(!has(&n, "builtin:read_lints"));
         // 桌宠没有模式概念；但要能追问。
         assert!(has(&n, ASK_QUESTIONS_TOOL));
+    }
+
+    #[cfg(any(windows, target_os = "macos"))]
+    #[test]
+    fn desktop_driver_survives_lazy_ask_and_respects_read_only_modes() {
+        for mode in [ApprovalMode::Ask, ApprovalMode::Auto, ApprovalMode::Plan, ApprovalMode::ReadOnly] {
+            let reg = resolve_run_tools(code_input(ContextInjectionMode::Lazy, mode));
+            assert_eq!(
+                reg.get("builtin:computer_use").is_some(),
+                matches!(mode, ApprovalMode::Ask | ApprovalMode::Auto),
+                "{mode:?}"
+            );
+        }
     }
 
     #[test]
@@ -588,6 +603,25 @@ mod tests {
             input.snapshot.register(mcp_tool(t));
         }
         input
+    }
+
+    #[cfg(any(windows, target_os = "macos"))]
+    #[test]
+    fn windows_default_and_explicit_desktop_obey_effective_registry() {
+        for (prompt, builtin, plugin, disabled) in [
+            ("打开 Chrome", true, false, false),
+            ("使用 computer_use", true, false, true),
+            ("使用 pet-hands 操作", false, true, false),
+            ("使用 pet-hands 操作", false, false, true),
+        ] {
+            let mut input = companion_input(&["mcp:pet-hands:look", "mcp:calendar:list"]);
+            input.snapshot = crate::desktop_windows::select(input.snapshot, prompt);
+            input.mcp_disabled = disabled;
+            let tools = resolve_run_tools(input);
+            assert_eq!(tools.get("builtin:computer_use").is_some(), builtin);
+            assert_eq!(tools.get("mcp:pet-hands:look").is_some(), plugin);
+            assert_eq!(tools.get("mcp:calendar:list").is_some(), !disabled);
+        }
     }
 
     /// 现场症状：pet-hands 插件已装、MCP 已连，桌宠却说「连探头的家伙什都没装好」。

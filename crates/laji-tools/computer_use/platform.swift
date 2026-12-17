@@ -6,8 +6,7 @@
 //
 // 边界（硬约束）：
 //   - macOS = full，逐项标注证据等级（真机验证 / 仅实现 / 未在真机验证）；
-//   - Windows = foreground-only，只留接口、能力声明与降级说明，**不写假装能跑的
-//     Windows 实现**；后台输入在 Windows 侧由 laji-pet-hands 插件的 cua-driver 承担。
+//   - Windows = foreground-only。Rust 工具在 Windows 加载 windows.cs，这里只维护能力声明。
 //   - 动作方法签名与 driver core 对齐；具体事件注入仍在 helper.swift / cdp.swift。
 
 import Foundation
@@ -206,8 +205,7 @@ final class MacOSDriver: PlatformDriver {
 }
 
 // ---------------------------------------------------------------------------
-// Windows 驱动：foreground-only。只留接口与能力声明，不写可运行实现。
-// 后台输入在 Windows 侧由 laji-pet-hands 插件的 cua-driver 承担。
+// Windows 能力声明。实际入口为内置 computer_use，pet-hands 仅在用户点名时使用。
 // ---------------------------------------------------------------------------
 
 final class WindowsDriver: PlatformDriver {
@@ -224,7 +222,7 @@ final class WindowsDriver: PlatformDriver {
                     name: "canBackgroundAX",
                     supported: false,
                     evidence: .unverified,
-                    note: "未在真机验证；本驱动不含 Windows 后台无障碍实现，后台输入走 cua-driver 插件。"),
+                    note: "Windows 内置驱动只向前台窗口输入。"),
                 PlatformCapability(
                     name: "canVirtualDisplay",
                     supported: false,
@@ -244,12 +242,12 @@ final class WindowsDriver: PlatformDriver {
                     name: "canCaptureDisplay",
                     supported: false,
                     evidence: .unverified,
-                    note: "未在真机验证；无截图实现。"),
+                    note: "内置驱动仅捕获指定窗口，不采集整块显示器。"),
                 PlatformCapability(
                     name: "foregroundInputOnly",
                     supported: true,
-                    evidence: .unverified,
-                    note: "foreground-only：注入需目标前台；该结论来自平台惯例，未在 Windows 真机复核。"),
+                    evidence: .implementedOnly,
+                    note: "foreground-only：注入需目标前台；由 Windows 内置驱动校验，未在 Windows 真机复核。"),
             ]
         )
     }

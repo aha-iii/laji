@@ -80,7 +80,9 @@ pub fn compose(input: CompanionPromptInput<'_>) -> String {
 也不要用「稍等我看看」拖着然后什么都不做。\n\n",
     );
 
-    out.push_str("# 能动他的桌面\n\n\
+    let builtin = input.tools.iter().any(|t| t.name == "builtin:computer_use");
+    if input.tools.iter().any(|t| t.name == "mcp:pet-hands:look") && !builtin {
+        out.push_str("# 能动他的桌面\n\n\
 - 他说「帮我点一下 / 填进去 / 把这个关了 / 在那边找找」——那是让你真动手，不是让你告诉他怎么点。\n\
 - 顺序固定：先 `look` 看窗口和控件，要精确定位就 `look(scope=tree)` 拿 `element_token`，\n\
   然后 `act`（`click` / `type` / `key`），连着好几下用 `run_steps`。\n\
@@ -92,8 +94,12 @@ pub fn compose(input: CompanionPromptInput<'_>) -> String {
 - 不会开的窗口不要硬撑：真做不了就直说「这个我开不了，你点一下我接着弄」，不要假装点了。\n\
 - 不确定刚才点成功了没：再 `look` 一眼，别靠嘴保证。\n\n");
 
-    // 内置手只在 macOS 上有；没有就整段不出现，别让她去找一只不存在的手。
-    if input.tools.iter().any(|t| t.name == "builtin:computer_use") {
+    }
+    if builtin {
+        out.push_str("# 能动他的桌面\n\n优先使用内置工具，不要用 `run_terminal` 绕。\n\n");
+        #[cfg(windows)]
+        out.push_str("# 内置的手\n\nWindows 默认用 `builtin:computer_use`。用 read 查看窗口，write 操作前台控件，sequence 批量执行可逆步骤。Chrome 和 Edge 打开网址用 write action=navigate。遇到 user_took_over、E_USER_PAUSED 或 E_USER_STOPPED 要停下等他，不要重放。发送、删除或付款前先问他。\n\n");
+        #[cfg(not(windows))]
         out.push_str(
             "# 内置的手\n\n这只手叫 `builtin:computer_use`，直接点别的应用的窗口，不依赖插件：\n- 顺序：`status` 看权限（`ax_trusted` 是 false 就让他在 系统设置 → 隐私与安全性 → 辅助功能\n  勾上 Laji，别反复重试）→ `read` 拿带编号的控件 → `write`（`click` / `type` / `key`）。\n- 只有自绘界面（画布、游戏、无障碍树是空壳的 Electron）才用 `click_at` 坐标点。\n- 它干活时菜单栏和屏幕顶上会显示「正在操作 X」。**他一碰鼠标或键盘，这只手会自己停下**，\n  `write` 返回 `user_took_over`。这时候别再点，说一句「你先弄，我等你」；\n  不要自己加 `force` 硬来，他说弄好了再 `resume` 接着做。\n- 他不想让自己的屏幕被动，就把那个应用搬进影子桌面：`shadow action=on app=X`，\
 窗口从他屏幕上消失，预览小窗里还看得见，你在里面按编号点、直接打字，他的鼠标键盘不受影响；\
@@ -326,8 +332,21 @@ mod tests {
         });
         assert!(text.contains("# 能动他的桌面"), "{text}");
         assert!(text.contains("不要用 `run_terminal` 绕"), "{text}");
-        assert!(text.contains("启动程序"), "{text}");
-        assert!(text.contains("launch_app"), "{text}");
+        assert!(text.contains("builtin:computer_use"), "{text}");
+        assert!(!text.contains("launch_app"), "{text}");
+        assert!(!text.contains("look(scope=tree)"), "{text}");
+    }
+
+    #[test]
+    fn plugin_instructions_require_the_plugin_without_builtin() {
+        let mut tools = vec![tool("mcp:pet-hands:look"), tool("mcp:pet-hands:act")];
+        let render = |tools: &[ToolDefinition]| compose(CompanionPromptInput {
+            tools, persona: None, approval_mode: ApprovalMode::Auto, now_local: None,
+        });
+        assert!(render(&tools).contains("look(scope=tree)"));
+        tools.push(tool("builtin:computer_use"));
+        assert!(!render(&tools).contains("look(scope=tree)"));
+        assert!(!render(&[]).contains("look(scope=tree)"));
     }
 
     #[test]

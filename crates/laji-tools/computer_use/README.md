@@ -1,10 +1,6 @@
-# laji-cu：Laji 的桌面手（macOS）
+# Laji 内置桌面操作（macOS 和 Windows）
 
-一句话：**模型能看见任何 App 的控件，并且真的点下去。**
-
-`builtin:computer_use` 让 agent 操作**这台 Mac 上别的应用**——Chrome、Finder、Excel、Electron 客户端，
-不是你自己的渲染进程。实现是两层：Rust 工具（`crates/laji-tools/src/computer_use.rs`）+ 常驻 Swift 助手
-（`crates/laji-tools/computer_use/helper.swift`，编译产物 `crates/laji-tools/bin/laji-cu`）。
+两端默认使用 `builtin:computer_use`。Rust 工具负责审批类别、参数、任务取消、结果和图像预算。macOS 使用常驻 Swift 助手 `laji-cu`，Windows 使用[内置 UI Automation 驱动](#windows-内置驱动)。下面的性能表和 Swift 操作说明仅适用于 macOS。
 
 ## 它和另外两套东西的关系
 
@@ -14,11 +10,11 @@
 | 能碰什么 | 主要是自家 Electron 应用的 DOM/对象 | 任何应用（控件树 + 输入） | 任何应用（控件树 + 输入） |
 | 一次读屏 | 毫秒级（内存里） | 1–1.5 s（驱动子进程 + UIA 走查） | **16–50 ms** |
 | 一次点击 | 毫秒级 | 1.0–2.3 s | **3 ms**（AXPress） |
-| 部署 | 内置 | 需装 cua-driver，桌面宠面默认开 | 随 app 打包，零外部依赖 |
+| 部署 | 内置 | 需装 cua-driver，Windows 按需选择 | 随 app 打包，零外部依赖 |
 | 应用内结构 | 有（能读 DOM/变量） | 无 | 无（只有无障碍树） |
 
 这三者不冲突：`gcu` 那种「应用内视角」需要被操作的应用自己配合（暴露桥/DOM），
-`pet-hands` 靠一个通用驱动覆盖 Windows + macOS，本实现只做 macOS 但把延迟压到驱动方案的 1/50。
+`pet-hands` 靠一个通用驱动覆盖 Windows 和 macOS。Windows 内置驱动的实际延迟需在 Windows 独立测量。
 
 ## 链路
 
@@ -208,10 +204,10 @@ panel 里第一下点击会被吞（看起来就是**点了没反应**），而�
 | 坑 | 现象 | 处理 |
 |---|---|---|
 | Electron 每个 pid 都挂一堆 1920×30 的壳窗口 | 抓出来是黑条 / 30px 高的条 | 按面积挑主窗口（`>400×300` 取最大），`screenshot` 的 `-l` 窗口号也一起修了 |
-| 小窗自己也被拍进去 | 小窗里无限镜像 | `panel.sharingType = .none`，从所有截屏里排除（副作用：录屏也看不到它） |
-| 小窗和药丸都浮在被操作窗口上方 | 模型自己的 `screenshot` 会带上我们的 UI | 同上，`sharingType = .none` 一起解决 |
+| 系统截图缺少控制条或小窗 | 浮窗被排除 | 默认允许截图和录屏包含两者，可设 `LAJI_CU_PREVIEW_SHARE=0` 请求隐藏 |
+| 预览全黑或没有首帧 | 实时流无有效内容 | 打开预览时每秒最多补抓一次同一 PID 和窗口 ID，失败时显示提示 |
 
-调试样式时用 `LAJI_CU_PREVIEW_SHARE=1` 放回画面里（这时小窗里会看到自己），
+模型截图与预览只抓目标窗口。分享系统截图前请检查预览内容。
 `LAJI_CU_PREVIEW_SAVE=/tmp/frame.png` 把每帧原图落盘，方便对着看抓得对不对。
 
 人一动手，小窗**自己缩到 196 宽**（不是消失，标题变「Laji 待命中」），点「继续」后长回 340。
@@ -384,4 +380,67 @@ HTTP 那半（`/json/list`）同样手写。端口发现三条路：命令行里
 - **接管判定不区分应用。** 用户在别的窗口打字，正在被驱动的窗口也会暂停。宁可多停，
   不可点错；要按应用区分得再加一层前台窗口比对。
 - **不做跨屏拖拽、录制宏、光标主题**这类驱动层功能；需要就自己扩 `helper.swift`。
-- 只在 macOS 注册。Windows 继续用 `pet-hands` 插件那套 cua-driver。
+- macOS 和 Windows 都注册内置工具。Windows 仅向前台窗口发送输入。
+## Chrome 本地连续操作与计时
+
+开发版从 apps/laji-agent 运行 `npm run dev` 时检查 macOS 驱动源码。仅在产物缺失或过期时重新编译并原子替换。显式指定 LAJI_CU_HELPER 时沿用指定文件。已经启动的引擎和驱动不会被强制终止。Rust 工具定义变化需先构建引擎并重新启动开发进程。
+
+两种操作都要求前台 Google Chrome。用户指定后台执行时不要使用它们。每个请求仍走 write 的授权和任务检查。驱动监测到用户输入、窗口切换、暂停或停止时中断。已发送的输入不会回滚，中断后重新读取状态，不能自动重放。
+
+- 打开网址用 `{"op":"write","action":"navigate","app":"Google Chrome","text":"https://example.org/"}`。只接受完整 HTTP(S) 地址。定位地址栏后输入，核对焦点及完整值后发主键盘 Return。Rust 默认附带最多 2400 字符的控件树摘要。标题改变不代表页面加载完成。
+- 在用户授权浏览的长页面用 `{"op":"write","action":"page_scan","app":"Google Chrome","pages":4}`。要求视觉模型、窗口流和屏幕录制权限。第一个样本用于比较，最多向下翻四屏，只返回有变化的后续画面。多屏按行排列。动画也会造成差异，不能据此确定已翻到底。拼图不能用作坐标点击依据。
+- 用 `python3 scripts/computer-use-latency.py` 查看最近一次桌面任务，或追加 run ID 指定任务。首动作延迟从首次 run 事件计起，gap 是上一个桌面操作结束到本次开始之间的时间，含模型推理、调度、审批及其他工具耗时。并发时工具耗时之和不能视为独占时间。仅输出时间、动作名和结果，不记录页面正文。
+
+对照测试使用相同模型和权限设置，分别运行冷启动和已有窗口流两种场景。记录首动作时间、工具间隔、导航回读结果、最后一个字符到回车的间隔及翻页次数。另在第 2 屏暂停、切换窗口和停止，核对没有剩余按键投递。用 `--self-test control` 检查本地控制和画面处理，真机测试另行记录。
+
+## 桌面会话
+
+### 规划和执行
+
+macOS 的 `builtin:computer_use` 提供 `sequence`。一次提交同一前台窗口的 1–8 个可预知步骤，驱动在执行前校验整个计划，执行中逐步上报进度。模型生成参数期间不派发输入。异常、用户接管、窗口变化和中断都会丢弃后续步骤。当前步骤可能已执行一部分，重新观察后再决定下一步。按钮必须使用精确唯一名称。提交、发送、付款、删除及发布不得放进队列，需另行确认。名称本身不能保证按钮的实际副作用，审批时须检查完整计划。
+
+```json
+{"op":"sequence","app":"Google Chrome","steps":[{"action":"key","key":"cmd+f"},{"action":"type","text":"示例"}],"observe":true}
+```
+
+常用的确定性检查使用 `wait_for` 和控件名称。网址和连续浏览分别走 `navigate` 和 `page_scan`。桌面请求只在识别到明确的操作前缀时精简此前较长的工具结果，移除紧邻旧窗口截图结果的合成媒体消息中的图片。当前轮输入、文件附件和持久化历史保留。
+
+### 短时视觉判断
+
+```json
+{"op":"watch","app":"Google Chrome","condition":"页面是否已显示搜索结果列表？"}
+```
+
+只在需要视觉验证时使用。macOS 确认前台窗口及录屏权限，在约 1.8 秒内最多向运行时发送 8 张变化帧。模型接收缩小的窗口图片和判断条件，不带历史、工具或记忆。单次观察最多调用两次视觉模型，使用最新样本替换待处理样本。6 秒判读超时，旧帧结果作废。READY、WAIT、BLOCKED 和 UNKNOWN 仅为观察结果，不会触发输入。画面可能包含敏感内容，调用前确认目标窗口适合发送到所选模型服务。
+
+运行时优先读取名为 `desktop-fast` 的视觉模型配置。未配置时复用本轮主模型的视觉能力，主模型不支持图片则拒绝采样。模型用量标记为 `desktop_observer`。这是变化帧采样和短上下文推理，没有建立常驻视频或语音连接。
+
+### Windows 内置驱动
+
+普通任务、桌宠及明确要求 `computer_use` 的请求默认使用 `builtin:computer_use`。仅当请求以“使用 pet-hands”“用 pet-hands”或“use pet-hands”开头时，本轮选择可选插件。选择后仍受原有 MCP、专家白名单和审批限制。驱动不可用或操作失败时不切换执行端，不重放可能已执行的动作。
+
+`windows-host.ps1` 和 `windows.cs` 在构建时嵌入 Rust 二进制。首次调用由系统 Windows PowerShell 5.1 加载固定的 C# 源码，需要 .NET Framework、UI Automation 和允许 Add-Type 的运行环境。后续请求在同一进程内按 JSONL 处理。模型参数不参与脚本编译。开发版使用 `npm run dev:win`，跳过交叉编译会沿用现有二进制。
+
+- 用 `list_apps` 查进程名或 PID，多个窗口时用 `get_app` 返回的句柄作为 `window`。用 `read` 获取 `snapshot` 和 `index`，或者提供控件的唯一完整名称。写入前需要目标窗口在前台。被系统拒绝聚焦时，请用户切换窗口。
+- Chrome 或 Edge 的 `write action=navigate` 仅接受 HTTP(S) 地址。确认地址栏焦点和输入回读后发送 Enter。核对返回的观察结果才能判断页面是否就绪。视觉模型可用 `page_scan` 连续翻 1–4 页。
+- `sequence` 预检 1–8 步，支持导航键、短文本、按名点击和等待控件。只排队可逆操作。暂停、停止、用户接管、窗口失效或本轮取消都会中断剩余动作。已发出的单步可能仍会完成，继续后应重新观察。
+- 控制条支持预览、暂停、继续和停止。`PrintWindow` 只读取指定窗口，最小化或受保护的窗口可能无法得到有效图像。预览留在本机，`watch` 会把变化帧发送到已配置的视觉模型。没有 macOS 影子桌面、后台键盘、CDP 或整屏捕获能力。
+- 在 Windows 运行 `cargo test -p laji-tools --lib computer_use::windows::tests -- --nocapture` 验证驱动启动、会话复用、UIA 测试窗口读取和窗口销毁后的拒绝行为。该测试不向用户应用发送按键。浏览器导航、控制条和接管时延仍需交互桌面验证。
+
+### Windows 插件适配
+
+只增强已通过本轮工具筛选的 pet-hands 接口，保持原 MCP 名称和 Execute 权限。未安装插件时不注册替代入口。
+
+- `mcp:pet-hands:run_steps` 可传 `{"paced":true,"extra":{"pid":123,"window_id":456},"steps":[{"tool":"press_key","args":{"key":"tab"}}]}`。目标标识从当前窗口查询得到。逐步回传进度，收到取消或错误后停止派发。已经发给驱动的一步可能仍会完成。
+- `mcp:pet-hands:screen` 可传 `pid`、`window_id` 和 `condition`，通过原插件读取两张短间隔样本。仅接受插件截图目录中的新图。截图文件由原插件管理。Windows 没有复用 macOS 的原生浮层、事件监听或 ScreenCaptureKit。
+
+### 回归
+
+```sh
+crates/laji-tools/bin/laji-cu --self-test control
+cargo test -p laji-runtime --lib desktop
+cargo test -p laji-tools --lib computer_use::tests
+cargo test -p laji-system-prompt --lib
+node_modules/.bin/vitest run packages/laji-ui/test/desktop-summary.test.ts
+python3 scripts/computer-use-latency.py
+```

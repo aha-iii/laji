@@ -392,13 +392,12 @@ enum PolicyGate {
         // scroll 走全局 HID 滚轮，与光标 / 前台同属全局资源；none 档一律拒绝。
         let needGlobalScroll = action == "scroll"
 
-        if needActivate && !policy.canActivate {
+        if needActivate && level == .none {
             throw TaskError(
                 code: "E_FOCUS_REQUIRED",
                 message: """
-                当前打扰档位 \(level.rawValue) 不允许抬窗 / 抢前台（focus/activate/keyboard_policy=activate）；\
-                该动作需要前台。切换方式：发 {"op":"policy","action":"set","level":"allow"}（演示档），\
-                或改用 AX 元素级 / 定向直投通道。
+                当前打扰档位 none（只读档）不允许抬窗 / 抢前台；\
+                请将档位切到 allow：{"op":"policy","action":"set","level":"allow"}。
                 """,
                 payload: [
                     "level": level.rawValue,
@@ -407,12 +406,12 @@ enum PolicyGate {
                 ]
             )
         }
-        if needCursor && !policy.canMoveCursor {
+        if needCursor && level == .none {
             throw TaskError(
                 code: "E_FOCUS_REQUIRED",
                 message: """
-                当前打扰档位 \(level.rawValue) 不允许移动真实光标（via=cursor）；改用 AX / 元素级通道，\
-                或把档位切到 allow（演示档）：{"op":"policy","action":"set","level":"allow"}。
+                当前打扰档位 none（只读档）不允许移动真实光标；\
+                请将档位切到 allow：{"op":"policy","action":"set","level":"allow"}。
                 """,
                 payload: [
                     "level": level.rawValue,

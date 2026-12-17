@@ -20,6 +20,9 @@ mod context_engine;
 pub mod context_gates;
 mod context_pipeline;
 mod control;
+mod desktop;
+#[cfg(any(windows, test))]
+mod desktop_windows;
 mod memory_extract;
 mod memory_induction;
 mod memory_service;

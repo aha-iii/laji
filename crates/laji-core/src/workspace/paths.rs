@@ -455,9 +455,71 @@ fn is_home_dir(canonical: &Path) -> bool {
 ///
 /// 全部失败时返回工作区的原始错误，保持 `read_file` / `grep` 的错误文案不变。
 /// 仅用于读工具；写路径必须继续使用 [`resolve_in_workspace`]。
+/// 完全权限模式下解析工作区外的绝对路径（展开 `~` 并 canonicalize，仍拒绝残留 `..`）。
+fn resolve_unrestricted_path(workspace: &Path, user_path: &str) -> AgentResult<PathBuf> {
+    let trimmed = user_path.trim();
+    if trimmed.is_empty() {
+        return Err(AgentError::Tool("empty path".into()));
+    }
+    let home = || {
+        std::env::var_os("HOME")
+            .or_else(|| std::env::var_os("USERPROFILE"))
+            .map(PathBuf::from)
+    };
+    let expanded = if let Some(rest) = trimmed.strip_prefix("~/") {
+        home()
+            .map(|h| h.join(rest))
+            .unwrap_or_else(|| PathBuf::from(trimmed))
+    } else if trimmed == "~" {
+        home().unwrap_or_else(|| PathBuf::from(trimmed))
+    } else {
+        PathBuf::from(trimmed)
+    };
+    let joined = if expanded.is_absolute() {
+        expanded
+    } else {
+        workspace.join(expanded)
+    };
+    let mut normalized = PathBuf::new();
+    for c in joined.components() {
+        match c {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                if !normalized.pop() {
+                    return Err(AgentError::PathEscape(format!(
+                        "path escapes filesystem root: {user_path}"
+                    )));
+                }
+            }
+            other => normalized.push(other.as_os_str()),
+        }
+    }
+    let mut existing = normalized.clone();
+    let mut tail: Vec<std::ffi::OsString> = Vec::new();
+    while !existing.exists() {
+        let Some(name) = existing.file_name() else {
+            return Err(AgentError::Tool(format!("path not found: {user_path}")));
+        };
+        tail.push(name.to_os_string());
+        if !existing.pop() {
+            return Err(AgentError::Tool(format!("path not found: {user_path}")));
+        }
+    }
+    let mut canonical = canonicalize_simplified(&existing)
+        .map_err(|e| AgentError::Tool(format!("cannot resolve {user_path}: {e}")))?;
+    for seg in tail.iter().rev() {
+        canonical.push(seg);
+    }
+    Ok(canonical)
+}
+
 pub fn resolve_read_path(workspace: &Path, user_path: &str) -> AgentResult<PathBuf> {
     let extra = extra_read_roots(workspace);
-    resolve_in_roots(workspace, &extra, user_path)
+    let res = resolve_in_roots(workspace, &extra, user_path);
+    if res.is_err() && crate::current_run().is_some_and(|r| r.unrestricted_fs) {
+        return resolve_unrestricted_path(workspace, user_path);
+    }
+    res
 }
 
 /// 写路径解析：先按工作区解析，失败再按「读写」引用目录解析。
@@ -474,6 +536,9 @@ pub fn resolve_write_path(workspace: &Path, user_path: &str) -> AgentResult<Path
         if let Ok(p) = resolve_in_workspace(&root, user_path) {
             return Ok(p);
         }
+    }
+    if crate::current_run().is_some_and(|r| r.unrestricted_fs) {
+        return resolve_unrestricted_path(workspace, user_path);
     }
     primary
 }

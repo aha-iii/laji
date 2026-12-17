@@ -95,7 +95,7 @@ pub const EDIT_NOTEBOOK_TOOL: &str = "builtin:edit_notebook";
 pub const APP_PROBE_TOOL: &str = "builtin:app_probe";
 pub const APP_EVAL_TOOL: &str = "builtin:app_eval";
 pub const APP_INPUT_TOOL: &str = "builtin:app_input";
-/// 操作「别的应用」的桌面手（macOS 无障碍树 + CGEvent）。只在 mac 上注册。
+/// 操作「别的应用」的桌面手（macOS AX / Windows UI Automation）。
 pub const COMPUTER_USE_TOOL: &str = "builtin:computer_use";
 
 /// 桌面运行时自省工具组。
@@ -343,8 +343,6 @@ impl ToolRegistry {
             APP_PROBE_TOOL,
             APP_EVAL_TOOL,
             APP_INPUT_TOOL,
-            // 会真的点用户的屏幕，不进最省流的 Ask 面。
-            COMPUTER_USE_TOOL,
         ];
         Self::from_vec(
             self.read()
@@ -632,7 +630,7 @@ pub fn builtin_tool_arcs(
         Arc::new(super::app_input::AppInputTool),
     ];
     // 与前三个不同：这不是「Laji 自己的渲染层」，是真的去点别人的窗口。
-    #[cfg(target_os = "macos")]
+    #[cfg(any(windows, target_os = "macos"))]
     out.push(Arc::new(super::computer_use::ComputerUseTool::new()));
     if tools_cfg.web.enabled {
         out.push(Arc::new(super::web_search::WebSearchTool::new(
@@ -797,8 +795,9 @@ mod tests {
         for name in APP_RUNTIME_TOOLS {
             assert!(!names.contains(name), "{name} leaked into lazy_ask_surface");
         }
-        // 40 builtin − 9 UNIVERSAL_BUILTIN_TOOLS − 13 EXCLUDE_BUILTIN (incl. the 3 app tools).
-        assert_eq!(names.len(), 18);
+        let desktop = cfg!(any(windows, target_os = "macos"));
+        assert_eq!(names.contains(&COMPUTER_USE_TOOL), desktop);
+        assert_eq!(names.len(), 18 + usize::from(desktop));
     }
 
     #[test]
@@ -851,7 +850,8 @@ mod tests {
         // index (see docs/代码检索去索引化-设计与迁移.md); `lsp_symbol` moved into the
         // builtin set because it no longer needs an `Indexer`.
         // `generate_video` is a Write tool, so it only moves the two totals.
-        assert_eq!(reg.definitions().len(), 42);
+        let desktop = usize::from(cfg!(any(windows, target_os = "macos")));
+        assert_eq!(reg.definitions().len(), 41 + desktop);
         assert_eq!(reg.read_only().definitions().len(), 26);
         assert_eq!(reg.kind_of("builtin:edit_files"), Some(ToolKind::Write));
         assert_eq!(reg.kind_of("builtin:run_terminal"), Some(ToolKind::Execute));
@@ -864,12 +864,12 @@ mod tests {
         assert_eq!(reg.kind_of("builtin:app_probe"), Some(ToolKind::ReadOnly));
         assert_eq!(reg.kind_of("builtin:app_eval"), Some(ToolKind::Execute));
         assert_eq!(reg.kind_of("builtin:app_input"), Some(ToolKind::Execute));
-        // 桌面手只在 macOS 注册；它必须走 Execute，否则会绕过审批链。
-        #[cfg(target_os = "macos")]
+        // 桌面手在 macOS 和 Windows 注册；它必须走 Execute，否则会绕过审批链。
+        #[cfg(any(windows, target_os = "macos"))]
         assert_eq!(reg.kind_of(COMPUTER_USE_TOOL), Some(ToolKind::Execute));
         assert_eq!(reg.kind_of("nope"), None);
         let no_sub = reg.without_subagents();
-        assert_eq!(no_sub.definitions().len(), 33);
+        assert_eq!(no_sub.definitions().len(), 32 + desktop);
         assert_eq!(no_sub.kind_of(SPAWN_SUBAGENT_TOOL), None);
         assert_eq!(no_sub.read_only().definitions().len(), 17);
     }

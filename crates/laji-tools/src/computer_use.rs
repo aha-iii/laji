@@ -1,7 +1,7 @@
-//! `builtin:computer_use`：操作这台 Mac 上**别的应用**（不是 Laji 自己）。
+//! `builtin:computer_use`：操作桌面上**别的应用**（不是 Laji 自己）。
 //!
 //! 和 `app_eval` / `app_input` 的区别：那两个通过宿主桥驱动 Laji 自己的渲染进程，
-//! 只能点 Laji 的 DOM；这个走 macOS 无障碍（AXUIElement）和合成输入（CGEvent），
+//! 只能点 Laji 的 DOM；这个走 macOS AX 或 Windows UI Automation，
 //! 能读任何应用的控件树、点任何按钮、往任何输入框打字。
 //!
 //! 三个不显然的设计：
@@ -23,7 +23,11 @@ use std::process::Stdio;
 use std::time::Duration;
 
 use async_trait::async_trait;
-use laji_core::{Tool, ToolDefinition, ToolInvocationResult, ToolKind};
+use laji_core::ports::checkpoint::DesktopActionSink;
+use laji_core::{
+    resolve_write_path, Tool, ToolDefinition, ToolInvocationResult, ToolKind, ToolMediaOutcome,
+    ToolMediaSource,
+};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, Lines};
@@ -31,6 +35,9 @@ use tokio::process::{Child, ChildStdin, ChildStdout, Command};
 use tokio::sync::Mutex;
 
 use crate::{err_output, ok_output, parse_args, truncate_output};
+
+#[cfg(any(windows, test))]
+mod windows;
 
 const READ_TIMEOUT_S: u64 = 20;
 const WRITE_TIMEOUT_S: u64 = 25;
@@ -54,6 +61,7 @@ struct Session {
 
 #[derive(Deserialize)]
 struct Args {
+    #[serde(default = "default_op")]
     op: String,
     #[serde(default)]
     app: Option<String>,
@@ -85,6 +93,11 @@ struct Args {
     max_chars: Option<i64>,
     #[serde(default)]
     force: Option<bool>,
+    #[serde(default)]
+    observe: Option<bool>,
+    pages: Option<u8>,
+    steps: Option<Vec<Value>>,
+    condition: Option<String>,
     /// click_at 的走法：auto（默认，先试无光标的无障碍命中）/ ax（只要无光标那条）/ cursor（挪光标真点）。
     #[serde(default)]
     via: Option<String>,
@@ -94,6 +107,16 @@ struct Args {
     /// policy set：目标档位 none / notify / allow。
     #[serde(default)]
     level: Option<String>,
+    /// run 专用：要自动完成的桌面任务目标。
+    #[serde(default)]
+    goal: Option<String>,
+    /// run 专用：最大视觉轮次（1..=20，默认 12）。
+    #[serde(default)]
+    max_steps: Option<u32>,
+}
+
+fn default_op() -> String {
+    "run".to_string()
 }
 
 impl Args {
@@ -101,7 +124,7 @@ impl Args {
         let mut map = serde_json::Map::new();
         map.insert("id".into(), json!(id));
         map.insert("op".into(), json!(self.op));
-        let pairs: [(&str, Option<Value>); 18] = [
+        let pairs: [(&str, Option<Value>); 21] = [
             ("app", self.app.clone().map(Value::String)),
             ("window", self.window.map(|v| json!(v))),
             ("index", self.index.map(|v| json!(v))),
@@ -117,6 +140,9 @@ impl Args {
             ("dx", self.dx.map(|v| json!(v))),
             ("max_chars", self.max_chars.map(|v| json!(v))),
             ("force", self.force.map(|v| json!(v))),
+            ("steps", self.steps.clone().map(Value::Array)),
+            ("pages", self.pages.map(|v| json!(v))),
+            ("observe", self.observe.map(|v| json!(v))),
             ("via", self.via.clone().map(Value::String)),
             ("selector", self.selector.clone().map(Value::String)),
             ("level", self.level.clone().map(Value::String)),
@@ -131,7 +157,7 @@ impl Args {
 
     fn timeout(&self) -> u64 {
         match self.op.as_str() {
-            "write" => WRITE_TIMEOUT_S,
+            "write" | "sequence" => WRITE_TIMEOUT_S,
             "screenshot" => SHOT_TIMEOUT_S,
             "shadow" => WRITE_TIMEOUT_S,
             "cdp" => WRITE_TIMEOUT_S,
@@ -148,7 +174,7 @@ impl ComputerUseTool {
         }
     }
 
-    async fn call(&self, args: &Args) -> Result<Value, String> {
+    async fn call(&self, args: &Args, screenshot_path: Option<&Path>, mut frames: Option<Frames>) -> Result<Value, String> {
         let helper = self
             .helper
             .as_ref()
@@ -156,30 +182,114 @@ impl ComputerUseTool {
 
         let mut guard = self.session.lock().await;
 
-        // 第一次尝试；助手挂过一次（用户升级了 macOS、被系统回收）就重启一次再试。
+        // 只有无副作用且不依赖旧快照的查询可以重发。连接断开时动作可能已经执行。
+        let retryable = matches!(args.op.as_str(), "status" | "list_apps" | "get_app" | "read" | "screenshot");
         for attempt in 0..2 {
-            if guard.is_none() {
-                *guard = Some(spawn(helper)?);
+            // 请求取消时同时丢弃正在执行的连接，避免下一次读到旧响应。
+            let mut sess = match guard.take() {
+                Some(session) => session,
+                None => spawn(helper)?,
+            };
+            let mut payload = args.payload(sess.seq + 1);
+            // 只信任运行时的标识，停止本轮桌面操作后，模型不能自行换 ID 恢复。
+            if let Some(run) = laji_core::current_run() {
+                payload["run_id"] = Value::String(run.run_id);
             }
-            let sess = guard.as_mut().expect("just spawned");
-            match roundtrip(sess, &args.payload(sess.seq + 1), args.timeout()).await {
-                Ok(v) => return Ok(v),
-                Err(e) if attempt == 0 => {
-                    tracing::warn!(error = %e, "laji-cu 会话失效，重启后重试一次");
-                    *guard = None;
+            if let Some(path) = screenshot_path {
+                payload["output_path"] = json!(path);
+            }
+            match roundtrip(&mut sess, &payload, args.timeout(), frames.take()).await {
+                Ok(result) => {
+                    *guard = Some(sess);
+                    return result;
                 }
-                Err(e) => return Err(e),
+                Err(e) => {
+                    if !retryable || attempt != 0 {
+                        return Err(e);
+                    }
+                    tracing::warn!(error = %e, "laji-cu 会话失效，重启后重试一次");
+                }
+            }
+        }
+        unreachable!("loop always returns")
+    }
+
+    /// 供流式桌面执行引擎（`op="run"`）直接复用的底层调用，省去外层参数渲染与磁盘落盘。
+    async fn call_raw(&self, req: &Value) -> Result<Value, String> {
+        let helper = self
+            .helper
+            .as_ref()
+            .ok_or_else(|| missing_helper_hint())?;
+        let op = req.get("op").and_then(Value::as_str).unwrap_or("");
+        let retryable = matches!(op, "status" | "list_apps" | "get_app" | "read" | "frame");
+        let timeout_s = match op {
+            "write" | "sequence" | "cdp" => WRITE_TIMEOUT_S,
+            "frame" | "screenshot" => SHOT_TIMEOUT_S,
+            _ => READ_TIMEOUT_S,
+        };
+        let mut guard = self.session.lock().await;
+        for attempt in 0..2 {
+            let mut sess = match guard.take() {
+                Some(session) => session,
+                None => spawn(helper)?,
+            };
+            let mut payload = req.clone();
+            payload["id"] = json!(sess.seq + 1);
+            if let Some(run) = laji_core::current_run() {
+                payload["run_id"] = Value::String(run.run_id);
+            }
+            match roundtrip(&mut sess, &payload, timeout_s, None).await {
+                Ok(result) => {
+                    *guard = Some(sess);
+                    return result;
+                }
+                Err(e) => {
+                    if !retryable || attempt != 0 {
+                        return Err(e);
+                    }
+                    tracing::warn!(error = %e, "laji-cu 流式会话失效，重启后重试一次");
+                }
             }
         }
         unreachable!("loop always returns")
     }
 }
 
+struct ToolActionSink<'a> {
+    tool: &'a ComputerUseTool,
+}
+
+#[async_trait]
+impl<'a> DesktopActionSink for ToolActionSink<'a> {
+    async fn exec(&self, payload: Value) -> Result<Value, String> {
+        self.tool.call_raw(&payload).await
+    }
+
+    fn progress(&self, detail: String, done: u32, total: u32) {
+        if let Some(ctx) = laji_core::current_run() {
+            if let (Some(tx), Some(call_id)) = (&ctx.side_events, ctx.current_tool_call_id()) {
+                let _ = tx.send(laji_core::RunSideEvent::ToolProgress {
+                    call_id,
+                    phase: "desktop".into(),
+                    detail,
+                    done,
+                    total,
+                });
+            }
+        }
+    }
+}
+
 fn spawn(helper: &Path) -> Result<Session, String> {
-    let mut child = Command::new(helper)
+    let mut command = Command::new(helper);
+    #[cfg(windows)]
+    windows::configure(&mut command);
+    let mut child = command
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
+        .env_remove("VITE_DEV_SERVER_URL")
+        .env_remove("ELECTRON_RENDERER_URL")
         .kill_on_drop(true)
         .spawn()
         .map_err(|e| format!("启动 laji-cu 失败（{}）：{e}", helper.display()))?;
@@ -193,37 +303,97 @@ fn spawn(helper: &Path) -> Result<Session, String> {
     })
 }
 
-async fn roundtrip(sess: &mut Session, payload: &Value, secs: u64) -> Result<Value, String> {
+// 外层错误表示连接失效，内层错误表示 helper 正常拒绝请求。
+type Frames = tokio::sync::watch::Sender<Option<(u64, String)>>;
+
+fn report_step(done: u32, total: u32) {
+    if let Some(ctx) = laji_core::current_run() {
+        if let (Some(tx), Some(call_id)) = (&ctx.side_events, ctx.current_tool_call_id()) {
+            let _ = tx.send(laji_core::RunSideEvent::ToolProgress {
+                call_id, phase: "desktop".into(), detail: format!("已完成 {done}/{total} 步"), done, total,
+            });
+        }
+    }
+}
+
+async fn roundtrip(
+    sess: &mut Session,
+    payload: &Value,
+    secs: u64,
+    frames: Option<Frames>,
+) -> Result<Result<Value, String>, String> {
     sess.seq += 1;
     let mut line = serde_json::to_string(payload).map_err(|e| e.to_string())?;
     line.push('\n');
 
     let io = async {
+        #[cfg(windows)]
+        if sess.seq == 1 {
+            sess.stdin.write_all(windows::source().as_bytes()).await
+                .map_err(|e| format!("Windows 桌面驱动初始化失败：{e}"))?;
+        }
         sess.stdin.write_all(line.as_bytes()).await.map_err(|e| format!("写请求失败：{e}"))?;
         sess.stdin.flush().await.map_err(|e| format!("写请求失败：{e}"))?;
-        match sess.stdout.next_line().await {
-            Ok(Some(text)) => Ok(text),
-            Ok(None) => Err("laji-cu 已退出（stdin 关闭或进程被杀）".to_string()),
-            Err(e) => Err(format!("读响应失败：{e}")),
+        let mut events = 0u64;
+        loop {
+            let text = sess.stdout.next_line().await.map_err(|e| format!("读响应失败：{e}"))?
+                .ok_or_else(|| "laji-cu 已退出".to_string())?;
+            let mut value: Value = serde_json::from_str(&text).map_err(|e| format!("laji-cu JSON：{e}"))?;
+            if value.get("id") != payload.get("id") {
+                return Err("laji-cu 响应编号与请求不一致".to_owned());
+            }
+            if value.get("event").is_none() { return Ok(value); }
+            events += 1;
+            if events > 8 { return Err("桌面事件超限".into()); }
+            match value["event"].as_str() {
+                Some("step") if payload["op"] == "sequence" => {
+                    let total = payload["steps"].as_array().map_or(0, Vec::len);
+                    if value["done"] != events || value["total"] != total as u64 || events > total as u64 {
+                        return Err("队列进度异常".into());
+                    }
+                    report_step(events as u32, total as u32);
+                }
+                Some("frame") if payload["op"] == "watch" && value["seq"] == events => {
+                    let Value::String(jpeg) = value["jpeg"].take() else { return Err("窗口帧缺失".into()) };
+                    if jpeg.len() > 700_000 { return Err("窗口帧过大".into()); }
+                    if let Some(tx) = &frames { tx.send_replace(Some((events, jpeg))); }
+                }
+                _ => return Err("未知桌面事件".into()),
+            }
         }
     };
 
-    let text = tokio::time::timeout(Duration::from_secs(secs), io)
-        .await
-        .map_err(|_| format!("laji-cu 超过 {secs}s 没有回话（AX 可能卡在某个应用上）"))?
-        ?;
+    let value = tokio::time::timeout(Duration::from_secs(secs), io)
+        .await.map_err(|_| format!("laji-cu 超过 {secs}s 没有回话（目标窗口可能未响应）"))??;
 
-    let value: Value = serde_json::from_str(&text).map_err(|e| format!("laji-cu 回的不是 JSON：{e}"))?;
+    if value.get("id") != payload.get("id") {
+        return Err("laji-cu 响应编号与请求不一致".into());
+    }
     if value.get("ok").and_then(Value::as_bool) == Some(false) {
         let msg = value
             .get("error")
             .and_then(Value::as_str)
             .unwrap_or("未知错误");
-        return Err(msg.to_string());
+        let detail = match value.get("code").and_then(Value::as_str) {
+            Some(code) => format!("{code} · {msg}"),
+            None => msg.to_string(),
+        };
+        return Ok(Err(detail));
     }
-    Ok(value.get("data").cloned().unwrap_or(Value::Null))
+    Ok(Ok(value.get("data").cloned().unwrap_or(Value::Null)))
 }
 
+#[cfg(windows)]
+fn locate_helper() -> Option<PathBuf> {
+    windows::locate()
+}
+
+#[cfg(windows)]
+fn missing_helper_hint() -> String {
+    "未找到 Windows PowerShell 5.1，内置 UI Automation 驱动无法启动。".into()
+}
+
+#[cfg(not(windows))]
 fn locate_helper() -> Option<PathBuf> {
     if let Ok(explicit) = std::env::var("LAJI_CU_HELPER") {
         let p = PathBuf::from(explicit);
@@ -244,6 +414,7 @@ fn locate_helper() -> Option<PathBuf> {
     candidates.into_iter().find(|p| p.is_file())
 }
 
+#[cfg(not(windows))]
 fn missing_helper_hint() -> String {
     "没有找到 laji-cu（macOS 桌面驱动）。先跑 `bash scripts/build-computer-use-helper.sh`，\
      或用 LAJI_CU_HELPER 指向编译好的二进制。"
@@ -288,7 +459,7 @@ fn render_apps(data: &Value) -> String {
     let total = apps.len();
     if shown < total {
         out.push_str(&format!(
-            "…共 {} 个进程，上面是 {} 个用户应用。要精确名字就用 bundle id 给 app 参数。\n",
+            "…共 {} 个进程，上面是 {} 个用户应用。可以用 PID 指定 app。\n",
             total, shown
         ));
     }
@@ -337,6 +508,15 @@ fn render_write(data: &Value) -> String {
 }
 
 fn render_status(data: &Value) -> String {
+    if data["platform"] == "windows" {
+        return if data["stopped"] == true {
+            "Windows UI Automation 已停止本轮操作，等待用户发出新指令。".into()
+        } else if data["suspended"] == true {
+            "Windows UI Automation 已暂停，等待用户在控制条继续。".into()
+        } else {
+            "Windows UI Automation 已就绪。写入限前台窗口，按 Esc 停止。".into()
+        };
+    }
     let trusted = data.get("ax_trusted").and_then(Value::as_bool).unwrap_or(false);
     let capture = data.get("screen_capture").and_then(Value::as_bool).unwrap_or(false);
     let mut out = format!(
@@ -353,8 +533,13 @@ fn render_status(data: &Value) -> String {
     if !capture {
         out.push_str("屏幕录制没开：只有 screenshot 会受影响，控件树照常能用。\n");
     }
-    if data.get("paused").and_then(Value::as_bool).unwrap_or(false) {
-        out.push_str("**已暂停：你正在操作这台电脑**（点菜单栏的 Laji 图标或浮层上的「继续」恢复；write 会返回 user_took_over）\n");
+    match data.get("desktop_control").and_then(Value::as_str) {
+        Some("stopped") => out.push_str("用户已停止本轮桌面操作。请勿重试。\n"),
+        Some("paused") => out.push_str("用户已暂停桌面操作，请等待用户点击「继续」。\n"),
+        _ if data.get("paused").and_then(Value::as_bool) == Some(true) => {
+            out.push_str("用户正在操作电脑，已暂停前台输入。\n");
+        }
+        _ => {}
     }
     if data.get("input_tap").and_then(Value::as_bool) == Some(false) {
         out.push_str("输入监听没装上（辅助功能未授权时常见）：人接管检测不生效，动作会照发。\n");
@@ -384,7 +569,8 @@ fn render(op: &str, data: &Value) -> String {
             if let Some(ws) = data.get("windows").and_then(Value::as_array) {
                 for (i, w) in ws.iter().enumerate() {
                     out.push_str(&format!(
-                        "  [{i}] 「{}」 {}x{} @{},{}\n",
+                        "  [{}] 「{}」 {}x{} @{},{}\n",
+                        w["handle"].as_u64().unwrap_or(i as u64),
                         w.get("title").and_then(Value::as_str).unwrap_or(""),
                         w.get("w").and_then(Value::as_i64).unwrap_or(0),
                         w.get("h").and_then(Value::as_i64).unwrap_or(0),
@@ -396,18 +582,38 @@ fn render(op: &str, data: &Value) -> String {
             out
         }
         "read" => render_read(data),
-        "write" => render_write(data),
+        "write" | "sequence" => {
+            let mut result = render_write(data);
+            if let Some(view) = data.get("observation") {
+                result.push_str(&render_read(view));
+            }
+            if let Some(error) = data.get("observation_error").and_then(Value::as_str) {
+                result.push_str(&format!("动作已执行，窗口回读失败。{error}\n"));
+            }
+            result
+        }
         "screenshot" => {
             let path = data.get("path").and_then(Value::as_str).unwrap_or("");
             let bytes = data.get("bytes").and_then(Value::as_i64).unwrap_or(0);
-            format!(
-                "截图已落盘：{path}（{} KB）。要看内容用 read_file 读这个路径；不要为了看一眼连拍多张。\n",
-                bytes / 1024
-            )
+            let hint = if crate::tool_media::model_supports_vision() {
+                "本次工具结果已附上窗口画面。"
+            } else {
+                "当前模型无法直接查看图片。"
+            };
+            format!("窗口截图 {path}（{} KB）。{hint}\n", bytes / 1024)
         }
         "shadow" => render_shadow(data),
         "cdp" => render_cdp(data),
         "status" => render_status(data),
+        "open" => {
+            let opened = data.get("opened").and_then(Value::as_str).unwrap_or("应用");
+            let front = data.get("front_app").and_then(Value::as_str).unwrap_or("");
+            if front.is_empty() {
+                format!("已启动 {opened}\n")
+            } else {
+                format!("已启动 {opened}（当前前台：{front}）\n")
+            }
+        }
         "resume" => "已继续\n".to_string(),
         _ => data.to_string(),
     }
@@ -473,28 +679,41 @@ fn render_cdp(data: &Value) -> String {
 #[async_trait]
 impl Tool for ComputerUseTool {
     fn name(&self) -> &str {
-        "builtin:computer_use"
+        crate::registry::COMPUTER_USE_TOOL
     }
 
+    #[cfg(windows)]
+    fn definition(&self) -> ToolDefinition {
+        windows::definition()
+    }
+
+    #[cfg(not(windows))]
     fn definition(&self) -> ToolDefinition {
         ToolDefinition {
             name: self.name().into(),
-            description: "Drive other macOS apps through the accessibility tree: list running apps, \
-inspect a window's controls, then click / type / press keys on them. Works on any app (native, \
-Electron, browser chrome). Read first (`read`), then act with the printed index or a control name. \
-Every call is a real action on the user's screen; a menu-bar item plus a floating pill show what is being driven, and the moment the human touches mouse or keyboard the driver stops and `write` returns `user_took_over` until they press 继续 (or you pass force=true)."
+            description: "Drive other macOS apps and browsers. Pass `goal` (and optional `app`, e.g. \"Google Chrome\") to run the fast streaming vision executor in ONE call—it automatically opens/focuses the app, captures downscaled frames with UI structure, executes batched actions line-by-line, and stops to ask the user before irreversible actions. To launch any installed app (e.g. T3 Code, Chrome, WeChat) or URL without terminal sandbox errors (-54), use `op=\"open\"` with `app` (or `op=\"run\"`). Only set `op` to `read`/`write`/`screenshot`/`status` for a single explicit low-level check."
                 .into(),
             parameters_schema: json!({
                 "type": "object",
                 "properties": {
-                    "op": {
+                    "goal": {
                         "type": "string",
-                        "enum": ["status", "list_apps", "get_app", "read", "write", "screenshot", "shadow", "cdp", "policy", "resume"],
-                        "description": "status: permission check (includes paused). list_apps: running apps. get_app: windows of one app. read: control tree of a window (returns numbered rows). write: click/type/key on one control. screenshot: save window PNG to a path. shadow: move an app's window onto a private virtual display that the user cannot see, so you can work there without touching their screen (action=on/off/off_all/status). cdp: drive an Electron/Chromium app through its DevTools protocol instead of accessibility — read its DOM as numbered rows and click/type by selector, works even when the accessibility tree is an empty shell (action=status/enable/read/click/type/key/eval). policy: read or change the打扰档位 (action=status/set with level=none/notify/allow; allow is the演示档 that permits抬窗/抢前台, the change persists to ~/.laji/cu.json). resume: clear a user_took_over pause."
+                        "description": "Primary parameter (when op is omitted or \"run\"): clear multi-step desktop/browser objective, e.g. 'Open Gmail in Chrome and draft an email to alice@example.com, stop before sending'."
                     },
                     "app": {
                         "type": "string",
-                        "description": "Target app: bundle id (com.google.Chrome), app name (Google Chrome / 访达), or pid. Omit for the frontmost app."
+                        "description": "Target app name or bundle id (e.g. 'Google Chrome', 'T3 Code (Beta)', 'Finder'). Required for op=open."
+                    },
+                    "op": {
+                        "type": "string",
+                        "enum": ["run", "open", "read", "write", "screenshot", "cdp", "status"],
+                        "description": "Defaults to \"run\" (recommended fast streaming executor). Use \"open\" to launch any desktop app or URL cleanly outside the terminal sandbox."
+                    },
+                    "max_steps": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 20,
+                        "description": "run only: maximum visual planning rounds (default 12, max 20)."
                     },
                     "window": {
                         "type": "integer",
@@ -504,13 +723,29 @@ Every call is a real action on the user's screen; a menu-bar item plus a floatin
                         "type": "integer",
                         "description": "Control number printed by the latest read, e.g. 7 for `[7] Button \"保存\"`"
                     },
+                    "condition": {"type":"string","description":"watch only. One observable visual condition, max 160 characters. Sends changed window samples to the configured vision model, never acts."},
+                    "steps": {
+                        "type":"array","minItems":1,"maxItems":8,
+                        "description":"sequence only, foreground app. Explicit deterministic steps. No submit, send, delete, purchase, publishing or other confirmation actions.",
+                        "items":{"type":"object","additionalProperties":false,"required":["action"],"properties":{
+                            "action":{"type":"string","enum":["click","type","key","wait_for"]},
+                            "name":{"type":"string","description":"Exact unique accessible label for click or wait_for"},
+                            "text":{"type":"string","description":"Single line of plain text for type"},
+                            "key":{"type":"string","enum":["cmd+f","cmd+a","tab","shift+tab","escape","left","right","up","down","pageup","pagedown","home","end"]}
+                        }}
+                    },
+                    "pages": { "type": "integer", "minimum": 1, "maximum": 4, "description": "page_scan only. Number of Page Down attempts, default 1. Stops early on unchanged content." },
+                    "observe": {
+                        "type": "boolean",
+                        "description": "Write only. Return a fresh control tree and snapshot immediately after a successful action. Set true when the next action depends on the new interface."
+                    },
                     "snapshot": {
                         "type": "string",
-                        "description": "Snapshot id (s1, s2…) the index belongs to; defaults to the newest for this app"
+                        "description": "Snapshot id (s1, s2…) returned by read. Pass it with the target app and control index. If the window or control changed, read again before retrying. Defaults to the newest snapshot for the target app."
                     },
                     "action": {
                         "type": "string",
-                        "enum": ["click", "doubleclick", "rightclick", "click_at", "type", "key", "set_value", "scroll", "focus", "on", "off", "off_all", "status", "enable", "read", "eval"],
+                        "enum": ["click", "doubleclick", "rightclick", "click_at", "type", "type_return", "navigate", "page_scan", "key", "set_value", "scroll", "focus", "on", "off", "off_all", "status", "enable", "read", "eval"],
                         "description": "write: click uses AXPress (no focus steal); click_at needs x/y; type needs text; key needs a chord like cmd+s. shadow: on = move this app's window to the hidden display, off = bring it back, off_all = bring everything back, status = report. cdp: status = is the debug port up, enable = restart the app with a debug port (closes its windows!), read = numbered DOM rows, click/type/key = act on one row, eval = run JS"
                     },
                     "force": { "type": "boolean", "description": "write only. Send anyway while the user is driving (default false: the call fails with user_took_over)" },
@@ -529,7 +764,7 @@ Every call is a real action on the user's screen; a menu-bar item plus a floatin
                     },
                     "text": {
                         "type": "string",
-                        "description": "Text to type or set (type / set_value)"
+                        "description": "Text to type or set, or full HTTP(S) URL for navigate / type_return"
                     },
                     "key": {
                         "type": "string",
@@ -540,17 +775,12 @@ Every call is a real action on the user's screen; a menu-bar item plus a floatin
                     "dy": { "type": "integer", "description": "Vertical scroll delta in pixels (negative scrolls down)" },
                     "dx": { "type": "integer", "description": "Horizontal scroll delta" },
                     "max_chars": { "type": "integer", "description": "read only: text budget, default 9000" },
-                    "selector": {
-                        "type": "string",
-                        "description": "cdp only: CSS selector, used instead of index/name"
-                    },
                     "level": {
                         "type": "string",
                         "enum": ["none", "notify", "allow"],
-                        "description": "policy set only: target打扰档位. none = read-only, notify = can click but not raise windows/steal focus, allow = full (演示档, use only when the task genuinely needs the front)"
+                        "description": "policy set only: target disturb level."
                     }
-                },
-                "required": ["op"]
+                }
             }),
             kind: ToolKind::Execute,
         }
@@ -559,9 +789,71 @@ Every call is a real action on the user's screen; a menu-bar item plus a floatin
     async fn invoke(
         &self,
         arguments_json: &str,
-        _workspace: &Path,
+        workspace: &Path,
     ) -> laji_core::AgentResult<ToolInvocationResult> {
-        let args: Args = parse_args(arguments_json)?;
+        let Some(ctx) = laji_core::current_run() else {
+            return self.invoke_inner(arguments_json, workspace).await;
+        };
+        tokio::select! {
+            biased;
+            _ = ctx.wait_tool_interrupt() => Ok(err_output("桌面任务已取消，当前步骤可能部分执行，禁止重放。")),
+            result = self.invoke_inner(arguments_json, workspace) => result,
+        }
+    }
+}
+
+impl ComputerUseTool {
+    async fn invoke_inner(
+        &self,
+        arguments_json: &str,
+        workspace: &Path,
+    ) -> laji_core::AgentResult<ToolInvocationResult> {
+        let mut args: Args = parse_args(arguments_json)?;
+        #[cfg(windows)]
+        if let Err(reason) = windows::validate(&args) {
+            return Ok(err_output(reason));
+        }
+        if args.steps.is_some() && args.op != "sequence" {
+            return Ok(err_output("steps 只能用于 sequence。"));
+        }
+        // 严格校验 op 与 action 搭配，杜绝 op=status/resume/screenshot 带 action 时静默返回 ok=true 空转。
+        if let Some(act) = args.action.as_deref() {
+            if !matches!(args.op.as_str(), "write" | "shadow" | "cdp" | "policy") {
+                let hint = match act {
+                    "click" | "doubleclick" | "rightclick" | "click_at" | "type"
+                    | "type_return" | "navigate" | "page_scan" | "key" | "set_value"
+                    | "scroll" | "focus" => {
+                        format!(
+                            "op={} 不接受 action={}；执行界面动作请改用 op=\"write\" action=\"{}\"（或多步任务直接用 op=\"run\"）。",
+                            args.op, act, act
+                        )
+                    }
+                    "set" | "enable" => {
+                        format!(
+                            "op={} 不接受 action={}；调整打扰策略请用 op=\"policy\" action=\"set\"，启用调试端口请用 op=\"cdp\" action=\"enable\"。",
+                            args.op, act
+                        )
+                    }
+                    _ => format!("op={} 不接受 action={}，请移除 action 或改用正确的 op。", args.op, act),
+                };
+                return Ok(err_output(hint));
+            }
+        }
+        if args.op == "run" {
+            let goal = args.goal.as_deref().unwrap_or("").trim();
+            if goal.is_empty() {
+                return Ok(err_output("op=run 需要提供非空的 goal（要完成的桌面任务目标）。"));
+            }
+            let Some(observer) = laji_core::current_run().and_then(|r| r.desktop_observer) else {
+                return Ok(err_output("当前模型未启用视觉能力，无法使用 op=run；请改用 read / write。"));
+            };
+            let sink = ToolActionSink { tool: self };
+            let max_steps = args.max_steps.unwrap_or(12).clamp(1, 20);
+            return Ok(match observer.run_task(goal, args.app.as_deref(), max_steps, &sink).await {
+                Ok(summary) => ok_output(summary),
+                Err(msg) => err_output(msg),
+            });
+        }
         if args.op == "shadow"
             && !matches!(args.action.as_deref(), Some("off_all") | Some("status") | Some("clear"))
             && args.app.is_none()
@@ -569,12 +861,58 @@ Every call is a real action on the user's screen; a menu-bar item plus a floatin
             return Ok(err_output("shadow 需要 app（action=on/off 时），或者用 action=off_all / status"));
         }
         if args.op == "write" && args.action.is_none() {
-            return Ok(err_output("write 需要 action（click / type / key / set_value / scroll / focus）"));
+            return Ok(err_output("write 需要 action（click / type / type_return / key / set_value / scroll / focus）"));
         }
-        let data = match self.call(&args).await {
+        let scan = args.op == "write" && args.action.as_deref() == Some("page_scan");
+        if args.pages.is_some_and(|n| !scan || !(1..=4).contains(&n)) {
+            return Ok(err_output("pages 仅用于 page_scan，取值 1 到 4"));
+        }
+        if args.op == "write" && args.action.as_deref() == Some("navigate") {
+            args.observe.get_or_insert(true);
+            args.max_chars.get_or_insert(2400);
+        }
+        if scan && !crate::tool_media::model_supports_vision() {
+            return Ok(err_output("page_scan 需要视觉模型，未翻页。请使用 read。"));
+        }
+        let screenshot = if scan || (args.op == "screenshot" && crate::tool_media::model_supports_vision()) {
+            let relative = format!(".laji/computer-use/{}.png", uuid::Uuid::new_v4());
+            let path = resolve_write_path(workspace, &relative)?;
+            Some((relative, path))
+        } else {
+            None
+        };
+        if args.op == "watch" {
+            let condition = args.condition.as_deref().unwrap_or("").trim();
+            if condition.is_empty() || condition.chars().count() > 160 {
+                return Ok(err_output("watch 需要 1–160 字的可观察条件。"));
+            }
+            let Some(observer) = laji_core::current_run().and_then(|r| r.desktop_observer) else {
+                return Ok(err_output("未启用视觉模型，未采集画面。可使用 read。"));
+            };
+            let (tx, rx) = tokio::sync::watch::channel(None);
+            let result = tokio::try_join!(
+                self.call(&args, None, Some(tx)),
+                async { Ok::<_, String>(observer.observe(condition, rx).await) }
+            );
+            return Ok(match result {
+                Ok((data, Ok(result))) => ok_output(format!("观察到 {} 帧，{}。仅供判断，未执行操作。", data["frames"], result)),
+                Err(msg) | Ok((_, Err(msg))) => err_output(msg),
+            });
+        }
+        let data = match self.call(&args, screenshot.as_ref().map(|(_, path)| path.as_path()), None).await {
             Ok(d) => d,
             Err(msg) => return Ok(err_output(msg)),
         };
+        if let Some((relative, path)) = screenshot {
+            if !path.is_file() {
+                return Ok(ok_output(format!("{}画面未生成，请重新观察，勿重复已下发的动作。", render(&args.op, &data))));
+            }
+            crate::tool_media::record_tool_media(ToolMediaOutcome {
+                workspace_path: relative,
+                mime_type: "image/png".into(),
+                source: ToolMediaSource::ComputerUseCapture,
+            });
+        }
         Ok(ok_output(truncate_output(render(&args.op, &data))))
     }
 }
@@ -582,6 +920,95 @@ Every call is a real action on the user's screen; a menu-bar item plus a floatin
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn chrome_fast_actions_are_exposed_and_keep_page_count() {
+        let args: Args = serde_json::from_str(r#"{"op":"write","action":"page_scan","pages":4}"#).unwrap();
+        assert_eq!(args.payload(1)["pages"], 4);
+        let schema = ComputerUseTool::new().definition().parameters_schema;
+        let actions = schema["properties"]["action"]["enum"].as_array().unwrap();
+        for name in ["navigate", "page_scan"] {
+            assert!(actions.contains(&json!(name)));
+        }
+        assert!(render_write(&json!({"action":"page_scan","note":"3/4"})).contains("3/4"));
+    }
+
+    #[test]
+    fn write_observation_is_opt_in_and_keeps_action_result() {
+        let args: Args = serde_json::from_str(
+            r#"{"op":"write","action":"click","index":1,"observe":true}"#,
+        )
+        .unwrap();
+        assert_eq!(args.payload(1)["observe"], true);
+
+        let output = render("write", &json!({
+            "action": "click",
+            "observation": {"snapshot": "s2", "text": "[0] Button"},
+        }));
+        assert!(output.contains("click 已下发"));
+        assert!(output.contains("快照 s2"));
+        assert!(output.contains("[0] Button"));
+
+        let output = render("write", &json!({
+            "action": "click",
+            "observation_error": "window closed",
+        }));
+        assert!(output.contains("click 已下发"));
+        assert!(output.contains("window closed"));
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn driver_rejection_preserves_the_connection() {
+        let mut child = Command::new("/bin/sh")
+            .args(["-c", r#"
+                read -r request
+                printf '%s\n' '{"id":1,"ok":false,"code":"stale_control","error":"read again"}'
+                read -r request
+                printf '%s\n' '{"id":2,"ok":true,"data":{"snapshot":"s2"}}'
+            "#])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .kill_on_drop(true)
+            .spawn()
+            .unwrap();
+        let stdin = child.stdin.take().unwrap();
+        let stdout = BufReader::new(child.stdout.take().unwrap()).lines();
+        let mut session = Session { child, stdin, stdout, seq: 0 };
+
+        let rejected = roundtrip(&mut session, &json!({"id":1}), 2, None).await.unwrap();
+        assert!(rejected.unwrap_err().contains("stale_control"));
+        let next = roundtrip(&mut session, &json!({"id":2}), 2, None).await.unwrap().unwrap();
+        assert_eq!(next["snapshot"], "s2");
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn streaming_frames_and_steps_stay_on_their_request() {
+        let mut child = Command::new("/bin/sh")
+            .args(["-c", r#"
+                read -r request
+                echo '{"id":1,"event":"frame","seq":1,"jpeg":"first"}'
+                echo '{"id":1,"event":"frame","seq":2,"jpeg":"last"}'
+                echo '{"id":1,"ok":true,"data":{"frames":2}}'
+                read -r request
+                echo '{"id":2,"event":"step","done":1,"total":1}'
+                echo '{"id":2,"ok":true,"data":{"completed":1}}'
+                read -r request
+                echo '{"id":3,"event":"step","done":2,"total":2}'
+            "#])
+            .stdin(Stdio::piped()).stdout(Stdio::piped()).kill_on_drop(true).spawn().unwrap();
+        let stdin = child.stdin.take().unwrap();
+        let stdout = BufReader::new(child.stdout.take().unwrap()).lines();
+        let mut session = Session { child, stdin, stdout, seq: 0 };
+        let (tx, rx) = tokio::sync::watch::channel(None);
+        let data = roundtrip(&mut session, &json!({"id":1,"op":"watch"}),2,Some(tx)).await.unwrap().unwrap();
+        assert_eq!(data, json!({"frames":2}));
+        assert_eq!(*rx.borrow(), Some((2,"last".into())));
+        let next = roundtrip(&mut session, &json!({"id":2,"op":"sequence","steps":[{}]}),2,None).await.unwrap().unwrap();
+        assert_eq!(next["completed"],1);
+        assert!(roundtrip(&mut session, &json!({"id":3,"op":"sequence","steps":[{},{}]}),2,None).await.is_err());
+    }
 
     #[test]
     fn noise_apps_are_filtered_out() {
@@ -602,11 +1029,13 @@ mod tests {
         assert!(p.get("text").is_none());
     }
 
+    #[cfg(not(windows))]
     #[test]
-    fn shadow_is_offered_and_explained() {
+    fn run_op_is_offered_and_shadow_render_stays_intact() {
         let def = ComputerUseTool::new().definition();
         let ops = &def.parameters_schema["properties"]["op"]["enum"];
-        assert!(ops.to_string().contains("shadow"), "{ops}");
+        assert!(ops.to_string().contains("\"run\""), "{ops}");
+        assert!(def.parameters_schema["properties"].get("goal").is_some());
 
         let on = render(
             "shadow",
@@ -622,6 +1051,25 @@ mod tests {
         assert!(off.contains("搬回"), "{off}");
     }
 
+    #[tokio::test]
+    async fn mismatched_op_and_action_is_rejected_instead_of_silent_ok() {
+        let tool = ComputerUseTool::new();
+        let res = tool
+            .invoke(r#"{"op":"status","action":"click_at","x":100,"y":200}"#, Path::new("."))
+            .await
+            .unwrap();
+        assert!(!res.ok);
+        assert!(res.output.contains("op=\"write\""));
+
+        let res2 = tool
+            .invoke(r#"{"op":"resume","action":"enable","level":"allow"}"#, Path::new("."))
+            .await
+            .unwrap();
+        assert!(!res2.ok);
+        assert!(res2.output.contains("op=\"policy\""));
+    }
+
+    #[cfg(not(windows))]
     #[test]
     fn cdp_rows_and_hint_are_rendered() {
         let rows = render(

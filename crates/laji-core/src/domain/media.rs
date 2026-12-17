@@ -149,6 +149,7 @@ pub struct ToolMediaOutcome {
 pub enum ToolMediaSource {
     ReadFile,
     BrowserCapture,
+    ComputerUseCapture,
     GenerateImage,
     /// 视频工具产物：media 层会抽帧后以图片形式回流，模型不直接看到视频本身。
     GenerateVideo,

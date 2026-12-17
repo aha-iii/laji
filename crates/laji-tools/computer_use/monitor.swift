@@ -1,16 +1,5 @@
-// monitor.swift —— Spaces 形态 v2：展开横带 / 收起药丸 / 大弹框 / 全屏接管 / 右键菜单 / 审批弹层。
-//
-// 口径（对照原型 docs/preview/cu-spaces-bar.html）：
-//   - 缩略图 200×125（16:10），整屏画面；下方 `code · app` + 状态点；选中 2px 白描边；末尾虚线 `+`，再末尾圆形 `⌄`。
-//   - 收起态：38px 药丸 `● ● ● n 台在跑，m 台暂停 ⌃`，点击恢复；手动收起，不自动隐藏。
-//   - 点缩略图 → 居中 920 大弹框（遮罩 + 模糊）：顶栏状态点/标题/通道 pill/耗时/步骤/✕；画面 920×575；
-//     底栏人话步骤 + `⋯ / 暂停 / 停止 / 接管 ⤢`；点遮罩关闭；Esc 先关弹框。
-//   - 接管：全屏铺满，顶栏 `暂停 / 停止 / 归还(Esc)`。
-//   - 缩略图与弹框/接管共用同一份抓到的整屏 CGImage（单一渲染源，等比缩放，不做两套画面）。
-//   - 暂停整屏压暗 + 左上 `已暂停 · 等你继续`；界面不出现 CPU/内存/网络/成功率等假指标。
-//
-// 保留对外接线：MonitorDock.started / shared / start / stop / refresh / fold / unfold /
-// statusSnapshot / setTier / focusTask / setTakeover / releaseTakeover / isExpanded / currentTier。
+// monitor.swift —— 按需展开的多任务坞、任务详情、接管、菜单和审批。
+// 默认操作入口见 controlbar.swift。缩略图单击查看详情，右键菜单可进入接管。
 
 import Foundation
 import AppKit
@@ -47,25 +36,33 @@ enum DockMetrics {
     static let labelH: CGFloat = 22
     static let modalW: CGFloat = 920
     static let modalScreenH: CGFloat = 575
-    static let pillH: CGFloat = 38
     static let addW: CGFloat = 92
     static let minFont: CGFloat = 12
 }
 
 /// 弹层头像用的产品图标：打包后就是 App 图标（和最新的 logo 同一份），所以不额外带资源文件。
-/// 开发态 helper 不在 .app 里，就顺着当前目录找仓库里的 build/icon.png；都找不到返回 nil，由调用处退回渐变 L。
+/// 开发态 helper 不在 .app 里，就沿当前目录和 helper 自身位置向上找仓库里的 build/icon.png；
+/// 都找不到返回 nil，由调用处退回渐变 L。
 private func lajiApprovalIcon() -> NSImage? {
-    var exe = URL(fileURLWithPath: CommandLine.arguments[0]).resolvingSymlinksInPath()
+    let exeFile = URL(fileURLWithPath: CommandLine.arguments[0]).resolvingSymlinksInPath()
+    var dir = exeFile
     for _ in 0..<5 {
-        exe = exe.deletingLastPathComponent()
-        if exe.pathExtension == "app" { return NSWorkspace.shared.icon(forFile: exe.path) }
+        dir = dir.deletingLastPathComponent()
+        if dir.pathExtension == "app" { return NSWorkspace.shared.icon(forFile: dir.path) }
     }
-    let roots = [
+    // dev 态 daemon 以二进制目录为 cwd（lifecycle.ts），即 target/release——那两处
+    // 都对不上仓库，就顺 helper 自身位置一路向上找仓库里的 build/icon.png。
+    var roots = [
         URL(fileURLWithPath: FileManager.default.currentDirectoryPath),
         Bundle.main.bundleURL.deletingLastPathComponent(),
     ]
+    var up = exeFile.deletingLastPathComponent()
+    for _ in 0..<6 {
+        up = up.deletingLastPathComponent()
+        roots.append(up)
+    }
     for root in roots {
-        for rel in ["build/icon.png", "apps/laji-agent/build/icon.png"] {
+        for rel in ["icon.png", "build/icon.png", "apps/laji-agent/build/icon.png"] {
             if let img = NSImage(contentsOf: root.appendingPathComponent(rel)), img.size.width > 0 {
                 return img
             }
@@ -399,7 +396,6 @@ final class ThumbCell: NSView {
     var isSelected = false { didSet { applyBorder() } }
 
     var onSelect: (() -> Void)?
-    var onTakeover: (() -> Void)?
     var onContext: ((NSEvent) -> Void)?
 
     private var lastImageHash: String?
@@ -456,13 +452,13 @@ final class ThumbCell: NSView {
 
         label.font = NSFont.systemFont(ofSize: DockMetrics.minFont)
         label.textColor = NSColor(calibratedWhite: 0.78, alpha: 1)
-        label.lineBreakMode = .byClipping
+        label.lineBreakMode = .byTruncatingTail
         label.cell?.wraps = false
         addSubview(label)
 
         stepLabel.font = NSFont.systemFont(ofSize: 10)
         stepLabel.textColor = NSColor(calibratedWhite: 0.62, alpha: 1)
-        stepLabel.lineBreakMode = .byClipping
+        stepLabel.lineBreakMode = .byTruncatingTail
         stepLabel.cell?.wraps = false
         stepLabel.isHidden = true
         addSubview(stepLabel)
@@ -475,7 +471,7 @@ final class ThumbCell: NSView {
     func refresh(state: TaskState, image: CGImage?) {
         self.state = state
         dot.layer?.backgroundColor = state.status.dotColor.cgColor
-        label.stringValue = "\(state.code) · \(state.appName)"
+        label.stringValue = state.appName
         label.textColor = isSelected ? .white : NSColor(calibratedWhite: 0.78, alpha: 1)
         let step = state.stepText.trimmingCharacters(in: .whitespacesAndNewlines)
         stepLabel.stringValue = step
@@ -484,7 +480,7 @@ final class ThumbCell: NSView {
         pausedDim.isHidden = state.status != .paused
         pausedStamp.isHidden = state.status != .paused
         emptyStamp.isHidden = !state.screenEmpty
-        nonMaxStamp.isHidden = state.screenEmpty || state.windowMaximized
+        nonMaxStamp.isHidden = state.windowBound || state.screenEmpty || state.windowMaximized
         if let image {
             let hash = Self.hash(image)
             if hash != lastImageHash {
@@ -568,7 +564,6 @@ final class ThumbCell: NSView {
     }
 
     override func mouseDown(with event: NSEvent) {
-        if event.clickCount >= 2 { onTakeover?(); return }
         onSelect?()
     }
 
@@ -824,10 +819,6 @@ final class MonitorDock: NSObject {
     // 面板
     private var stripPanel: NSPanel?
     private var stripContent: NSView?
-    private var miniPanel: NSPanel?
-    private var miniRow: NSView?
-    private var miniLabel: NSTextField?
-    private var miniDots: NSView?
     private var scrimPanel: NSPanel?
     private var modalPanel: NSPanel?
     private var modalCard: NSVisualEffectView?
@@ -838,7 +829,6 @@ final class MonitorDock: NSObject {
     private var modalPauseBtn: NSButton?
     private var modalMoreBtn: NSButton?
     private var modalStopBtn: NSButton?
-    private var modalTakeBtn: NSButton?
     private var modalCloseBtn: NSButton?
     private var takePanel: NSPanel?
     private var takeBg: TakeoverContentView?
@@ -877,7 +867,7 @@ final class MonitorDock: NSObject {
     private var panicHotKey: EventHotKeyRef?
     private var panicHandler: EventHandlerRef?
 
-    private var expanded = true
+    private var expanded = false
     /// 空坞正常不显示；菜单「打开监视器坞」这类显式来意才放行一次，收一次即复位。
     private var forceIdleShow = false
     private var selectedID: String?
@@ -1006,7 +996,6 @@ final class MonitorDock: NSObject {
     func teardownPanels() {
         let act: () -> Void = {
             self.stripPanel?.orderOut(nil)
-            self.miniPanel?.orderOut(nil)
             self.scrimPanel?.orderOut(nil)
             self.modalPanel?.orderOut(nil)
             self.takePanel?.orderOut(nil)
@@ -1051,35 +1040,6 @@ final class MonitorDock: NSObject {
         stripGlass.addSubview(stripContent)
         self.stripPanel = strip
         self.stripContent = stripContent
-
-        // 收起药丸
-        let mini = makePanel()
-        let miniGlass = NSVisualEffectView()
-        miniGlass.material = .hudWindow
-        miniGlass.blendingMode = .behindWindow
-        miniGlass.state = .active
-        miniGlass.appearance = NSAppearance(named: .darkAqua)
-        miniGlass.wantsLayer = true
-        miniGlass.layer?.cornerRadius = DockMetrics.pillH / 2
-        miniGlass.layer?.masksToBounds = true
-        mini.contentView = miniGlass
-        let miniRow = NSView()
-        miniRow.frame = miniGlass.bounds
-        miniRow.autoresizingMask = [.width, .height]
-        miniGlass.addSubview(miniRow)
-        let dots = NSView()
-        dots.wantsLayer = true
-        miniRow.addSubview(dots)
-        let label = NSTextField(labelWithString: "")
-        label.font = NSFont.systemFont(ofSize: DockMetrics.minFont)
-        label.textColor = .white
-        miniRow.addSubview(label)
-        let miniClick = NSClickGestureRecognizer(target: self, action: #selector(miniTapped))
-        miniRow.addGestureRecognizer(miniClick)
-        self.miniPanel = mini
-        self.miniRow = miniRow
-        self.miniDots = dots
-        self.miniLabel = label
 
         // 遮罩：透明（不压浏览器正文），只用于接住弹框外点击以关闭弹框。
         let scrim = makePanel()
@@ -1130,13 +1090,11 @@ final class MonitorDock: NSObject {
         let mMore = NSButton(title: "⋯", target: self, action: #selector(moreClicked(_:)))
         let mPause = NSButton(title: "暂停", target: self, action: #selector(pauseClicked(_:)))
         let mStop = NSButton(title: "停止", target: self, action: #selector(stopClicked(_:)))
-        let mTake = NSButton(title: "接管 ⤢", target: self, action: #selector(takeoverClicked(_:)))
         styleActionButton(mMore, ghost: true)
         styleActionButton(mPause, ghost: false)
         styleActionButton(mStop, danger: true)
-        styleActionButton(mTake, primary: true)
         modalCard.addSubview(mMore); modalCard.addSubview(mPause)
-        modalCard.addSubview(mStop); modalCard.addSubview(mTake)
+        modalCard.addSubview(mStop)
 
         let mClose = NSButton(title: "✕", target: self, action: #selector(closeModal))
         mClose.bezelStyle = .rounded
@@ -1152,7 +1110,6 @@ final class MonitorDock: NSObject {
         self.modalPauseBtn = mPause
         self.modalMoreBtn = mMore
         self.modalStopBtn = mStop
-        self.modalTakeBtn = mTake
         self.modalCloseBtn = mClose
 
         // 全屏接管
@@ -1350,24 +1307,6 @@ final class MonitorDock: NSObject {
         if primary { btn.contentTintColor = .white }
     }
 
-    private func layoutMini() {
-        guard let row = miniRow, let dots = miniDots else { return }
-        let b = row.bounds
-        dots.subviews.forEach { $0.removeFromSuperview() }
-        let colors = snapshotCache.map { $0.status.dotColor }
-        for (i, c) in colors.enumerated() {
-            let d = NSView()
-            d.wantsLayer = true
-            d.layer?.cornerRadius = 3
-            d.layer?.backgroundColor = c.cgColor
-            d.frame = NSRect(x: CGFloat(i) * 14, y: (b.height - 6) / 2, width: 6, height: 6)
-            dots.addSubview(d)
-        }
-        dots.frame = NSRect(x: 18, y: 0, width: CGFloat(max(1, colors.count)) * 14, height: b.height)
-        miniLabel?.frame = NSRect(x: dots.frame.maxX + 8, y: 0,
-                                  width: b.width - dots.frame.maxX - 34, height: b.height)
-    }
-
     private func layoutModal() {
         guard let card = modalCard else { return }
         let b = card.bounds
@@ -1381,7 +1320,7 @@ final class MonitorDock: NSObject {
         modalHud?.frame = NSRect(x: pad, y: 16, width: 380, height: 20)
         var bx = b.width - pad
         let specs: [(NSButton?, CGFloat)] = [
-            (modalTakeBtn, 104), (modalStopBtn, 76), (modalPauseBtn, 76), (modalMoreBtn, 40)
+            (modalStopBtn, 76), (modalPauseBtn, 76), (modalMoreBtn, 40)
         ]
         for (btn, w) in specs {
             guard let btn else { continue }
@@ -1471,18 +1410,20 @@ final class MonitorDock: NSObject {
         let all = TaskRegistry.shared.snapshot().sorted { $0.code < $1.code }
         snapshotCache = all
         if !all.isEmpty { forceIdleShow = false }
+        else if !forceIdleShow { expanded = false }
+        Indicator.shared.syncTasks(all)
         guard FocusPolicy.shared.canShowDock else {
-            stripPanel?.orderOut(nil); miniPanel?.orderOut(nil)
+            stripPanel?.orderOut(nil)
             return
         }
         if selectedID == nil || !(all.contains { $0.id == selectedID }) {
             selectedID = all.first?.id
         }
 
-        rebuildStrip(all)
-        layoutStrip(all)
-
-        layoutMini()
+        if expanded {
+            rebuildStrip(all)
+            layoutStrip(all)
+        }
 
         if let modalID, all.contains(where: { $0.id == modalID }) {
             renderModal()
@@ -1494,11 +1435,11 @@ final class MonitorDock: NSObject {
         } else {
             exitTakeover()
         }
-        positionPanels(all: all)
+        positionPanels()
         applyVisibility()
     }
 
-    /// 面板可见性唯一裁决点：弹框/接管打开时藏横带与药丸，其余按展开/收起态。
+    /// 任务坞只在主动展开时显示，折叠态由控制条承接。
     /// NSWindow 的 orderFront/orderOut 只能在主线程调用，否则 AppKit 内部断言崩溃（SIGTRAP）。
     private func applyVisibility() {
         guard Thread.isMainThread else {
@@ -1507,9 +1448,8 @@ final class MonitorDock: NSObject {
         }
         let hidden = modalID != nil || takeoverID != nil
         // 任务清空后不该在屏幕上留一块空坞：没人接手它就自己收走，下次有任务再出来。
-        let idle = snapshotCache.isEmpty && !forceIdleShow
-        stripPanel?.hideState = hidden || idle || !expanded
-        miniPanel?.hideState = hidden || idle || expanded
+        let idle = (snapshotCache.isEmpty && !forceIdleShow) || !expanded
+        stripPanel?.hideState = hidden || idle
         scrimPanel?.hideState = modalID == nil && takeoverID == nil
         modalPanel?.hideState = modalID == nil
         takePanel?.hideState = takeoverID == nil
@@ -1517,11 +1457,9 @@ final class MonitorDock: NSObject {
             if modalID != nil { scrimPanel?.orderFront(nil); modalPanel?.orderFront(nil) }
             if takeoverID != nil { scrimPanel?.orderFront(nil); takePanel?.orderFront(nil) }
         } else if idle {
-            stripPanel?.orderOut(nil); miniPanel?.orderOut(nil)
-        } else if expanded {
-            stripPanel?.orderFront(nil)
+            stripPanel?.orderOut(nil)
         } else {
-            miniPanel?.orderFront(nil)
+            stripPanel?.orderFront(nil)
         }
     }
 
@@ -1533,8 +1471,10 @@ final class MonitorDock: NSObject {
 
         for state in all {
             let cell = ThumbCell(state: state)
-            cell.onSelect = { [weak self] in self?.selectTask(id: state.id); self?.takeover(id: state.id) }
-            cell.onTakeover = { [weak self] in self?.selectTask(id: state.id); self?.takeover(id: state.id) }
+            cell.onSelect = { [weak self] in
+                self?.selectedID = state.id
+                self?.openModal(id: state.id)
+            }
             cell.onContext = { [weak self] event in self?.selectTask(id: state.id); self?.openContextMenu(event: event, id: state.id) }
             cells[state.id] = cell
             stripContent.addSubview(cell)
@@ -1562,7 +1502,7 @@ final class MonitorDock: NSObject {
 
         let dockSize = CGSize(width: max(plan.dockSize.width, addBtn.frame.maxX + DockMetrics.pad),
                               height: plan.dockSize.height)
-        positionPanels(all: all, dockSize: dockSize)
+        positionPanels(dockSize: dockSize)
     }
 
     private func makeAddButton() -> NSButton {
@@ -1584,7 +1524,7 @@ final class MonitorDock: NSObject {
         return b
     }
 
-    private func positionPanels(all: [TaskState], dockSize: CGSize? = nil) {
+    private func positionPanels(dockSize: CGSize? = nil) {
         guard let screen = mainScreen() else { return }
         let vf = screen.visibleFrame
         if let stripPanel, let dockSize {
@@ -1592,21 +1532,6 @@ final class MonitorDock: NSObject {
                                y: vf.minY + margin,
                                width: dockSize.width, height: dockSize.height)
             stripPanel.setFrame(frame, display: true)
-        }
-        if let miniPanel {
-            let running = all.filter { $0.status == .running }.count
-            let paused = all.filter { $0.status == .paused }.count
-            let failed = all.filter { $0.status == .failed }.count
-            var summary = "没有任务 · 点我新建"
-            if !all.isEmpty {
-                summary = "\(running) 台在跑"
-                if paused > 0 { summary += "，\(paused) 台暂停" }
-                if failed > 0 { summary += "，\(failed) 台失败" }
-            }
-            miniLabel?.stringValue = summary
-            let w: CGFloat = 220
-            miniPanel.setFrame(NSRect(x: vf.maxX - w - margin, y: vf.minY + margin,
-                                      width: w, height: DockMetrics.pillH), display: true)
         }
         if let scrimPanel { scrimPanel.setFrame(screen.frame, display: true) }
         if let modalPanel {
@@ -1643,13 +1568,15 @@ final class MonitorDock: NSObject {
         DispatchQueue.main.async {
             self.checkTakeoverHealth()
             let snap = TaskRegistry.shared.snapshot()
-            let key = snap.map { $0.id }.joined(separator: ",")
+            let key = snap.map { "\($0.id):\($0.status.rawValue):\($0.stepText)" }.sorted().joined(separator: ",")
             if key != self.lastSnapshotKey {
                 self.lastSnapshotKey = key
                 self.refreshOnMain()
             }
+            guard FocusPolicy.shared.canShowDock, self.expanded || self.modalID != nil || self.takeoverID != nil else { return }
             let now = Date()
             for state in snap {
+                guard self.stripPanel?.isVisible == true || state.id == self.modalID || state.id == self.takeoverID else { continue }
                 // 接管态 / 弹框态 12fps 刷新；坞缩略图 1fps。
                 let interval: TimeInterval
                 if state.id == self.takeoverID || state.id == self.modalID { interval = 1.0 / 12 }
@@ -1697,23 +1624,21 @@ final class MonitorDock: NSObject {
 
     private func renderModal() {
         guard let t = state(by: modalID) else { closeModal(); return }
-        modalTitle?.stringValue = "\(t.code) · \(t.appName)"
-        let act = lastAction[t.id]
-        let channel = act.map { HudSpeak.channelLabel($0.channel) } ?? "AX"
-        let ms = act?.ms ?? 0
-        let step = t.planStep.map { "\($0)" } ?? "–"
-        let total = t.planTotal.map { "\($0)" } ?? "7"
-        modalMeta?.stringValue = "\(channel) · \(ms)ms · 步骤 \(step)/\(total)"
-        modalHud?.isHidden = true
-        modalTakeBtn?.isHidden = true
+        modalTitle?.stringValue = t.appName
+        var meta = t.status.shortText
+        if let step = t.planStep, let total = t.planTotal {
+            meta += " · 第 \(step) / \(total) 步"
+        }
+        modalMeta?.stringValue = meta
+        modalHud?.stringValue = t.stepText
+        modalHud?.isHidden = t.stepText.isEmpty
         modalPauseBtn?.title = t.status == .paused ? "继续" : "暂停"
         renderModalImage(images[t.id])
         layoutModal()
     }
 
     private func renderModalImage(_ image: CGImage?) {
-        guard let image else { return }
-        modalImage?.image = NSImage(cgImage: image, size: .zero)
+        modalImage?.image = image.map { NSImage(cgImage: $0, size: .zero) }
     }
 
     private func renderTakeover() {
@@ -2385,7 +2310,6 @@ final class MonitorDock: NSObject {
 
     @objc private func pauseClicked(_ sender: NSButton) { if let id = modalID { togglePause(id: id) } }
     @objc private func stopClicked(_ sender: NSButton) { if let id = modalID { stopTask(id: id) } }
-    @objc private func takeoverClicked(_ sender: NSButton) { /* 接管暂时禁用：E_DISABLED */ }
 
     @objc private func takePauseClicked(_ sender: NSButton) { if let id = takeoverID { togglePause(id: id) } }
     @objc private func takeStopClicked(_ sender: NSButton) { if let id = takeoverID { stopTask(id: id) } }
@@ -2399,14 +2323,14 @@ final class MonitorDock: NSObject {
 
         let miOpen = NSMenuItem(title: "打开详情", action: #selector(menuOpen(_:)), keyEquivalent: "")
         miOpen.target = self; miOpen.representedObject = id
-        let miTake = NSMenuItem(title: "接管这台  ⤢", action: #selector(menuTake(_:)), keyEquivalent: "")
+        let miTake = NSMenuItem(title: "接管窗口", action: #selector(menuTake(_:)), keyEquivalent: "")
         miTake.target = self; miTake.representedObject = id
         let miPause = NSMenuItem(title: pauseTitle, action: #selector(menuPause(_:)), keyEquivalent: "")
         miPause.target = self; miPause.representedObject = id
         let miSep = NSMenuItem.separator()
-        let miStop = NSMenuItem(title: "停止并收回窗口", action: #selector(menuStop(_:)), keyEquivalent: "")
+        let miStop = NSMenuItem(title: "停止任务", action: #selector(menuStop(_:)), keyEquivalent: "")
         miStop.target = self; miStop.representedObject = id
-        miStop.attributedTitle = NSAttributedString(string: "停止并收回窗口",
+        miStop.attributedTitle = NSAttributedString(string: "停止任务",
             attributes: [.foregroundColor: NSColor(red: 1, green: 0.54, blue: 0.5, alpha: 1)])
         menu.addItem(miOpen); menu.addItem(miTake); menu.addItem(miPause)
         menu.addItem(miSep); menu.addItem(miStop)
@@ -2498,7 +2422,6 @@ final class MonitorDock: NSObject {
     }
 
     @objc private func toggleCollapse() { applyExpanded(!expanded) }
-    @objc private func miniTapped() { applyExpanded(true) }
     @objc private func scrimTapped() {
         guard !ignoreOpenGesture() else { return }
         if takeoverID != nil { exitTakeover(); return }
@@ -2620,7 +2543,10 @@ final class MonitorDock: NSObject {
     /// 全局 panic：命令行 / 热键无条件触发——关所有浮层、归还光标、全部任务暂停。
     /// UI 卡死时不依赖任何窗口焦点状态。
     func panic() {
+        DesktopControl.shared.pauseActive()
+        Preview.shared.endCapture()
         DispatchQueue.main.async {
+            Indicator.shared.pauseForPanic()
             self.exitTakeoverHooks(self.takeoverID)
             self.takeoverID = nil
             self.modalID = nil
@@ -2629,7 +2555,6 @@ final class MonitorDock: NSObject {
                 try? TaskRegistry.shared.pause(st.id)
             }
             self.stripPanel?.orderOut(nil)
-            self.miniPanel?.orderOut(nil)
             self.scrimPanel?.orderOut(nil)
             self.modalPanel?.orderOut(nil)
             self.takePanel?.orderOut(nil)
@@ -2668,7 +2593,8 @@ final class MonitorDock: NSObject {
             "modal": modalID ?? NSNull(),
             "takeover": takeoverID ?? NSNull(),
             "stripVisible": stripPanel?.isVisible ?? false,
-            "miniVisible": miniPanel?.isVisible ?? false,
+            "miniVisible": false,
+            "controlBarVisible": !Indicator.shared.hitRect.isEmpty,
             "modalVisible": modalPanel?.isVisible ?? false,
             "takeVisible": takePanel?.isVisible ?? false,
             "cursor_visible": cu_cursor_is_visible() == 1,
@@ -2799,7 +2725,7 @@ final class MonitorMenu: NSObject {
             sym.isTemplate = true
             item.button?.image = sym
         }
-        item.button?.toolTip = "Laji 监视器"
+        item.button?.toolTip = "Laji 桌面操作"
         statusItem = item
         rebuild()
 
@@ -2822,7 +2748,8 @@ final class MonitorMenu: NSObject {
 
         snapshotCache = TaskRegistry.shared.snapshot()
         let menu = NSMenu()
-        let openItem = NSMenuItem(title: "打开监视器坞", action: #selector(openDock), keyEquivalent: "")
+        Indicator.shared.addMenuItems(to: menu)
+        let openItem = NSMenuItem(title: "打开任务坞", action: #selector(openDock), keyEquivalent: "")
         openItem.target = self
         menu.addItem(openItem)
         let pauseItem = NSMenuItem(title: "人操作时暂停", action: #selector(togglePauseOnHuman), keyEquivalent: "")
@@ -2837,15 +2764,21 @@ final class MonitorMenu: NSObject {
             menu.addItem(empty)
         } else {
             for (i, state) in snapshotCache.enumerated() {
-                let title = "\(state.code) · \(state.appName) · \(state.status.shortText)"
+                let title = "\(state.appName) · \(state.status.shortText)"
                 let mi = NSMenuItem(title: title, action: #selector(openTask(_:)), keyEquivalent: "")
                 mi.target = self
                 mi.tag = i
                 menu.addItem(mi)
             }
         }
+        menu.addItem(.separator())
+        let quit = NSMenuItem(title: "退出 laji-cu", action: #selector(quitDriver), keyEquivalent: "q")
+        quit.target = self
+        menu.addItem(quit)
         item.menu = menu
     }
+
+    @objc private func quitDriver() { exit(0) }
 
     @objc private func openDock() { MonitorDock.shared.openIdle() }
 

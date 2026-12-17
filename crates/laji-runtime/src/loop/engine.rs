@@ -45,7 +45,8 @@ use crate::mode_flow::handle_ask_questions;
 use crate::plan::{
     assistant_text_invites_user_clarification, extract_plan, normalize_plan_for_proposal,
     plan_has_heading, plan_proposal_nudge, todos_have_open_work, EXECUTION_CLARIFY_FAIL,
-    EXECUTION_CLARIFY_NUDGE, MAX_EXECUTION_CLARIFY_NUDGES, MAX_PLAN_CLARIFY_NUDGES,
+    EXECUTION_CLARIFY_NUDGE, MAX_EXECUTION_CLARIFY_NUDGES, MAX_OPEN_TODO_CONTINUE_NUDGES,
+    MAX_PLAN_CLARIFY_NUDGES, OPEN_TODO_CONTINUE_NUDGE,
     PLAN_CLARIFY_FAIL, PLAN_CLARIFY_NUDGE,
 };
 
@@ -254,7 +255,12 @@ pub(crate) async fn execute_run_impl(
         () => {
             crate::run_capabilities::resolve_run_tools(
                 crate::run_capabilities::ResolveRunToolsInput {
-                    snapshot: deps.tools.snapshot(),
+                    snapshot: {
+                        let snapshot = deps.tools.snapshot();
+                        #[cfg(windows)]
+                        let snapshot = crate::desktop_windows::select(snapshot, &user_prompt);
+                        snapshot
+                    },
                     approval_mode: effective_approval_mode,
                     tool_surface,
                     plan_mode,
@@ -336,6 +342,16 @@ pub(crate) async fn execute_run_impl(
     }
     run_ctx = run_ctx.with_stream_limits(deps.runtime.stream_limits());
     run_ctx = run_ctx.with_media(model.supports_vision, deps.context.media.to_limits());
+    let (desktop_usage_tx, mut desktop_usage_rx) = mpsc::unbounded_channel();
+    let desktop_enabled = tools.get("builtin:computer_use").is_some()
+        || (cfg!(windows) && tools.get("mcp:pet-hands:screen").is_some());
+    if desktop_enabled {
+        let router = router_read(&deps).await;
+        run_ctx.desktop_observer = crate::desktop::observer(
+            deps.model_client.clone(), router.profile("desktop-fast"), &model,
+            run_ctx.media_limits, Some(desktop_usage_tx),
+        );
+    }
     // 执行层隔离对**主 Run 与子 Run 同时生效**。此前这段被 `kind == Subagent` 包住，
     // 主 Run 因此没有任何内核边界，配了沙箱也不生效。
     // 子 Run 可用 `[runtime.subagent].sandbox` 覆盖；留空即继承主档。
@@ -371,6 +387,7 @@ pub(crate) async fn execute_run_impl(
         .with_sandbox_seatbelt(sandbox.seatbelt_profile.clone())
         .with_sandbox_extra_writable(sandbox_extra_writable.clone())
         .with_sandbox_capability(sandbox.capability);
+    run_ctx.unrestricted_fs = sandbox_policy.effective() == SandboxPolicy::Unrestricted;
     let mut fallback = FallbackState {
         consecutive_failures: 0,
         current: Arc::new(std::sync::RwLock::new(model.clone())),
@@ -834,6 +851,7 @@ pub(crate) async fn execute_run_impl(
     let mut web_claim_corrected = false;
     let mut plan_clarify_nudge_sent = 0u8;
     let mut exec_clarify_nudge_sent = 0u8;
+    let mut open_todo_continue_nudges = 0u8;
     let mut host_bootstrap_done = false;
     let mut grind_followups = 0u32;
     // 同一 (工具名, 参数) 在本 Run 内的调用次数，用于重复调用熔断。独立于消息历史：
@@ -1290,6 +1308,93 @@ pub(crate) async fn execute_run_impl(
         // 「结果失去所属调用」，严格网关一律 400，而同一份历史又会被每轮重放。
         // 只作用于请求副本，不动持久 history。
         laji_core::enforce_tool_pairing(&mut model_messages);
+        if desktop_enabled && !verify_interrupted_tools {
+            let removed = crate::desktop::compact_old_results(&mut model_messages, &user_prompt);
+            if removed > 0 {
+                tracing::debug!(run_id, removed, "shortened previous tool results for desktop request");
+            }
+        }
+
+        // 显式桌面操控指令直通快路径（对标 Freefall 0 秒启动）：
+        // 跳过主会话重型上下文首轮思考，直接进入独立轻量流式桌面执行引擎。
+        if turns == 0
+            && tool_calls_used == 0
+            && desktop_enabled
+            && !verify_interrupted_tools
+            && run_ctx.desktop_observer.is_some()
+            && tools.get("builtin:computer_use").is_some()
+        {
+            if let Some((goal, app)) = crate::desktop::extract_direct_desktop_goal(&user_prompt) {
+                let mut args = serde_json::json!({
+                    "op": "run",
+                    "goal": goal,
+                });
+                if let Some(a) = app {
+                    args["app"] = serde_json::json!(a);
+                }
+                let call_id = format!("cu_direct_{}", uuid::Uuid::new_v4().simple());
+                let args_json = args.to_string();
+                let tc = ModelToolCall {
+                    id: call_id.clone(),
+                    name: "builtin:computer_use".into(),
+                    arguments_json: args_json.clone(),
+                };
+                let rec = ToolCallRecord {
+                    id: call_id,
+                    name: "builtin:computer_use".into(),
+                    arguments_json: args_json,
+                };
+                let mut assistant = ChatMessage::assistant_with_tools(String::new(), vec![rec]);
+                assistant.tool_batch_after_seq = Some(writer.tool_batch_cursor()?);
+                messages.push(assistant);
+                tool_calls_used += 1;
+                turns += 1;
+                crate::watchdog::stage(run_id, "tool");
+                let empty_visible = std::sync::Arc::new(std::collections::HashMap::new());
+                let result = {
+                    let mut exec = ToolExec {
+                        run_id,
+                        workspace: &workspace,
+                        workspace_key: &workspace_key,
+                        workspace_root_str: &workspace_root_str,
+                        session_root: &session_root,
+                        checkpoint_id: &checkpoint_id,
+                        turn: turns,
+                        deadline,
+                        tools: &tools,
+                        deps: &deps,
+                        run_ctx: &run_ctx,
+                        approval_mode,
+                        sandbox_policy,
+                        preset: preset.as_ref(),
+                        side_rx: &mut side_rx,
+                        run_changes: &mut run_changes,
+                        cancel_rx: deps.control.cancel.watch(run_id).await,
+                        terminal_denial: false,
+                        visible_tool_results: &empty_visible,
+                    };
+                    exec.run_serial(&tc, None, writer).await?
+                };
+                while let Ok((cfg, usage)) = desktop_usage_rx.try_recv() {
+                    let cost = router_read(&deps).await.cost_micros(&cfg, &usage);
+                    total_usage.record(run_id, &deps, &cfg, &usage, cost, "desktop_observer");
+                }
+                messages.push(ChatMessage::tool_result(tc.id.clone(), result.output.clone()));
+                if result.ok {
+                    writer
+                        .emit(Payload::AssistantDelta(AssistantDelta {
+                            text_delta: result.output.clone(),
+                            kind: DeltaKind::Text as i32,
+                        }))
+                        .await?;
+                    messages.push(ChatMessage::assistant(result.output));
+                    deps.store.replace_messages(run_id, &messages)?;
+                    break;
+                }
+                deps.store.replace_messages(run_id, &messages)?;
+                continue;
+            }
+        }
 
         // 连接建立段 race：模型超时 / 用户取消都不再等 HTTP 层自己退出。
         // - 超时 → ModelRetryable：走下方既有 fallback/重试链（本轮无输出，可安全重试）；
@@ -1905,6 +2010,24 @@ pub(crate) async fn execute_run_impl(
                     }
                     return Err(laji_core::AgentError::Model(EXECUTION_CLARIFY_FAIL.into()));
                 }
+            } else if !plan_mode
+                && !ask_mode
+                && !text_only_next_turn
+                && !output_truncated
+                && !tool_defs.is_empty()
+                && open_todo_continue_nudges < MAX_OPEN_TODO_CONTINUE_NUDGES
+                && deps
+                    .store
+                    .get_run(run_id)
+                    .map(|r| todos_have_open_work(&r.todos))
+                    .unwrap_or(false)
+            {
+                // 模型没提问也没调工具就停手，但清单里仍有 pending / in_progress 项：
+                // 最多催促 2 次继续执行或更新清单，避免多步任务做到一半突然结束；超限后正常收口不报错。
+                open_todo_continue_nudges += 1;
+                messages.push(ChatMessage::user(OPEN_TODO_CONTINUE_NUDGE));
+                deps.store.replace_messages(run_id, &messages)?;
+                continue 'run_turn;
             }
             let max_grind = deps.runtime.max_grind_followups;
             if max_grind > 0 && grind_followups < max_grind {
@@ -2052,6 +2175,10 @@ pub(crate) async fn execute_run_impl(
                 };
                 (results, exec.terminal_denial)
             };
+            while let Ok((cfg, usage)) = desktop_usage_rx.try_recv() {
+                let cost = router_read(&deps).await.cost_micros(&cfg, &usage);
+                total_usage.record(run_id, &deps, &cfg, &usage, cost, "desktop_observer");
+            }
             text_only_next_turn |= deps.context.text_only_after_terminal_tool && terminal_denial;
             // 结果按模型给出的原顺序回灌（并发批次内部完成顺序无关）。
             for (idx, result) in results {

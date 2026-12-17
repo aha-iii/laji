@@ -49,6 +49,9 @@ jobs:
       - name: 构建 sidecar（laji.exe / laji_host.dll）
         run: cargo build --release -p laji -p laji-host
 
+      - name: 验证内置 Windows 桌面驱动（无 MCP）
+        run: cargo test --release -p laji-tools --lib computer_use::windows::tests -- --nocapture
+
       - name: 安装依赖
         run: npm ci
 

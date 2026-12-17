@@ -35,7 +35,7 @@
 | task core（taskcore） | 任务上下文、每任务一块虚拟屏、动作流水内存环 + audit.jsonl、徽标、几何轮询 | 不直接发事件；不读档位（只读 task 状态） |
 | monitor | 订阅动作流水与任务快照，渲染坞格 / 状态点 / HUD；折叠与吸边 | 不注入事件；`none` 档不出现 |
 | policy | 三档判定、闸门抛错、权限引导文案、状态机步进、回退记录与聚合原因 | 不碰 AX / 事件；不落 UI |
-| platform | 声明某平台「能做什么、证据到哪一步」；动作方法签名对齐 driver core | 不写跨平台假装能跑的实现；Windows 只留接口与降级说明 |
+| platform | 声明某平台「能做什么、证据到哪一步」；动作方法签名对齐 driver core | Swift 维护平台能力声明，Windows 实际驱动由 Rust 工具加载 |
 
 ### 1.1 进程与协议
 
@@ -168,9 +168,9 @@ flowchart TD
 | 平台 | profile | 后台 AX | 虚拟屏 | CDP | 定向键盘 | 截图 | 输入需前台 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | macOS | `full` | 真机验证 | 真机验证（探针） | 真机验证 | 真机验证 | 真机验证 | 是（cursor/HID/scroll） |
-| Windows | `foreground-only` | 未在真机验证，不支持 | 未在真机验证 | 未在真机验证 | 未在真机验证 | 未在真机验证 | 是（未复核） |
+| Windows | `foreground-only` | 不支持 | 不支持 | 不支持 | 不支持 | 仅实现（指定窗口） | 是（仅实现） |
 
-- Windows 只留接口、能力声明与降级说明；**不写假装能跑的 Windows 实现**。后台输入在 Windows 侧由 `laji-pet-hands` 插件的 `cua-driver` 承担。
+- Windows 默认入口为 `builtin:computer_use`，Rust 内嵌 `windows.cs` 和固定加载脚本，使用 UI Automation、SendInput、PrintWindow 与 WinForms 控制条。用户点名 pet-hands 才选择插件，失败时不自动切换。Swift 的 WindowsDriver 只维护能力声明。
 - 协议默认桩：未覆写的动作抛 `E_PLATFORM_UNSUPPORTED` + 降级说明，不伪造成功。
 - `--self-test platform` 输出完整能力矩阵 JSON，作为能力声明证据落盘。
 
@@ -200,7 +200,7 @@ flowchart TD
 - **CDP 平台限制**：macOS 有头/后台 Chrome 上，注入按键不走浏览器/菜单层默认动作；Enter 隐式提交、⌘A 全选由渲染器侧等价动作补全；其余菜单级快捷键未补全。
 - **隐藏离屏窗口**：坐标点击与按窗截图不可用，只能走元素句柄 AXPress；截图回退全屏。
 - **无 bundle 靶**：环境内抬不起前台；后台只能走 AXPress / 直投 / CDP。
-- 未做：无限画布、Windows 实现、Rust 侧改造。
+- 这一阶段未覆盖无限画布、Windows 实现和 Rust 侧改造。后续 Windows 驱动见第 8 节。
 
 ## 11. 竞品交互对照（B3 轮）
 

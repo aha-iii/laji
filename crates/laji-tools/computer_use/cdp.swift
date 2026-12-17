@@ -171,6 +171,7 @@ private func wsSendText(port: Int, path: String, text: String, timeout: TimeInte
         throw WSError.handshake(String(data: head, encoding: .utf8)?.prefix(120).description ?? "")
     }
 
+    try DesktopControl.shared.check()
     try sock.write(wsSendFrame(text.data(using: .utf8)!))
 
     // 收自己的回复：跳过 ping/pong，拼完分片为止。
@@ -523,6 +524,7 @@ private func dispatchCdpKey(session: CdpSession, spec: CdpKeySpec, modifiers: In
     ]
     if !spec.code.isEmpty { down["code"] = spec.code }
     // text 只挂在 char 事件上：keyDown 带 text 会再落一字，和 char 叠加成重复插入。
+    try DesktopControl.shared.check()
     try session.command(method: "Input.dispatchKeyEvent", params: down)
 
     // 纯字符输入才补 char 事件；带修饰键的快捷键组合不插字符，跳过。
@@ -611,6 +613,8 @@ func opCdp(_ args: [String: Any]) throws -> Any {
 
     if action == "enable" {
         guard let app else { throw DriverError("要指定 app。") }
+        try beginDesktopAction(args, pid: app.processIdentifier, app: app.localizedName ?? "应用",
+                               action: actionDescription(action, args))
         return try cdpEnable(app)
     }
 
@@ -634,6 +638,9 @@ func opCdp(_ args: [String: Any]) throws -> Any {
         """)
     }
 
+    if mutating || action == "read" {
+        try beginDesktopAction(args, pid: pid, app: name, action: action == "read" ? "正在查看页面" : actionDescription(action, args))
+    }
     guard let port = cdpPort(pid: pid, appName: name) else {
         return ["app": name, "pid": Int(pid), "electron": isElectron(pid), "enabled": false,
                 "hint": "这个应用没开调试端口。用 cdp action=enable app=\(name) 重启一次它，之后就能按 DOM 点了。"]
@@ -808,6 +815,7 @@ func cdpEnable(_ app: NSRunningApplication) throws -> Any {
     let before = (try? FileManager.default.attributesOfItem(atPath: portFile)[.modificationDate] as? Date) ?? nil
 
     let pid = app.processIdentifier
+    try DesktopControl.shared.check()
     app.terminate()
     for _ in 0..<50 {
         if let still = NSRunningApplication(processIdentifier: pid), !still.isTerminated {

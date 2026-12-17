@@ -15,7 +15,7 @@ main="$dir/main.swift"
 out="${LAJI_CU_OUT:-$root/crates/laji-tools/bin/laji-cu}"   # LAJI_CU_OUT：并行构建时各编各的，别抢同一个产物
 
 if [[ "$(uname -s)" != "Darwin" ]]; then
-  echo "laji-cu 只有 macOS 版（Windows 端用 laji-pet-hands 插件的 cua-driver）" >&2
+  echo "Swift 助手仅用于 macOS，Windows 内置驱动随 Rust 工具一同打包" >&2
   exit 0
 fi
 
@@ -37,7 +37,7 @@ swiftc -O -swift-version 5 -import-objc-header "$dir/shadow.h" -o "$out" "${sour
 echo "已编译 $out"
 
 # 顺手自检：能起、能回 status。
-if out_json="$("$out" <<< '{"id":1,"op":"status"}' 2>/dev/null)"; then
+if out_json="$("$out" --headless <<< '{"id":1,"op":"status"}' 2>/dev/null)"; then
   echo "$out_json" | head -1
   echo "提示：辅助功能/屏幕录制没授权时，status 里的布尔值是 false，去 系统设置 → 隐私与安全性 勾上运行 Laji 的进程。"
 else

@@ -267,10 +267,10 @@ Assert-DevMirrorMarkdown -DevRootPath $DevRoot -RepoRootPath $repoRoot
 # 改了 agent 壳也要陪着等。只有动过 packs/plugins/laji-pet 才需要重跑。
 
 if (-not $SkipCross) {
-    if (-not (Test-Path (Join-Path $crossDir "laji.exe"))) {
+    if (Test-CrossSidecarsNeedBuild -CrossDir $crossDir -RepoRoot $repoRoot) {
         $wsl = Join-Path $env:SystemRoot "System32\wsl.exe"
         if (-not (Test-Path $wsl)) {
-            Fail "laji.exe missing and WSL not available. Run build:win once or install WSL."
+            Fail "Windows sidecars are missing or stale. Rebuild with WSL or use -SkipCross to keep the existing binaries."
         }
         Step "cross-compile laji.exe / laji_host.dll in WSL ($crossTriple)"
         $drive = $repoRoot.Substring(0, 1).ToLower()

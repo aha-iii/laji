@@ -88,7 +88,8 @@ pub use domain::system_prompt::{
 };
 pub use domain::tool_surface::{ToolSurface, COMPANION_TOOL_NAMES};
 pub use dsml::{
-    find_dsml_invokes, strip_dsml_blocks, DsmlInvoke, DsmlParam, DsmlStreamFilter, DSML_TOKEN,
+    contains_dsml_marker, find_dsml_invokes, strip_dsml_blocks, DsmlInvoke, DsmlParam,
+    DsmlStreamFilter, DSML_TOKEN,
 };
 pub use error::{AgentError, AgentResult};
 pub use evidence::{

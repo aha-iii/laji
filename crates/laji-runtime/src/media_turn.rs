@@ -162,6 +162,7 @@ fn tool_source_label(o: &ToolMediaOutcome) -> String {
     match o.source {
         laji_core::ToolMediaSource::ReadFile => "read_file".into(),
         laji_core::ToolMediaSource::BrowserCapture => "browser".into(),
+        laji_core::ToolMediaSource::ComputerUseCapture => "computer_use".into(),
         laji_core::ToolMediaSource::GenerateImage => "generate_image".into(),
         laji_core::ToolMediaSource::GenerateVideo => "generate_video".into(),
     }

@@ -8,13 +8,13 @@
 //!
 //! 参数就是模型的 arguments JSON，原样喂给工具；省得为了验证一个动作起整个 agent。
 
-#[cfg(target_os = "macos")]
+#[cfg(any(windows, target_os = "macos"))]
 use std::path::Path;
 
-#[cfg(target_os = "macos")]
+#[cfg(any(windows, target_os = "macos"))]
 use laji_core::Tool;
 
-#[cfg(target_os = "macos")]
+#[cfg(any(windows, target_os = "macos"))]
 #[tokio::main]
 async fn main() {
     // 多个参数按顺序跑，共用同一个会话——这样才能验证「read 拿编号，write 用编号」。
@@ -35,7 +35,7 @@ async fn main() {
     }
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(windows, target_os = "macos")))]
 fn main() {
-    eprintln!("laji-cu 只有 macOS 版；Windows 用 pet-hands 插件的 cua-driver。");
+    eprintln!("内置桌面驱动支持 macOS 和 Windows。");
 }

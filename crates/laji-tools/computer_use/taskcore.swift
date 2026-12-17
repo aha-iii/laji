@@ -729,9 +729,11 @@ final class TaskRegistry {
             lock.unlock()
             throw TaskError(code: "E_TASK_NOT_FOUND", message: "找不到 task \(id)。")
         }
+        DesktopControl.shared.interruptTask(id)
         rec.cancelled = true
         lock.unlock()
 
+        Preview.shared.endCapture(pid: rec.state.pid)
         rec.badge?.hide()
         archiveLog(rec.state)
         if rec.state.windowBound {
@@ -879,6 +881,7 @@ final class TaskRegistry {
             lock.unlock()
             throw TaskError(code: "E_TASK_NOT_FOUND", message: "找不到 task \(id)。")
         }
+        DesktopControl.shared.interruptTask(id)
         rec.state.status = .paused
         lock.unlock()
         rec.badge?.hide()
