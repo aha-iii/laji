@@ -1798,6 +1798,28 @@ export interface DesktopInvokeMap {
   };
   /** Open the daemon `config.toml` in the system default editor. */
   "security:openConfig": { params: Record<string, never>; result: boolean };
+  /** macOS desktop automation permission checklist status (Accessibility + Screen Recording). */
+  "desktop:permissionsStatus": {
+    params: Record<string, never>;
+    result: {
+      platform: string;
+      accessibility: boolean;
+      screenRecording: boolean;
+      needsRestart: boolean;
+    };
+  };
+  /** Trigger native macOS permission registration + open the exact System Settings pane. */
+  "desktop:permissionsRequest": {
+    params: { kind: "accessibility" | "screen" };
+    result: {
+      platform: string;
+      accessibility: boolean;
+      screenRecording: boolean;
+      needsRestart: boolean;
+    };
+  };
+  /** Relaunch Laji so newly granted macOS Screen Recording permission takes effect immediately. */
+  "desktop:permissionsRelaunch": { params: Record<string, never>; result: boolean };
   /**
    * 临时放开安全确认：`minutes = 0` 立即收回。
    *
@@ -2688,6 +2710,9 @@ const SCHEMAS: Record<InvokeMethod, Schema> = {
   "userRules:open": { path: "string" },
   "security:catalog": {},
   "security:openConfig": {},
+  "desktop:permissionsStatus": {},
+  "desktop:permissionsRequest": { kind: "string" },
+  "desktop:permissionsRelaunch": {},
   "security:relax": { minutes: "number" },
   "inspector:modelInteractions": { sessionRootRunId: "string", runId: "string?" },
   "inspector:memoryOps": { sessionRootRunId: "string", runId: "string?" },

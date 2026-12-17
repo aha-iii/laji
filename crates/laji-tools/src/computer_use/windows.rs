@@ -44,7 +44,7 @@ pub(super) fn definition() -> ToolDefinition {
                 "op":{"type":"string","enum":["run","open","status","list_apps","get_app","read","write","sequence","screenshot","watch"],"description":"Defaults to \"run\" (recommended fast streaming executor). Use \"open\" to launch any installed app or URL."},
                 "max_steps":{"type":"integer","minimum":1,"maximum":20,"description":"run only: maximum visual planning rounds (default 12, max 20)."},
                 "window":{"type":"integer","description":"Stable window handle from get_app. Required when ambiguous."},
-                "action":{"type":"string","enum":["focus","click","click_at","doubleclick","rightclick","scroll","set_value","type","key","navigate","page_scan"]},
+                "action":{"type":"string","enum":["focus","click","click_at","doubleclick","rightclick","hover","scroll","set_value","type","key","navigate","switch_tab","page_scan"]},
                 "via":{"type":"string","enum":["uia","cursor"],"description":"Use uia with write click/set_value on a named or indexed control to act without activating its window or moving the mouse. No coordinate fallback. Use cursor for foreground input."},
                 "index":{"type":"integer","description":"Control number from read. Include snapshot."},
                 "snapshot":{"type":"string"},

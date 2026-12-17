@@ -125,6 +125,10 @@ import { ApprovalDock } from "@laji/ui/components/ApprovalDock";
 import type { AttentionItem } from "@laji/ui/components/ApprovalDock";
 import { SKIN_PACKAGES } from "@laji/ui/skins";
 import { SettingsDialog } from "./components/SettingsDialog";
+import {
+  DesktopPermissionsModal,
+  type DesktopPermissionsView,
+} from "./components/DesktopPermissionsCard";
 import { SkinQuickPopover } from "./components/SkinQuickPopover";
 import { AppearanceQuickPopover } from "./components/AppearanceQuickPopover";
 import { PetLayer } from "./components/PetLayer";
@@ -963,6 +967,36 @@ export function App() {
   }, []);
 
   const current = activeRun(state.chat.conversation);
+  const [desktopPermModal, setDesktopPermModal] = useState<DesktopPermissionsView | null>(null);
+  const promptedDesktopRunsRef = useRef<Set<string>>(new Set());
+  const currentHasComputerUse = Boolean(
+    current &&
+      current.status === "running" &&
+      current.items.some(
+        (it) =>
+          it.kind === "tool" &&
+          (it.toolName === "builtin:computer_use" || it.toolName === "builtin__computer_use"),
+      ),
+  );
+  useEffect(() => {
+    if (!current || !currentHasComputerUse) return;
+    if (promptedDesktopRunsRef.current.has(current.runId)) return;
+    promptedDesktopRunsRef.current.add(current.runId);
+    let alive = true;
+    void (async () => {
+      try {
+        const st = await invoke("desktop:permissionsStatus", {});
+        if (alive && st.platform === "darwin" && (!st.accessibility || !st.screenRecording)) {
+          setDesktopPermModal(st);
+        }
+      } catch {
+        // Non-Electron preview environment.
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [current?.runId, currentHasComputerUse]);
   const [draftSuppressed, setDraftSuppressed] = useState(false);
   /**
    * Last seen sidebar draft (id + workspace it was drafted in). The draft row is
@@ -3500,6 +3534,14 @@ export function App() {
                 void openRun(run);
               },
             }}
+          />
+        )}
+
+        {desktopPermModal && (
+          <DesktopPermissionsModal
+            initialStatus={desktopPermModal}
+            onClose={() => setDesktopPermModal(null)}
+            onNotify={notify}
           />
         )}
 

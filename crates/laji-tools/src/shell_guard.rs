@@ -53,6 +53,12 @@ pub enum ShellGuardVerdict {
 
 /// 根据配置评估 shell 命令；`enforce_dedicated_file_tools = false` 时恒为 Allow。
 pub fn evaluate(command: &str, cfg: &ShellGuardSection) -> ShellGuardVerdict {
+    // 禁止通过 PowerShell/脚本绕过 computer_use 的焦点与安全保护直接注入 GUI 键鼠事件。
+    if is_gui_automation_bypass(command) {
+        return ShellGuardVerdict::Deny {
+            message: "Rejected: direct GUI input injection (SendKeys / SetForegroundWindow / mouse_event / keybd_event) via run_terminal bypasses desktop focus safety. Use `builtin:computer_use` instead.".into(),
+        };
+    }
     if !cfg.enforce_dedicated_file_tools {
         return ShellGuardVerdict::Allow;
     }
@@ -310,6 +316,20 @@ fn head_executable(stmt: &str) -> Option<String> {
         return Some(base);
     }
     None
+}
+
+fn is_gui_automation_bypass(cmd: &str) -> bool {
+    let lower = cmd.to_ascii_lowercase();
+    [
+        "sendkeys",
+        "sendwait(",
+        "setforegroundwindow",
+        "mouse_event",
+        "keybd_event",
+        "wscript.shell",
+    ]
+    .iter()
+    .any(|needle| lower.contains(needle))
 }
 
 fn deny_side_channel_bypass(cmd: &str) -> ShellGuardVerdict {

@@ -8,6 +8,11 @@ import type { BrowserWindow, IpcMainEvent, IpcMainInvokeEvent, WebContents } fro
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { tmpdir } from "node:os";
+import {
+  getDesktopPermissionsStatus,
+  relaunchForDesktopPermissions,
+  requestDesktopPermission,
+} from "./desktop-permissions";
 import { openPathInBrowser } from "./open-in-browser";
 import { ChatWebPreview } from "./chat-web-preview";
 import { daemonConfigPath } from "./mcp-config-file";
@@ -2924,6 +2929,12 @@ export class IpcHub {
         const err = await shell.openPath(daemonConfigPath());
         return err === "";
       },
+      "desktop:permissionsStatus": () => getDesktopPermissionsStatus(),
+      "desktop:permissionsRequest": async ({ kind }) => {
+        const normalized = kind === "screen" ? "screen" : "accessibility";
+        return requestDesktopPermission(normalized);
+      },
+      "desktop:permissionsRelaunch": () => relaunchForDesktopPermissions(),
       "security:relax": async ({ minutes }) => {
         const client = await d.daemon.ensureClient();
         const res = await client.setSecurityRelax(minutes);

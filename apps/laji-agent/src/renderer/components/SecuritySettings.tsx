@@ -12,6 +12,7 @@
 import { useEffect, useState } from "react";
 
 import { invoke } from "../bridge";
+import { DesktopPermissionsCard } from "./DesktopPermissionsCard";
 import { useT } from "../i18n";
 import type { MessageKey } from "../i18n";
 import {
@@ -211,6 +212,7 @@ export function SecuritySettings({ draft, onCommit, onNotify }: Props) {
       {tab === "access" && (
         <>
           <TabHead titleKey="settings.security.tab.access" />
+          <DesktopPermissionsCard onNotify={onNotify} />
           <section className="nd-settings-group">
             <div className="nd-settings-card">
               <SelectRow

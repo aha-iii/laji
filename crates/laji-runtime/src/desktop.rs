@@ -233,6 +233,7 @@ Allowed commands (one per line):
 OPEN <app_or_url>              (launch any installed app like chrome/msedge/notepad/calc or open an HTTP(S) URL)
 FOCUS <process_name>           (e.g. chrome, msedge, notepad; auto-launches if not running)
 NAVIGATE <https://full-url>    (Chrome/Edge only: activates browser, focuses address bar, types URL, presses Enter)
+SWITCH_TAB <title_keyword>     (Chrome/Edge: switch directly to an open tab matching title, e.g. SWITCH_TAB Gmail)
 CLICK <x> <y>                  (normalized 0..1000 coordinates relative to the shown window image)
 DOUBLECLICK <x> <y>
 RIGHTCLICK <x> <y>
@@ -264,6 +265,7 @@ Allowed commands (one per line):
 OPEN <app_or_url>              (launch any installed macOS app like Google Chrome, Safari, Notes, WeChat, Finder, or open an HTTP(S) URL)
 FOCUS <app_name>               (bring an app to front; auto-launches if not running)
 NAVIGATE <https://full-url>   (Chrome only: activates Chrome, focuses address bar, types URL, presses Return)
+SWITCH_TAB <title_keyword>    (Chrome: switch directly to an open tab matching title, e.g. SWITCH_TAB Gmail)
 CLICK <x> <y>                  (normalized 0..1000 coordinates relative to the shown window image)
 DOUBLECLICK <x> <y>
 RIGHTCLICK <x> <y>
@@ -290,6 +292,7 @@ enum StreamAction {
     Open(String),
     Focus(String),
     Navigate(String),
+    SwitchTab(String),
     Click { x: f64, y: f64, kind: &'static str },
     Hover { x: f64, y: f64 },
     Type(String),
@@ -326,6 +329,7 @@ fn parse_stream_action(raw: &str) -> Option<StreamAction> {
         "OPEN" | "LAUNCH" if !rest.is_empty() => Some(StreamAction::Open(rest.to_string())),
         "FOCUS" if !rest.is_empty() => Some(StreamAction::Focus(rest.to_string())),
         "NAVIGATE" if !rest.is_empty() => Some(StreamAction::Navigate(rest.to_string())),
+        "SWITCH_TAB" | "TAB" if !rest.is_empty() => Some(StreamAction::SwitchTab(rest.to_string())),
         "CLICK" | "DOUBLECLICK" | "RIGHTCLICK" => {
             let nums: Vec<f64> = rest
                 .split(|c: char| c.is_whitespace() || c == ',' || c == '(' || c == ')')
@@ -489,6 +493,11 @@ impl Observer {
                 sink.exec(json!({"op": "write", "app": app, "action": "navigate", "text": url})).await?;
                 Ok(format!("NAVIGATE {url}"))
             }
+            StreamAction::SwitchTab(query) => {
+                let app = target_app.unwrap_or(if cfg!(windows) { "chrome" } else { "Google Chrome" });
+                sink.exec(json!({"op": "write", "app": app, "action": "switch_tab", "text": query})).await?;
+                Ok(format!("SWITCH_TAB {query}"))
+            }
             StreamAction::Click { x, y, kind } => {
                 let (sx, sy) = geom.map_norm(*x, *y);
                 let mut req = json!({
@@ -631,6 +640,7 @@ impl DesktopObserver for Observer {
         fast_cfg.temperature = Some(0.0);
 
         let mut consecutive_empty_rounds: u32 = 0;
+        let mut last_failed_action: Option<(String, u32)> = None;
 
         for round in 1..=max_rounds {
             // 1. 事件驱动抓取最新 1 帧低分辨率 JPEG + 结构化控件树（Vision + Grounded UI Tree）。
@@ -754,10 +764,24 @@ impl DesktopObserver for Observer {
                                             .execute_stream_action(&other, &mut active_app, &geom, sink)
                                             .await
                                         {
-                                            Ok(desc) => history.push(format!("R{round}: {desc} -> ok")),
+                                            Ok(desc) => {
+                                                last_failed_action = None;
+                                                history.push(format!("R{round}: {desc} -> ok"));
+                                            }
                                             Err(e) if is_fatal_interrupt(&e) => return Err(e),
                                             Err(e) => {
-                                                history.push(format!("R{round}: {other:?} -> err: {e}"));
+                                                let sig = format!("{other:?}");
+                                                let count = match &last_failed_action {
+                                                    Some((prev, n)) if prev == &sig => n + 1,
+                                                    _ => 1,
+                                                };
+                                                last_failed_action = Some((sig.clone(), count));
+                                                let hint = if count >= 2 {
+                                                    " [hint: same action failed repeatedly, do NOT repeat it; try a different control, SWITCH_TAB, OPEN, or ASK_USER]"
+                                                } else {
+                                                    ""
+                                                };
+                                                history.push(format!("R{round}: {sig} -> err: {e}{hint}"));
                                                 batch_aborted = true;
                                                 break;
                                             }

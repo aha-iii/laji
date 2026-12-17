@@ -1047,6 +1047,56 @@ func opWrite(_ args: [String: Any]) throws -> Any {
             throw DriverError("Chrome 导航仅针对当前前台窗口，不能指定其他控件或窗口。")
         }
         return try chromeNavigate(pid, text: args["text"] as? String ?? "", select: action == "navigate")
+    case "switch_tab":
+        let rawQ = ((args["text"] as? String) ?? (args["name"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !rawQ.isEmpty else { throw DriverError("switch_tab 要给 text 或 name（标签页标题关键词）。") }
+        let appEl = axApp(pid)
+        _ = AXUIElementSetAttributeValue(appEl, "AXManualAccessibility" as CFString, kCFBooleanTrue)
+        guard let win = axWindows(appEl).first else {
+            throw DriverError("\(target.name) 没有可读窗口。")
+        }
+        var queue: [AXUIElement] = [win]
+        var head = 0
+        var visited = 0
+        var matched: AXUIElement?
+        var matchedTitle = ""
+        let lowerQ = rawQ.lowercased()
+        while head < queue.count && visited < 400 {
+            let el = queue[head]
+            head += 1
+            visited += 1
+            let role = axString(el, kAXRoleAttribute as String) ?? ""
+            if role == "AXRadioButton" || role == "AXTab" || role == "AXButton" {
+                let title = (axString(el, kAXTitleAttribute as String)
+                    ?? axString(el, kAXDescriptionAttribute as String)
+                    ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                if !title.isEmpty && title.lowercased().contains(lowerQ) {
+                    matched = el
+                    matchedTitle = title
+                    break
+                }
+            }
+            if let children = axCopy(el, kAXChildrenAttribute as String) as? [AXUIElement] {
+                for c in children.prefix(40) {
+                    if queue.count >= 500 { break }
+                    queue.append(c)
+                }
+            }
+        }
+        guard let tabEl = matched else {
+            throw DriverError("未找到标题包含「\(rawQ)」的标签页。")
+        }
+        try DesktopControl.shared.check()
+        if !isFrontmost(pid), FocusPolicy.shared.level != .none,
+           let app = target.app ?? NSRunningApplication(processIdentifier: pid) {
+            focusApp(app)
+            usleep(120_000)
+        }
+        let err = AXUIElementPerformAction(tabEl, kAXPressAction as CFString)
+        if err != .success, let p = center(tabEl) {
+            try clickAt(p, button: "left")
+        }
+        return ["action": "switch_tab", "tab": matchedTitle, "pid": Int(pid)]
     case "page_scan":
         return try chromePageScan(pid, args: args)
 

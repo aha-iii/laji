@@ -50,6 +50,9 @@ public static partial class LajiDesktop {
     [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
     [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr hwnd, int cmdShow);
     [DllImport("user32.dll")] static extern int GetSystemMetrics(int index);
+    [DllImport("user32.dll")] static extern bool BringWindowToTop(IntPtr hwnd);
+    [DllImport("user32.dll")] static extern bool AttachThreadInput(uint idAttach, uint idAttachTo, bool attach);
+    [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
     [DllImport("user32.dll")] static extern bool IsChild(IntPtr parent, IntPtr child);
     [DllImport("user32.dll", CharSet=CharSet.Unicode)]
     static extern int GetClassName(IntPtr hwnd, StringBuilder name, int size);
@@ -1102,6 +1105,101 @@ public static partial class LajiDesktop {
                 throw new Exception("E_INTERRUPTED 后台按钮未确认，请检查结果，勿重放");
             return true;
         }
+        public static bool BringToForeground(IntPtr hwnd) {
+            if (IsIconic(hwnd)) ShowWindow(hwnd, 9); // SW_RESTORE
+            if (GetForegroundWindow() == hwnd) return true;
+            if (SetForegroundWindow(hwnd)) {
+                for (int i = 0; i < 15; i++) {
+                    if (GetForegroundWindow() == hwnd) return true;
+                    Thread.Sleep(20);
+                }
+            }
+            // Windows Foreground Lock 兜底：AttachThreadInput + BringWindowToTop + SetForegroundWindow。
+            IntPtr fg = GetForegroundWindow();
+            int dummy;
+            uint fgTid = fg != IntPtr.Zero ? GetWindowThreadProcessId(fg, out dummy) : 0;
+            uint targetTid = GetWindowThreadProcessId(hwnd, out dummy);
+            uint curTid = GetCurrentThreadId();
+            bool attachedFg = fgTid != 0 && fgTid != curTid && AttachThreadInput(curTid, fgTid, true);
+            bool attachedTarget = targetTid != 0 && targetTid != curTid && AttachThreadInput(curTid, targetTid, true);
+            try {
+                BringWindowToTop(hwnd);
+                SetForegroundWindow(hwnd);
+            } finally {
+                if (attachedTarget) AttachThreadInput(curTid, targetTid, false);
+                if (attachedFg) AttachThreadInput(curTid, fgTid, false);
+            }
+            for (int i = 0; i < 20; i++) {
+                if (GetForegroundWindow() == hwnd) return true;
+                Thread.Sleep(20);
+            }
+            return GetForegroundWindow() == hwnd;
+        }
+
+        Point ResolvePoint(int x, int y, Map step) {
+            if (step.ContainsKey("snapshot")) {
+                var shot = lastShot;
+                if (shot == null || shot.token != Str(step, "snapshot") || !shot.Matches(win, run))
+                    throw new Exception("E_REOBSERVE 截图已过期，请重新 screenshot");
+                return shot.MapPoint(x, y);
+            }
+            Bounds b = win.Rect();
+            int w = b.right - b.left, h = b.bottom - b.top;
+            // 若坐标已在窗口屏幕绝对范围内，直接使用。
+            if (x >= b.left && x < b.right && y >= b.top && y < b.bottom) {
+                return new Point(x, y);
+            }
+            // 若模型按窗口截图相对坐标传参（落在 [0..w, 0..h] 或最近一次截图像素范围内），自动换算为屏幕绝对坐标。
+            var curShot = lastShot;
+            if (curShot != null && curShot.Matches(win, run)
+                && x >= 0 && x < curShot.width && y >= 0 && y < curShot.height) {
+                return curShot.MapPoint(x, y);
+            }
+            if (x >= 0 && x < w && y >= 0 && y < h) {
+                return new Point(b.left + x, b.top + y);
+            }
+            return new Point(x, y);
+        }
+
+        void SwitchTab(string query) {
+            string q = (query ?? "").Trim();
+            if (q.Length == 0) throw new Exception("switch_tab requires text or name");
+            var root = AutomationElement.FromHandle(win.hwnd);
+            var cond = new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.TabItem);
+            var tabs = root.FindAll(TreeScope.Descendants, cond);
+            AutomationElement matched = null;
+            for (int i = 0; i < tabs.Count; i++) {
+                try {
+                    string name = tabs[i].Current.Name ?? "";
+                    if (name.IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0) {
+                        matched = tabs[i];
+                        break;
+                    }
+                } catch (ElementNotAvailableException) {}
+            }
+            if (matched == null) throw new Exception("tab not found: " + q);
+            Check();
+            object selObj;
+            if (matched.TryGetCurrentPattern(SelectionItemPattern.Pattern, out selObj)) {
+                ((SelectionItemPattern)selObj).Select();
+                Wait(80);
+                return;
+            }
+            object invObj;
+            if (matched.TryGetCurrentPattern(InvokePattern.Pattern, out invObj)) {
+                ((InvokePattern)invObj).Invoke();
+                Wait(80);
+                return;
+            }
+            var rect = matched.Current.BoundingRectangle;
+            if (!rect.IsEmpty) {
+                ClickAt((int)(rect.Left + rect.Width / 2.0), (int)(rect.Top + rect.Height / 2.0), "click_at");
+                Wait(80);
+                return;
+            }
+            throw new Exception("tab cannot be activated: " + q);
+        }
+
         public void Act(Map step) {
             Check();
             string action = Str(step,"action");
@@ -1111,19 +1209,19 @@ public static partial class LajiDesktop {
                 case "type": Type(Str(step,"text"), AutomationElement.FocusedElement); break;
                 case "key": Press(Str(step,"key").ToLowerInvariant()); break;
                 case "navigate": Navigate(Str(step,"text")); break;
+                case "switch_tab":
+                    string tabQ = Str(step,"text");
+                    if (String.IsNullOrWhiteSpace(tabQ)) tabQ = Str(step,"name");
+                    SwitchTab(tabQ);
+                    break;
                 case "click_at": case "doubleclick": case "rightclick":
                     if (!step.ContainsKey("x") || !step.ContainsKey("y")) throw new Exception("missing x/y");
-                    var point=new Point(Number(step,"x",0),Number(step,"y",0));
-                    if (step.ContainsKey("snapshot")) {
-                        var shot=lastShot;
-                        if (shot==null || shot.token!=Str(step,"snapshot") || !shot.Matches(win,run))
-                            throw new Exception("E_REOBSERVE 截图已过期，请重新 screenshot");
-                        point=shot.MapPoint(point.X,point.Y);
-                    }
+                    var point = ResolvePoint(Number(step,"x",0), Number(step,"y",0), step);
                     ClickAt(point.X,point.Y,action);
                     break;
                 case "hover": case "move":
-                    MoveTo(Number(step,"x",0), Number(step,"y",0));
+                    var hp = ResolvePoint(Number(step,"x",0), Number(step,"y",0), step);
+                    MoveTo(hp.X, hp.Y);
                     break;
                 case "scroll":
                     Scroll(Number(step,"dy",0), step);
@@ -1542,17 +1640,13 @@ public static partial class LajiDesktop {
         try {
             if (action=="focus") {
                 CheckRun(run);
-                if (IsIconic(win.hwnd)) ShowWindow(win.hwnd, 9); // SW_RESTORE
-                if (!win.active && !SetForegroundWindow(win.hwnd))
+                if (!Guard.BringToForeground(win.hwnd))
                     throw new Exception("E_INTERRUPTED Windows 未允许切换前台，请先激活目标窗口");
-                for (int i=0; i<15 && !win.active; i++) Thread.Sleep(20);
-                if (!win.active) throw new Exception("E_INTERRUPTED 请先激活目标窗口");
                 win.Check(true);
             } else {
-                if (action=="navigate" && !win.active) {
-                    if (IsIconic(win.hwnd)) ShowWindow(win.hwnd, 9);
-                    SetForegroundWindow(win.hwnd);
-                    for (int i=0; i<20 && !win.active; i++) Thread.Sleep(20);
+                if (!background && !win.active) {
+                    if (!Guard.BringToForeground(win.hwnd))
+                        throw new Exception("E_INTERRUPTED 目标窗口未在前台且无法激活，已禁止输入");
                 }
                 win.Check(!background);
                 using (var guard=new Guard(win,run,background)) {

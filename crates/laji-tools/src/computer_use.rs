@@ -776,7 +776,7 @@ impl Tool for ComputerUseTool {
                     },
                     "action": {
                         "type": "string",
-                        "enum": ["click", "doubleclick", "rightclick", "click_at", "type", "type_return", "navigate", "page_scan", "key", "set_value", "scroll", "focus", "on", "off", "off_all", "status", "enable", "read", "eval"],
+                        "enum": ["click", "doubleclick", "rightclick", "click_at", "hover", "type", "type_return", "navigate", "switch_tab", "page_scan", "key", "set_value", "scroll", "focus", "on", "off", "off_all", "status", "enable", "read", "eval"],
                         "description": "write: click uses AXPress (no focus steal); click_at needs x/y; type needs text; key needs a chord like cmd+s. shadow: on = move this app's window to the hidden display, off = bring it back, off_all = bring everything back, status = report. cdp: status = is the debug port up, enable = restart the app with a debug port (closes its windows!), read = numbered DOM rows, click/type/key = act on one row, eval = run JS"
                     },
                     "force": { "type": "boolean", "description": "write only. Send anyway while the user is driving (default false: the call fails with user_took_over)" },
