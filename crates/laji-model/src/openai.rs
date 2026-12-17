@@ -18,9 +18,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use futures::StreamExt;
 use laji_core::{
-    strip_dsml_blocks, tool_parameters_for_wire, AgentError,
+    contains_dsml_marker, strip_dsml_blocks, tool_parameters_for_wire, AgentError,
     ChatMessage, DsmlStreamFilter, ModelChunk, ModelConfig, ModelStream,
-    ModelToolCall, Role, TokenUsage, ToolDefinition, DSML_TOKEN,
+    ModelToolCall, Role, TokenUsage, ToolDefinition,
 };
 use reqwest::Client;
 use serde::Deserialize;
@@ -390,8 +390,6 @@ pub(crate) struct SseParser {
     reasoning_display: DsmlStreamFilter,
     /// 非 defer 路径下正文的展示过滤，保证标记不进 UI。
     content_display: DsmlStreamFilter,
-    /// 正文里出现过 DSML 标记：流末即使 profile 未开提升，也要把调用识别出来。
-    saw_dsml: bool,
     /// 已就首个工具分片发过 `ToolCallStreaming`（每个响应只发一次）。
     tool_streaming_notified: bool,
     /// 本响应已经交出过至少一个完整 `ToolCall`。
@@ -456,7 +454,6 @@ impl SseParser {
             truncated: false,
             reasoning_display: DsmlStreamFilter::new(),
             content_display: DsmlStreamFilter::new(),
-            saw_dsml: false,
             tool_streaming_notified: false,
             tool_calls_emitted: false,
             finish_reason: None,
@@ -579,9 +576,6 @@ impl SseParser {
                 if !t.is_empty() {
                     self.output_chars += t.len();
                     self.text_acc.push_str(&t);
-                    if t.contains(DSML_TOKEN) {
-                        self.saw_dsml = true;
-                    }
                     // defer 路径整段留到流末再定；其余路径逐片过展示过滤，标记不下发给客户端。
                     if !self.defer_text_deltas {
                         let shown = self.content_display.push(&t);
@@ -651,8 +645,9 @@ impl SseParser {
         if !self.truncated {
             out.extend(self.flush_tools());
             let mut has_tool_call = out.iter().any(|c| matches!(c, Ok(ModelChunk::ToolCall(_))));
-            // 正文出现过 DSML 标记时同样要提升：否则除了「标记被当正文展示」，本轮调用还会整个丢掉。
-            if !has_tool_call && (self.defer_text_deltas || self.saw_dsml) {
+            // 正文出现过 DSML 标记时同样要提升（用完整 text_acc 判断，跨分片也不会漏）：
+            // 否则除了「标记被当正文展示」，本轮调用还会整个丢掉、run 提前结束。
+            if !has_tool_call && (self.defer_text_deltas || contains_dsml_marker(&self.text_acc)) {
                 out.extend(self.promote_content_tool_calls());
                 has_tool_call = out.iter().any(|c| matches!(c, Ok(ModelChunk::ToolCall(_))));
             }
@@ -1604,7 +1599,7 @@ data: [DONE]
         }];
         let names = WireNames::from_tools(&tools);
         let wire = names.wire("builtin:read_file");
-        let token = DSML_TOKEN;
+        let token = laji_core::DSML_TOKEN;
         let block = format!(
             "<{token} calls>\n<{token} invoke name=\"{wire}\">\n\
              <{token} parameter name=\"path\" string=\"true\">crates/a.rs</{token} parameter>\n\
@@ -1647,7 +1642,7 @@ data: [DONE]
     /// 推理正文里的 DSML 标记同样属于模型内部格式，不得下发。
     #[test]
     fn dsml_markup_in_reasoning_is_filtered() {
-        let token = DSML_TOKEN;
+        let token = laji_core::DSML_TOKEN;
         let block = format!(
             "<{token} calls>\n<{token} invoke name=\"builtin__read_file\">\n\
              </{token} invoke>\n</{token} calls>"
@@ -1674,5 +1669,62 @@ data: [DONE]
             })
             .collect();
         assert_eq!(shown.trim(), "先想一下。", "{chunks:?}");
+    }
+
+    /// 线上常见变体：单竖线 + 空格（`< | DSML | calls> < | DSML | invoke ...>`）且被拆在多个分片里。
+    /// 以前因为只认双全角 `｜｜DSML｜｜` 且单分片判断 `saw_dsml`，正文原样泄漏且 run 直接结束。
+    #[test]
+    fn dsml_single_pipe_spaced_variant_is_filtered_and_promoted() {
+        let tools = vec![ToolDefinition {
+            name: "builtin:run_terminal".into(),
+            description: String::new(),
+            parameters_schema: serde_json::json!({}),
+            kind: ToolKind::ReadOnly,
+        }];
+        let names = WireNames::from_tools(&tools);
+        let wire = names.wire("builtin:run_terminal");
+        let block = format!(
+            "< | DSML | calls> < | DSML | invoke name=\"{wire}\"> \
+             < | DSML | parameter name=\"command\" string=\"true\">echo ok > out.txt</ | DSML | parameter> \
+             < | DSML | parameter name=\"description\" string=\"true\">写文件</ | DSML | parameter> \
+             </ | DSML | invoke> </ | DSML | calls>"
+        );
+        let frame = |text: &str| {
+            format!(
+                "data: {}\n",
+                json!({"choices": [{"delta": {"content": text}}]})
+            )
+        };
+        // 按极小碎片拆分（确保 DSML 标记本身跨分片）。
+        let mut sse = frame("把输出落到文件。\n");
+        let mut i = 0;
+        let chars: Vec<char> = block.chars().collect();
+        while i < chars.len() {
+            let end = (i + 5).min(chars.len());
+            let piece: String = chars[i..end].iter().collect();
+            sse.push_str(&frame(&piece));
+            i = end;
+        }
+        sse.push_str("data: [DONE]\n");
+
+        let chunks = run_fixture(&sse, names);
+        let shown: String = chunks
+            .iter()
+            .filter_map(|c| match c {
+                ModelChunk::TextDelta(t) => Some(t.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            shown.trim(),
+            "把输出落到文件。",
+            "单竖线 DSML 标记不得进 UI：{chunks:?}"
+        );
+        assert!(
+            chunks.iter().any(|c| matches!(c, ModelChunk::ToolCall(tc)
+                if tc.name == "builtin:run_terminal"
+                    && tc.arguments_json.contains("echo ok > out.txt"))),
+            "单竖线 DSML 调用必须提升为 ToolCall：{chunks:?}"
+        );
     }
 }

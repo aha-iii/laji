@@ -1,21 +1,22 @@
 //! DeepSeek V3.2 内部工具调用标记（DSML）泄漏进正文时的识别与剥离。
 //!
 //! 背景：当请求 `tools` 为空（或通道不可用）时，deepseek-chat 会把想调的
-//! 工具按训练时的内部格式写进 `content`，形如：
+//! 工具按训练时的内部格式写进 `content`，常见变体包括双全角竖线、单全角竖线、
+//! 以及 ASCII 竖线加空格，形如：
 //!
 //! ```text
 //! <｜｜DSML｜｜ calls>
-//! <｜｜DSML｜｜ invoke name="builtin__read_file">
-//! <｜｜DSML｜｜ parameter name="path" string="true">probe/a.md</｜｜DSML｜｜ parameter>
-//! </｜｜DSML｜｜ invoke>
+//! <｜DSML｜invoke name="builtin__read_file">
+//! < | DSML | parameter name="path" string="true">probe/a.md</ | DSML | parameter>
+//! </｜DSML｜invoke>
 //! </｜｜DSML｜｜ calls>
 //! ```
 //!
-//! 全角 `｜`（U+FF5C）是 DeepSeek 特殊 token 的边界符。daemon 的兜底解析
+//! 全角 `｜`（U+FF5C）或 ASCII `|` 是 DeepSeek 特殊 token 的边界符。daemon 的兜底解析
 //! （laji-model `content_tool_calls`）据此把调用提升为真实 `ModelToolCall`；
 //! 历史回放侧用 [`strip_dsml_blocks`] 防止残留格式污染后续轮次。
 
-/// DSML 标记 token（不含尖括号与关键字）。
+/// 经典双全角竖线 DSML 标记 token（保留向后兼容；识别与过滤已覆盖单/双全角 `｜` 及 ASCII `|` 变体）。
 /// 展示侧另有 [`DsmlStreamFilter`]：逐 delta 过滤，跨分片安全。
 pub const DSML_TOKEN: &str = "\u{FF5C}\u{FF5C}DSML\u{FF5C}\u{FF5C}";
 
@@ -40,12 +41,161 @@ pub struct DsmlParam {
     pub value: String,
 }
 
-fn open_tag(keyword: &str) -> String {
-    format!("<{DSML_TOKEN} {keyword}")
+fn is_pipe(ch: char) -> bool {
+    ch == '|' || ch == '\u{FF5C}'
 }
 
-fn close_tag(keyword: &str) -> String {
-    format!("</{DSML_TOKEN} {keyword}>")
+fn is_tag_ws(ch: char) -> bool {
+    matches!(ch, ' ' | '\t')
+}
+
+#[derive(Debug, Clone, Copy)]
+struct DsmlTag<'a> {
+    start: usize,
+    end: usize,
+    closed: bool,
+    is_close: bool,
+    keyword: &'a str,
+    attrs: &'a str,
+}
+
+/// 在 `"DSML"` 之前向回匹配 `< [ws*] ['/' ws*] pipe+ [ws*]`，返回 `(lt_pos, is_close)`。
+fn parse_dsml_prefix_before(prefix: &str) -> Option<(usize, bool)> {
+    let mut it = prefix.char_indices().rev().peekable();
+    while let Some(&(_, ch)) = it.peek() {
+        if is_tag_ws(ch) {
+            it.next();
+        } else {
+            break;
+        }
+    }
+    let mut pipes = 0usize;
+    while let Some(&(_, ch)) = it.peek() {
+        if is_pipe(ch) {
+            pipes += 1;
+            it.next();
+        } else {
+            break;
+        }
+    }
+    if pipes == 0 {
+        return None;
+    }
+    while let Some(&(_, ch)) = it.peek() {
+        if is_tag_ws(ch) {
+            it.next();
+        } else {
+            break;
+        }
+    }
+    let mut is_close = false;
+    if let Some(&(_, '/')) = it.peek() {
+        is_close = true;
+        it.next();
+        while let Some(&(_, ch)) = it.peek() {
+            if is_tag_ws(ch) {
+                it.next();
+            } else {
+                break;
+            }
+        }
+    }
+    match it.next() {
+        Some((lt_pos, '<')) => Some((lt_pos, is_close)),
+        _ => None,
+    }
+}
+
+/// 扫描文本中的所有 DSML 标签（兼容单/双全角 `｜` 与 ASCII `|`，以及任意可选空格）。
+fn scan_dsml_tags(text: &str) -> Vec<DsmlTag<'_>> {
+    if !text.contains("DSML") {
+        return Vec::new();
+    }
+    let mut tags = Vec::new();
+    let mut search = 0;
+    while let Some(rel) = text[search..].find("DSML") {
+        let dsml_pos = search + rel;
+        let Some((start, is_close)) = parse_dsml_prefix_before(&text[..dsml_pos]) else {
+            search = dsml_pos + 4;
+            continue;
+        };
+        if start < search {
+            search = dsml_pos + 4;
+            continue;
+        }
+        let after = &text[dsml_pos + 4..];
+        let mut it = after.char_indices().peekable();
+        while let Some(&(_, ch)) = it.peek() {
+            if is_tag_ws(ch) {
+                it.next();
+            } else {
+                break;
+            }
+        }
+        let mut pipes = 0usize;
+        while let Some(&(_, ch)) = it.peek() {
+            if is_pipe(ch) {
+                pipes += 1;
+                it.next();
+            } else {
+                break;
+            }
+        }
+        if pipes == 0 {
+            search = dsml_pos + 4;
+            continue;
+        }
+        while let Some(&(_, ch)) = it.peek() {
+            if is_tag_ws(ch) {
+                it.next();
+            } else {
+                break;
+            }
+        }
+        let kw_start_rel = it.peek().map(|&(idx, _)| idx).unwrap_or(after.len());
+        while let Some(&(_, ch)) = it.peek() {
+            if ch.is_ascii_alphanumeric() || ch == '_' {
+                it.next();
+            } else {
+                break;
+            }
+        }
+        let kw_end_rel = it.peek().map(|&(idx, _)| idx).unwrap_or(after.len());
+        let kw_start = dsml_pos + 4 + kw_start_rel;
+        let kw_end = dsml_pos + 4 + kw_end_rel;
+        let keyword = &text[kw_start..kw_end];
+
+        let rest = &text[kw_end..];
+        let mut in_quote = false;
+        let mut gt_rel = None;
+        for (idx, ch) in rest.char_indices() {
+            if ch == '"' {
+                in_quote = !in_quote;
+            } else if ch == '>' && !in_quote {
+                gt_rel = Some(idx);
+                break;
+            }
+        }
+        let (end, closed, attrs) = match gt_rel {
+            Some(p) => (kw_end + p + 1, true, &rest[..p]),
+            None => (text.len(), false, rest),
+        };
+        tags.push(DsmlTag {
+            start,
+            end,
+            closed,
+            is_close,
+            keyword,
+            attrs,
+        });
+        search = end;
+    }
+    tags
+}
+
+/// 文本中是否包含任意形态的 DSML 标记（单/双全角 `｜` 或 ASCII `|`、有无空格均识别）。
+pub fn contains_dsml_marker(text: &str) -> bool {
+    !scan_dsml_tags(text).is_empty()
 }
 
 /// 在标签片段（开标签内、`>` 之前）里读取 `attr="value"`。
@@ -59,55 +209,62 @@ fn read_attr(segment: &str, attr: &str) -> Option<String> {
 
 /// 扫描正文中所有完整（或文末截断）的 `<invoke>` 块。
 pub fn find_dsml_invokes(text: &str) -> Vec<DsmlInvoke> {
-    let invoke_open = open_tag("invoke");
-    let invoke_close = close_tag("invoke");
-    let param_open = open_tag("parameter");
-    let param_close = close_tag("parameter");
+    let tags = scan_dsml_tags(text);
+    find_dsml_invokes_from_tags(text, &tags)
+}
 
+fn find_dsml_invokes_from_tags(text: &str, tags: &[DsmlTag<'_>]) -> Vec<DsmlInvoke> {
     let mut out = Vec::new();
-    let mut cursor = 0;
-    while let Some(rel) = text[cursor..].find(&invoke_open) {
-        let start = cursor + rel;
-        let gt = match text[start..].find('>') {
-            Some(p) => start + p,
-            None => break,
-        };
-        let open_segment = &text[start..gt];
-        let Some(name) = read_attr(open_segment, "name") else {
-            cursor = gt + 1;
+    let mut i = 0;
+    while i < tags.len() {
+        let tag = tags[i];
+        if tag.is_close || tag.keyword != "invoke" || !tag.closed {
+            i += 1;
+            continue;
+        }
+        let Some(name) = read_attr(tag.attrs, "name") else {
+            i += 1;
             continue;
         };
-        let body_start = gt + 1;
-        let (body_end, span_end) = match text[body_start..].find(&invoke_close) {
-            Some(p) => {
-                let close = body_start + p;
-                (close, close + invoke_close.len())
+        // 寻找配对的 `</... invoke>`；截断时延伸到文末。
+        let mut close_idx = None;
+        for (j, t) in tags.iter().enumerate().skip(i + 1) {
+            if t.is_close && t.keyword == "invoke" {
+                close_idx = Some(j);
+                break;
             }
-            // 截断：开标签没有闭合，内容延伸到文末。
-            None => (text.len(), text.len()),
+        }
+        let (body_end, span_end, next_i) = match close_idx {
+            Some(j) => (tags[j].start, tags[j].end, j + 1),
+            None => (text.len(), text.len(), tags.len()),
         };
-        let body = &text[body_start..body_end];
+        let inner_end = close_idx.unwrap_or(tags.len());
 
         let mut params = Vec::new();
-        let mut pc = 0;
-        while let Some(rel) = body[pc..].find(&param_open) {
-            let pstart = pc + rel;
-            let pgt = match body[pstart..].find('>') {
-                Some(p) => pstart + p,
-                None => break,
-            };
-            let pseg = &body[pstart..pgt];
-            let Some(pname) = read_attr(pseg, "name") else {
-                pc = pgt + 1;
+        let mut k = i + 1;
+        while k < inner_end {
+            let ptag = tags[k];
+            if ptag.is_close || ptag.keyword != "parameter" || !ptag.closed {
+                k += 1;
+                continue;
+            }
+            let Some(pname) = read_attr(ptag.attrs, "name") else {
+                k += 1;
                 continue;
             };
-            let rest_start = pgt + 1;
-            let rest = &body[rest_start..];
-            let (value, next_abs) = match rest.find(&param_close) {
-                Some(p) => (rest[..p].to_string(), rest_start + p + param_close.len()),
-                None => (rest.to_string(), body.len()),
+            let mut pclose_idx = None;
+            for (m, t) in tags.iter().enumerate().take(inner_end).skip(k + 1) {
+                if t.is_close && t.keyword == "parameter" {
+                    pclose_idx = Some(m);
+                    break;
+                }
+            }
+            let (val_end, next_k) = match pclose_idx {
+                Some(m) => (tags[m].start, m + 1),
+                None => (body_end, inner_end),
             };
-            let is_string = match read_attr(pseg, "string") {
+            let value = text[ptag.end..val_end].to_string();
+            let is_string = match read_attr(ptag.attrs, "string") {
                 Some(v) => v.trim().eq_ignore_ascii_case("true"),
                 // 缺失属性：像 JSON 就当结构化，否则按字面文本。
                 None => serde_json::from_str::<serde_json::Value>(value.trim()).is_err(),
@@ -117,49 +274,32 @@ pub fn find_dsml_invokes(text: &str) -> Vec<DsmlInvoke> {
                 is_string,
                 value,
             });
-            pc = next_abs;
+            k = next_k;
         }
 
         out.push(DsmlInvoke {
             name,
             params,
-            span: (start, span_end),
+            span: (tag.start, span_end),
         });
-        cursor = span_end;
+        i = next_i;
     }
     out
 }
 
 /// 剥离正文中的所有 DSML 内容（invoke 块连参数值一起删除，残余孤儿标签逐个移除）。
 pub fn strip_dsml_blocks(text: &str) -> String {
-    if !text.contains(DSML_TOKEN) {
+    let tags = scan_dsml_tags(text);
+    if tags.is_empty() {
         return text.to_string();
     }
-    let mut spans: Vec<(usize, usize)> = find_dsml_invokes(text)
+    let mut spans: Vec<(usize, usize)> = find_dsml_invokes_from_tags(text, &tags)
         .into_iter()
         .map(|inv| inv.span)
         .collect();
-    // 孤儿标签（没有配对 invoke 的 calls 包装、开闭标记等）也移除。
-    let bytes = text.as_bytes();
-    let mut search = 0;
-    while let Some(rel) = text[search..].find(DSML_TOKEN) {
-        let tok = search + rel;
-        // 回溯找 '<'：中间只允许一个可选的 '/'。
-        let Some(lt) = text[..tok].rfind('<') else {
-            search = tok + DSML_TOKEN.len();
-            continue;
-        };
-        let between = &text[lt + 1..tok];
-        if !between.is_empty() && between != "/" {
-            search = tok + DSML_TOKEN.len();
-            continue;
-        }
-        let gt = match text[tok..].find('>') {
-            Some(p) => tok + p,
-            None => text.len(),
-        };
-        spans.push((lt, gt + 1));
-        search = gt + 1;
+    // 孤儿标签（没有配对 invoke 的 calls / function_calls 包装、开闭标记等）也移除。
+    for tag in &tags {
+        spans.push((tag.start, tag.end));
     }
     spans.sort_unstable();
     // 合并重叠区间：invoke 大区间必须压过其内部孤儿标签的小区间。
@@ -173,6 +313,7 @@ pub fn strip_dsml_blocks(text: &str) -> String {
         }
     }
 
+    let bytes = text.as_bytes();
     let mut out = String::with_capacity(text.len());
     let mut last = 0;
     for (start, end) in merged {
@@ -240,53 +381,31 @@ impl DsmlStreamFilter {
         out
     }
 
-    /// 标记的完整区间 `(标签起点, 终点)`；无 `>` 说明标签未闭合，返回 `None`。
-    fn tag_bounds(&self, tok: usize) -> Option<(usize, usize)> {
-        let lt = self.tag_start(tok);
-        let gt = self.pending[tok..].find('>')?;
-        Some((lt, tok + gt + 1))
-    }
-
-    /// `tok` 之前那个属于同一标签的 `<`：中间只允许一个可选的 `/`。
-    fn tag_start(&self, tok: usize) -> usize {
-        let Some(lt) = self.pending[..tok].rfind('<') else {
-            return tok;
-        };
-        let between = &self.pending[lt + 1..tok];
-        if between.is_empty() || between == "/" {
-            lt
-        } else {
-            tok
-        }
-    }
-
-    /// 末尾处于「`<` 之后还没出现 `>`」状态时的起点。
     /// 必须压住不发的尾巴起点：从该下标到文末都可能是标记的一部分。
     ///
-    /// 三种情况：结尾恰好是 `<` + 标记的前缀（分片切在标记内部）、最后一段标记的
-    /// 开标签还没闭合或 `invoke` 块没收尾（块内实参不能漏给 UI）、末尾 `<` 之后
-    /// 还没出现 `>`。返回 `None` 表示整段都可以交给剥离器。
+    /// 三种情况：存在未闭合的 `invoke` 块（块内实参不能漏给 UI）、最后一个 DSML 标签
+    /// 还没收到 `>`、末尾 `<` 之后还没出现 `>`（含分片切在任意单/双竖线 DSML 标记内部）。
+    /// 返回 `None` 表示整段都可以交给剥离器。
     fn hold_start(&self) -> Option<usize> {
-        let open = format!("<{DSML_TOKEN}");
-        let max = open.len().min(self.pending.len());
-        for k in (1..=max).rev() {
-            // 按字节回溯：`k` 落在多字节字符（全角 `｜`）内部时既切不出前缀，
-            // 切点也不是字符边界（会让 `drain`/切片 panic）。
-            if !open.is_char_boundary(k) {
-                continue;
+        let tags = scan_dsml_tags(&self.pending);
+        if !tags.is_empty() {
+            let mut open_invokes: Vec<usize> = Vec::new();
+            for tag in &tags {
+                if tag.keyword == "invoke" {
+                    if tag.is_close {
+                        open_invokes.pop();
+                    } else {
+                        open_invokes.push(tag.start);
+                    }
+                }
             }
-            if self.pending.ends_with(&open[..k]) {
-                return Some(self.pending.len() - k);
+            if let Some(&start) = open_invokes.first() {
+                return Some(start);
             }
-        }
-        if let Some(tok) = self.pending.rfind(DSML_TOKEN) {
-            if self.tag_bounds(tok).is_none() {
-                return Some(self.tag_start(tok));
-            }
-            let opens = self.pending.matches(&open_tag("invoke")).count();
-            let closes = self.pending.matches(&close_tag("invoke")).count();
-            if opens > closes {
-                return self.pending.rfind(&open_tag("invoke"));
+            if let Some(last) = tags.last() {
+                if !last.closed {
+                    return Some(last.start);
+                }
             }
         }
         self.partial_tag_start()
@@ -373,5 +492,53 @@ mod tests {
     fn strip_handles_truncated_invoke() {
         let text = "before\n<｜｜DSML｜｜ invoke name=\"t\">\n<｜｜DSML｜｜ parameter name=\"p\" string=\"true\">leak";
         assert_eq!(strip_dsml_blocks(text), "before\n");
+    }
+
+    #[test]
+    fn parses_and_strips_single_fullwidth_and_ascii_spaced_variants() {
+        let single_fw = "<｜DSML｜function_calls>\n<｜DSML｜invoke name=\"builtin__read_file\">\n<｜DSML｜parameter name=\"path\" string=\"true\">a.rs</｜DSML｜parameter>\n</｜DSML｜invoke>\n</｜DSML｜function_calls>";
+        assert!(contains_dsml_marker(single_fw));
+        let invs = find_dsml_invokes(single_fw);
+        assert_eq!(invs.len(), 1);
+        assert_eq!(invs[0].name, "builtin__read_file");
+        assert_eq!(invs[0].params[0].value, "a.rs");
+        assert_eq!(strip_dsml_blocks(single_fw).trim(), "");
+
+        let ascii_spaced = "把 curl 输出落到文件。\n< | DSML | calls> < | DSML | invoke name=\"builtin__run_terminal\"> < | DSML | parameter name=\"command\" string=\"true\">curl -s -o rel.json https://example.com</ | DSML | parameter> < | DSML | parameter name=\"intent\" string=\"true\">建 Release</ | DSML | parameter> </ | DSML | invoke> </ | DSML | calls>";
+        assert!(contains_dsml_marker(ascii_spaced));
+        let invs2 = find_dsml_invokes(ascii_spaced);
+        assert_eq!(invs2.len(), 1);
+        assert_eq!(invs2[0].name, "builtin__run_terminal");
+        assert_eq!(invs2[0].params.len(), 2);
+        assert_eq!(invs2[0].params[0].name, "command");
+        assert_eq!(invs2[0].params[0].value, "curl -s -o rel.json https://example.com");
+        assert_eq!(invs2[0].params[1].name, "intent");
+        assert_eq!(invs2[0].params[1].value, "建 Release");
+        assert_eq!(strip_dsml_blocks(ascii_spaced).trim(), "把 curl 输出落到文件。");
+    }
+
+    #[test]
+    fn prose_mentioning_dsml_is_untouched() {
+        let prose = "DeepSeek DSML format uses <tag> and | pipes.";
+        assert!(!contains_dsml_marker(prose));
+        assert!(find_dsml_invokes(prose).is_empty());
+        assert_eq!(strip_dsml_blocks(prose), prose);
+    }
+
+    #[test]
+    fn stream_filter_handles_spaced_ascii_dsml_split_across_chunks() {
+        let full = "说明文字。\n< | DSML | calls> < | DSML | invoke name=\"builtin__run_terminal\"> < | DSML | parameter name=\"command\" string=\"true\">echo hi</ | DSML | parameter> </ | DSML | invoke> </ | DSML | calls>";
+        let mut filter = DsmlStreamFilter::new();
+        let mut out = String::new();
+        let chars: Vec<char> = full.chars().collect();
+        let mut i = 0;
+        while i < chars.len() {
+            let end = (i + 3).min(chars.len());
+            let piece: String = chars[i..end].iter().collect();
+            out.push_str(&filter.push(&piece));
+            i = end;
+        }
+        out.push_str(&filter.finish());
+        assert_eq!(out.trim(), "说明文字。");
     }
 }

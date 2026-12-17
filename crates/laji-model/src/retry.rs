@@ -4,8 +4,8 @@ use std::time::Duration;
 
 use laji_core::{AgentError, RetryClasses};
 
-/// 建流前最多尝试次数（含首次）。
-pub const MAX_ATTEMPTS: u32 = 3;
+/// 建流前最多尝试次数（含首次）：指数退避下总计约 25–30s，足以扛过短时断网、代理切换和网关 5xx/429 抖动。
+pub const MAX_ATTEMPTS: u32 = 6;
 /// 首次重试的基础等待；之后按 2 的幂增长并加抖动。
 pub const RETRY_BASE: Duration = Duration::from_millis(800);
 const RETRY_MAX: Duration = Duration::from_secs(20);
