@@ -120,6 +120,17 @@ fn default_op() -> String {
 }
 
 impl Args {
+    fn normalize_action(&mut self) {
+        // Accept a write action in the op slot, but never override a conflicting action.
+        if matches!(self.op.as_str(),
+            "page_scan" | "navigate" | "switch_tab" | "focus" | "click_at" | "scroll" |
+            "hover" | "click" | "key" | "type" | "set_value" | "doubleclick" | "rightclick")
+            && self.action.as_deref().map_or(true, |a| a == self.op)
+        {
+            self.action = Some(std::mem::replace(&mut self.op, "write".into()));
+        }
+    }
+
     fn payload(&self, id: u64) -> Value {
         let mut map = serde_json::Map::new();
         map.insert("id".into(), json!(id));
@@ -204,7 +215,7 @@ impl ComputerUseTool {
                     return result;
                 }
                 Err(e) => {
-                    if !retryable || attempt != 0 {
+                    if !retryable || attempt != 0 || e.starts_with("E_DRIVER_TIMEOUT") {
                         return Err(e);
                     }
                     tracing::warn!(error = %e, "laji-cu 会话失效，重启后重试一次");
@@ -228,6 +239,9 @@ impl ComputerUseTool {
             _ => READ_TIMEOUT_S,
         };
         let mut guard = self.session.lock().await;
+        if op == "finish" && guard.is_none() {
+            return Ok(Value::Null);
+        }
         for attempt in 0..2 {
             let mut sess = match guard.take() {
                 Some(session) => session,
@@ -244,7 +258,7 @@ impl ComputerUseTool {
                     return result;
                 }
                 Err(e) => {
-                    if !retryable || attempt != 0 {
+                    if !retryable || attempt != 0 || e.starts_with("E_DRIVER_TIMEOUT") {
                         return Err(e);
                     }
                     tracing::warn!(error = %e, "laji-cu 流式会话失效，重启后重试一次");
@@ -265,29 +279,28 @@ impl<'a> DesktopActionSink for ToolActionSink<'a> {
         #[cfg(not(windows))]
         return self.tool.call_raw(&payload).await;
         #[cfg(windows)]
-        loop {
-            let result = self.tool.call_raw(&payload).await;
-            if !matches!(&result, Err(message) if message.contains("E_USER_PAUSED")) {
-                return result;
-            }
-            // A new movement may interrupt the replacement frame, too.
-            let deadline = tokio::time::Instant::now() + Duration::from_secs(120);
+        {
+            // One budget across replacement frames. Only incidental mouse motion
+            // can clear automatically. A paused write is never replayed.
+            let mut deadline = None;
             loop {
-                if tokio::time::Instant::now() >= deadline {
+                let result = self.tool.call_raw(&payload).await;
+                if !matches!(&result, Err(message) if message.contains("E_USER_PAUSED")) {
                     return result;
                 }
-                tokio::time::sleep(Duration::from_millis(150)).await;
-                let status = self.tool.call_raw(&json!({"op":"status"})).await
-                    .map_err(|error| format!("E_INTERRUPTED {error}"))?;
-                if status["stopped"] == true {
-                    return Err("E_USER_STOPPED".into());
-                }
-                if status["suspended"] == false {
-                    if payload["op"] == "frame" {
-                        break;
+                let until = *deadline.get_or_insert_with(||
+                    tokio::time::Instant::now() + Duration::from_millis(2500));
+                loop {
+                    let status = self.tool.call_raw(&json!({"op":"status"})).await
+                        .map_err(|error| format!("E_INTERRUPTED {error}"))?;
+                    if !windows::wait_for_pointer(&status)? {
+                        if payload["op"] == "frame" { break; }
+                        return Err("E_REOBSERVE 输入已变化，请重新观察窗口，勿重放上一步".into());
                     }
-                    // A write may have partially completed. Abort the batch and reobserve.
-                    return Err("E_REOBSERVE 用户已继续，请重新观察窗口，勿重放上一步".into());
+                    if tokio::time::Instant::now() >= until {
+                        return Err("E_USER_PAUSED 鼠标仍在移动，已中断队列，等待用户继续。".into());
+                    }
+                    tokio::time::sleep(Duration::from_millis(125)).await;
                 }
             }
         }
@@ -391,8 +404,14 @@ async fn roundtrip(
         }
     };
 
-    let value = tokio::time::timeout(Duration::from_secs(secs), io)
-        .await.map_err(|_| format!("laji-cu 超过 {secs}s 没有回话（目标窗口可能未响应）"))??;
+    let op = payload["op"].as_str().unwrap_or("unknown");
+    #[cfg(windows)]
+    let secs = windows::request_budget(op, sess.seq == 1, secs);
+    let start = std::time::Instant::now();
+    let response = tokio::time::timeout(Duration::from_secs(secs), io).await;
+    tracing::info!(op, elapsed_ms = start.elapsed().as_millis() as u64,
+        timed_out = response.is_err(), "desktop driver request");
+    let value = response.map_err(|_| format!("E_DRIVER_TIMEOUT 桌面驱动 {op} 超过 {secs}s 未响应，已断开。请重新观察，勿重放动作。"))??;
 
     if value.get("id") != payload.get("id") {
         return Err("laji-cu 响应编号与请求不一致".into());
@@ -744,7 +763,7 @@ impl Tool for ComputerUseTool {
                         "type": "integer",
                         "minimum": 1,
                         "maximum": 20,
-                        "description": "run only: maximum visual planning rounds (default 12, max 20)."
+                        "description": "run only: maximum visual planning rounds (default 8, max 20)."
                     },
                     "window": {
                         "type": "integer",
@@ -840,6 +859,7 @@ impl ComputerUseTool {
         workspace: &Path,
     ) -> laji_core::AgentResult<ToolInvocationResult> {
         let mut args: Args = parse_args(arguments_json)?;
+        args.normalize_action();
         #[cfg(windows)]
         if let Err(reason) = windows::validate(&args) {
             return Ok(err_output(reason));
@@ -879,7 +899,7 @@ impl ComputerUseTool {
                 return Ok(err_output("当前模型未启用视觉能力，无法使用 op=run；请改用 read / write。"));
             };
             let sink = ToolActionSink { tool: self };
-            let max_steps = args.max_steps.unwrap_or(12).clamp(1, 20);
+            let max_steps = args.max_steps.unwrap_or(8).clamp(1, 20);
             let outcome = observer.run_task(goal, args.app.as_deref(), max_steps, &sink).await;
             #[cfg(any(windows, target_os = "macos"))]
             {
@@ -957,6 +977,25 @@ impl ComputerUseTool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn page_scan_shorthand_is_validated_as_write() {
+        for raw in [
+            json!({"op":"page_scan","app":"chrome","pages":3}),
+            json!({"op":"page_scan","action":"page_scan","app":"chrome","pages":3}),
+            json!({"op":"write","action":"page_scan","app":"chrome","pages":3}),
+        ] {
+            let mut args: Args = serde_json::from_value(raw).unwrap();
+            args.normalize_action();
+            assert!(windows::validate(&args).is_ok());
+            assert_eq!(args.op, "write");
+            assert_eq!(args.action.as_deref(), Some("page_scan"));
+            assert_eq!(args.pages, Some(3));
+        }
+        let mut bad: Args = serde_json::from_str(r#"{"op":"page_scan","action":"key","app":"chrome"}"#).unwrap();
+        bad.normalize_action();
+        assert!(windows::validate(&bad).is_err());
+    }
 
     #[test]
     fn chrome_fast_actions_are_exposed_and_keep_page_count() {

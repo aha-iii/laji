@@ -29,7 +29,7 @@ function Test-CrossSidecarsNeedBuild {
         (Join-Path $RepoRoot "apps\laji\src")
     )
     # The embedded UIA helper lives outside src, alongside the macOS Swift helper.
-    foreach ($file in @("windows.cs", "windows-host.ps1")) {
+    foreach ($file in @("windows.cs", "windows-glow.cs", "windows-host.ps1")) {
         $source = Join-Path $RepoRoot "crates\laji-tools\computer_use\$file"
         if ((Get-Item -LiteralPath $source -ErrorAction SilentlyContinue).LastWriteTimeUtc -gt $exeTime) {
             return $true

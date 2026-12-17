@@ -31,6 +31,27 @@ pub(super) fn source() -> String {
     line
 }
 
+pub(super) fn request_budget(op: &str, cold: bool, fallback: u64) -> u64 {
+    let cap = match op {
+        "status" | "finish" | "list_apps" | "get_app" => 3,
+        "frame" | "screenshot" | "read" | "watch" => 6,
+        "write" => 10,
+        _ => fallback,
+    };
+    fallback.min(if cold { cap.max(12) } else { cap })
+}
+
+pub(super) fn wait_for_pointer(status: &Value) -> Result<bool, String> {
+    if status["stopped"] == true {
+        return Err("E_USER_STOPPED".into());
+    }
+    match (status["suspended"].as_bool(), status["temporary"].as_bool()) {
+        (Some(false), _) => Ok(false),
+        (Some(true), Some(true)) => Ok(true),
+        _ => Err("E_USER_PAUSED 已暂停或用户已接管，已取消剩余动作。请等待用户继续，不要重试。".into()),
+    }
+}
+
 pub(super) fn definition() -> ToolDefinition {
     ToolDefinition {
         name: crate::registry::COMPUTER_USE_TOOL.into(),
@@ -42,7 +63,7 @@ pub(super) fn definition() -> ToolDefinition {
                 "goal":{"type":"string","description":"Primary parameter (when op is omitted or \"run\"): clear multi-step desktop/browser objective to complete."},
                 "app":{"type":"string","description":"Process name (chrome, msedge, notepad) or PID. Optional for run; required for low-level window operations."},
                 "op":{"type":"string","enum":["run","open","status","list_apps","get_app","read","write","sequence","screenshot","watch"],"description":"Defaults to \"run\" (recommended fast streaming executor). Use \"open\" to launch any installed app or URL."},
-                "max_steps":{"type":"integer","minimum":1,"maximum":20,"description":"run only: maximum visual planning rounds (default 12, max 20)."},
+                "max_steps":{"type":"integer","minimum":1,"maximum":20,"description":"run only: maximum visual planning rounds (default 8, max 20)."},
                 "window":{"type":"integer","description":"Stable window handle from get_app. Required when ambiguous."},
                 "action":{"type":"string","enum":["focus","click","click_at","doubleclick","rightclick","hover","scroll","set_value","type","key","navigate","switch_tab","page_scan"]},
                 "via":{"type":"string","enum":["uia","cursor"],"description":"Use uia with write click/set_value on a named or indexed control to act without activating its window or moving the mouse. No coordinate fallback. Use cursor for foreground input."},
@@ -54,7 +75,7 @@ pub(super) fn definition() -> ToolDefinition {
                 "x":{"type":"number","description":"Screen x for click_at/doubleclick/rightclick."},
                 "y":{"type":"number","description":"Screen y for click_at/doubleclick/rightclick."},
                 "dy":{"type":"integer","description":"Vertical scroll delta (negative scrolls down)."},
-                "pages":{"type":"integer","minimum":1,"maximum":4,"description":"Page Downs to capture in one image (page_scan)."},
+                "pages":{"type":"integer","minimum":1,"maximum":4,"description":"Use op=write action=page_scan pages=1..4 for one ordered image."},
                 "observe":{"type":"boolean","description":"Read back controls after writing."},
                 "max_chars":{"type":"integer"},
                 "condition":{"type":"string","description":"Short visual condition to check with watch."},
@@ -82,7 +103,7 @@ pub(super) fn validate(args: &Args) -> Result<(), &'static str> {
     match args.op.as_str() {
         "run" | "open" | "status" | "list_apps" => return Ok(()),
         "get_app" | "read" | "write" | "sequence" | "screenshot" | "watch" => {}
-        _ => return Err("Windows 不支持该操作。"),
+        _ => return Err("Windows 不支持该操作。翻页请用 op=write action=page_scan pages=1..4，查看当前画面用 op=screenshot。"),
     }
     if args.app.as_deref().unwrap_or("").trim().is_empty() {
         return Err("请指定 app（进程名或 PID）。");
@@ -116,6 +137,19 @@ pub(super) fn validate(args: &Args) -> Result<(), &'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_temporary_pointer_motion_can_wait() {
+        assert_eq!(wait_for_pointer(&json!({"suspended":true,"temporary":true})), Ok(true));
+        assert_eq!(wait_for_pointer(&json!({"suspended":false})), Ok(false));
+        for status in [json!({}), json!({"suspended":true}), json!({"suspended":true,"temporary":false}),
+                       json!({"stopped":true,"suspended":false})] {
+            assert!(wait_for_pointer(&status).is_err());
+        }
+        assert_eq!(request_budget("frame", false, 25), 6);
+        assert_eq!(request_budget("read", true, 20), 12);
+        assert_eq!(request_budget("sequence", false, 25), 25);
+    }
 
     #[test]
     fn windows_surface_supports_targeted_uia() {

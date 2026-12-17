@@ -448,7 +448,8 @@ impl FrameGeometry {
 }
 
 fn is_fatal_interrupt(err: &str) -> bool {
-    err.contains("E_USER_STOPPED")
+    err.contains("E_DRIVER_TIMEOUT")
+        || err.contains("E_USER_STOPPED")
         || err.contains("E_USER_PAUSED")
         || err.contains("user_took_over")
         || err.contains("E_INTERRUPTED")
@@ -600,6 +601,7 @@ impl DesktopObserver for Observer {
         sink: &dyn DesktopActionSink,
     ) -> Result<String, String> {
         let max_rounds = max_steps.clamp(1, 20);
+        let run_deadline = std::time::Instant::now() + Duration::from_secs(90);
         let mut active_app: Option<String> = app.map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
         let mut history: Vec<String> = Vec::new();
         let mut total_actions: u32 = 0;
@@ -643,6 +645,22 @@ impl DesktopObserver for Observer {
         let mut last_failed_action: Option<(String, u32)> = None;
 
         for round in 1..=max_rounds {
+            if round > 1 && std::time::Instant::now() >= run_deadline {
+                let summary_tail = history
+                    .iter()
+                    .rev()
+                    .take(4)
+                    .cloned()
+                    .collect::<Vec<_>>()
+                    .into_iter()
+                    .rev()
+                    .collect::<Vec<_>>()
+                    .join("; ");
+                return Ok(format!(
+                    "已达到本轮时间预算（已执行 {} 轮 / {total_actions} 个动作），最近进展：{summary_tail}。如需继续可再次调用。",
+                    round - 1
+                ));
+            }
             // 1. 事件驱动抓取最新 1 帧低分辨率 JPEG + 结构化控件树（Vision + Grounded UI Tree）。
             let mut frame_req = json!({
                 "op": "frame",
@@ -703,12 +721,16 @@ impl DesktopObserver for Observer {
                 ),
             ];
 
-            // 3. 流式请求模型：边吐行边执行（Freefall 核心）。
-            let mut stream = self
-                .client
-                .chat_stream(&messages, &[], &fast_cfg)
-                .await
-                .map_err(|e| format!("视觉规划请求失败：{e}"))?;
+            // Bound model latency separately from capture and native dispatch.
+            let plan_start = std::time::Instant::now();
+            let remaining = || run_deadline.saturating_duration_since(std::time::Instant::now());
+            let mut stream = tokio::time::timeout(
+                remaining().min(Duration::from_secs(15)),
+                self.client.chat_stream(&messages, &[], &fast_cfg),
+            )
+            .await
+            .map_err(|_| "视觉规划建流超时，已停止本轮操作".to_string())?
+            .map_err(|e| format!("视觉规划请求失败：{e}"))?;
 
             let mut line_buf = String::new();
             let mut raw_text_preview = String::new();
@@ -717,17 +739,38 @@ impl DesktopObserver for Observer {
             let mut did_navigate = false;
             let mut batch_aborted = false;
             let mut terminal: Option<String> = None;
+            let mut drain_until = None;
 
             let process_line = |line: &str| parse_stream_action(line);
 
-            while let Some(chunk) = stream.next().await {
-                let chunk = chunk.map_err(|e| format!("视觉流中断：{e}"))?;
+            loop {
+                // A terminal action or failed batch already decides the outcome.
+                // Allow buffered usage to arrive, but do not wait for generated filler.
+                let draining = batch_aborted || terminal.is_some();
+                let idle = if draining {
+                    let deadline = drain_until.get_or_insert_with(||
+                        std::time::Instant::now() + Duration::from_millis(100));
+                    deadline.saturating_duration_since(std::time::Instant::now())
+                } else {
+                    Duration::from_secs(15)
+                };
+                if draining && idle.is_zero() { break; }
+                if !draining && remaining().is_zero() {
+                    return Err(format!("视觉规划时间预算已用完。已尝试 {total_actions} 个动作，勿重放。"));
+                }
+                let next = tokio::time::timeout(remaining().min(idle), stream.next()).await;
+                let chunk = match next {
+                    Ok(None) => break,
+                    Err(_) | Ok(Some(Err(_))) if draining => break,
+                    Err(_) => return Err(format!("视觉流超时，已中断第 {round} 轮。已尝试 {total_actions} 个动作，请重新观察，勿重放。")),
+                    Ok(Some(item)) => item.map_err(|e| format!("视觉流中断：{e}"))?,
+                };
                 match chunk {
                     ModelChunk::TextDelta(delta) => {
                         if raw_text_preview.len() < 160 {
                             raw_text_preview.push_str(&delta);
                         }
-                        if batch_aborted || terminal.is_some() {
+                        if draining {
                             continue;
                         }
                         line_buf.push_str(&delta);
@@ -806,6 +849,7 @@ impl DesktopObserver for Observer {
                             output = usage.output_tokens,
                             "desktop stream driver"
                         );
+                        break;
                     }
                     ModelChunk::ReasoningDelta(r) => {
                         reasoning_chars += r.len();
@@ -855,6 +899,8 @@ impl DesktopObserver for Observer {
                 }
             }
 
+            tracing::info!(round, executed_in_round, batch_aborted,
+                elapsed_ms = plan_start.elapsed().as_millis() as u64, "desktop planning and dispatch");
             if let Some(done_msg) = terminal {
                 return Ok(done_msg);
             }
@@ -1041,6 +1087,13 @@ mod tests {
         assert_eq!(geom.map_norm(500.0, 250.0), (600.0, 250.0));
     }
 
+    #[test]
+    fn driver_timeout_must_not_launch_or_replay() {
+        assert!(is_fatal_interrupt("E_DRIVER_TIMEOUT 桌面驱动 write 超时"));
+        assert!(is_fatal_interrupt("E_USER_PAUSED"));
+        assert!(!is_fatal_interrupt("E_REOBSERVE"));
+    }
+
     #[tokio::test]
     async fn resume_discards_queued_input_and_observes_before_replanning() {
         #[derive(Default)]
@@ -1061,14 +1114,16 @@ mod tests {
             fn progress(&self, _: String, _: u32, _: u32) {}
         }
         let client = Arc::new(MockModelClient::new(vec![
-            vec![MockStep::Text("CLICK 500 500\nTYPE stale\n".into())],
+            vec![MockStep::Text("CLICK 500 500\nTYPE stale\n".into()),
+                 MockStep::SlowText {delay:Duration::from_secs(10), text:"TYPE stale again".into()}],
             vec![MockStep::Text("DONE checked\n".into())],
         ]));
         let mut cfg = ModelConfig::direct("test", "fast", "");
         cfg.supports_vision = true;
         let service = observer(client, Some(&cfg), &cfg, MediaLimits::default(), None).unwrap();
         let sink = PausedSink::default();
-        service.run_task("inspect", Some("chrome"), 2, &sink).await.unwrap();
+        tokio::time::timeout(Duration::from_secs(2), service.run_task("inspect", Some("chrome"), 2, &sink))
+            .await.expect("must not wait for discarded model output").unwrap();
         assert_eq!(*sink.0.lock().unwrap(), ["focus", "frame", "click_at", "frame"]);
     }
 

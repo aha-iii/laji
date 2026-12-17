@@ -295,7 +295,9 @@ public static partial class LajiDesktop {
     }
     static void CheckRun(string run) {
         if (stopped.ContainsKey(run)) throw new Exception("E_USER_STOPPED");
-        if (ControlFor(run).paused) throw new Exception("E_USER_PAUSED");
+        var state=ControlFor(run);
+        state.ResumeIfIdle(Environment.TickCount);
+        if (state.paused) throw new Exception("E_USER_PAUSED "+(state.reason ?? "用户已暂停，请等待继续，勿重试"));
     }
     static void TakeOver(string run, string reason) {
         var state=ControlFor(run);
@@ -703,6 +705,14 @@ public static partial class LajiDesktop {
         }
         public static void Finish(string run,bool confirm) {
             Activity activity;
+            // Keep the pause latch and the user's resume button after returning
+            // control to the planner. A new observation must precede any write.
+            var state=ControlFor(run);
+            state.streaming=false;
+            if (state.paused || state.needsFrame) {
+                InputWatch.Detach(run);
+                return;
+            }
             if (confirm && activities.TryGetValue(run,out activity) && !stopped.ContainsKey(run)) {
                 activities[run]=new Activity {window=activity.window,run=run,label="等待确认",palette=2,
                     expiry=DateTime.UtcNow.AddSeconds(4).Ticks};
@@ -1362,15 +1372,33 @@ public static partial class LajiDesktop {
         }
     }
 
-    static string CompactGroundedUI(Window win, Bounds b) {
+    // UIA crosses a process boundary. A hung provider must not stall the
+    // image path or create an unbounded queue of workers. Only the starting
+    // frame can consume this task's result, even when it completes late.
+    static int summaryInFlight;
+    static System.Threading.Tasks.Task<string> StartSummary(Window win, Bounds b, Stopwatch budget) {
+        if (Interlocked.CompareExchange(ref summaryInFlight,1,0)!=0) return null;
+        return System.Threading.Tasks.Task.Run<string>(() => {
+            try {
+                if (budget.ElapsedMilliseconds>=100) return "";
+                win.Check(false);
+                return CompactGroundedUI(win,b,budget);
+            } catch (Exception) {
+                return "";
+            } finally {
+                Interlocked.Exchange(ref summaryInFlight,0);
+            }
+        });
+    }
+
+    static string CompactGroundedUI(Window win, Bounds b, Stopwatch sw) {
         double lw = Math.Max(1.0, b.right - b.left), lh = Math.Max(1.0, b.bottom - b.top);
         var lines = new List<string>();
         var todo = new Queue<AutomationElement>();
         todo.Enqueue(AutomationElement.FromHandle(win.hwnd));
         var walker = TreeWalker.ControlViewWalker;
-        var sw = Stopwatch.StartNew();
         int chars = 0, visited = 0;
-        while (todo.Count > 0 && lines.Count < 55 && chars < 2200 && visited < 400 && sw.ElapsedMilliseconds < 180) {
+        while (todo.Count > 0 && lines.Count < 55 && chars < 2200 && visited < 400 && sw.ElapsedMilliseconds < 100) {
             var node = todo.Dequeue();
             visited++;
             try {
@@ -1391,7 +1419,7 @@ public static partial class LajiDesktop {
                         }
                     }
                 }
-                for (var c = walker.GetFirstChild(node); c != null && todo.Count < 500; c = walker.GetNextSibling(c)) {
+                for (var c = walker.GetFirstChild(node); c != null && todo.Count < 500 && sw.ElapsedMilliseconds < 100; c = walker.GetNextSibling(c)) {
                     todo.Enqueue(c);
                 }
             } catch (ElementNotAvailableException) {}
@@ -1445,11 +1473,15 @@ public static partial class LajiDesktop {
             }
             lastFrameHwnd = win.hwnd;
             lastFrameSample = latestSample;
-            byte[] jpegBytes = EncodeJpeg(latest, 72L);
             Bounds b = win.Rect();
-            string uiSummary = Str(req, "include_ui").Equals("True", StringComparison.OrdinalIgnoreCase)
-                ? CompactGroundedUI(win, b)
-                : "";
+            var budget=Stopwatch.StartNew();
+            var summary = Str(req, "include_ui").Equals("True", StringComparison.OrdinalIgnoreCase)
+                ? StartSummary(win,b,budget) : null;
+            byte[] jpegBytes = EncodeJpeg(latest, 72L);
+            int remaining=(int)Math.Max(0L,100L-budget.ElapsedMilliseconds);
+            string uiSummary = summary!=null && summary.Wait(remaining) ? summary.Result : "";
+            win.Check(false);
+            if (!win.Rect().Equals(b)) throw new Exception("E_REOBSERVE 窗口尺寸或位置已变化");
             return new {
                 jpeg = Convert.ToBase64String(jpegBytes),
                 bytes = jpegBytes.Length,
