@@ -346,6 +346,7 @@ export async function applySkinPackCss(skin: string, rev: number): Promise<void>
     skin === "terminal" ||
     skin === "glass" ||
     skin === "aurora" ||
+    skin === "afterglow" ||
     skin === "whale-pond" ||
     skin === "mystic" ||
     skin === "food";

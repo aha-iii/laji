@@ -1,0 +1,259 @@
+:root[data-workbench-skin="afterglow"] {
+  --afterglow-ink: #f6efe8;
+  --afterglow-muted: #bcb1c4;
+  --afterglow-light: #f1bb91;
+  --afterglow-base: #18141e;
+  --afterglow-panel: #211a2a;
+  --afterglow-raised: #30243a;
+  --afterglow-edge: #594562;
+  --afterglow-sky: #74445d;
+  --afterglow-horizon: #543e7b;
+
+  --laji-editor-background: var(--afterglow-base);
+  --laji-sideBar-background: var(--afterglow-panel);
+  --laji-panel-background: var(--afterglow-panel);
+  --laji-editorWidget-background: var(--afterglow-panel);
+  --laji-dropdown-background: var(--afterglow-raised);
+  --laji-dropdown-border: var(--afterglow-edge);
+  --laji-dropdown-foreground: var(--afterglow-ink);
+  --laji-widget-border: var(--afterglow-edge);
+  --laji-panel-border: var(--afterglow-edge);
+  --laji-foreground: var(--afterglow-ink);
+  --laji-descriptionForeground: var(--afterglow-muted);
+  --laji-input-background: var(--afterglow-raised);
+  --laji-input-border: var(--afterglow-edge);
+  --laji-input-foreground: var(--afterglow-ink);
+  --laji-input-placeholderForeground: var(--afterglow-muted);
+  --laji-focusBorder: var(--afterglow-light);
+  --laji-button-background: var(--afterglow-light);
+  --laji-button-foreground: #271928;
+  --laji-button-hoverBackground: color-mix(in srgb, var(--afterglow-light) 80%, white);
+  --laji-textLink-foreground: var(--afterglow-light);
+  --laji-list-hoverBackground: var(--afterglow-raised);
+  --laji-list-activeSelectionBackground: #48344e;
+  --laji-list-inactiveSelectionBackground: #392b43;
+  --laji-terminal-background: var(--afterglow-base);
+  --laji-editorGroupHeader-tabsBackground: var(--afterglow-panel);
+
+  --nd-bg: var(--afterglow-base);
+  --nd-bg-subtle: var(--afterglow-panel);
+  --nd-bg-soft: color-mix(in srgb, var(--afterglow-light) 6%, transparent);
+  --nd-surface: var(--afterglow-panel);
+  --nd-surface-2: var(--afterglow-raised);
+  --nd-border: var(--afterglow-edge);
+  --nd-accent: var(--afterglow-light);
+  --nd-accent-soft: color-mix(in srgb, var(--afterglow-light) 16%, transparent);
+  --nd-muted: var(--afterglow-muted);
+  --nd-text-strong: var(--afterglow-ink);
+  --nd-link: var(--afterglow-light);
+  --nd-chip-bg: var(--nd-accent-soft);
+  --laji-wallpaper-scrim: rgba(24, 20, 30, var(--afterglow-wallpaper-tint, .65));
+}
+
+:root[data-workbench-skin="afterglow"][data-skin-accent="orchid"] {
+  --afterglow-light: #d7b4ff;
+  --afterglow-panel: #241d35;
+  --afterglow-raised: #352747;
+  --afterglow-edge: #615078;
+  --afterglow-sky: #584484;
+  --afterglow-horizon: #793e71;
+}
+
+:root[data-workbench-skin="afterglow"][data-skin-accent="lagoon"] {
+  --afterglow-light: #a0e9da;
+  --afterglow-panel: #16282d;
+  --afterglow-raised: #21383d;
+  --afterglow-edge: #426367;
+  --afterglow-sky: #28585c;
+  --afterglow-horizon: #2c406f;
+}
+
+:root[data-workbench-skin="afterglow"]:not([data-skin-wallpaper="on"]) .nd-root .nd-app-chrome {
+  background: var(--afterglow-base);
+}
+
+:root[data-workbench-skin="afterglow"]:not([data-skin-wallpaper="on"]) .nd-root:not([data-wallpaper-video]) .nd-main {
+  background:
+    radial-gradient(ellipse at 84% 0%, color-mix(in srgb, var(--afterglow-sky) 55%, transparent), transparent 58%),
+    radial-gradient(ellipse at 18% 100%, color-mix(in srgb, var(--afterglow-horizon) 50%, transparent), transparent 60%),
+    var(--afterglow-base);
+}
+
+:root[data-workbench-skin="afterglow"]:not([data-skin-wallpaper="on"]) .nd-root :is(.nd-conversation-scroll, .composer) {
+  background: transparent;
+}
+
+:root[data-workbench-skin="afterglow"] .nd-root .nd-column .composer-box {
+  background:
+    linear-gradient(134deg, color-mix(in srgb, var(--afterglow-light) 16%, transparent), transparent 52%),
+    color-mix(in srgb, var(--afterglow-raised) calc(100% - var(--afterglow-glass, 60%) * .65), transparent);
+  border-color: color-mix(in srgb, var(--afterglow-light) 43%, var(--afterglow-edge));
+  box-shadow: inset 0 1px var(--nd-accent-soft), 0 14px 34px #0f0b1766;
+}
+
+:root[data-workbench-skin="afterglow"] .nd-root .nd-column .composer-box:focus-within {
+  border-color: var(--afterglow-light);
+}
+
+:root[data-workbench-skin="afterglow"][data-skin-wallpaper="on"] .nd-root {
+  background-image: none;
+}
+
+:root[data-workbench-skin="afterglow"][data-skin-wallpaper="on"] .nd-root::before {
+  position: absolute;
+  inset: -28px;
+  content: "";
+  pointer-events: none;
+  background: linear-gradient(var(--laji-wallpaper-scrim), var(--laji-wallpaper-scrim)),
+    var(--laji-skin-wallpaper) center / cover no-repeat;
+  filter: blur(var(--afterglow-wallpaper-blur, 0px));
+}
+
+:root[data-workbench-skin="afterglow"][data-skin-wallpaper="on"] .nd-root .nd-shell {
+  position: relative;
+}
+
+:root[data-workbench-skin="afterglow"] .nd-root[data-wallpaper-video] .nd-app-chrome {
+  background: transparent;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-workbench-skin="afterglow"] [data-afterglow-motion="on"] .nd-column .composer-box:focus-within {
+    animation: afterglow-focus 3.6s ease-in-out infinite alternate;
+  }
+
+  :root[data-workbench-skin="afterglow"] [data-afterglow-motion="on"] .composer-box {
+    position: relative;
+  }
+
+  :root[data-workbench-skin="afterglow"] [data-afterglow-motion="on"] .composer-box::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    padding: 1px;
+    pointer-events: none;
+    background: radial-gradient(155px circle at var(--afterglow-pointer-x, -200px) var(--afterglow-pointer-y, -200px),
+      #fff, var(--afterglow-light) 26%, transparent 74%);
+    mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    mask-composite: exclude;
+    opacity: 0;
+    transition: opacity 180ms ease;
+  }
+
+  :root[data-workbench-skin="afterglow"] [data-afterglow-motion="on"] .composer-box:hover::after {
+    opacity: var(--afterglow-glass, 60%);
+  }
+}
+
+@keyframes afterglow-focus {
+  to {
+    box-shadow: inset 0 1px var(--nd-accent-soft), 0 0 24px var(--nd-accent-soft);
+  }
+}
+
+:root[data-workbench-skin="afterglow"] .nd-main {
+  position: relative;
+}
+
+:root[data-workbench-skin="afterglow"] .nd-main > .nd-body {
+  position: relative;
+}
+
+:root[data-workbench-skin="afterglow"] :is(.nd-float-rail, .nd-float-rail-pill) {
+  background: linear-gradient(135deg, var(--nd-accent-soft),
+    color-mix(in srgb, var(--afterglow-panel) calc(100% - var(--afterglow-glass, 60%) * .45), transparent));
+  box-shadow: inset 0 1px var(--nd-accent-soft), 0 8px 28px #0f0b1740;
+}
+
+.nd-afterglow-scene {
+  position: absolute;
+  display: block;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.nd-afterglow-scene canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.nd-main > .nd-afterglow-scene canvas {
+  filter: blur(var(--afterglow-wallpaper-blur, 0px));
+}
+
+.nd-main > .nd-afterglow-scene::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 72% 54% at 52% 42%, #080910b3, transparent),
+    rgba(4, 6, 14, calc(var(--afterglow-wallpaper-tint, .65) * .59));
+}
+
+#root .nd-afterglow-pop {
+  width: min(326px, calc(100vw - 162px));
+  max-height: calc(100dvh - 66px);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.nd-afterglow-pop .nd-afterglow-pop-tabs {
+  margin-block: 8px;
+  width: fit-content;
+}
+
+.nd-afterglow-scenes {
+  border: 0;
+  min-width: 0;
+  padding: 0;
+  margin: 12px 0;
+}
+
+.nd-afterglow-scenes legend {
+  padding: 0;
+  margin-bottom: 6px;
+  color: var(--laji-descriptionForeground);
+}
+
+.nd-afterglow-scene-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.nd-afterglow-scene-grid button {
+  display: grid;
+  gap: 4px;
+  padding: 4px 4px 6px;
+  border: 1px solid var(--nd-border);
+  border-radius: 7px;
+  background: var(--nd-surface);
+  color: var(--laji-foreground);
+  text-align: center;
+}
+
+.nd-afterglow-scene-grid button[aria-pressed="true"] {
+  border-color: var(--nd-accent);
+  background: var(--nd-accent-soft);
+}
+
+.nd-afterglow-scene-tile {
+  position: relative;
+  height: 35px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--afterglow-base);
+}
+
+.nd-afterglow-controls.compact .nd-settings-row {
+  min-height: 0;
+  padding: 4px 8px;
+}
+
+.nd-afterglow-controls.compact .nd-settings-row select {
+  min-height: 24px;
+  padding-block: 1px;
+}

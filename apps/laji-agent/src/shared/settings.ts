@@ -76,12 +76,34 @@ export const APPROVAL_DOCK_STYLES: readonly ApprovalDockStyle[] = ["stack", "gla
  */
 export type WorkbenchSkin = "default" | "terminal" | (string & {});
 
+export const AFTERGLOW_SCENES = ["ribbons", "orbit", "still"] as const;
+export type AfterglowScene = (typeof AFTERGLOW_SCENES)[number];
+
+export interface AfterglowSettings {
+  scene: AfterglowScene;
+  glass: number;
+  tint: number;
+  blur: number;
+  motion: boolean;
+  dock: boolean;
+}
+
+export const DEFAULT_AFTERGLOW: AfterglowSettings = {
+  scene: "ribbons",
+  glass: 60,
+  tint: 65,
+  blur: 0,
+  motion: true,
+  dock: true,
+};
+
 /** 皮肤注册表。`pending` = 已留位置但样式尚未接入，设置页显示为不可选。 */
 export const WORKBENCH_SKINS: readonly { id: WorkbenchSkin; pending?: true }[] = [
   { id: "default" },
   { id: "terminal" },
   { id: "glass" },
   { id: "aurora" },
+  { id: "afterglow" },
   { id: "whale-pond" },
   // 「创造模式」(studio) 本次发布不上架：条目摘掉后 normalizeWorkbenchSkin 会把
   // 已选它的用户回落 default。骨架与样式仍编译在包里（BUILTIN_SKIN_IDS 保留 studio），
@@ -218,6 +240,7 @@ export interface DesktopSettings {
   workbenchSkin: WorkbenchSkin;
   /** 皮肤配色变体（如 terminal 的 green/amber/laji）；仅对提供 accents 的皮肤生效。 */
   workbenchSkinAccent: string;
+  afterglow: AfterglowSettings;
   /**
    * 皮肤包背景图选择：skinId → 包内图片文件名；"" = 显式无背景。
    * 未列出的皮肤缺省用包 backgrounds 第一张（声明了 backgrounds 的包开箱即有壁纸）。
@@ -435,6 +458,7 @@ export const DEFAULT_SETTINGS: DesktopSettings = {
   uiStyle: "laji",
   workbenchSkin: "default",
   workbenchSkinAccent: "green",
+  afterglow: DEFAULT_AFTERGLOW,
   workbenchSkinBg: {},
   workbenchWallpaper: "",
   workbenchWallpaperRotateMin: 0,
@@ -514,7 +538,8 @@ export const THEMES: readonly ThemePreference[] = ["system", "light", "dark"];
 const LOCALES: readonly Locale[] = ["zh-CN", "en"];
 
 /** 自定义壁纸允许的扩展名（主进程扫目录用同一份白名单，两边口径不能分叉）。 */
-export const WALLPAPER_EXT = /\.(png|jpe?g|webp|gif|bmp|avif)$/i;
+export const WALLPAPER_EXT = /\.(png|jpe?g|webp|gif|bmp|avif|mp4|webm)$/i;
+export const VIDEO_WALLPAPER_EXT = /\.(mp4|webm)$/i;
 /** 壁纸自动轮播的间隔档位（分钟），0 = 不轮播。 */
 export const WALLPAPER_ROTATE_MIN: readonly number[] = [0, 5, 15, 30, 60, 180];
 
@@ -575,6 +600,7 @@ function normalizeWorkbenchSkin(v: unknown): WorkbenchSkin {
  * 避免把 React 组件拖进主进程 bundle）。default 无变体——它跟主题走。
  */
 const BUILTIN_SKIN_ACCENTS: Readonly<Record<string, readonly string[]>> = {
+  afterglow: ["afterglow", "orchid", "lagoon"],
   default: [],
   terminal: ["green", "amber", "lajiDark", "acme", "lajiWhite", "modern", "laji"],
   aurora: ["sakura", "sky", "mint", "lilac"],
@@ -612,6 +638,7 @@ export function skinAccentChoices(skin: WorkbenchSkin): readonly string[] {
  * 包皮肤的同名能力走 `packThemeFor()`；渲染端取 `packThemeFor() ?? builtinSkinTheme() ?? resolveTheme()`。
  */
 const BUILTIN_SKIN_THEME: Readonly<Record<string, "dark" | "light">> = {
+  afterglow: "dark",
   "whale-pond": "dark",
   glass: "dark",
 };
@@ -798,6 +825,7 @@ export function normalizeSettings(raw: unknown): DesktopSettings {
     uiStyle: DEFAULT_SETTINGS.uiStyle,
     workbenchSkin,
     workbenchSkinAccent: normalizeWorkbenchSkinAccent(workbenchSkin, o.workbenchSkinAccent),
+    afterglow: normalizeAfterglow(o.afterglow),
     workbenchSkinBg: normalizeWorkbenchSkinBg(o.workbenchSkinBg),
     workbenchWallpaper: normalizeWallpaperName(o.workbenchWallpaper),
     workbenchWallpaperRotateMin: normalizeWallpaperRotate(o.workbenchWallpaperRotateMin),
@@ -948,6 +976,21 @@ function parseTodosHintMode(raw: unknown): TodosHintMode {
 function clampInt(v: unknown, fallback: number, min: number, max: number): number {
   if (typeof v !== "number" || !Number.isFinite(v)) return fallback;
   return Math.min(max, Math.max(min, Math.round(v)));
+}
+
+function normalizeAfterglow(value: unknown): AfterglowSettings {
+  if (value === null || typeof value !== "object") return DEFAULT_AFTERGLOW;
+  const v = value as Record<string, unknown>;
+  const slider = (n: unknown, fallback: number, max: number) =>
+    typeof n === "number" && Number.isFinite(n) ? Math.min(max, Math.max(0, Math.round(n))) : fallback;
+  return {
+    scene: AFTERGLOW_SCENES.find((scene) => scene === v.scene) ?? DEFAULT_AFTERGLOW.scene,
+    glass: slider(v.glass, DEFAULT_AFTERGLOW.glass, 100),
+    tint: slider(v.tint, DEFAULT_AFTERGLOW.tint, 100),
+    blur: slider(v.blur, DEFAULT_AFTERGLOW.blur, 24),
+    motion: bool(v.motion, DEFAULT_AFTERGLOW.motion),
+    dock: bool(v.dock, DEFAULT_AFTERGLOW.dock),
+  };
 }
 
 function bool(v: unknown, fallback: boolean): boolean {

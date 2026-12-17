@@ -8,12 +8,14 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { STUDIO_MEDIA_SCHEME } from "../shared/studio-media-path";
 
-import { WALLPAPER_EXT } from "../shared/settings";
+import { VIDEO_WALLPAPER_EXT, WALLPAPER_EXT } from "../shared/settings";
 import type { SkinWallpaperDto } from "../shared/skin-pack";
 
 /** 单张壁纸的上限：4K 壁纸通常 3–12MB，留足余量但不让人把 200MB 原图塞进来。 */
 const WALLPAPER_MAX_BYTES = 32 * 1024 * 1024;
+export const WALLPAPER_MEDIA_HOST = "wallpapers";
 
 const MIME = new Map<string, string>([
   [".png", "image/png"],
@@ -75,7 +77,7 @@ export function importUserWallpapers(userDataDir: string, sources: readonly stri
   for (const src of sources) {
     const base = path.basename(src);
     const ext = path.extname(base).toLowerCase();
-    if (!MIME.has(ext)) continue;
+    if (!isValidName(base)) continue;
     let name = base;
     let n = 2;
     const stem = base.slice(0, base.length - ext.length);
@@ -85,7 +87,7 @@ export function importUserWallpapers(userDataDir: string, sources: readonly stri
     }
     try {
       const st = fs.statSync(src);
-      if (!st.isFile() || st.size > WALLPAPER_MAX_BYTES) continue;
+      if (!isValidName(name) || !st.isFile() || st.size > WALLPAPER_MAX_BYTES) continue;
       fs.copyFileSync(src, path.join(dir, name));
       taken.add(name);
       imported.push(name);
@@ -99,6 +101,11 @@ export function importUserWallpapers(userDataDir: string, sources: readonly stri
 /** 一张壁纸 → data URL；非法名 / 缺文件 / 超限 / 非图片返回 null。 */
 export function readUserWallpaper(userDataDir: string, file: string): string | null {
   if (!isValidName(file)) return null;
+  if (VIDEO_WALLPAPER_EXT.test(file)) {
+    return resolveVideoWallpaper(userDataDir, file)
+      ? `${STUDIO_MEDIA_SCHEME}://${WALLPAPER_MEDIA_HOST}/${encodeURIComponent(file)}`
+      : null;
+  }
   const full = path.join(skinWallpapersDir(userDataDir), file);
   const mime = MIME.get(path.extname(full).toLowerCase());
   if (!mime) return null;
@@ -106,6 +113,19 @@ export function readUserWallpaper(userDataDir: string, file: string): string | n
     const st = fs.statSync(full);
     if (!st.isFile() || st.size > WALLPAPER_MAX_BYTES) return null;
     return `data:${mime};base64,${fs.readFileSync(full).toString("base64")}`;
+  } catch {
+    return null;
+  }
+}
+
+export function resolveVideoWallpaper(userDataDir: string, file: string): string | null {
+  if (!isValidName(file) || !VIDEO_WALLPAPER_EXT.test(file)) return null;
+  try {
+    const root = fs.realpathSync(skinWallpapersDir(userDataDir));
+    const candidate = fs.realpathSync(path.join(root, file));
+    if (path.dirname(candidate) !== root || !VIDEO_WALLPAPER_EXT.test(candidate)) return null;
+    const info = fs.statSync(candidate);
+    return info.isFile() && info.size <= WALLPAPER_MAX_BYTES ? candidate : null;
   } catch {
     return null;
   }

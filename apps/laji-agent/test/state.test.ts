@@ -84,6 +84,8 @@ describe("settings normalisation", () => {
   });
 
   it("keeps only shipped workbench skins and falls back for unknown ones", () => {
+    expect(normalizeSettings({ workbenchSkin: "afterglow" }).workbenchSkin).toBe("afterglow");
+    expect(normalizeSettings({ workbenchSkin: "afterglow", workbenchSkinAccent: "lagoon" }).workbenchSkinAccent).toBe("lagoon");
     expect(normalizeSettings({}).workbenchSkin).toBe("default");
     expect(normalizeSettings({ workbenchSkin: "default" }).workbenchSkin).toBe("default");
     expect(normalizeSettings({ workbenchSkin: "terminal" }).workbenchSkin).toBe("terminal");
@@ -95,6 +97,16 @@ describe("settings normalisation", () => {
     expect(normalizeSettings({ workbenchSkin: "mystic" }).workbenchSkin).toBe("default");
     expect(normalizeSettings({ workbenchSkin: "food" }).workbenchSkin).toBe("default");
     expect(normalizeSettings({ workbenchSkin: "bogus" }).workbenchSkin).toBe("default");
+  });
+
+  it("normalizes Afterglow effects and retains a selected video wallpaper", () => {
+    const settings = normalizeSettings({
+      afterglow: { scene: "orbit", glass: 120, tint: 200, blur: -4, motion: false, companion: true },
+      workbenchWallpaper: "晚霞.webm",
+    });
+    expect(settings.afterglow).toEqual({ scene: "orbit", glass: 100, tint: 100, blur: 0, motion: false, dock: true });
+    expect(normalizeSettings({ afterglow: { scene: "unknown" } }).afterglow.scene).toBe("ribbons");
+    expect(settings.workbenchWallpaper).toBe("晚霞.webm");
   });
 
   it("accepts installed skin-pack ids and rejects uninstalled ones", () => {

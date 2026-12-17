@@ -132,6 +132,8 @@ import {
 import { SkinQuickPopover } from "./components/SkinQuickPopover";
 import { AppearanceQuickPopover } from "./components/AppearanceQuickPopover";
 import { PetLayer } from "./components/PetLayer";
+import { WallpaperVideo } from "./components/WallpaperVideo";
+import { AfterglowScene } from "./components/AfterglowScene";
 import { SkinMascotsLayer } from "./components/SkinMascots";
 import { AppChrome } from "./components/AppChrome";
 import { Sidebar } from "./components/Sidebar";
@@ -656,6 +658,19 @@ export function App() {
   // 选值语义："" = 显式无背景；未设置 = 缺省用包第一张（开箱即有壁纸）。
   // 同时算 caption 染色（wallpaperTopTint）→ wallpaperTint → chromeTheme 上报。
   const activeSkinPack = skinPacks.find((p) => p.id === state.settings.workbenchSkin);
+  const afterglow = state.settings.workbenchSkin === "afterglow" ? state.settings.afterglow : null;
+  const afterglowTint = afterglow?.tint;
+  const [wallpaperVideo, setWallpaperVideo] = useState<{ file: string; url: string } | null>(null);
+  const activeWallpaperVideo = wallpaperVideo?.file === state.settings.workbenchWallpaper ? wallpaperVideo : null;
+  useLayoutEffect(() => {
+    const style = document.documentElement.style;
+    if (afterglowTint === undefined) return;
+    style.setProperty("--afterglow-wallpaper-tint", String(afterglowTint / 100));
+    return () => {
+      style.removeProperty("--afterglow-wallpaper-tint");
+    };
+  }, [afterglowTint]);
+
   useEffect(() => {
     const pack = activeSkinPack;
     const bgs = pack?.backgrounds ?? [];
@@ -667,6 +682,7 @@ export function App() {
     let alive = true;
 
     const paint = (url: string) => {
+      setWallpaperVideo(null);
       root.style.setProperty("--laji-skin-wallpaper", `url("${url}")`);
       // 壁纸生效标记：壳层 CSS（app.css）据此铺壁纸层 + 让结构容器变透。
       root.dataset.skinWallpaper = "on";
@@ -682,6 +698,7 @@ export function App() {
       );
     };
     const clear = () => {
+      setWallpaperVideo(null);
       root.style.removeProperty("--laji-skin-wallpaper");
       delete root.dataset.skinWallpaper;
       // 无壁纸：caption 跟随画布底色，顶部原生条与主区一体。
@@ -708,7 +725,10 @@ export function App() {
     void loadWallpaper(userFile).then((url) => {
       if (!alive) return;
       // 文件被外部删掉 / 改名 → 回落包背景，不让壁纸层停在半死状态。
-      if (url) paint(url);
+      if (url?.startsWith("laji-media://wallpapers/")) {
+        clear();
+        setWallpaperVideo({ file: userFile, url });
+      } else if (url) paint(url);
       else void paintPack();
     });
     return () => {
@@ -721,6 +741,7 @@ export function App() {
     state.settings.workbenchSkin,
     state.settings.workbenchSkinBg,
     state.settings.workbenchWallpaper,
+    afterglowTint,
     theme,
   ]);
 
@@ -2743,8 +2764,17 @@ export function App() {
       <ComposerFoldersProvider value={composerFolders}>
       <div
         className="nd-root nd-ui-laji"
-        style={{ "--nd-drawer-h": `${state.drawerHeight}px` } as React.CSSProperties}
+        data-wallpaper-video={activeWallpaperVideo ? "on" : undefined}
+        data-afterglow-motion={afterglow?.motion ? "on" : undefined}
+        style={{
+          "--nd-drawer-h": `${state.drawerHeight}px`,
+          "--afterglow-wallpaper-blur": afterglow ? `${afterglow.blur}px` : undefined,
+          "--afterglow-glass": afterglow ? `${afterglow.glass}%` : undefined,
+        } as React.CSSProperties}
       >
+        {activeWallpaperVideo ? (
+          <WallpaperVideo key={activeWallpaperVideo.url} src={activeWallpaperVideo.url} onError={() => setWallpaperVideo(null)} />
+        ) : null}
         <AppChrome
           tty={ttySkin}
           sessionNavOpen={state.settings.showSessionNav}
@@ -2865,8 +2895,17 @@ export function App() {
         )}
 
         <main className="nd-main">
+          {afterglow && afterglow.scene !== "still" && !state.settings.workbenchWallpaper ? (
+            <AfterglowScene scene={afterglow.scene} motion={afterglow.motion} />
+          ) : null}
           <div className={`nd-body${editorPaneFocus ? " nd-editor-focus" : ""}`}>
-            <div className="nd-column">
+            <div className="nd-column" onPointerMove={afterglow?.motion && afterglow.glass > 0 ? (event) => {
+              const target = event.target instanceof Element ? event.target.closest<HTMLElement>(".composer-box") : null;
+              if (!target) return;
+              const bounds = target.getBoundingClientRect();
+              target.style.setProperty("--afterglow-pointer-x", `${event.clientX - bounds.left}px`);
+              target.style.setProperty("--afterglow-pointer-y", `${event.clientY - bounds.top}px`);
+            } : undefined}>
               <div className="nd-topbar">
                 <div className="nd-topbar-zone nd-topbar-zone--left">
                   {state.route !== "main" && (
@@ -3443,6 +3482,7 @@ export function App() {
               if (ttySkin) {
                 return state.settings.showActivityStrip ? <TtyFloatRail {...stripProps} /> : null;
               }
+              if (afterglow?.dock === false) return null;
               // default 皮肤：与终端工具栏同一套手感（拖 grip 撕离 / ✕ 收成 `···TOOLS` 胶囊 /
               // 点胶囊在那一侧展开 / 双击吸回右缘），差别只在默认吸附右缘、配色走 nd token。
               return (

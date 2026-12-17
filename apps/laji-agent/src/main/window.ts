@@ -71,6 +71,7 @@ const GLASS_ACCENT_CHROME: Record<string, { color: string; symbolColor: string }
  *  #181818/#cccccc —— 与皮肤铺的海色对不上，就是「右上角不随主题」的那一块。
  *  色值取各皮肤铺在页面顶部的底色（whale-pond = --wp-abyss），符号取其正文色。 */
 const BUILTIN_SKIN_CHROME: Record<string, { color: string; symbolColor: string }> = {
+  afterglow: { color: "#18141e", symbolColor: "#f6efe8" },
   // whale-pond 的 body 在 --wp-abyss 上又叠了一层青光 radial-gradient，页面顶部实算
   // 是 #0a2942，不是纯 --wp-abyss #03080f；取后者会让原生条成为一块比主区更黑的角。
   "whale-pond": { color: "#0a2942", symbolColor: "#dff2ff" },

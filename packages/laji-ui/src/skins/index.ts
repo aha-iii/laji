@@ -14,6 +14,7 @@ export { whalePondSkin } from "./whale-pond";
 export { studioSkin } from "./studio";
 export { glassSkin } from "./glass";
 
+import { afterglowSkin } from "./afterglow";
 import { auroraSkin } from "./aurora";
 import { mysticSkin } from "./mystic";
 import { foodSkin } from "./food";
@@ -29,6 +30,7 @@ import type { WorkbenchSkinPackage } from "./types";
  * 由 `test/skin-packages.test.ts` 锁住。
  */
 export const SKIN_PACKAGES: readonly WorkbenchSkinPackage[] = [
+  afterglowSkin,
   terminalSkin,
   auroraSkin,
   mysticSkin,

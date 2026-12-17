@@ -16,8 +16,7 @@ describe("workbench skin packages", () => {
     for (const id of selectable) {
       expect(packageIds.has(id)).toBe(true);
     }
-    // 骨架注册表必须齐全：terminal / glass / aurora / whale-pond（内置）+ mystic / food（皮肤包 skeleton 用）
-    expect([...packageIds].sort()).toEqual(["aurora", "food", "glass", "mystic", "studio", "terminal", "whale-pond"]);
+    expect([...packageIds].sort()).toEqual(["afterglow", "aurora", "food", "glass", "mystic", "studio", "terminal", "whale-pond"]);
   });
 
   it("points every package at an existing stylesheet", () => {

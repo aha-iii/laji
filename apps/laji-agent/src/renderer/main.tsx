@@ -36,6 +36,7 @@ import "@laji/ui/skins/terminal/terminal.css";
 import "@laji/ui/skins/glass/glass.css";
 import "@laji/ui/skins/aurora/aurora.css";
 import "@laji/ui/skins/whale-pond/whale-pond.css";
+import "@laji/ui/skins/afterglow/afterglow.css";
 import "@laji/ui/skins/studio/studio.css";
 import "@laji/ui/skins/studio/studio-v8.css";
 import "@laji/ui/skins/studio/studio-timeline.css";

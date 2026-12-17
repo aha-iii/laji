@@ -1,5 +1,5 @@
 import path from "node:path";
-import { mkdtemp, rm, rmdir, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, rmdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 
 import { describe, expect, it, vi } from "vitest";
@@ -32,12 +32,13 @@ vi.mock("electron", () => ({
 const { handleStudioMediaProtocol, STUDIO_MEDIA_SCHEME_REGISTRATION } = await import("../src/main/studio-media-protocol");
 const { studioMediaUrl } = await import("../src/shared/studio-media-path");
 const { prototypePreviewUrl } = await import("../src/shared/prototype-preview-path");
+const { importUserWallpapers, readUserWallpaper, skinWallpapersDir } = await import("../src/main/skin-wallpapers");
 
 const WORKSPACE = path.resolve("/tmp/laji-proto-ws");
 
-function handlerFor(workspace: string | null): (reqUrl: string, method?: string) => Promise<Response> {
+function handlerFor(workspace: string | null, userDataDir = WORKSPACE): (reqUrl: string, method?: string) => Promise<Response> {
   handled.length = 0;
-  handleStudioMediaProtocol(() => workspace);
+  handleStudioMediaProtocol(() => workspace, userDataDir);
   const first = handled[0];
   if (first === undefined) throw new Error("protocol.handle was not called");
   expect(first.scheme).toBe("laji-media");
@@ -71,6 +72,26 @@ describe("laji-media protocol", () => {
   it("rejects a foreign host", async () => {
     const res = await handlerFor(WORKSPACE)("laji-media://elsewhere/a.png");
     expect(res.status).toBe(403);
+  });
+
+  it("serves imported video wallpapers without a workspace and rejects other paths or methods", async () => {
+    const userData = await mkdtemp(path.join(tmpdir(), "laji-wallpaper-"));
+    try {
+      const source = path.join(userData, "晚霞.webm");
+      await writeFile(source, "video");
+      expect(importUserWallpapers(userData, [source])).toEqual(["晚霞.webm"]);
+      const wallpaper = readUserWallpaper(userData, "晚霞.webm");
+      expect(wallpaper).toBe(`laji-media://wallpapers/${encodeURIComponent("晚霞.webm")}`);
+      const request = handlerFor(null, userData);
+      expect((await request(wallpaper!)).status).toBe(200);
+      expect((await request(wallpaper!, "POST")).status).toBe(405);
+      await mkdir(path.join(skinWallpapersDir(userData), "nested"));
+      await writeFile(path.join(skinWallpapersDir(userData), "nested", "a.mp4"), "video");
+      expect((await request("laji-media://wallpapers/nested/a.mp4")).status).toBe(404);
+      expect((await request("laji-media://wallpapers/missing.mp4")).status).toBe(404);
+    } finally {
+      await rm(userData, { recursive: true, force: true });
+    }
   });
 
   it("serves scoped HTML with the prototype policy and rejects other files or workspaces", async () => {

@@ -16,6 +16,7 @@ import { isHtmlFilePath, PROTOTYPE_PREVIEW_HOST, prototypeWorkspaceScope } from 
 import { STUDIO_MEDIA_HOST, STUDIO_MEDIA_SCHEME, relFromMediaUrl } from "../shared/studio-media-path";
 import { PREVIEW_MAX_BYTES, resolveInside } from "./files";
 import { HTML_FILE_PREVIEW_SHELL, PROTOTYPE_PREVIEW_LAYOUT } from "./prototype-preview-document";
+import { resolveVideoWallpaper, WALLPAPER_MEDIA_HOST } from "./skin-wallpapers";
 
 export const PROTOTYPE_PREVIEW_CSP = [
   "default-src 'none'",
@@ -85,13 +86,20 @@ export const STUDIO_MEDIA_SCHEME_REGISTRATION: CustomScheme = {
  *
  * 只放行工作区内的文件：解析出的绝对路径必须以工作区根为前缀，否则 403。
  */
-export function handleStudioMediaProtocol(workspaceOf: () => string | null): void {
+export function handleStudioMediaProtocol(workspaceOf: () => string | null, userDataDir: string): void {
   protocol.handle(STUDIO_MEDIA_SCHEME, async (request) => {
     let url: URL;
     try {
       url = new URL(request.url);
     } catch {
       return new Response("bad url", { status: 400 });
+    }
+    if (url.host === WALLPAPER_MEDIA_HOST) {
+      if (request.method !== "GET" && request.method !== "HEAD") return new Response(null, { status: 405 });
+      const rel = relFromMediaUrl(url.pathname);
+      const file = rel === null ? null : resolveVideoWallpaper(userDataDir, rel);
+      if (!file) return new Response(null, { status: 404 });
+      return net.fetch(pathToFileURL(file).toString(), { method: request.method, headers: request.headers });
     }
     if (url.hostname !== STUDIO_MEDIA_HOST && url.host !== PROTOTYPE_PREVIEW_HOST) {
       return new Response("forbidden", { status: 403 });

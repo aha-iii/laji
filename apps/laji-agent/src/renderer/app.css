@@ -28,6 +28,47 @@
   overflow: hidden;
 }
 
+.nd-wallpaper-video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+  filter: blur(var(--afterglow-wallpaper-blur, 0px));
+}
+
+.nd-root[data-wallpaper-video="on"]::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+  pointer-events: none;
+  background: var(--laji-wallpaper-scrim, rgba(20, 20, 25, .66));
+  z-index: 0;
+}
+
+.nd-root[data-wallpaper-video="on"] .nd-shell {
+  position: relative;
+  z-index: 1;
+}
+
+:root[data-workbench-skin][data-theme] .nd-root.nd-ui-laji[data-wallpaper-video="on"] :is(.nd-main, .nd-sidebar, .nd-topbar, .nd-conversation-scroll, .composer) {
+  background: transparent;
+}
+
+.nd-root[data-wallpaper-video="on"] .nd-app-chrome {
+  position: relative;
+  background: transparent;
+  z-index: 2;
+}
+
+.nd-wall-video-badge {
+  align-self: center;
+  margin: auto;
+  color: var(--laji-descriptionForeground);
+  font-size: 11px;
+}
+
 /* ══ 皮肤包壁纸（通用能力）══
    App.tsx 在把背景图注入 --laji-skin-wallpaper 的同时挂 data-skin-wallpaper="on"。
    壳层统一铺「可读性罩层 + 壁纸」两层背景；顶栏/侧栏/主区三个结构容器让位变透，

@@ -23,6 +23,7 @@ import type { SessionViewProps } from "../session-view-types";
  */
 export type WorkbenchSkinId =
   | "default"
+  | "afterglow"
   | "terminal"
   | "mystic"
   | "food"

@@ -2765,8 +2765,8 @@ export class IpcHub {
         const win = d.window();
         const options = {
           properties: ["openFile" as const, "multiSelections" as const],
-          filters: [{ name: "图片", extensions: ["png", "jpg", "jpeg", "webp", "gif", "bmp", "avif"] }],
-          title: "选择壁纸图片（可多选，复制进壁纸库）",
+          filters: [{ name: "壁纸", extensions: ["png", "jpg", "jpeg", "webp", "gif", "bmp", "avif", "mp4", "webm"] }],
+          title: "选择图片或视频壁纸（可多选）",
         };
         const res = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options);
         if (res.canceled || res.filePaths.length === 0) return null;

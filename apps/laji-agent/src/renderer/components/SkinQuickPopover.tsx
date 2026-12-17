@@ -12,8 +12,9 @@ import { accentLabel } from "../skin-accent-label";
 import type { SkinPackCard } from "../../shared/skin-pack";
 import { useSkinPacks } from "../skin-packs-client";
 import { invoke } from "../bridge";
-import { DefaultPreviewImg, GlassThumb, PackTile, TerminalThumb } from "./SkinSettings";
+import { afterglowAccent, afterglowSwatch, DefaultPreviewImg, GlassThumb, PackTile, TerminalThumb } from "./SkinSettings";
 import { SkinBgPicker } from "./SkinBgPicker";
+import { AfterglowControls } from "./AfterglowControls";
 
 interface Props {
   settings: DesktopSettings;
@@ -25,6 +26,9 @@ interface Props {
 export function SkinQuickPopover({ settings, onCommit, onOpenSettings, onClose }: Props) {
   const t = useT();
   const rootRef = useRef<HTMLDivElement>(null);
+  const afterglow = settings.workbenchSkin === "afterglow";
+  const [showEffects, setShowEffects] = useState(afterglow);
+  const effectsVisible = afterglow && showEffects;
   // 皮肤包（userData/skins/，zip 安装的 CSS 换肤）与内置皮肤并列可选；删除去设置页。
   const { packs } = useSkinPacks();
   // 插件提供的皮肤只在插件装有时出现（未问到前先不列，避免闪一下又消失）。
@@ -68,6 +72,7 @@ export function SkinQuickPopover({ settings, onCommit, onOpenSettings, onClose }
           ? settings.workbenchSkinAccent
           : choices[0]
         : settings.workbenchSkinAccent;
+    setShowEffects(id === "afterglow");
     onCommit({ workbenchSkin: id, workbenchSkinAccent: accent });
   };
 
@@ -91,9 +96,19 @@ export function SkinQuickPopover({ settings, onCommit, onOpenSettings, onClose }
   }, [onClose]);
 
   return (
-    <div className="nd-skinpop" ref={rootRef} role="dialog" aria-label={t("skin.popover.title")}>
-      <h4>{t("skin.popover.title")}</h4>
-      <div className="grid">
+    <div className={`nd-skinpop${afterglow ? " nd-afterglow-pop" : ""}`} ref={rootRef} role="dialog" aria-label={t("skin.popover.title")}>
+      <h4>{t(effectsVisible ? "settings.afterglow.title" : "skin.popover.title")}</h4>
+      {afterglow ? (
+        <div className="nd-skinpop-theme nd-afterglow-pop-tabs" role="group" aria-label={t("skin.popover.title")}>
+          <button type="button" className={!effectsVisible ? "active" : ""} aria-pressed={!effectsVisible} onClick={() => setShowEffects(false)}>
+            {t("settings.nav.skin")}
+          </button>
+          <button type="button" className={effectsVisible ? "active" : ""} aria-pressed={effectsVisible} onClick={() => setShowEffects(true)}>
+            {t("settings.afterglow.effects")}
+          </button>
+        </div>
+      ) : null}
+      {!effectsVisible ? <div className="grid">
         {builtinSkins.map((sk) => (
           <button
             key={sk.id}
@@ -107,6 +122,8 @@ export function SkinQuickPopover({ settings, onCommit, onOpenSettings, onClose }
                 <TerminalThumb accent={settings.workbenchSkinAccent} />
               ) : sk.id === "glass" ? (
                 <GlassThumb accent={settings.workbenchSkinAccent} />
+              ) : sk.id === "afterglow" ? (
+                <GlassThumb accent={afterglowAccent(settings.workbenchSkinAccent)} />
               ) : (
                 <DefaultPreviewImg className="nd-skin-thumb-img" />
               )}
@@ -130,7 +147,7 @@ export function SkinQuickPopover({ settings, onCommit, onOpenSettings, onClose }
               onPick={() => pickSkin(p.id, p.accents)}
             />
           ))}
-      </div>
+      </div> : null}
       {/* 配色行跟随当前皮肤声明的 accents：内置走组件包注册表，皮肤包走 skin.json。 */}
       {accents.length > 0 ? (
         <div className="accents" role="group" aria-label={t("settings.skin.accent")}>
@@ -142,7 +159,7 @@ export function SkinQuickPopover({ settings, onCommit, onOpenSettings, onClose }
               className={`nd-skin-accent ${settings.workbenchSkinAccent === a ? "selected" : ""}`}
               data-accent={a}
               style={
-                selectedPack?.accentColors?.[a]
+                settings.workbenchSkin === "afterglow" ? afterglowSwatch(a) : selectedPack?.accentColors?.[a]
                   ? ({
                       "--sw-bg": selectedPack.accentColors[a]!.bg,
                       "--sw-fg": selectedPack.accentColors[a]!.fg,
@@ -166,6 +183,9 @@ export function SkinQuickPopover({ settings, onCommit, onOpenSettings, onClose }
             </button>
           ))}
         </div>
+      ) : null}
+      {effectsVisible ? (
+        <AfterglowControls value={settings.afterglow} wallpaper={settings.workbenchWallpaper} onCommit={onCommit} compact />
       ) : null}
       {/* 背景图行：包背景 + 自己上传的壁纸同一行；紧凑单行形态。 */}
       <SkinBgPicker

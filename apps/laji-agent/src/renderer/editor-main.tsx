@@ -24,6 +24,7 @@ import "@nerve-ext/webview/styles.css";
 import "@nerve-ext/webview/ui-styles.css";
 import "./app.css";
 import "@laji/ui/skins/whale-pond/whale-pond.css";
+import "@laji/ui/skins/afterglow/afterglow.css";
 import "./browser-host.css";
 import "./editor-shell.css";
 

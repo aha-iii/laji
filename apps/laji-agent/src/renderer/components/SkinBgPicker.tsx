@@ -8,6 +8,7 @@
 
 import { useEffect, useState } from "react";
 
+import { VIDEO_WALLPAPER_EXT } from "../../shared/settings";
 import type { SkinPackCard, SkinWallpaperDto } from "../../shared/skin-pack";
 import { useT } from "../i18n";
 import { deleteWallpaper, listWallpapers, loadSkinBackground, loadWallpaper, uploadWallpapers } from "../skin-packs-client";
@@ -66,7 +67,7 @@ export function SkinBgPicker({ pack, chosen, chosenWallpaper, onPick, compact = 
   useEffect(() => {
     let alive = true;
     for (const w of walls) {
-      if (thumbs[w.file] !== undefined) continue;
+      if (VIDEO_WALLPAPER_EXT.test(w.file) || thumbs[w.file] !== undefined) continue;
       void loadWallpaper(w.file).then((u) => {
         if (alive) setThumbs((prev) => ({ ...prev, [w.file]: u }));
       });
@@ -157,7 +158,9 @@ export function SkinBgPicker({ pack, chosen, chosenWallpaper, onPick, compact = 
               onClick={() => onPick(w.file, "user")}
             >
               <span className="nd-skin-bg-thumb">
-                {thumbs[w.file] ? (
+                {VIDEO_WALLPAPER_EXT.test(w.file) ? (
+                  <span className="nd-wall-video-badge">{t("settings.skin.videoWallpaper")}</span>
+                ) : thumbs[w.file] ? (
                   <img src={thumbs[w.file] ?? undefined} alt="" draggable={false} />
                 ) : (
                   <span className="nd-skin-bg-loading" aria-hidden />

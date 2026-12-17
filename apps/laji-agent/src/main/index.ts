@@ -470,7 +470,7 @@ async function main(): Promise<void> {
   syncPackSkinRegistry(userData);
   const store = new StateStore(userData, log.child("state"));
   // 创造模式的参考素材预览：laji-media:// 只读当前工作区里的文件。
-  handleStudioMediaProtocol(() => store.currentWorkspace?.path ?? null);
+  handleStudioMediaProtocol(() => store.currentWorkspace?.path ?? null, app.getPath("userData"));
   // 动画语言跟随当前设置；窗口已在前台时不再重播（那是应用内操作，不是「唤起」）。
   replayIntro = () => {
     if (win?.isVisible() === true && win.isFocused()) return;

@@ -17,6 +17,7 @@ import { useT } from "../i18n";
 import type { MessageKey } from "../i18n";
 import { invoke } from "../bridge";
 import { accentLabel } from "../skin-accent-label";
+import { AfterglowControls } from "./AfterglowControls";
 import { useSkinPacks, useSkinPreview } from "../skin-packs-client";
 import { droppedFilePath } from "../paste-attach";
 import { SkinBgPicker } from "./SkinBgPicker";
@@ -327,7 +328,7 @@ export function SkinSettings({ draft, onCommit, onNotify }: Props) {
                 className={`nd-skin-accent ${draft.workbenchSkinAccent === a ? "selected" : ""}`}
                 data-accent={a}
                 style={
-                  selectedPack?.accentColors?.[a]
+                  draft.workbenchSkin === "afterglow" ? afterglowSwatch(a) : selectedPack?.accentColors?.[a]
                     ? ({
                         "--sw-bg": selectedPack.accentColors[a]!.bg,
                         "--sw-fg": selectedPack.accentColors[a]!.fg,
@@ -356,6 +357,8 @@ export function SkinSettings({ draft, onCommit, onNotify }: Props) {
         </section>
       ) : null}
 
+      {draft.workbenchSkin === "afterglow" ? <AfterglowControls value={draft.afterglow} wallpaper={draft.workbenchWallpaper} onCommit={onCommit} /> : null}
+
       {/* 背景图：包背景 + 自己上传的壁纸同一行；内置皮肤没有包背景时只剩上传格。 */}
       <section className="nd-settings-group">
         <div className="nd-settings-group-head">
@@ -382,7 +385,7 @@ export function SkinSettings({ draft, onCommit, onNotify }: Props) {
 
       {/* 定时换背景：设置页不再展示（改由顶栏皮肤快切弹层的下拉控制），
           区块代码与文案保留，把 ROTATE_SECTION_IN_SETTINGS 改 true 即可回到设置页。 */}
-      {ROTATE_SECTION_IN_SETTINGS ? (
+      {ROTATE_SECTION_IN_SETTINGS || draft.workbenchSkin === "afterglow" ? (
         <section className="nd-settings-group">
           <div className="nd-settings-group-head">
             <h3>{t("settings.skin.wallpaperRotate")}</h3>
@@ -521,6 +524,8 @@ function SkinCardBuiltin({ id, selected, pending, accent, onPick }: {
           <AuroraThumb accent={accent} />
         ) : id === "glass" ? (
           <GlassThumb accent={accent} />
+        ) : id === "afterglow" ? (
+          <GlassThumb accent={afterglowAccent(accent)} />
         ) : id === "default" ? (
           <DefaultPreviewImg className="nd-skin-thumb-img" />
         ) : id === "whale-pond" ? (
@@ -568,10 +573,11 @@ function SkinPreview({ skin, accent, packPreview }: { skin: WorkbenchSkin; accen
       </div>
     );
   }
-  if (skin === "glass") {
+  if (skin === "glass" || skin === "afterglow") {
+    const afterglow = skin === "afterglow";
     return (
-      <div className="nd-skin-preview glass" style={glassVars(accent)}>
-        <GlassShell />
+      <div className="nd-skin-preview glass" style={glassVars(afterglow ? afterglowAccent(accent) : accent)}>
+        <GlassShell title={afterglow ? "LAJI — AFTERGLOW" : "LAJI — GLASS"} />
       </div>
     );
   }
@@ -781,6 +787,9 @@ function AuroraShell() {
  * 所以缩略图与预览的线条、边框统一用 `--gl-ink` 派生的透明色，不写死白。
  */
 const GLASS_PALETTE: Record<string, readonly [string, string, string, string]> = {
+  afterglow: ["#18141e", "#74445d", "#f1bb91", "#f6efe8"],
+  orchid: ["#18141e", "#584484", "#d7b4ff", "#f6efe8"],
+  lagoon: ["#18141e", "#28585c", "#a0e9da", "#f6efe8"],
   abyss: ["#061729", "#174e73", "#57d7ff", "#e6f5ff"],
   graphite: ["#1b1b1b", "#2b2b2b", "#4c8fe0", "#d4d4d4"],
   paper: ["#f7f8f9", "#e6e9ec", "#1677ff", "#24292f"],
@@ -796,6 +805,15 @@ const GLASS_PALETTE: Record<string, readonly [string, string, string, string]> =
   dawn: ["#fff8f1", "#ffe6cf", "#f08a4b", "#33200f"],
   moss: ["#f4faf0", "#dcecd2", "#4b8a3a", "#15260f"],
 };
+
+export function afterglowAccent(accent: string) {
+  return accent === "orchid" || accent === "lagoon" ? accent : "afterglow";
+}
+
+export function afterglowSwatch(accent: string): CSSProperties {
+  const [bg, , glow, ink] = GLASS_PALETTE[afterglowAccent(accent)]!;
+  return { "--sw-bg": bg, "--sw-fg": ink, "--sw-accent": glow } as CSSProperties;
+}
 
 function glassVars(accent: string): CSSProperties {
   const [bg, wall, glow, ink] =
@@ -825,12 +843,12 @@ export function GlassThumb({ accent }: { accent: string }) {
 }
 
 /** 玻璃态大预览：顶栏 / 玻璃侧栏 / 两个玻璃卡 / composer 玻璃条，全跟 `--gl-*` 走。 */
-function GlassShell() {
+function GlassShell({ title }: { title: string }) {
   return (
     <>
       <div className="nsp-titlebar">
         <span className="nsp-logo" />
-        <span className="nsp-title">LAJI — GLASS</span>
+        <span className="nsp-title">{title}</span>
         <span className="nsp-ctrls">
           <i />
           <i />
