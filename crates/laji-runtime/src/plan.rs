@@ -32,6 +32,13 @@ Otherwise mark the current todo `in_progress`, keep working, and update the full
 /// 执行期澄清失败时的用户可见错误前缀。
 pub const EXECUTION_CLARIFY_FAIL: &str = "execution_clarify: open todos remain; model must call builtin:ask_questions for user decisions, not plain-text questions.";
 
+/// 执行期仍有未完成 todo、模型未调用工具也未提问就停手时的续跑催促上限（超限后正常收口，不报错）。
+pub const MAX_OPEN_TODO_CONTINUE_NUDGES: u8 = 2;
+
+/// Loop 注入：执行期仍有 pending / in_progress todo 时，催模型继续执行或显式更新 todo 状态。
+pub const OPEN_TODO_CONTINUE_NUDGE: &str = "You still have pending or in_progress todos for this run. \
+Continue executing the remaining steps with tool calls, or call `builtin:update_todos` to mark completed/cancelled items before finishing.";
+
 /// 清单中是否仍有待执行步骤（pending 或 in_progress）。
 pub fn todos_have_open_work(todos: &[TodoItem]) -> bool {
     todos

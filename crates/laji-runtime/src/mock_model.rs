@@ -2198,7 +2198,7 @@ args = ["{marker_toml}"]
         assert_eq!(child.status, RunStatus::Completed);
         assert!(child.user_prompt.contains("find the TODO in lib.rs"));
         assert!(child.user_prompt.contains("# Handoff pack"));
-        assert_eq!(child.budget.max_turns, 15);
+        assert_eq!(child.budget.max_turns, 30);
         assert_eq!(child.budget.max_output_tokens, 8192 * 100 / 100);
         // 子 Run 独立上下文：其 system prompt 含子 agent 指引且不含父对话。
         let seen = h.model.seen.lock().unwrap();
@@ -2792,6 +2792,48 @@ args = ["{marker_toml}"]
         assert_eq!(run.todos.len(), 2);
         assert_eq!(run.todos[1].status, laji_core::TodoStatus::InProgress);
         assert!(h.exec.approvals().pending_for(&run_id).await.is_empty());
+    }
+
+    #[tokio::test]
+    async fn open_todos_nudge_continues_when_model_stops_mid_task() {
+        let h = harness(vec![
+            // Turn 1: create 2 todos (1 still pending).
+            vec![MockStep::ToolCall {
+                id: "t1".into(),
+                name: "builtin:update_todos".into(),
+                args: serde_json::json!({"todos": [
+                    {"id": "a", "content": "step 1", "status": "completed"},
+                    {"id": "b", "content": "step 2", "status": "pending"}
+                ]}),
+            }],
+            // Turn 2: model narrates progress without calling any tool or asking a question.
+            vec![MockStep::Text("已完成第 1 步，接下来执行第 2 步。".into())],
+            // Turn 3 (after nudge): model finishes step 2 and marks todos completed.
+            vec![MockStep::ToolCall {
+                id: "t2".into(),
+                name: "builtin:update_todos".into(),
+                args: serde_json::json!({"todos": [
+                    {"id": "a", "content": "step 1", "status": "completed"},
+                    {"id": "b", "content": "step 2", "status": "completed"}
+                ]}),
+            }],
+            // Turn 4: final answer.
+            vec![MockStep::Text("全部完成。".into())],
+        ]);
+        let run_id = h
+            .exec
+            .start_run(params(&h, "执行两步任务", ApprovalMode::Auto, None))
+            .await
+            .unwrap();
+        assert_eq!(wait_terminal(&h.store, &run_id).await, RunStatus::Completed);
+        let run = h.store.get_run(&run_id).unwrap();
+        assert_eq!(run.todos[1].status, laji_core::TodoStatus::Completed);
+        assert_eq!(last_content(&h, &run_id), "全部完成。");
+        // 确认中间确实注入了未完成 todo 续跑提示。
+        let msgs = h.store.load_messages(&run_id).unwrap();
+        assert!(msgs
+            .iter()
+            .any(|m| m.content == crate::plan::OPEN_TODO_CONTINUE_NUDGE));
     }
 
     // ---------------------------------------------------------------------

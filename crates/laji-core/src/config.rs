@@ -219,7 +219,7 @@ pub const APPROVAL_TIMEOUT_MAX_SECS: u32 = 300;
 /// [runtime]
 /// max_parallel_tools = 2          # 同一轮内连续只读工具调用的最大并发数；1 = 全部串行
 /// max_subagent_depth = 2          # 子 agent 递归深度上限：根 Run 深度 0，达到上限的 Run 不注册 spawn_subagent
-/// subagent_max_turns = 15         # 子 Run 的模型轮次上限（spawn_subagent 的 max_turns 参数可下调，不能上调）
+/// subagent_max_turns = 30         # 子 Run 的模型轮次上限（spawn_subagent 的 max_turns 参数可下调，不能上调）
 /// subagent_max_tool_calls = 200   # 子 Run 的工具调用上限
 /// subagent_max_wall_seconds = 600   # 子 Run 的墙钟上限（秒）；0 = 取父 Run 剩余时间
 /// turn_start_timeout_secs = 120      # 轮次开始前上下文装配（记忆同步 + 检索 + 提示词）的墙钟上限（秒）；超时即让该 Run 失败，0 = 不超时
@@ -422,7 +422,7 @@ impl Default for RuntimeSection {
         Self {
             max_parallel_tools: 2,
             max_subagent_depth: 2,
-            subagent_max_turns: 15,
+            subagent_max_turns: 30,
             subagent_max_tool_calls: 200,
             subagent_max_wall_seconds: 600,
             turn_start_timeout_secs: 120,
