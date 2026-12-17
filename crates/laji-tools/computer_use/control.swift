@@ -135,5 +135,10 @@ func beginDesktopAction(_ args: [String: Any], pid: pid_t, app: String, action: 
         if state.humanTakeover { throw DriverError("用户正在接管。", code: "E_HUMAN_TAKEOVER") }
         if state.status == .paused { throw DriverError("桌面任务已暂停。", code: "E_TASK_PAUSED") }
     }
-    if Indicator.started { Indicator.shared.note(target: target, pid: pid, app: app, action: action) }
+    if Indicator.started {
+        let op = (args["op"] as? String ?? "").lowercased()
+        let reading = ["read", "watch", "screenshot", "screen", "frame"].contains(op)
+            || (op == "cdp" && args["action"] as? String == "read")
+        Indicator.shared.note(target: target, pid: pid, app: app, action: action, observing: reading)
+    }
 }

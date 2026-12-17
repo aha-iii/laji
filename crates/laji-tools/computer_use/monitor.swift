@@ -227,7 +227,8 @@ enum DisplayCapture {
             NSLog("[capture] display \(displayID) 不在 SCK 列表 \(ids)")
             return nil
         }
-        let filter = SCContentFilter(display: display, excludingWindows: [])
+        let helpers = content.applications.filter { $0.processID == ProcessInfo.processInfo.processIdentifier }
+        let filter = SCContentFilter(display: display, excludingApplications: helpers, exceptingWindows: [])
         let cfg = SCStreamConfiguration()
         let bounds = CGDisplayBounds(displayID)
         cfg.width = max(1, Int(bounds.width))

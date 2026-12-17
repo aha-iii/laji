@@ -145,6 +145,9 @@ final class Indicator: NSObject, NSWindowDelegate {
     private var panel: NSPanel?
     private var bar: ControlBar?
     private var pulse: NSPanel?
+    private lazy var glow = WindowGlow()
+    private var observedWindow: CGWindowID = 0
+    private var glowMode: WindowGlow.Mode? = nil
     private var hideWork: DispatchWorkItem?
     private var target: DesktopControl.Target?
     private var pid: pid_t = 0
@@ -213,12 +216,14 @@ final class Indicator: NSObject, NSWindowDelegate {
                       width: f.width, height: f.height)
     }
 
-    func note(target: DesktopControl.Target, pid: pid_t, app: String, action: String) {
+    func note(target: DesktopControl.Target, pid: pid_t, app: String, action: String, observing: Bool = false) {
         DispatchQueue.main.async {
             guard self.panel != nil else { return }
             if self.pid != pid { Preview.shared.clearOtherTarget(pid: pid) }
             if self.target != target { self.lastEscape = nil }
             self.target = target
+            self.observedWindow = 0
+            self.glowMode = observing ? .observing : .acting
             self.pid = pid
             self.app = app
             self.action = action
@@ -227,6 +232,28 @@ final class Indicator: NSObject, NSWindowDelegate {
             self.lastAction = Date()
             self.refresh()
         }
+    }
+
+    func bindGlow(pid: pid_t, window: CGWindowID) {
+        DispatchQueue.main.async {
+            guard self.pid == pid else { return }
+            self.observedWindow = window
+            self.refresh()
+        }
+    }
+
+    func endRun(_ run: String, confirm: Bool) {
+        DispatchQueue.main.async {
+            guard self.target?.run == run else { return }
+            self.glowMode = confirm ? .waiting : nil
+            if confirm { self.action = "等待确认" }
+            self.refresh()
+        }
+    }
+
+    func setDisplayCapture(_ active: Bool) {
+        if Thread.isMainThread { glow.setCapturing(active) }
+        else { DispatchQueue.main.sync { self.glow.setCapturing(active) } }
     }
 
     func finished() {
@@ -248,6 +275,8 @@ final class Indicator: NSObject, NSWindowDelegate {
         if let first = tasks.first, target == nil || idle {
             tuckedAway = false
             target = DesktopControl.Target(runID: nil, taskID: first.id)
+            observedWindow = first.windowID
+            glowMode = .acting
             pid = first.pid
             app = first.appName
             action = first.label
@@ -288,6 +317,12 @@ final class Indicator: NSObject, NSWindowDelegate {
             return
         }
         bar.update(app: app, action: action, state: mode, count: taskCount, showingPreview: Preview.shared.isOpen)
+        let task = target.task.flatMap { TaskRegistry.shared.task(id: $0) }
+        if mode == .running, task?.humanTakeover != true, let glowMode, pid > 0 {
+            let bound = task?.windowID ?? 0
+            glow.track(pid: pid, window: bound == 0 ? observedWindow : bound,
+                       mode: task?.status == .waiting ? .waiting : glowMode)
+        } else { glow.hide() }
         bar.preview.isHidden = pid <= 0 || mode == .stopped || !Preview.shared.enabled
         if !panel.isVisible || !panel.isOnActiveSpace || panel.screen == nil {
             if !manuallyPositioned || !NSScreen.screens.contains(where: { $0.visibleFrame.contains(panel.frame) }) {
@@ -306,6 +341,7 @@ final class Indicator: NSObject, NSWindowDelegate {
     }
 
     private func hide() {
+        glow.hide()
         panel?.orderOut(nil)
         syncRect()
     }

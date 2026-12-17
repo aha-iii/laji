@@ -1318,6 +1318,7 @@ func opScreenshot(_ args: [String: Any]) throws -> Any {
                                             withIntermediateDirectories: true,
                                             attributes: [.posixPermissions: 0o700])
     try DesktopControl.shared.check()
+    if Indicator.started { Indicator.shared.bindGlow(pid: pid, window: wid) }
     Preview.shared.attach(pid: pid, name: target.name, window: wid)
     if let image = Preview.shared.recentFrame(pid: pid, window: wid) {
         let scaled = downscaleCGImage(image, maxEdge: 1440) ?? image
@@ -1410,6 +1411,7 @@ func opFrame(_ args: [String: Any]) throws -> Any {
     var waitedMs = 0
 
     if let wid = CGWindowID(exactly: windowNumber), wid != 0, pid != 0 {
+        if Indicator.started { Indicator.shared.bindGlow(pid: pid, window: wid) }
         Preview.shared.attach(pid: pid, name: appName, window: wid)
         let waitChange = (args["wait_change"] as? Bool) ?? false
         let timeoutMs = (args["timeout_ms"] as? Int) ?? 450
@@ -1471,6 +1473,8 @@ func opFrame(_ args: [String: Any]) throws -> Any {
         let proc = Process()
         proc.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
         proc.arguments = ["-x", "-m", "-t", "jpg", tmp.path]
+        if Indicator.started { Indicator.shared.setDisplayCapture(true) }
+        defer { if Indicator.started { Indicator.shared.setDisplayCapture(false) } }
         try DesktopControl.shared.check()
         try proc.run()
         proc.waitUntilExit()
@@ -2951,6 +2955,9 @@ func dispatchOp(_ op: String, _ req: [String: Any]) throws -> Any {
         try DesktopControl.shared.rejectStopped(target)
     }
     switch op {
+    case "finish":
+        if Indicator.started { Indicator.shared.endRun(target.run, confirm: req["confirm"] as? Bool ?? false) }
+        return ["finished": true]
     case "sequence": return try opSequence(req)
     case "watch": return try opWatch(req)
     case "status", "ping":

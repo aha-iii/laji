@@ -22,7 +22,11 @@ pub(super) fn configure(command: &mut Command) {
 pub(super) fn source() -> String {
     use base64::Engine;
     let mut line = base64::engine::general_purpose::STANDARD
-        .encode(include_bytes!("../../computer_use/windows.cs"));
+        .encode(concat!(
+            include_str!("../../computer_use/windows.cs"),
+            "\n",
+            include_str!("../../computer_use/windows-glow.cs")
+        ));
     line.push('\n');
     line
 }
