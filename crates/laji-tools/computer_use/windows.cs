@@ -372,6 +372,7 @@ public static partial class LajiDesktop {
     sealed class Bar : Forms.Form {
         readonly ClickRing ring=new ClickRing();
         readonly WindowGlow glow;
+        readonly ActionRipple ripple;
         public static void CaptureDesktop(Action copy) {
             var bar=instance;
             if (bar==null) { copy(); return; }
@@ -422,6 +423,15 @@ public static partial class LajiDesktop {
             return (dock!=null && dock.bounds.Contains(point)) || (popup!=null && popup.bounds.Contains(point));
         }
         public static string CurrentRun { get { return visibleRun; } }
+        public static void Pulse(int x, int y, bool rightClick) {
+            var bar = instance;
+            if (bar == null || bar.IsDisposed) return;
+            try {
+                bar.BeginInvoke((Action)delegate {
+                    if (!bar.IsDisposed) bar.ripple.Pulse(x, y, rightClick);
+                });
+            } catch (Exception) { }
+        }
         public static void Avoid(Point point) {
             var bar=instance;
             if (bar==null) return;
@@ -441,6 +451,7 @@ public static partial class LajiDesktop {
         readonly Forms.PictureBox preview = new Forms.PictureBox();
         readonly Forms.Timer ticker = new Forms.Timer();
         bool capturing;
+        int previewAt;
         bool dragging;
         Point dragOrigin;
         Color accent = mint;
@@ -593,6 +604,7 @@ public static partial class LajiDesktop {
             TopMost=true;
             using (var g=CreateGraphics()) scale=g.DpiX/96f;
             glow=new WindowGlow(scale);
+            ripple=new ActionRipple(scale);
             menu.Font=new Font("Microsoft YaHei UI",9);
             menu.ShowImageMargin=false;
             menu.Opened+=delegate { menuArea=new RectangleBox(menu.Bounds); };
@@ -630,6 +642,11 @@ public static partial class LajiDesktop {
             }
             preview.SetBounds(D(10),D(58),D(402),D(226));
             preview.SizeMode=Forms.PictureBoxSizeMode.Zoom;
+            preview.Paint+=delegate(object sender, Forms.PaintEventArgs e) {
+                if (preview.Image!=null) return;
+                Forms.TextRenderer.DrawText(e.Graphics, "等待有效窗口画面", Font, preview.ClientRectangle,
+                    Color.LightGray, Forms.TextFormatFlags.HorizontalCenter | Forms.TextFormatFlags.VerticalCenter);
+            };
             Controls.Add(preview);
             Button(tasks,"",155,56,Color.White,delegate {
                 menu.Items.Clear();
@@ -712,20 +729,39 @@ public static partial class LajiDesktop {
             title.Width=label.Width=D(ended ? 342 : count>1 ? 98 : 152);
             label.Text=ended ? "桌面操作已停止" : suspended ? (ControlFor(next.run).reason ?? "已暂停") : next.label;
             if (!Visible) Show();
-            if (ended || suspended || !preview.Visible || capturing) return;
+            if (ended || suspended) {
+                if (preview.Image!=null) ClearImage();
+                return;
+            }
+            if (!preview.Visible || capturing) return;
             capturing=true;
+            int previewRevision=current.generation;
             ThreadPool.QueueUserWorkItem(delegate {
                 Bitmap image=null;
-                try { image=Frame(next.window,720); } catch (Exception) {}
+                try {
+                    image=latestWindow.Read(next.window,next.run,720,false);
+                    if (image==null) {
+                        if (current.streaming && next.window.active) latestWindow.Schedule(next.window,next.run,1024);
+                        else image=Frame(next.window,720);
+                    }
+                } catch (Exception) {}
                 BeginInvoke((Action)delegate {
                     capturing=false;
-                    if (!preview.Visible || shown!=next || ControlFor(next.run).paused) {
+                    if (!preview.Visible || shown==null || shown.run!=next.run ||
+                        shown.window.hwnd!=next.window.hwnd || shown.window.pid!=next.window.pid ||
+                        stopped.ContainsKey(next.run) || current.paused || current.generation!=previewRevision) {
                         if (image!=null) image.Dispose();
+                        return;
+                    }
+                    if (image==null) {
+                        if (preview.Image!=null && unchecked((uint)(Environment.TickCount-previewAt))>500) ClearImage();
+                        if (preview.Image==null) label.Text="预览不可用";
                         return;
                     }
                     ClearImage();
                     preview.Image=image;
-                    if (image==null) label.Text="预览不可用";
+                    previewAt=Environment.TickCount;
+                    if (current.streaming) latestWindow.Schedule(next.window,next.run,1024);
                 });
             });
         }
@@ -735,6 +771,7 @@ public static partial class LajiDesktop {
             // control to the planner. A new observation must precede any write.
             var state=ControlFor(run);
             state.streaming=false;
+            latestWindow.Reset();
             if (state.paused || state.needsFrame) {
                 InputWatch.Detach(run);
                 return;
@@ -1003,14 +1040,21 @@ public static partial class LajiDesktop {
             var point=new Point(x,y);
             Bar.Avoid(point);
             Check();
-            if (GetAncestor(WindowFromPoint(point),2)!=win.hwnd)
-                throw new Exception("E_REOBSERVE 目标位置被其他窗口遮挡，请重新观察");
+            IntPtr hit = WindowFromPoint(point);
+            if (hit == IntPtr.Zero)
+                throw new Exception("E_REOBSERVE 目标位置不在可见窗口内，请重新观察");
+            if (GetAncestor(hit,2) != win.hwnd) {
+                int hitPid;
+                if (GetWindowThreadProcessId(hit, out hitPid) == 0 || hitPid != win.pid)
+                    throw new Exception("E_REOBSERVE 目标位置被其他窗口遮挡，请重新观察");
+            }
         }
         void ClickAt(int x, int y, string kind) {
             Bounds b = win.Rect();
             if (x < b.left || x >= b.right || y < b.top || y >= b.bottom)
                 throw new Exception("E_REOBSERVE 屏幕坐标越界。用 screenshot 返回的 snapshot 和图内像素坐标重试");
             CheckPoint(x,y);
+            Bar.Pulse(x, y, kind == "rightclick");
             int vx = GetSystemMetrics(76); // SM_XVIRTUALSCREEN
             int vy = GetSystemMetrics(77); // SM_YVIRTUALSCREEN
             int vw = Math.Max(1, GetSystemMetrics(78)); // SM_CXVIRTUALSCREEN
@@ -1081,7 +1125,7 @@ public static partial class LajiDesktop {
                 throw new Exception("protected or missing focused control");
             for (int i=0; i<text.Length;) {
                 if (!Automation.Compare(target, AutomationElement.FocusedElement))
-                    throw new Exception("focus changed, do not replay");
+                    throw new Exception("E_WRITE_UNCERTAIN focus changed, do not replay");
                 var input = new List<Input>();
                 do {
                     char c = text[i++];
@@ -1243,7 +1287,26 @@ public static partial class LajiDesktop {
             if (background && action!="click" && action!="set_value")
                 throw new Exception("background actions require a named control");
             switch(action) {
-                case "type": Type(Str(step,"text"), AutomationElement.FocusedElement); break;
+                case "type": {
+                    var focused = AutomationElement.FocusedElement;
+                    string content = Str(step,"text");
+                    if (Str(step,"require_empty") != "True") {
+                        Type(content, focused);
+                        break;
+                    }
+                    object patternObject;
+                    if (focused == null || focused.Current.IsPassword || !Inside(win,focused,false)
+                        || !focused.TryGetCurrentPattern(ValuePattern.Pattern, out patternObject))
+                        throw new Exception("E_FIELD_NOT_EMPTY");
+                    var fieldValue = (ValuePattern)patternObject;
+                    if (fieldValue.Current.IsReadOnly || fieldValue.Current.Value != "")
+                        throw new Exception("E_FIELD_NOT_EMPTY");
+                    Type(content, focused);
+                    try {
+                        if (fieldValue.Current.Value != content) throw new Exception();
+                    } catch { throw new Exception("E_WRITE_UNCERTAIN"); }
+                    break;
+                }
                 case "key": Press(Str(step,"key").ToLowerInvariant()); break;
                 case "navigate": Navigate(Str(step,"text")); break;
                 case "switch_tab":
@@ -1263,6 +1326,27 @@ public static partial class LajiDesktop {
                 case "scroll":
                     Scroll(Number(step,"dy",0), step);
                     break;
+                case "fill_empty": {
+                    if (!step.ContainsKey("frame_bounds") || String.IsNullOrEmpty(Str(step,"text")))
+                        throw new Exception("missing field binding");
+                    var field = Named(win,step,run);
+                    if (field == null || field.Current.ControlType != ControlType.Edit || field.Current.IsOffscreen)
+                        throw new Exception("E_REOBSERVE no visible edit");
+                    var bounds = field.Current.BoundingRectangle;
+                    if (!bounds.Contains(Number(step,"x",-1),Number(step,"y",-1)))
+                        throw new Exception("E_REOBSERVE field moved");
+                    var editPattern = (ValuePattern)field.GetCurrentPattern(ValuePattern.Pattern);
+                    string desired = Str(step,"text");
+                    Check();
+                    if (editPattern.Current.Value == desired) break;
+                    if (editPattern.Current.Value != "" || editPattern.Current.IsReadOnly)
+                        throw new Exception("E_REOBSERVE nonempty or read-only field");
+                    try {
+                        editPattern.SetValue(desired);
+                        if (editPattern.Current.Value != desired) throw new Exception();
+                    } catch { throw new Exception("E_WRITE_UNCERTAIN"); }
+                    break;
+                }
                 case "click": case "wait_for": case "set_value":
                     var el = Named(win,step,run);
                     for (int i=0; el==null && action=="wait_for" && i<8; i++) {
@@ -1291,7 +1375,67 @@ public static partial class LajiDesktop {
     }
 
     // Capture the selected HWND only, including when another window covers it.
-    // Never fall back to a screen rectangle that can contain unrelated windows.
+    static bool HasVisibleContent(Bitmap image) {
+        int w = image.Width, h = image.Height;
+        if (w < 2 || h < 2) return false;
+        var rect = new Rectangle(0, 0, w, h);
+        var data = image.LockBits(rect, ImageLockMode.ReadOnly, PixelFormat.Format24bppRgb);
+        try {
+            int stride = Math.Abs(data.Stride);
+            var buf = new byte[stride * h];
+            Marshal.Copy(data.Scan0, buf, 0, buf.Length);
+            int stepX = Math.Max(1, w / 32), stepY = Math.Max(1, h / 24);
+            for (int y = 0; y < h; y += stepY) {
+                int row = y * stride;
+                for (int x = 0; x < w; x += stepX) {
+                    int idx = row + x * 3;
+                    if (idx + 2 < buf.Length) {
+                        int lum = (buf[idx + 2] * 30 + buf[idx + 1] * 59 + buf[idx] * 11) / 100;
+                        if (lum > 8) return true;
+                    }
+                }
+            }
+            return false;
+        } finally {
+            image.UnlockBits(data);
+        }
+    }
+
+    static bool IsUnobstructedForeground(Window win, Bounds b) {
+        if (!win.active) return false;
+        int w = b.right - b.left, h = b.bottom - b.top;
+        if (w < 40 || h < 40) return false;
+        var probes = new Point[] {
+            new Point(b.left + w / 2, b.top + h / 2),
+            new Point(b.left + 16, b.top + 16),
+            new Point(b.right - 16, b.top + 16),
+            new Point(b.left + 16, b.bottom - 16),
+            new Point(b.right - 16, b.bottom - 16)
+        };
+        foreach (var pt in probes) {
+            IntPtr hit = WindowFromPoint(pt);
+            if (hit == IntPtr.Zero) return false;
+            if (GetAncestor(hit, 2) != win.hwnd) {
+                int hitPid;
+                if (GetWindowThreadProcessId(hit, out hitPid) == 0 || hitPid != win.pid) return false;
+            }
+        }
+        return true;
+    }
+
+    static Bitmap ResizeFast(Bitmap src, int nw, int nh) {
+        var dst = new Bitmap(nw, nh, PixelFormat.Format24bppRgb);
+        using (var g = Graphics.FromImage(dst)) {
+            g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.Bilinear;
+            g.CompositingQuality = System.Drawing.Drawing2D.CompositingQuality.HighSpeed;
+            g.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.Half;
+            g.DrawImage(src, 0, 0, nw, nh);
+        }
+        return dst;
+    }
+
+    // Fast path: unobstructed foreground windows use DWM desktop surface copy (~10-20ms, GPU-safe).
+    // Background or partially covered windows use PrintWindow(PW_RENDERFULLCONTENT) to never leak unrelated windows.
     static Bitmap Frame(Window win, int limit) {
         win.Check(false);
         Bounds b = win.Rect();
@@ -1299,20 +1443,35 @@ public static partial class LajiDesktop {
         if (IsIconic(win.hwnd) || w<2 || h<2 || (long)w*h>24000000)
             throw new Exception("restore or resize window before capture");
         using (var image = new Bitmap(w,h,PixelFormat.Format24bppRgb)) {
-            using (var g = Graphics.FromImage(image)) {
-                var dc = g.GetHdc();
+            bool captured = false;
+            if (IsUnobstructedForeground(win, b)) {
                 try {
-                    if (!PrintWindow(win.hwnd,dc,2)) throw new Exception("window capture failed");
-                } finally { g.ReleaseHdc(dc); }
+                    using (var g = Graphics.FromImage(image)) {
+                        g.CopyFromScreen(b.left, b.top, 0, 0, new Size(w, h), CopyPixelOperation.SourceCopy);
+                    }
+                    captured = HasVisibleContent(image);
+                } catch (Exception) {
+                    captured = false;
+                }
             }
-            win.Check(false);
-            bool visible = false;
-            for (int x=0; x<w && !visible; x+=Math.Max(1,w/32))
-                for (int y=0; y<h && !visible; y+=Math.Max(1,h/24))
-                    visible = image.GetPixel(x,y).GetBrightness()>0.03f;
-            if (!visible) throw new Exception("blank or protected window, use read");
+            if (!captured) {
+                using (var g = Graphics.FromImage(image)) {
+                    var dc = g.GetHdc();
+                    try {
+                        if (!PrintWindow(win.hwnd,dc,2)) throw new Exception("window capture failed");
+                    } finally { g.ReleaseHdc(dc); }
+                }
+                win.Check(false);
+                if (!HasVisibleContent(image)) {
+                    throw new Exception("blank or protected window, use read");
+                }
+            } else {
+                win.Check(false);
+            }
             double scale = Math.Min(1.0,(double)limit/Math.Max(w,h));
-            return new Bitmap(image,Math.Max(1,(int)(w*scale)),Math.Max(1,(int)(h*scale)));
+            int nw = Math.Max(1,(int)(w*scale)), nh = Math.Max(1,(int)(h*scale));
+            if (nw == w && nh == h) return (Bitmap)image.Clone();
+            return ResizeFast(image, nw, nh);
         }
     }
     static long Save(Bitmap image, string path) {
@@ -1357,20 +1516,103 @@ public static partial class LajiDesktop {
         }
     }
 
+    // One latest-only surface shared by the active preview and the driver.
+    // Never reuse pixels across a write, pause, owner, geometry or run change.
+    sealed class RecentFrame {
+        readonly object sync = new object();
+        Bitmap pixels;
+        string owner;
+        int process, revision, epoch, captured, edge;
+        IntPtr handle;
+        Bounds bounds;
+        bool busy;
+        public void Reset() {
+            lock (sync) {
+                epoch++;
+                if (pixels!=null) pixels.Dispose();
+                pixels=null;
+            }
+        }
+        public Bitmap Read(Window win, string run, int size, bool consume) {
+            lock(sync) {
+                if (pixels==null || owner!=run || process!=win.pid || handle!=win.hwnd ||
+                    (consume ? edge!=size : edge<size) || !win.active || unchecked((uint)(Environment.TickCount-captured))>160)
+                    return null;
+                RunControl state;
+                if (!controls.TryGetValue(run,out state) || state.paused || state.needsFrame ||
+                    state.generation!=revision || !bounds.Equals(win.Rect())) return null;
+                win.Check(true);
+                var image=(Bitmap)pixels.Clone();
+                if (consume) Reset();
+                return image;
+            }
+        }
+        public void Schedule(Window win, string run, int size) {
+            RunControl state;
+            if (!controls.TryGetValue(run,out state) || !state.streaming || state.paused ||
+                state.needsFrame || !win.active || stopped.ContainsKey(run)) return;
+            int token, generation=state.generation;
+            lock(sync) {
+                if (busy) return;
+                busy=true;
+                token=epoch;
+            }
+            ThreadPool.QueueUserWorkItem(delegate {
+                Bitmap next=null;
+                try {
+                    var rect=win.Rect();
+                    int start=Environment.TickCount;
+                    next=Frame(win,size);
+                    win.Check(true);
+                    if (!rect.Equals(win.Rect())) return;
+                    lock(sync) {
+                        if (token!=epoch || !state.streaming || state.paused || state.needsFrame ||
+                            generation!=state.generation || stopped.ContainsKey(run)) return;
+                        if (pixels!=null) pixels.Dispose();
+                        pixels=next; next=null;
+                        handle=win.hwnd; process=win.pid; bounds=rect;
+                        captured=start; edge=size; revision=generation; owner=run;
+                    }
+                } catch (Exception) {
+                    // Opportunistic only. The request path reports capture errors.
+                } finally {
+                    if (next!=null) next.Dispose();
+                    lock(sync) busy=false;
+                }
+            });
+        }
+    }
+    static readonly RecentFrame latestWindow = new RecentFrame();
+
     static byte[] lastFrameSample;
+    static string lastFrameRun;
+    static int lastFramePid, lastFrameRevision;
+    static Bounds lastFrameBounds;
     static IntPtr lastFrameHwnd;
 
     static byte[] SampleBitmap(Bitmap image) {
         const int cols = 32, rows = 24;
         var sample = new byte[cols * rows];
         int w = Math.Max(1, image.Width), h = Math.Max(1, image.Height);
-        for (int y = 0; y < rows; y++) {
-            int py = Math.Min(h - 1, y * h / rows);
-            for (int x = 0; x < cols; x++) {
-                int px = Math.Min(w - 1, x * w / cols);
-                var c = image.GetPixel(px, py);
-                sample[y * cols + x] = (byte)((c.R * 30 + c.G * 59 + c.B * 11) / 100);
+        var rect = new Rectangle(0, 0, w, h);
+        var data = image.LockBits(rect, ImageLockMode.ReadOnly, PixelFormat.Format24bppRgb);
+        try {
+            int stride = Math.Abs(data.Stride);
+            var buf = new byte[stride * h];
+            Marshal.Copy(data.Scan0, buf, 0, buf.Length);
+            for (int y = 0; y < rows; y++) {
+                int py = Math.Min(h - 1, y * h / rows);
+                int rowOffset = py * stride;
+                for (int x = 0; x < cols; x++) {
+                    int px = Math.Min(w - 1, x * w / cols);
+                    int idx = rowOffset + px * 3;
+                    if (idx + 2 < buf.Length) {
+                        sample[y * cols + x] = (byte)((buf[idx + 2] * 30 + buf[idx + 1] * 59 + buf[idx] * 11) / 100);
+                    }
+                }
             }
+        } finally {
+            image.UnlockBits(data);
         }
         return sample;
     }
@@ -1460,7 +1702,10 @@ public static partial class LajiDesktop {
         int timeoutMs = Math.Max(50, Math.Min(3000, Number(req, "timeout_ms", 400)));
         int settleMs = Math.Max(0, Math.Min(250, Number(req, "settle_ms", 40)));
         var sw = Stopwatch.StartNew();
-        byte[] baseline = (lastFrameHwnd == win.hwnd) ? lastFrameSample : null;
+        var initialBounds=win.Rect();
+        int initialRevision=Volatile.Read(ref ControlFor(run).generation);
+        byte[] baseline = (lastFrameHwnd==win.hwnd && lastFrameRun==run && lastFramePid==win.pid &&
+            lastFrameRevision==initialRevision && initialBounds.Equals(lastFrameBounds)) ? lastFrameSample : null;
         Bitmap latest = null;
         byte[] latestSample = null;
         bool changed = false;
@@ -1469,7 +1714,7 @@ public static partial class LajiDesktop {
             if (waitChange && baseline != null) {
                 while (sw.ElapsedMilliseconds < timeoutMs) {
                     CheckRun(run);
-                    var cand = Frame(win, maxEdge);
+                    var cand = latestWindow.Read(win,run,maxEdge,true) ?? Frame(win,maxEdge);
                     var s = SampleBitmap(cand);
                     if (latest != null) latest.Dispose();
                     latest = cand;
@@ -1495,12 +1740,17 @@ public static partial class LajiDesktop {
                 }
             }
             if (latest == null) {
-                latest = Frame(win, maxEdge);
+                latest = latestWindow.Read(win,run,maxEdge,true) ?? Frame(win,maxEdge);
                 latestSample = SampleBitmap(latest);
             }
-            lastFrameHwnd = win.hwnd;
-            lastFrameSample = latestSample;
-            Bounds b = win.Rect();
+            if (Str(req, "probe").Equals("True", StringComparison.OrdinalIgnoreCase)) {
+                win.Check(true);
+                CheckRun(run);
+                return new { scene_changed = !win.Rect().Equals(initialBounds) ||
+                    initialRevision != Volatile.Read(ref ControlFor(run).generation) ||
+                    SampleChanged(baseline, latestSample) };
+            }
+            Bounds b = initialBounds;
             var budget=Stopwatch.StartNew();
             var summary = Str(req, "include_ui").Equals("True", StringComparison.OrdinalIgnoreCase)
                 ? StartSummary(win,b,budget) : null;
@@ -1509,6 +1759,8 @@ public static partial class LajiDesktop {
             string uiSummary = summary!=null && summary.Wait(remaining) ? summary.Result : "";
             win.Check(false);
             if (!win.Rect().Equals(b)) throw new Exception("E_REOBSERVE 窗口尺寸或位置已变化");
+            lastFrameHwnd=win.hwnd; lastFrameRun=run; lastFramePid=win.pid;
+            lastFrameBounds=b; lastFrameSample=latestSample; lastFrameRevision=initialRevision;
             return new {
                 jpeg = Convert.ToBase64String(jpegBytes),
                 bytes = jpegBytes.Length,
@@ -1523,6 +1775,8 @@ public static partial class LajiDesktop {
                 pid = win.pid,
                 app = win.name,
                 frontmost = win.active,
+                supports_probe = true,
+                frame_revision = Volatile.Read(ref ControlFor(run).generation),
                 capture = waitChange ? (changed ? "win_change" : "win_timeout") : "win_direct",
                 changed,
                 waited_ms = (int)sw.ElapsedMilliseconds,
@@ -1543,11 +1797,12 @@ public static partial class LajiDesktop {
         if (raw.Equals("microsoft edge", StringComparison.OrdinalIgnoreCase) ||
             raw.Equals("edge", StringComparison.OrdinalIgnoreCase)) raw = "msedge";
         var psi = new ProcessStartInfo(raw) { UseShellExecute = true };
-        Process.Start(psi);
         IntPtr before = GetForegroundWindow();
+        Process.Start(psi);
         for (int i = 0; i < 20; i++) {
-            Thread.Sleep(40);
+            CheckRun(run);
             if (GetForegroundWindow() != before) break;
+            Thread.Sleep(40);
         }
         return new { opened = raw };
     }
@@ -1597,8 +1852,12 @@ public static partial class LajiDesktop {
             return new {finished=true};
         }
         CheckRun(run);
+        if (req.ContainsKey("frame_revision") &&
+            Number(req,"frame_revision",-1)!=Volatile.Read(ref ControlFor(run).generation))
+            throw new Exception("E_REOBSERVE 控制状态已改变");
         if (ControlFor(run).needsFrame && (op=="open" || op=="write" || op=="sequence"))
             throw new Exception("E_REOBSERVE 请先重新观察目标窗口");
+        if (op=="open" || op=="launch" || op=="write" || op=="sequence") latestWindow.Reset();
         if (op=="open" || op=="launch") return OpenApp(req, run);
         if (op=="list_apps") {
             var apps=Windows("").GroupBy(w => w.pid).Select(group => new {
@@ -1748,11 +2007,14 @@ public static partial class LajiDesktop {
         } catch (Exception e) {
             throw new Exception(e.Message+" (completed steps: "+completed+", inspect before retrying)");
         } finally {
+            latestWindow.Reset();
             lastShot=null;
             snapshot=null;
             rows=null;
         }
+        if (req.ContainsKey("frame_bounds")) latestWindow.Schedule(win,run,1024);
         var result=new Map { {"action",action}, {"target",win.name}, {"via",background ? "Windows UI Automation (background)" : "Windows UI Automation / Win32"} };
+        if (action=="fill_empty" || (action=="type" && Str(req,"require_empty")=="True")) result["verified"]=true;
         if (action=="navigate") result["note"]="Address verified, Enter sent. Check page readiness.";
         if (action=="sequence") result["note"]="Completed steps: "+completed;
         if (Str(req,"observe")=="True") {

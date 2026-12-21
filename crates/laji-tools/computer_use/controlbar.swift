@@ -64,11 +64,11 @@ final class BarButton: NSButton {
 }
 
 final class ControlBar: NSView {
-    static let size = NSSize(width: 422, height: 58)
-    let preview = BarButton(frame: NSRect(x: 213, y: 11, width: 36, height: 36))
-    let tasks = BarButton(frame: NSRect(x: 155, y: 11, width: 56, height: 36))
-    let pause = BarButton(frame: NSRect(x: 262, y: 11, width: 72, height: 36))
-    let stop = BarButton(frame: NSRect(x: 340, y: 11, width: 72, height: 36))
+    static let size = NSSize(width: 476, height: 58)
+    let preview = BarButton(frame: NSRect(x: 267, y: 11, width: 36, height: 36))
+    let tasks = BarButton(frame: NSRect(x: 209, y: 11, width: 56, height: 36))
+    let pause = BarButton(frame: NSRect(x: 316, y: 11, width: 72, height: 36))
+    let stop = BarButton(frame: NSRect(x: 394, y: 11, width: 72, height: 36))
     private let title = NSTextField(labelWithString: "")
     private let detail = NSTextField(labelWithString: "")
     private let badge = NSImageView(frame: NSRect(x: 20, y: 19, width: 20, height: 20))
@@ -108,7 +108,7 @@ final class ControlBar: NSView {
         detail.stringValue = paused ? "已暂停" : (stopped ? "桌面操作已停止" : action)
         tasks.isHidden = count < 2
         if count > 1 { tasks.configure(String(count), symbol: "square.stack.3d.up") }
-        let labelWidth: CGFloat = stopped ? 342 : (count > 1 ? 98 : 152)
+        let labelWidth: CGFloat = stopped ? 396 : (count > 1 ? 152 : 206)
         title.frame = NSRect(x: 54, y: 29, width: labelWidth, height: 19)
         detail.frame = NSRect(x: 54, y: 11, width: labelWidth, height: 17)
         title.toolTip = app
@@ -125,15 +125,15 @@ final class ControlBar: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         let outline = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 21, yRadius: 21)
-        NSColor(srgbRed: 0.087, green: 0.095, blue: 0.11, alpha: 0.98).setFill()
+        NSColor(srgbRed: 0.065, green: 0.072, blue: 0.09, alpha: 0.78).setFill()
         outline.fill()
-        NSColor.white.withAlphaComponent(0.16).setStroke()
+        NSColor.white.withAlphaComponent(0.20).setStroke()
         outline.stroke()
-        accent.withAlphaComponent(0.14).setFill()
+        accent.withAlphaComponent(0.16).setFill()
         NSBezierPath(roundedRect: NSRect(x: 12, y: 11, width: 36, height: 36), xRadius: 13, yRadius: 13).fill()
         if !pause.isHidden {
             NSColor.white.withAlphaComponent(0.15).setFill()
-            NSRect(x: 254, y: 18, width: 1, height: 22).fill()
+            NSRect(x: 308, y: 18, width: 1, height: 22).fill()
         }
     }
 }
@@ -155,7 +155,6 @@ final class Indicator: NSObject, NSWindowDelegate {
     private var action = ""
     private var taskCount = 0
     private var manuallyPositioned = false
-    private var lastEscape: UInt64?
     private var lastAction = Date.distantPast
     private var tuckedAway = false
     private var busy = false
@@ -173,9 +172,18 @@ final class Indicator: NSObject, NSWindowDelegate {
 
     func start() {
         let bar = ControlBar()
+        let blur = NSVisualEffectView(frame: bar.bounds)
+        blur.material = .hudWindow
+        blur.blendingMode = .behindWindow
+        blur.state = .active
+        blur.appearance = NSAppearance(named: .darkAqua)
+        blur.wantsLayer = true
+        blur.layer?.cornerRadius = 21
+        blur.layer?.masksToBounds = true
+        blur.addSubview(bar)
         let panel = NSPanel(contentRect: bar.bounds, styleMask: [.borderless, .nonactivatingPanel],
                             backing: .buffered, defer: false)
-        panel.contentView = bar
+        panel.contentView = blur
         panel.level = .statusBar
         panel.hidesOnDeactivate = false
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
@@ -220,7 +228,6 @@ final class Indicator: NSObject, NSWindowDelegate {
         DispatchQueue.main.async {
             guard self.panel != nil else { return }
             if self.pid != pid { Preview.shared.clearOtherTarget(pid: pid) }
-            if self.target != target { self.lastEscape = nil }
             self.target = target
             self.observedWindow = 0
             self.glowMode = observing ? .observing : .acting
@@ -316,13 +323,19 @@ final class Indicator: NSObject, NSWindowDelegate {
             hide()
             return
         }
+        let prefs = readDesktopPreferences()
         bar.update(app: app, action: action, state: mode, count: taskCount, showingPreview: Preview.shared.isOpen)
         let task = target.task.flatMap { TaskRegistry.shared.task(id: $0) }
-        if mode == .running, task?.humanTakeover != true, let glowMode, pid > 0 {
+        if prefs.showGlow, mode == .running, task?.humanTakeover != true, let glowMode, pid > 0 {
             let bound = task?.windowID ?? 0
             glow.track(pid: pid, window: bound == 0 ? observedWindow : bound,
                        mode: task?.status == .waiting ? .waiting : glowMode)
         } else { glow.hide() }
+        if !prefs.showControlBar {
+            panel.orderOut(nil)
+            syncRect()
+            return
+        }
         bar.preview.isHidden = pid <= 0 || mode == .stopped || !Preview.shared.enabled
         if !panel.isVisible || !panel.isOnActiveSpace || panel.screen == nil {
             if !manuallyPositioned || !NSScreen.screens.contains(where: { $0.visibleFrame.contains(panel.frame) }) {
@@ -390,14 +403,9 @@ final class Indicator: NSObject, NSWindowDelegate {
         refresh()
     }
 
-    func escape(at timestamp: UInt64) {
-        guard panel?.isVisible == true, state != .stopped else { return }
-        if let lastEscape, timestamp > lastEscape, timestamp - lastEscape <= 800_000_000 {
-            self.lastEscape = nil
-            stop()
-        } else {
-            lastEscape = timestamp
-        }
+    func reflectStop(_ stopped: DesktopControl.Target) {
+        guard target == stopped else { return }
+        stop()
     }
 
     @objc func stop() {

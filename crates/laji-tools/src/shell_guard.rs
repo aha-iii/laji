@@ -51,7 +51,7 @@ pub enum ShellGuardVerdict {
     },
 }
 
-/// 根据配置评估 shell 命令；`enforce_dedicated_file_tools = false` 时恒为 Allow。
+/// GUI 注入检查独立于文件工具策略。
 pub fn evaluate(command: &str, cfg: &ShellGuardSection) -> ShellGuardVerdict {
     // 禁止通过 PowerShell/脚本绕过 computer_use 的焦点与安全保护直接注入 GUI 键鼠事件。
     if is_gui_automation_bypass(command) {
@@ -1021,6 +1021,14 @@ mod tests {
                 path: None,
             }
         );
+    }
+
+    #[test]
+    fn desktop_injection_is_blocked_even_without_file_guard() {
+        for command in ["powershell -Command [Windows.Forms.SendKeys]::SendWait('a')",
+                        "pwsh -Command [Native]::SetForegroundWindow(42)"] {
+            assert!(matches!(evaluate(command, &disabled()), ShellGuardVerdict::Deny {..}));
+        }
     }
 
     #[test]

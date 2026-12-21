@@ -16,11 +16,7 @@ private struct ChromeGuard {
         }
         // 如果 Chrome 不在前台且策略允许，自动激活并短暂等待其获得前台焦点，避免死锁。
         if !isFrontmost(pid) && FocusPolicy.shared.level != .none {
-            focusApp(running)
-            let deadline = uptime + 0.5
-            while uptime < deadline && !isFrontmost(pid) {
-                usleep(20_000)
-            }
+            try focusApp(running)
         }
         human = InputGate.shared.lastInput
         guard isFrontmost(pid), let raw = axCopy(axApp(pid), "AXFocusedWindow") else {
@@ -55,7 +51,93 @@ private struct ChromeGuard {
     }
 }
 
-func chromeNavigate(_ pid: pid_t, text: String, select: Bool) throws -> [String: Any] {
+private func defaultPort(for scheme: String) -> Int? {
+    switch scheme {
+    case "http": return 80
+    case "https": return 443
+    default: return nil
+    }
+}
+
+private func normalizePath(_ path: String) -> String {
+    path.isEmpty ? "/" : path
+}
+
+/// Strictly compares an omnibox AXValue against the intended HTTP(S) target URL.
+/// Accounts for Chrome's display normalization (omitted scheme, lowercased scheme/host,
+/// default port, trailing slash on root path) while rejecting any host, port, path,
+/// query, or fragment mismatch.
+func navigationURLMatches(_ observedRaw: String, target targetRaw: String) -> Bool {
+    guard let target = URLComponents(string: targetRaw),
+          let targetScheme = target.scheme?.lowercased(),
+          let targetHost = target.host?.lowercased(),
+          !targetHost.isEmpty,
+          target.user == nil, target.password == nil else {
+        return false
+    }
+    let observed = observedRaw.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !observed.isEmpty,
+          observed.rangeOfCharacter(from: .whitespacesAndNewlines) == nil else {
+        return false
+    }
+    let candidateString: String
+    if observed.range(of: "://") != nil {
+        candidateString = observed
+    } else {
+        candidateString = "\(targetScheme)://\(observed)"
+    }
+    guard let actual = URLComponents(string: candidateString),
+          let actualScheme = actual.scheme?.lowercased(),
+          let actualHost = actual.host?.lowercased(),
+          !actualHost.isEmpty,
+          actual.user == nil, actual.password == nil else {
+        return false
+    }
+    if actualScheme != targetScheme { return false }
+    if actualHost != targetHost { return false }
+    let targetPort = target.port ?? defaultPort(for: targetScheme)
+    let actualPort = actual.port ?? defaultPort(for: actualScheme)
+    if targetPort != actualPort { return false }
+    if normalizePath(actual.percentEncodedPath) != normalizePath(target.percentEncodedPath) { return false }
+    let targetQuery = (target.percentEncodedQuery?.isEmpty ?? true) ? nil : target.percentEncodedQuery
+    let actualQuery = (actual.percentEncodedQuery?.isEmpty ?? true) ? nil : actual.percentEncodedQuery
+    if actualQuery != targetQuery { return false }
+    let targetFragment = (target.percentEncodedFragment?.isEmpty ?? true) ? nil : target.percentEncodedFragment
+    let actualFragment = (actual.percentEncodedFragment?.isEmpty ?? true) ? nil : actual.percentEncodedFragment
+    if actualFragment != targetFragment { return false }
+    return true
+}
+
+/// If Chrome's omnibox appended a selected inline-autocomplete suffix after the typed URL,
+/// returns true when the unselected prefix matches `target`.
+private func hasTrailingAutocompleteSelection(_ field: AXUIElement, observed: String, target: String) -> Bool {
+    guard let raw = axCopy(field, kAXSelectedTextRangeAttribute as String),
+          CFGetTypeID(raw) == AXValueGetTypeID() else {
+        return false
+    }
+    var range = CFRange()
+    guard AXValueGetValue(raw as! AXValue, .cfRange, &range),
+          range.location > 0, range.length > 0 else {
+        return false
+    }
+    let utf16 = observed.utf16
+    guard range.location + range.length == utf16.count,
+          let endIdx = utf16.index(utf16.startIndex, offsetBy: range.location, limitedBy: utf16.endIndex),
+          let prefix = String(utf16[..<endIdx]) else {
+        return false
+    }
+    return navigationURLMatches(prefix, target: target)
+}
+
+private func sanitizeObservedURL(_ raw: String?) -> String {
+    guard let raw else { return "<nil>" }
+    let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+    if trimmed.isEmpty { return "<empty>" }
+    if trimmed.count > 96 { return String(trimmed.prefix(96)) + "…" }
+    return trimmed
+}
+
+func chromeNavigate(_ pid: pid_t, text: String, select: Bool, awaitTitle: Bool = true) throws -> [String: Any] {
     guard validNavigationURL(text), text.utf8.count <= 1024 else {
         throw DriverError("需要完整的 HTTP(S) 网址（最多 1024 字节）。")
     }
@@ -65,36 +147,93 @@ func chromeNavigate(_ pid: pid_t, text: String, select: Bool) throws -> [String:
     if select {
         try session.check()
         try pressChordToPid("cmd+l", pid: pid)
-        _ = try session.wait(0.6) { chromeAddressField(pid) != nil }
+        // A new tab can replace its temporary omnibox. Require two consecutive
+        // samples of the same field before the first write. Never retry Enter.
+        var candidate: AXUIElement?
+        let settled = try session.wait(0.65) {
+            let current = chromeAddressField(pid)
+            defer { candidate = current }
+            guard let current, let previous = candidate else { return false }
+            return CFEqual(current, previous)
+        }
+        guard settled else {
+            throw DriverError("地址栏焦点尚未稳定，未输入。",code:"E_REOBSERVE")
+        }
     }
     guard let field = chromeAddressField(pid) else {
         throw DriverError("未确认 Chrome 地址栏焦点，未输入。")
     }
-    // One Unicode event per scalar for Chromium. Recheck focus before each chunk.
-    var index = 0
-    try typeIntoPid(text, pid: pid) {
-        defer { index += 1 }
-        if index % 8 == 0 {
+
+    try session.check()
+    var inputMode = "ax_value"
+    let axStatus = AXUIElementSetAttributeValue(field, kAXValueAttribute as CFString, text as CFTypeRef)
+    var matched = false
+    if axStatus == .success {
+        matched = try session.wait(0.25, until: {
+            guard let v = readElementValue(field) else { return false }
+            return navigationURLMatches(v, target: text)
+        })
+    }
+
+    if !matched {
+        inputMode = "type"
+        try session.check()
+        guard let activeField = chromeAddressField(pid), CFEqual(activeField, field) else {
+            throw DriverError("地址栏已变化，未继续输入或提交。", code:"E_INTERRUPTED")
+        }
+        if select {
+            // Re-select so fallback typing replaces any partial/stale text cleanly.
+            try pressChordToPid("cmd+a", pid: pid)
+            usleep(20_000)
+        }
+        // One Unicode event per scalar for Chromium. Recheck focus before each chunk.
+        var index = 0
+        try typeIntoPid(text, pid: pid) {
+            defer { index += 1 }
+            if index % 8 == 0 {
+                try session.check()
+                guard let current = chromeAddressField(pid), CFEqual(field, current) else {
+                    throw DriverError("地址栏焦点变化，已中断输入。", code: "E_INTERRUPTED")
+                }
+            }
+        }
+        matched = try session.wait(0.55, until: {
+            guard let v = readElementValue(field) else { return false }
+            if navigationURLMatches(v, target: text) { return true }
+            return hasTrailingAutocompleteSelection(field, observed: v, target: text)
+        })
+        if matched, let v = readElementValue(field),
+           !navigationURLMatches(v, target: text),
+           hasTrailingAutocompleteSelection(field, observed: v, target: text) {
             try session.check()
             guard let current = chromeAddressField(pid), CFEqual(field, current) else {
                 throw DriverError("地址栏焦点变化，已中断输入。", code: "E_INTERRUPTED")
             }
+            try pressChordToPid("delete", pid: pid)
+            matched = try session.wait(0.35, until: {
+                guard let after = readElementValue(current) else { return false }
+                return navigationURLMatches(after, target: text)
+            })
         }
     }
+
     let typedAt = uptime
-    guard try session.wait(0.55, until: { readElementValue(field) == text }),
+    guard matched,
           let current = chromeAddressField(pid), CFEqual(field, current),
-          readElementValue(current) == text else {
-        throw DriverError("未确认地址栏和完整网址，未按回车。请重新读取窗口。")
+          let finalValue = readElementValue(current),
+          navigationURLMatches(finalValue, target: text) else {
+        let observed = sanitizeObservedURL(readElementValue(chromeAddressField(pid) ?? field))
+        throw DriverError("未确认地址栏和完整网址，未按回车（实际：\(observed)）。请重新读取窗口。")
     }
     try session.check()
     let returnAt = uptime
     try pressChordToPid("return", pid: pid)
     var result: [String: Any] = ["action": select ? "navigate" : "type_return",
-                                 "pid": Int(pid), "via": "pid", "key": "return"]
+                                 "pid": Int(pid), "via": "pid", "key": "return",
+                                 "input_mode": inputMode]
     let gap = Int((returnAt - typedAt) * 1000)
-    var note = "输入结束至回车 \(gap) ms"
-    if select {
+    var note = "输入结束至回车 \(gap) ms（\(inputMode)）"
+    if select && awaitTitle {
         let changed = try session.wait(1.2) {
             guard let title = axString(session.window, "AXTitle") else { return false }
             return !title.isEmpty && title != oldTitle

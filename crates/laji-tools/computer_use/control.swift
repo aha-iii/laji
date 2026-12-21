@@ -21,10 +21,28 @@ final class DesktopControl {
 
     private let lock = NSLock()
     private var current: Target?
+    // Keep the last active run between JSONL requests, even without AppKit.
+    private var escapeTarget: Target?
+    private var firstEscape: UInt64?
     private var interrupted = false
     private var stopOnInput = false
     private var stopped = Set<String>()
     private var paused = Set<String>()
+    // One serial input lane. A user intervention invalidates every frame
+    // captured before it, including during a model request between commands.
+    private var epoch = 0
+    var revision: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return epoch
+    }
+
+    func checkRevision(_ args: [String: Any]) throws {
+        guard let expected = args["frame_revision"] as? Int else { return }
+        guard expected == revision else {
+            throw DriverError("控制状态已变化，请重新观察窗口。", code: "E_REOBSERVE")
+        }
+    }
 
     private func stateLocked(_ target: Target) -> State {
         if stopped.contains(target.run) { return .stopped }
@@ -51,8 +69,33 @@ final class DesktopControl {
         if current != nil && interrupted {
             throw DriverError("当前队列已中断，不能继续。", code: "E_INTERRUPTED")
         }
+        if escapeTarget != target { firstEscape = nil }
+        escapeTarget = target
         current = target
         interrupted = false
+    }
+
+    func endRun(_ run: String) {
+        lock.lock()
+        defer { lock.unlock() }
+        if escapeTarget?.run == run { escapeTarget = nil; firstEscape = nil }
+    }
+
+    // Called on the event-tap thread. Commit the stop before scheduling UI work.
+    func escape(at timestamp: UInt64) -> Target? {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let target = escapeTarget, !stopped.contains(target.run) else { return nil }
+        guard let last = firstEscape, timestamp > last, timestamp - last <= 800_000_000 else {
+            firstEscape = timestamp
+            return nil
+        }
+        firstEscape = nil
+        stopped.insert(target.run)
+        paused.remove(target.run)
+        epoch &+= 1
+        if current?.run == target.run { interrupted = true }
+        return target
     }
 
     func armTakeover() {
@@ -62,8 +105,9 @@ final class DesktopControl {
     }
 
     func humanInput() {
+        guard readDesktopPreferences().takeoverOnInput else { return }
         lock.lock()
-        if stopOnInput { interrupted = true }
+        if stopOnInput { interrupted = true; epoch &+= 1 }
         lock.unlock()
     }
 
@@ -80,6 +124,7 @@ final class DesktopControl {
         lock.lock()
         defer { lock.unlock() }
         guard !stopped.contains(target.run) else { return }
+        if stateLocked(target) != state { epoch &+= 1 }
         if state != .running, current?.run == target.run { interrupted = true }
         if state == .paused { paused.insert(target.run) }
         else { paused.remove(target.run) }
@@ -88,6 +133,7 @@ final class DesktopControl {
 
     func pauseActive() {
         lock.lock()
+        epoch &+= 1
         defer { lock.unlock() }
         if let current {
             interrupted = true
@@ -97,6 +143,7 @@ final class DesktopControl {
 
     func interruptTask(_ id: String) {
         lock.lock()
+        epoch &+= 1
         if current?.task == id { interrupted = true }
         lock.unlock()
     }
@@ -128,6 +175,7 @@ func beginDesktopAction(_ args: [String: Any], pid: pid_t, app: String, action: 
     let task = taskID ?? TaskRegistry.shared.task(forPid: pid)?.id
     let target = DesktopControl.Target(runID: args["run_id"] as? String, taskID: task)
     try DesktopControl.shared.begin(target)
+    try DesktopControl.shared.checkRevision(args)
     if let task {
         guard let state = TaskRegistry.shared.task(id: task) else {
             throw DriverError("桌面任务已停止。", code: "E_TASK_STOPPED")

@@ -15,6 +15,9 @@ pub struct TokenUsage {
     /// 全部输入 token（含 `cache_read_tokens`）。
     pub input_tokens: u32,
     pub output_tokens: u32,
+    /// Subset of output_tokens. Missing counters are different from explicit zero.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reasoning_tokens: Option<u32>,
     /// 命中 provider prompt cache 的输入 token（Anthropic `cache_read_input_tokens`、
     /// OpenAI `prompt_tokens_details.cached_tokens`）；按 cache_read 单价计费。缺失为 0。
     #[serde(default)]
@@ -141,12 +144,36 @@ pub struct ModelConfig {
     pub extra_headers: BTreeMap<String, String>,
 }
 
+/// Ordered options for desktop Chat Completions only. Omission is the final fallback.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Hash)]
+#[serde(rename_all = "snake_case")]
+pub enum DesktopReasoning {
+    None,
+    Minimal,
+    Low,
+    ThinkingDisabled,
+    EnableThinkingFalse,
+    ChatTemplateThinkingFalse,
+    RouterNone,
+}
+
 /// 模型 HTTP 适配层运行时能力（写入 `ModelConfig`，随 Run 持久化）。
 ///
 /// 来源：`ModelAdapterSection` preset + 显式覆盖，经 `model_routing::resolve_adapter_caps` 解析。
 /// Loop 只读 `ModelConfig`，不感知 Ollama 等厂商细节。
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
 pub struct ModelAdapterCaps {
+    /// Desktop Chat Completions only. None negotiates on explicit rejection.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub desktop_stream: Option<bool>,
+    #[serde(skip)]
+    pub desktop_request: bool,
+    /// Per-request hint for endpoints with an explicit non-thinking mode.
+    #[serde(skip)]
+    pub disable_thinking: bool,
+    /// None uses the wire default, an empty list opts out of negotiation.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub desktop_reasoning: Option<Vec<DesktopReasoning>>,
     /// 流结束时把 assistant `content` 中的 JSON 提升为 [`ModelToolCall`]。
     #[serde(default)]
     pub promote_content_tool_calls: bool,
@@ -164,6 +191,10 @@ impl ModelAdapterCaps {
     /// Ollama 等本地 OpenAI 兼容网关：正文 JSON tool call + 默认输出 token 上限。
     pub fn ollama_openai() -> Self {
         Self {
+            disable_thinking: false,
+            desktop_reasoning: None,
+            desktop_stream: None,
+            desktop_request: false,
             promote_content_tool_calls: true,
             max_output_tokens_cap: 2048,
         }

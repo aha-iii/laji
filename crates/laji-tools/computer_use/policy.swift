@@ -136,6 +136,7 @@ final class FocusPolicy {
     private var _badgeOnTaskDisplay = PolicyConfig.defaultBadgeOnTaskDisplay
     private var _pauseOnHuman = PolicyConfig.defaultPauseOnHuman
     private var _approvals: [String: ApprovalDecision] = [:]
+    private var _lastMtime: Date?
     private let configURL: URL
     private let envProvider: () -> String?
     private var observers: [UUID: (DisturbLevel) -> Void] = [:]
@@ -190,14 +191,30 @@ final class FocusPolicy {
 
     // MARK: app 审批白名单
 
+    /// 若 `~/.laji/cu.json` 在磁盘上被设置页修改过，即时重新加载审批列表。
+    private func refreshApprovalsIfChanged() {
+        let mtime = (try? FileManager.default.attributesOfItem(atPath: configURL.path)[.modificationDate]) as? Date
+        lock.lock()
+        let unchanged = (mtime == _lastMtime)
+        lock.unlock()
+        if unchanged { return }
+        let file = PolicyConfig.read(at: configURL)
+        lock.lock()
+        _approvals = file.approvals.compactMapValues { ApprovalDecision(rawValue: $0) }
+        _lastMtime = mtime
+        lock.unlock()
+    }
+
     /// 读某个 app 的已存决策；未审批返回 nil（once 不入库，读不到）。
     func approval(forKey key: String) -> ApprovalDecision? {
+        refreshApprovalsIfChanged()
         lock.lock(); defer { lock.unlock() }
         return _approvals[key]
     }
 
     /// 已进「总是允许」白名单的 key 列表（齿轮里展示 / 删除用）。
     var approvalWhitelist: [String] {
+        refreshApprovalsIfChanged()
         lock.lock(); defer { lock.unlock() }
         return _approvals.filter { $0.value == .always }.map { $0.key }.sorted()
     }
@@ -268,11 +285,13 @@ final class FocusPolicy {
         let envPause = Self.parseBool(ProcessInfo.processInfo.environment[PolicyConfig.pauseEnvKey])
         let resolvedPause = envPause ?? file.pauseOnHuman
 
+        let mtime = (try? FileManager.default.attributesOfItem(atPath: configURL.path)[.modificationDate]) as? Date
         lock.lock()
         _level = resolved
         _badgeOnTaskDisplay = file.badgeOnTaskDisplay
         _pauseOnHuman = resolvedPause
         _approvals = file.approvals.compactMapValues { ApprovalDecision(rawValue: $0) }
+        _lastMtime = mtime
         lock.unlock()
 
         lastDiagnostics = [
@@ -472,41 +491,37 @@ final class UIInstanceLock {
     ///   - ownPid: 本实例 pid
     ///   - session: 会话 id（写入锁文件供排查）
     static func claim(lockURL: URL, ownPid: pid_t, session: String) -> Claim {
-        if let data = try? Data(contentsOf: lockURL),
-           let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-           let holder = json["pid"] as? Int {
-            let holderPid = pid_t(holder)
-            if holderPid != ownPid && alive(holderPid) {
-                // 旧 UI 实例仍存活（含 SIGTERM 未回收的楔死孤儿）：TERM 后等待 1s，仍不退则 KILL，
-                // 然后由本实例接管锁——不再静默降级 headless 导致面板无 UI。
-                NSLog("[ui-lock] 旧 UI 实例 pid=%d 存活，强清后接管（不再降级 headless）。", holderPid)
-                kill(holderPid, SIGTERM)
-                for _ in 0..<20 { usleep(50_000); if kill(holderPid, 0) != 0 { break } }
-                if kill(holderPid, 0) == 0 {
-                    kill(holderPid, SIGKILL)
-                    usleep(50_000)
-                }
-            } else {
-                // 持有者已死：残留锁文件，接管覆写。
-                NSLog("[ui-lock] 锁文件残留（持有者 pid=%d 已退出），接管。", holderPid)
-            }
+        let unavailable = Claim(active:false,holderPid:nil,degraded:true,session:session)
+        try? FileManager.default.createDirectory(at:lockURL.deletingLastPathComponent(),withIntermediateDirectories:true)
+        // Serialize read/replace separately from the atomically renamed metadata.
+        let fd = open(lockURL.path + ".guard", O_CREAT | O_RDWR | O_CLOEXEC | O_NOFOLLOW, 0o600)
+        guard fd >= 0 else { return unavailable }
+        defer { close(fd) }
+        guard flock(fd, LOCK_EX | LOCK_NB) == 0 else { return unavailable }
+        if let data = try? Data(contentsOf:lockURL),
+           let json = try? JSONSerialization.jsonObject(with:data) as? [String:Any],
+           let holder = json["pid"] as? Int, let pid = pid_t(exactly:holder),
+           pid != ownPid, alive(pid) {
+            return Claim(active:false,holderPid:pid,degraded:true,session:session)
         }
-
         let row: [String: Any] = [
             "pid": Int(ownPid),
             "session": session,
             "startedAt": TaskState.iso(Date()),
         ]
-        try? FileManager.default.createDirectory(
-            at: lockURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-        if let data = try? JSONSerialization.data(withJSONObject: row, options: [.sortedKeys]) {
-            try? data.write(to: lockURL, options: .atomic)
-        }
+        do {
+            let data = try JSONSerialization.data(withJSONObject:row,options:[.sortedKeys])
+            try data.write(to:lockURL,options:.atomic)
+        } catch { return unavailable }
         return Claim(active: true, holderPid: ownPid, degraded: false, session: session)
     }
 
     /// 退出时释放：只有锁文件里写的是自己 pid 才删，避免删掉别人的锁。
     static func release(lockURL: URL, ownPid: pid_t) {
+        let fd = open(lockURL.path + ".guard", O_CREAT | O_RDWR | O_CLOEXEC | O_NOFOLLOW, 0o600)
+        guard fd >= 0 else { return }
+        defer { close(fd) }
+        guard flock(fd,LOCK_EX) == 0 else { return }
         guard let data = try? Data(contentsOf: lockURL),
               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let holder = json["pid"] as? Int, holder == ownPid else { return }

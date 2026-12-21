@@ -63,7 +63,7 @@ pub(super) fn definition() -> ToolDefinition {
                 "goal":{"type":"string","description":"Primary parameter (when op is omitted or \"run\"): clear multi-step desktop/browser objective to complete."},
                 "app":{"type":"string","description":"Process name (chrome, msedge, notepad) or PID. Optional for run; required for low-level window operations."},
                 "op":{"type":"string","enum":["run","open","status","list_apps","get_app","read","write","sequence","screenshot","watch"],"description":"Defaults to \"run\" (recommended fast streaming executor). Use \"open\" to launch any installed app or URL."},
-                "max_steps":{"type":"integer","minimum":1,"maximum":20,"description":"run only: maximum visual planning rounds (default 8, max 20)."},
+                "max_steps":{"type":"integer","minimum":1,"maximum":200,"description":"run only: upper bound on visual planning rounds (defaults to session settings, max 200)."},
                 "window":{"type":"integer","description":"Stable window handle from get_app. Required when ambiguous."},
                 "action":{"type":"string","enum":["focus","click","click_at","doubleclick","rightclick","hover","scroll","set_value","type","key","navigate","switch_tab","page_scan"]},
                 "via":{"type":"string","enum":["uia","cursor"],"description":"Use uia with write click/set_value on a named or indexed control to act without activating its window or moving the mouse. No coordinate fallback. Use cursor for foreground input."},
@@ -245,6 +245,17 @@ mod tests {
         request["window"] = json!(handle);
         let read = tool.invoke(&request.to_string(), Path::new(".")).await.unwrap();
         assert!(read.ok && read.output.contains("LajiTestControl"), "{}",read.output);
+        // A pause/resume between capture and dispatch must invalidate even a
+        // geometrically identical window. No global input is sent by this test.
+        let frame = tool.call_raw(&json!({
+            "op":"frame", "app":pid, "window":handle, "max_edge":640
+        })).await.unwrap();
+        let revision = frame["frame_revision"].as_i64().unwrap();
+        let stale_control = tool.call_raw(&json!({
+            "op":"write", "app":pid, "window":handle, "frame_revision":revision+1,
+            "via":"uia", "action":"click", "name":"LajiTestControl"
+        })).await.unwrap_err();
+        assert!(stale_control.contains("E_REOBSERVE"), "{stale_control}");
         // Reject stale frame geometry before touching even a named fixture control.
         let outdated = tool.call_raw(&json!({
             "op":"write", "app":pid, "window":handle, "frame_pid":child.id().unwrap(),

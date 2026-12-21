@@ -429,6 +429,8 @@ pub fn resolve_adapter_caps(
     } else {
         ModelAdapterCaps::standard()
     };
+    caps.desktop_stream = section.desktop_stream;
+    caps.desktop_reasoning = section.desktop_reasoning.clone();
     if let Some(v) = section.promote_content_tool_calls {
         caps.promote_content_tool_calls = v;
     }
@@ -1093,6 +1095,18 @@ supports_reasoning = true
             PriceTable::from_toml_str(TABLE).unwrap()
         )
         .is_err());
+    }
+
+    #[test]
+    fn desktop_wire_order_is_configurable_per_profile() {
+        use crate::ports::model::DesktopReasoning;
+        let section: ModelAdapterSection =
+            toml::from_str(r#"desktop_reasoning = ["low", "thinking_disabled"]"#).unwrap();
+        let caps = resolve_adapter_caps(&section, "custom", "openai_compatible", "https://custom.invalid");
+        assert_eq!(caps.desktop_reasoning, Some(vec![DesktopReasoning::Low, DesktopReasoning::ThinkingDisabled]));
+        assert!(!caps.disable_thinking);
+        assert!(toml::from_str::<ModelAdapterSection>(r#"desktop_reasoning = ["typo"]"#).is_err());
+        assert!(toml::from_str::<ModelAdapterSection>("").unwrap().desktop_reasoning.is_none());
     }
 
     #[test]

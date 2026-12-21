@@ -1559,6 +1559,7 @@ dependencies = [
  "laji-intent",
  "laji-media",
  "laji-memory",
+ "laji-model",
  "laji-planner",
  "laji-plugin",
  "laji-policy",
@@ -1576,6 +1577,7 @@ dependencies = [
  "tokio",
  "toml",
  "tracing",
+ "url",
  "uuid",
 ]
 

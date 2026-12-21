@@ -44,7 +44,8 @@ private struct BoundWindow {
         }
         window = raw as! AXUIElement
         try beginDesktopAction(request, pid: pid, app: name, action: label)
-        try ensureApproval(app: target.app, name: name)
+        let budget = approvalSeconds(request["timeout_ms"] as? Int)
+        try ensureApproval(app: target.app, name: name, deadline:ProcessInfo.processInfo.systemUptime + budget)
         DesktopControl.shared.armTakeover()
         human = InputGate.shared.lastInput
         try check()
@@ -88,6 +89,7 @@ func opSequence(_ request: [String: Any]) throws -> Any {
     let start = ProcessInfo.processInfo.systemUptime
     var done = 0
     var timings = [Int]()
+    var unverifiedClick = false
     do {
         for step in steps {
             try target.check()
@@ -100,6 +102,9 @@ func opSequence(_ request: [String: Any]) throws -> Any {
             args["pid"] = Int(target.pid)
             args["run_id"] = request["run_id"]
             let action = step["action"] as? String ?? ""
+            if unverifiedClick && action != "wait_for" {
+                throw DriverError("前一步点击效果未核实，后续输入未执行。请先观察目标窗口。",code:"E_WRITE_UNCERTAIN")
+            }
             if let name = step["name"] as? String {
                 // Resolve against a new snapshot, never an index from before a click.
                 let deadline = before + (action == "wait_for" ? 1.6 : 0.45)
@@ -121,7 +126,10 @@ func opSequence(_ request: [String: Any]) throws -> Any {
             }
             try target.check()
             if action != "wait_for" {
-                _ = try auditWrap(args) { try opWrite(args) }
+                let receipt = try auditWrap(args) { try opWrite(args) } as? [String:Any]
+                unverifiedClick = action == "click" && receipt?["verified"] as? Bool != true
+            } else {
+                unverifiedClick = false
             }
             done += 1
             timings.append(Int((ProcessInfo.processInfo.systemUptime-before)*1000))
@@ -134,6 +142,11 @@ func opSequence(_ request: [String: Any]) throws -> Any {
     }
     var result: [String: Any] = ["action": "sequence", "completed": done, "ms": timings,
                                   "note": "已完成 \(done) 步，每步毫秒 \(timings)"]
+    if unverifiedClick {
+        result["verified"] = false
+        result["action_state"] = "uncertain"
+        result["note"] = "最后一次点击已派发，效果待核实，勿重放。"
+    }
     if request["observe"] as? Bool != false {
         do {
             result["observation"] = try opRead(["pid": Int(target.pid)], window: 0, maxChars: 2400, preferredWindow: target.window)

@@ -347,8 +347,8 @@ pub(crate) async fn execute_run_impl(
         || (cfg!(windows) && tools.get("mcp:pet-hands:screen").is_some());
     if desktop_enabled {
         let router = router_read(&deps).await;
-        run_ctx.desktop_observer = crate::desktop::observer(
-            deps.model_client.clone(), router.profile("desktop-fast"), &model,
+        run_ctx.desktop_observer = crate::desktop::session_observer(
+            deps.model_client.clone(), router.profiles(), &model,
             run_ctx.media_limits, Some(desktop_usage_tx),
         );
     }
@@ -1379,19 +1379,17 @@ pub(crate) async fn execute_run_impl(
                     total_usage.record(run_id, &deps, &cfg, &usage, cost, "desktop_observer");
                 }
                 messages.push(ChatMessage::tool_result(tc.id.clone(), result.output.clone()));
-                if result.ok {
-                    writer
-                        .emit(Payload::AssistantDelta(AssistantDelta {
-                            text_delta: result.output.clone(),
-                            kind: DeltaKind::Text as i32,
-                        }))
-                        .await?;
-                    messages.push(ChatMessage::assistant(result.output));
-                    deps.store.replace_messages(run_id, &messages)?;
-                    break;
-                }
+                // A direct task has already run through approval. A blocked
+                // result must not fall through to the main model and repeat it.
+                let summary = serde_json::from_str::<laji_core::ports::checkpoint::DesktopOutcome>(&result.output)
+                    .map(|out| out.summary).unwrap_or(result.output);
+                writer.emit(Payload::AssistantDelta(AssistantDelta {
+                    text_delta: summary.clone(),
+                    kind: DeltaKind::Text as i32,
+                })).await?;
+                messages.push(ChatMessage::assistant(summary));
                 deps.store.replace_messages(run_id, &messages)?;
-                continue;
+                break;
             }
         }
 

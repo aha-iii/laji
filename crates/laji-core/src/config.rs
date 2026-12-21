@@ -2260,6 +2260,12 @@ pub const LEGACY_PROFILE_NAME: &str = "default";
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
 #[serde(default)]
 pub struct ModelAdapterSection {
+    /// Desktop Chat Completions only. None negotiates on explicit rejection.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub desktop_stream: Option<bool>,
+    /// Desktop-only ordered wire options. An empty list leaves the gateway default.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub desktop_reasoning: Option<Vec<crate::ports::model::DesktopReasoning>>,
     /// 预设：`standard`（默认）| `ollama_openai`（正文 JSON tool call + 输出 token 上限）。
     pub preset: String,
     /// 显式覆盖 preset 的 promote 行为；缺省 = 跟随 preset / 解析规则。

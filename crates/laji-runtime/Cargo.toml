@@ -8,7 +8,9 @@ rust-version.workspace = true
 [dependencies]
 async-trait = { workspace = true }
 base64 = "0.22"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
 chrono = { workspace = true }
+url = { workspace = true }
 futures = { workspace = true }
 laji-context = { workspace = true }
 laji-core = { workspace = true }
@@ -36,8 +38,8 @@ uuid = { workspace = true }
 toml = "0.8"
 
 [dev-dependencies]
+laji-model = { workspace = true }
 laji-store = { workspace = true }
 tempfile = "3"
-image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
 futures = { workspace = true }
 tokio = { workspace = true, features = ["test-util"] }

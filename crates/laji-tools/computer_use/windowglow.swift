@@ -112,15 +112,40 @@ final class WindowGlow {
         guard !capturing, NSWorkspace.shared.frontmostApplication?.processIdentifier == pid,
               let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements],
                                                         kCGNullWindowID) as? [[String: Any]],
-              let front = windows.first(where: {
+              let targetIndex = windows.firstIndex(where: {
                   ($0[kCGWindowOwnerPID as String] as? pid_t) == pid &&
                   ($0[kCGWindowLayer as String] as? Int) == 0 &&
-                  (($0[kCGWindowBounds as String] as? [String: CGFloat])?["Height"] ?? 0) > 48
-              }), let id = front[kCGWindowNumber as String] as? CGWindowID,
-              window == 0 || window == id,
+                  (($0[kCGWindowBounds as String] as? [String: CGFloat])?["Height"] ?? 0) > 48 &&
+                  (($0[kCGWindowBounds as String] as? [String: CGFloat])?["Width"] ?? 0) > 48 &&
+                  (window == 0 || ($0[kCGWindowNumber as String] as? CGWindowID) == window)
+              }),
+              let front = windows[targetIndex] as [String: Any]?,
+              let id = front[kCGWindowNumber as String] as? CGWindowID,
               let b = front[kCGWindowBounds as String] as? [String: CGFloat],
               let x = b["X"], let y = b["Y"], let w = b["Width"], let h = b["Height"],
               w > 48, let top = NSScreen.screens.first?.frame.maxY else {
+            panel.orderOut(nil)
+            return
+        }
+        let targetRect = CGRect(x: x, y: y, width: w, height: h)
+        // CGWindowListCopyWindowInfo is ordered front-to-back. If another app's visible
+        // normal window sits above the target and overlaps it meaningfully, hide the glow
+        // so the floating overlay never frames an unrelated foreground window.
+        let occluded = windows[..<targetIndex].contains { info in
+            guard let owner = info[kCGWindowOwnerPID as String] as? pid_t, owner != pid,
+                  let layer = info[kCGWindowLayer as String] as? Int, layer == 0,
+                  let alpha = info[kCGWindowAlpha as String] as? Double ?? Optional(1.0), alpha > 0.05,
+                  let ob = info[kCGWindowBounds as String] as? [String: CGFloat],
+                  let ox = ob["X"], let oy = ob["Y"], let ow = ob["Width"], let oh = ob["Height"],
+                  ow > 48, oh > 48 else {
+                return false
+            }
+            let hit = targetRect.intersection(CGRect(x: ox, y: oy, width: ow, height: oh))
+            guard !hit.isNull else { return false }
+            let targetArea = max(1, targetRect.width * targetRect.height)
+            return (hit.width * hit.height) / targetArea > 0.25
+        }
+        if occluded {
             panel.orderOut(nil)
             return
         }
@@ -147,5 +172,170 @@ final class WindowGlow {
             panel.orderFrontRegardless()
         }
         panel.alphaValue = min(1, panel.alphaValue + 0.24)
+    }
+}
+
+/// Non-activating, click-through, capture-excluded click ripple & AX target highlight.
+final class ActionRipple {
+    static let shared = ActionRipple()
+
+    private var panel: NSPanel?
+    private let hostLayer = CALayer()
+    private var hideWork: DispatchWorkItem?
+
+    private init() {}
+
+    private func ensurePanel() -> NSPanel {
+        if let existing = panel { return existing }
+        let p = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
+                        backing: .buffered, defer: false)
+        p.isOpaque = false
+        p.backgroundColor = .clear
+        p.level = .statusBar
+        p.hidesOnDeactivate = false
+        p.ignoresMouseEvents = true
+        p.hasShadow = false
+        p.sharingType = .none
+        p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
+        let view = NSView()
+        view.wantsLayer = true
+        view.layer?.addSublayer(hostLayer)
+        p.contentView = view
+        panel = p
+        return p
+    }
+
+    func pulse(at cgPoint: CGPoint, button: String = "left") {
+        guard Indicator.started, readDesktopPreferences().showRipple else { return }
+        DispatchQueue.main.async { [weak self] in
+            self?.showPulse(at: cgPoint, button: button)
+        }
+    }
+
+    func highlight(rect cgRect: CGRect) {
+        guard Indicator.started, readDesktopPreferences().showRipple else { return }
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            if cgRect.width < 8 || cgRect.height < 8 || cgRect.width > 640 || cgRect.height > 320 {
+                self.showPulse(at: CGPoint(x: cgRect.midX, y: cgRect.midY), button: "ax")
+                return
+            }
+            self.showHighlight(rect: cgRect)
+        }
+    }
+
+    private func showPulse(at cgPoint: CGPoint, button: String) {
+        guard let top = NSScreen.screens.first?.frame.maxY else { return }
+        let size: CGFloat = 68
+        let appKitY = top - cgPoint.y
+        let frame = CGRect(x: cgPoint.x - size / 2, y: appKitY - size / 2, width: size, height: size)
+        let color = button == "right"
+            ? NSColor(srgbRed: 0.66, green: 0.60, blue: 1.0, alpha: 1).cgColor
+            : NSColor(srgbRed: 0.27, green: 0.92, blue: 0.85, alpha: 1).cgColor
+
+        preparePanel(frame: frame)
+
+        let ring = CAShapeLayer()
+        ring.frame = CGRect(origin: .zero, size: frame.size)
+        let center = CGPoint(x: size / 2, y: size / 2)
+        ring.path = CGPath(ellipseIn: CGRect(x: center.x - 16, y: center.y - 16, width: 32, height: 32), transform: nil)
+        ring.fillColor = NSColor(cgColor: color)?.withAlphaComponent(0.16).cgColor
+        ring.strokeColor = color
+        ring.lineWidth = 2.2
+        ring.shadowColor = color
+        ring.shadowRadius = 6
+        ring.shadowOpacity = 0.85
+        ring.shadowOffset = .zero
+        hostLayer.addSublayer(ring)
+
+        let dot = CAShapeLayer()
+        dot.frame = ring.frame
+        dot.path = CGPath(ellipseIn: CGRect(x: center.x - 4, y: center.y - 4, width: 8, height: 8), transform: nil)
+        dot.fillColor = NSColor.white.cgColor
+        hostLayer.addSublayer(dot)
+
+        let scale = CABasicAnimation(keyPath: "transform.scale")
+        scale.fromValue = 0.35
+        scale.toValue = 1.65
+        scale.duration = 0.38
+        scale.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        scale.fillMode = .forwards
+        scale.isRemovedOnCompletion = false
+
+        let fade = CABasicAnimation(keyPath: "opacity")
+        fade.fromValue = 0.95
+        fade.toValue = 0.0
+        fade.duration = 0.38
+        fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        fade.fillMode = .forwards
+        fade.isRemovedOnCompletion = false
+
+        ring.add(scale, forKey: "scale")
+        ring.add(fade, forKey: "fade")
+        dot.add(fade, forKey: "fade")
+        scheduleHide(after: 0.40)
+    }
+
+    private func showHighlight(rect cgRect: CGRect) {
+        guard let top = NSScreen.screens.first?.frame.maxY else { return }
+        let pad: CGFloat = 6
+        let appKitY = top - cgRect.origin.y - cgRect.height
+        let frame = CGRect(
+            x: cgRect.origin.x - pad,
+            y: appKitY - pad,
+            width: cgRect.width + pad * 2,
+            height: cgRect.height + pad * 2
+        )
+        let color = NSColor(srgbRed: 0.27, green: 0.92, blue: 0.85, alpha: 1).cgColor
+
+        preparePanel(frame: frame)
+
+        let box = CAShapeLayer()
+        box.frame = CGRect(origin: .zero, size: frame.size)
+        box.path = CGPath(
+            roundedRect: box.bounds.insetBy(dx: pad, dy: pad),
+            cornerWidth: 7,
+            cornerHeight: 7,
+            transform: nil
+        )
+        box.fillColor = NSColor(cgColor: color)?.withAlphaComponent(0.14).cgColor
+        box.strokeColor = color
+        box.lineWidth = 2.0
+        box.shadowColor = color
+        box.shadowRadius = 6
+        box.shadowOpacity = 0.8
+        box.shadowOffset = .zero
+        hostLayer.addSublayer(box)
+
+        let fade = CABasicAnimation(keyPath: "opacity")
+        fade.fromValue = 1.0
+        fade.toValue = 0.0
+        fade.duration = 0.42
+        fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        fade.fillMode = .forwards
+        fade.isRemovedOnCompletion = false
+        box.add(fade, forKey: "fade")
+        scheduleHide(after: 0.44)
+    }
+
+    private func preparePanel(frame: CGRect) {
+        let p = ensurePanel()
+        hideWork?.cancel()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        hostLayer.sublayers?.forEach { $0.removeFromSuperlayer() }
+        p.setFrame(frame, display: false)
+        hostLayer.frame = CGRect(origin: .zero, size: frame.size)
+        CATransaction.commit()
+        p.orderFrontRegardless()
+    }
+
+    private func scheduleHide(after delay: TimeInterval) {
+        let work = DispatchWorkItem { [weak self] in
+            self?.hostLayer.sublayers?.forEach { $0.removeFromSuperlayer() }
+            self?.panel?.orderOut(nil)
+        }
+        hideWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
     }
 }

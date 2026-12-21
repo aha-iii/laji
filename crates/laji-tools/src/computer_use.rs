@@ -51,12 +51,60 @@ pub struct ComputerUseTool {
 }
 
 struct Session {
-    /// 只用来持有句柄：`kill_on_drop(true)` 靠它保证 Laji 退出时助手一起走。
-    #[allow(dead_code)]
     child: Child,
     stdin: ChildStdin,
-    stdout: Lines<BufReader<ChildStdout>>,
+    stdout: Responses,
     seq: u64,
+}
+
+// Exactly one reader owns stdout, even when the planner is awaiting a model
+// and there is no in-flight RPC. Normal responses retain ordering/backpressure.
+struct Responses {
+    replies: tokio::sync::mpsc::Receiver<Result<Value,String>>,
+    changes: tokio::sync::watch::Receiver<u64>,
+}
+
+impl Responses {
+    fn start(mut lines: Lines<BufReader<ChildStdout>>) -> Self {
+        let (tx,replies) = tokio::sync::mpsc::channel(2);
+        let (events,changes) = tokio::sync::watch::channel(0u64);
+        tokio::spawn(async move {
+            loop {
+                let line = tokio::select! {
+                    _ = tx.closed() => break,
+                    line = lines.next_line() => line,
+                };
+                let reply = match line {
+                    Ok(Some(text)) => serde_json::from_str::<Value>(&text)
+                        .map_err(|e| format!("laji-cu JSON：{e}")),
+                    Ok(None) => break,
+                    Err(e) => Err(format!("读响应失败：{e}")),
+                };
+                if let Ok(v) = &reply {
+                    if v["event"] == "scene_changed" && v.get("id").is_none() {
+                        if let Some(token) = v["observation"].as_u64() {
+                            // Keep invalidation independent of optional diagnostics from older helpers.
+                            tracing::debug!(observation=token, seq=v["seq"].as_u64(),
+                                baseline_seq=v["baseline_seq"].as_u64(), delta_ms=v["delta_ms"].as_u64(),
+                                changed_cells=v["changed_cells"].as_i64(),
+                                region=?serde_json::from_value::<[u16;4]>(v["box"].clone()).ok(),
+                                "desktop scene changed");
+                            // A retired SCK stream may finish after its replacement.
+                            events.send_if_modified(|last| {
+                                if token <= *last { return false; }
+                                *last = token;
+                                true
+                            });
+                            continue;
+                        }
+                    }
+                }
+                let failed = reply.is_err();
+                if tx.send(reply).await.is_err() || failed { break; }
+            }
+        });
+        Self { replies, changes }
+    }
 }
 
 #[derive(Deserialize)]
@@ -85,6 +133,10 @@ struct Args {
     x: Option<f64>,
     #[serde(default)]
     y: Option<f64>,
+    to_x: Option<f64>,
+    to_y: Option<f64>,
+    duration_ms: Option<u64>,
+    full: Option<bool>,
     #[serde(default)]
     dy: Option<i64>,
     #[serde(default)]
@@ -95,6 +147,9 @@ struct Args {
     force: Option<bool>,
     #[serde(default)]
     observe: Option<bool>,
+    launch: Option<bool>,
+    replace: Option<bool>,
+    append: Option<bool>,
     pages: Option<u8>,
     steps: Option<Vec<Value>>,
     condition: Option<String>,
@@ -110,7 +165,7 @@ struct Args {
     /// run 专用：要自动完成的桌面任务目标。
     #[serde(default)]
     goal: Option<String>,
-    /// run 专用：最大视觉轮次（1..=20，默认 12）。
+    /// run 专用：最大视觉轮次（1..=200，默认沿用会话设置）。
     #[serde(default)]
     max_steps: Option<u32>,
 }
@@ -121,10 +176,18 @@ fn default_op() -> String {
 
 impl Args {
     fn normalize_action(&mut self) {
+        if self.action.as_deref() == Some("screenshot")
+            && matches!(self.op.as_str(), "screenshot" | "run")
+            && self.goal.is_none() && self.steps.is_none()
+        {
+            self.op = "screenshot".into();
+            self.action = None;
+            return;
+        }
         // Accept a write action in the op slot, but never override a conflicting action.
         if matches!(self.op.as_str(),
             "page_scan" | "navigate" | "switch_tab" | "focus" | "click_at" | "scroll" |
-            "hover" | "click" | "key" | "type" | "set_value" | "doubleclick" | "rightclick")
+            "plain_text" | "drag" | "hover" | "click" | "key" | "type" | "set_value" | "doubleclick" | "rightclick")
             && self.action.as_deref().map_or(true, |a| a == self.op)
         {
             self.action = Some(std::mem::replace(&mut self.op, "write".into()));
@@ -135,7 +198,10 @@ impl Args {
         let mut map = serde_json::Map::new();
         map.insert("id".into(), json!(id));
         map.insert("op".into(), json!(self.op));
-        let pairs: [(&str, Option<Value>); 21] = [
+        let pairs: [(&str, Option<Value>); 28] = [
+            ("launch", self.launch.map(Value::Bool)),
+            ("replace", self.replace.map(Value::Bool)),
+            ("append", self.append.map(Value::Bool)),
             ("app", self.app.clone().map(Value::String)),
             ("window", self.window.map(|v| json!(v))),
             ("index", self.index.map(|v| json!(v))),
@@ -147,6 +213,10 @@ impl Args {
             ("key", self.key.clone().map(Value::String)),
             ("x", self.x.map(|v| json!(v))),
             ("y", self.y.map(|v| json!(v))),
+            ("to_x", self.to_x.map(|v| json!(v))),
+            ("to_y", self.to_y.map(|v| json!(v))),
+            ("duration_ms", self.duration_ms.map(|v| json!(v))),
+            ("full", self.full.map(|v| json!(v))),
             ("dy", self.dy.map(|v| json!(v))),
             ("dx", self.dx.map(|v| json!(v))),
             ("max_chars", self.max_chars.map(|v| json!(v))),
@@ -191,8 +261,12 @@ impl ComputerUseTool {
             .as_ref()
             .ok_or_else(|| missing_helper_hint())?;
 
-        let mut guard = self.session.lock().await;
+        let mut guard = tokio::time::timeout(Duration::from_secs(25), self.session.lock())
+            .await.map_err(|_| "E_DRIVER_TIMEOUT 桌面驱动排队超时，未下发本次请求".to_owned())?;
 
+        if discard_exited(&mut guard)? && args.op == "write" {
+            return Err("E_REOBSERVE 驱动已退出，未执行写入，请重新读取目标窗口。".into());
+        }
         // 只有无副作用且不依赖旧快照的查询可以重发。连接断开时动作可能已经执行。
         let retryable = matches!(args.op.as_str(), "status" | "list_apps" | "get_app" | "read" | "screenshot");
         for attempt in 0..2 {
@@ -238,7 +312,13 @@ impl ComputerUseTool {
             "frame" | "screenshot" => SHOT_TIMEOUT_S,
             _ => READ_TIMEOUT_S,
         };
-        let mut guard = self.session.lock().await;
+        let mut guard = tokio::time::timeout(Duration::from_secs(25), self.session.lock())
+            .await.map_err(|_| "E_DRIVER_TIMEOUT 桌面驱动排队超时，未下发本次请求".to_owned())?;
+        if discard_exited(&mut guard)? && !retryable && op != "finish"
+            && !(op == "write" && req["action"] == "focus" && req.get("frame_revision").is_none())
+        {
+            return Err("E_REOBSERVE 驱动已退出，未执行旧画面的动作，请重新观察。".into());
+        }
         if op == "finish" && guard.is_none() {
             return Ok(Value::Null);
         }
@@ -248,6 +328,12 @@ impl ComputerUseTool {
                 None => spawn(helper)?,
             };
             let mut payload = req.clone();
+            #[cfg(target_os="macos")]
+            if op == "frame" && req["probe"] != true && req["include_ui"] == true {
+                // Unique across restarts, even if the new child restarts its request IDs.
+                static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+                payload["observe_changes"] = json!(NEXT.fetch_add(1,std::sync::atomic::Ordering::Relaxed));
+            }
             payload["id"] = json!(sess.seq + 1);
             if let Some(run) = laji_core::current_run() {
                 payload["run_id"] = Value::String(run.run_id);
@@ -275,9 +361,39 @@ struct ToolActionSink<'a> {
 
 #[async_trait]
 impl<'a> DesktopActionSink for ToolActionSink<'a> {
+    fn scene_events(&self) -> Option<tokio::sync::watch::Receiver<u64>> {
+        let guard = self.tool.session.try_lock().ok()?;
+        Some(guard.as_ref()?.stdout.changes.clone())
+    }
     async fn exec(&self, payload: Value) -> Result<Value, String> {
         #[cfg(not(windows))]
-        return self.tool.call_raw(&payload).await;
+        {
+            let result = self.tool.call_raw(&payload).await;
+            #[cfg(target_os = "macos")]
+            if payload["action"] == "type"
+                && matches!(&result, Err(e) if e.starts_with("E_WRITE_UNCERTAIN") && e.contains("AX_PENDING"))
+            {
+                // A late AX update can resolve this write. Stay read-only and
+                // bind the probe to the original window and control revision.
+                if let Some(pid) = payload["frame_pid"].as_i64().filter(|p| *p > 0) {
+                    let probe = json!({"op":"read","pid":pid,"verify_input_only":true,
+                        "frame_pid":pid,"frame_window":payload["frame_window"],
+                        "frame_bounds":payload["frame_bounds"],"frame_revision":payload["frame_revision"]});
+                    for delay_ms in [0, 60, 140] {
+                        if delay_ms > 0 { tokio::time::sleep(Duration::from_millis(delay_ms)).await; }
+                        match self.tool.call_raw(&probe).await {
+                            Ok(reply) if reply["input_state"] == "verified" =>
+                                return Ok(json!({"action":"type","verified":true,"via":"ax_late_read"})),
+                            Err(e) if e.contains("E_USER_") || e.contains("E_INTERRUPTED")
+                                || e.contains("E_TASK_") || e.contains("E_HUMAN_TAKEOVER") => return Err(e),
+                            Ok(reply) if reply["input_state"] == "uncertain" => continue,
+                            _ => break,
+                        }
+                    }
+                }
+            }
+            return result;
+        }
         #[cfg(windows)]
         {
             // One budget across replacement frames. Only incidental mouse motion
@@ -321,6 +437,19 @@ impl<'a> DesktopActionSink for ToolActionSink<'a> {
     }
 }
 
+// An idle helper can exit between tasks. Discard it before assigning an ID or
+// sending bytes. Never replay a write after an I/O error.
+fn discard_exited(slot: &mut Option<Session>) -> Result<bool, String> {
+    let Some(session) = slot.as_mut() else { return Ok(false) };
+    let status = session.child.try_wait().map_err(|e| format!("检查桌面驱动失败：{e}"))?;
+    if let Some(status) = status {
+        tracing::warn!(%status, "桌面驱动已退出，丢弃旧连接");
+        *slot = None;
+        return Ok(true);
+    }
+    Ok(false)
+}
+
 fn spawn(helper: &Path) -> Result<Session, String> {
     let mut command = Command::new(helper);
     #[cfg(windows)]
@@ -339,7 +468,7 @@ fn spawn(helper: &Path) -> Result<Session, String> {
     Ok(Session {
         child,
         stdin,
-        stdout: BufReader::new(stdout).lines(),
+        stdout: Responses::start(BufReader::new(stdout).lines()),
         seq: 0,
     })
 }
@@ -377,9 +506,8 @@ async fn roundtrip(
         sess.stdin.flush().await.map_err(|e| format!("写请求失败：{e}"))?;
         let mut events = 0u64;
         loop {
-            let text = sess.stdout.next_line().await.map_err(|e| format!("读响应失败：{e}"))?
-                .ok_or_else(|| "laji-cu 已退出".to_string())?;
-            let mut value: Value = serde_json::from_str(&text).map_err(|e| format!("laji-cu JSON：{e}"))?;
+            let mut value = sess.stdout.replies.recv().await
+                .ok_or_else(|| "laji-cu 已退出".to_string())??;
             if value.get("id") != payload.get("id") {
                 return Err("laji-cu 响应编号与请求不一致".to_owned());
             }
@@ -522,6 +650,16 @@ fn render_read(data: &Value) -> String {
     let truncated = data.get("truncated").and_then(Value::as_bool).unwrap_or(false);
 
     let mut out = format!("# {app} — 「{title}」 · 快照 {snap} · {rows} 行 / {nodes} 节点\n");
+    if let Some(bounds) = data["window_bounds"].as_object() {
+        if let (Some(x),Some(y),Some(w),Some(h)) = (bounds.get("x"),bounds.get("y"),bounds.get("w"),bounds.get("h")) {
+            out.push_str(&format!("窗口逻辑坐标 x={x} y={y} w={w} h={h}\n"));
+        }
+    }
+    match data["input_state"].as_str() {
+        Some("verified") => out.push_str("上次输入已由同一字段完整回读确认，勿重发。\n"),
+        Some("uncertain") => out.push_str("上次输入仍未核实，请勿重发、删除或提交。\n"),
+        _ => {}
+    }
     out.push_str(data.get("text").and_then(Value::as_str).unwrap_or(""));
     out.push('\n');
     if let Some(hint) = data.get("hint").and_then(Value::as_str) {
@@ -535,7 +673,16 @@ fn render_read(data: &Value) -> String {
 
 fn render_write(data: &Value) -> String {
     let action = data.get("action").and_then(Value::as_str).unwrap_or("?");
-    let mut parts = vec![format!("{action} 已下发")];
+    let state = match data["action_state"].as_str() {
+        Some("verified") => "已核实",
+        Some("uncertain") => "已派发，效果未核实",
+        _ => "已下发",
+    };
+    let mut parts = vec![format!("{action} {state}")];
+    if matches!(action, "click" | "click_at" | "doubleclick" | "rightclick")
+        && data["verified"] != true && data.get("note").is_none() {
+        parts.push("效果待核验，请回读确认，勿直接补点".into());
+    }
     if let Some(t) = data.get("target").and_then(Value::as_str) {
         parts.push(format!("目标 {t}"));
     }
@@ -637,7 +784,7 @@ fn render(op: &str, data: &Value) -> String {
                 result.push_str(&render_read(view));
             }
             if let Some(error) = data.get("observation_error").and_then(Value::as_str) {
-                result.push_str(&format!("动作已执行，窗口回读失败。{error}\n"));
+                result.push_str(&format!("动作已下发，窗口回读失败。{error}\n"));
             }
             result
         }
@@ -762,8 +909,8 @@ impl Tool for ComputerUseTool {
                     "max_steps": {
                         "type": "integer",
                         "minimum": 1,
-                        "maximum": 20,
-                        "description": "run only: maximum visual planning rounds (default 8, max 20)."
+                        "maximum": 200,
+                        "description": "run only: upper bound on visual planning rounds (defaults to session settings, max 200)."
                     },
                     "window": {
                         "type": "integer",
@@ -776,7 +923,7 @@ impl Tool for ComputerUseTool {
                     "condition": {"type":"string","description":"watch only. One observable visual condition, max 160 characters. Sends changed window samples to the configured vision model, never acts."},
                     "steps": {
                         "type":"array","minItems":1,"maxItems":8,
-                        "description":"sequence only, foreground app. Explicit deterministic steps. No submit, send, delete, purchase, publishing or other confirmation actions.",
+                        "description":"sequence only, foreground app. Follow a click with wait_for for the next unique control before further input. No submit, send, delete, purchase, publishing or other confirmation actions.",
                         "items":{"type":"object","additionalProperties":false,"required":["action"],"properties":{
                             "action":{"type":"string","enum":["click","type","key","wait_for"]},
                             "name":{"type":"string","description":"Exact unique accessible label for click or wait_for"},
@@ -791,18 +938,21 @@ impl Tool for ComputerUseTool {
                     },
                     "snapshot": {
                         "type": "string",
-                        "description": "Snapshot id (s1, s2…) returned by read. Pass it with the target app and control index. If the window or control changed, read again before retrying. Defaults to the newest snapshot for the target app."
+                        "description": "Opaque snapshot ID returned by read. Copy it exactly and never reuse it after driver restart. Pass it with the target app and control index. If the window or control changed, read again before retrying. Defaults to the newest snapshot for the target app."
                     },
                     "action": {
                         "type": "string",
-                        "enum": ["click", "doubleclick", "rightclick", "click_at", "hover", "type", "type_return", "navigate", "switch_tab", "page_scan", "key", "set_value", "scroll", "focus", "on", "off", "off_all", "status", "enable", "read", "eval"],
-                        "description": "write: click uses AXPress (no focus steal); click_at needs x/y; type needs text; key needs a chord like cmd+s. shadow: on = move this app's window to the hidden display, off = bring it back, off_all = bring everything back, status = report. cdp: status = is the debug port up, enable = restart the app with a debug port (closes its windows!), read = numbered DOM rows, click/type/key = act on one row, eval = run JS"
+                        "enum": ["click", "doubleclick", "rightclick", "click_at", "hover", "drag", "plain_text", "type", "type_return", "navigate", "switch_tab", "page_scan", "key", "set_value", "scroll", "focus", "on", "off", "off_all", "status", "enable", "read", "eval"],
+                        "description": "write: plain_text ensures plain format in a blank unsaved TextEdit document before typing. click uses AXPress by default, via=cursor on a freshly observed Web button sends one real click. Never repeat an unverified click. click_at needs x/y; drag uses x/y to to_x/to_y inside one foreground window; type needs text; key needs a chord like cmd+s. shadow: on = move this app's window to the hidden display, off = bring it back, off_all = bring everything back, status = report. cdp: status = is the debug port up, enable = restart the app with a debug port (closes its windows!), read = numbered DOM rows, click/type/key = act on one row, eval = run JS"
                     },
+                    "launch": {"type":"boolean","description":"macOS focus only. If missing, launch the installed app by exact name or bundle ID."},
+                    "append": {"type":"boolean","description":"macOS type only. Explicitly append to the end of the open Notes or TextEdit document after checking identity. Never use for ordinary cursor insertion or replacement."},
+                    "replace": {"type":"boolean","description":"macOS type only. Replace the entire focused sheet text field after verifying existing content may be discarded. Omit for normal insertion."},
                     "force": { "type": "boolean", "description": "write only. Send anyway while the user is driving (default false: the call fails with user_took_over)" },
-                    "via": { "type": "string", "enum": ["auto", "ax", "cursor"], "description": "click_at only. auto (default) tries a cursor-free accessibility press first, then falls back to a real cursor click; ax never moves the cursor (fails if the app exposes no accessibility); cursor always drives the real pointer" },
+                    "via": { "type": "string", "enum": ["auto", "ax", "cursor"], "description": "click or click_at. auto (default) tries a cursor-free accessibility press first, then falls back to a real cursor click; ax never moves the cursor (fails if the app exposes no accessibility); cursor always drives the real pointer" },
                     "name": {
                         "type": "string",
-                        "description": "Control label to target instead of index (match by substring)"
+                        "description": "Control label to target instead of index (exact preferred, ambiguous matches refused)"
                     },
                     "selector": {
                         "type": "string",
@@ -820,7 +970,11 @@ impl Tool for ComputerUseTool {
                         "type": "string",
                         "description": "Key chord: cmd+s, cmd+shift+4, return, tab, escape, arrows, f1–f12"
                     },
-                    "x": { "type": "number", "description": "Screen x for click_at" },
+                    "full": {"type":"boolean","description":"read: expand AX values within max_chars (up to 65536). Use for read-only verification."},
+                    "to_x": {"type":"number","description":"drag destination in screen points, starts at x/y"},
+                    "to_y": {"type":"number","description":"drag destination in screen points"},
+                    "duration_ms": {"type":"integer","minimum":80,"maximum":1500,"description":"drag only, default 320"},
+                    "x": { "type": "number", "description": "Screen x for click_at or drag" },
                     "y": { "type": "number", "description": "Screen y for click_at" },
                     "dy": { "type": "integer", "description": "Vertical scroll delta in pixels (negative scrolls down)" },
                     "dx": { "type": "integer", "description": "Horizontal scroll delta" },
@@ -899,16 +1053,19 @@ impl ComputerUseTool {
                 return Ok(err_output("当前模型未启用视觉能力，无法使用 op=run；请改用 read / write。"));
             };
             let sink = ToolActionSink { tool: self };
-            let max_steps = args.max_steps.unwrap_or(8).clamp(1, 20);
-            let outcome = observer.run_task(goal, args.app.as_deref(), max_steps, &sink).await;
-            #[cfg(any(windows, target_os = "macos"))]
-            {
-                let confirm = outcome.as_ref().is_ok_and(|text| text.starts_with("等待用户确认"));
-                let _ = self.call_raw(&json!({"op":"finish", "confirm":confirm})).await;
-            }
-            return Ok(match outcome {
-                Ok(summary) => ok_output(summary),
-                Err(msg) => err_output(msg),
+            let max_steps = args.max_steps.map(|n| n.clamp(1, 200)).unwrap_or(0);
+            use laji_core::ports::checkpoint::{DesktopOutcome, DesktopStatus};
+            let outcome = observer.run_task(goal, args.app.as_deref(), max_steps, &sink).await
+                .unwrap_or_else(DesktopOutcome::interrupted);
+            let confirm = outcome.desktop_status == DesktopStatus::NeedsInput;
+            // Cleanup must not hold a completed result hostage to a busy driver.
+            let _ = tokio::time::timeout(Duration::from_secs(2),
+                self.call_raw(&json!({"op":"finish", "confirm":confirm}))).await;
+            let output = json!(outcome).to_string();
+            return Ok(if outcome.desktop_status == DesktopStatus::Completed {
+                ok_output(output)
+            } else {
+                err_output(output)
             });
         }
         if args.op == "shadow"
@@ -919,6 +1076,10 @@ impl ComputerUseTool {
         }
         if args.op == "write" && args.action.is_none() {
             return Ok(err_output("write 需要 action（click / type / type_return / key / set_value / scroll / focus）"));
+        }
+        if args.append == Some(true) && (!cfg!(target_os="macos") || args.op != "write"
+            || args.action.as_deref() != Some("type") || args.replace == Some(true)) {
+            return Ok(err_output("append 仅支持 macOS 文稿 type，不能同时使用 replace。"));
         }
         let scan = args.op == "write" && args.action.as_deref() == Some("page_scan");
         if args.pages.is_some_and(|n| !scan || !(1..=4).contains(&n)) {
@@ -979,6 +1140,39 @@ mod tests {
     use super::*;
 
     #[test]
+    fn mac_write_options_are_explicit() {
+        for (action, flag) in [("focus", "launch"), ("type", "replace"), ("type", "append")] {
+            let mut args: Args = serde_json::from_value(json!({"op":action,(flag):true})).unwrap();
+            args.normalize_action();
+            let request = args.payload(1);
+            assert_eq!(request["action"], action);
+            assert_eq!(request[flag], true);
+        }
+        let args: Args = serde_json::from_value(json!({"op":"write","action":"type"})).unwrap();
+        for flag in ["launch", "replace", "append"] {
+            assert!(args.payload(1).get(flag).is_none());
+        }
+    }
+
+    #[test]
+    fn screenshot_shorthand_never_discards_a_goal_or_write() {
+        for op in ["screenshot", "run"] {
+            let mut args: Args = serde_json::from_value(json!({"op":op,"action":"screenshot"})).unwrap();
+            args.normalize_action();
+            assert_eq!(args.op, "screenshot");
+            assert!(args.action.is_none());
+        }
+        for raw in [json!({"op":"run","goal":"inspect","action":"screenshot"}),
+                    json!({"op":"write","action":"screenshot"}),
+                    json!({"op":"screenshot","action":"click"})] {
+            let mut args: Args = serde_json::from_value(raw.clone()).unwrap();
+            args.normalize_action();
+            assert_eq!(args.op, raw["op"]);
+            assert_eq!(args.action.as_deref(), raw["action"].as_str());
+        }
+    }
+
+    #[test]
     fn page_scan_shorthand_is_validated_as_write() {
         for raw in [
             json!({"op":"page_scan","app":"chrome","pages":3}),
@@ -1031,6 +1225,18 @@ mod tests {
         }));
         assert!(output.contains("click 已下发"));
         assert!(output.contains("window closed"));
+        assert!(output.contains("效果待核验"));
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn discard_dead_driver_before_first_write() {
+        let mut session = spawn(Path::new("/usr/bin/true")).unwrap();
+        session.child.wait().await.unwrap();
+        let mut slot = Some(session);
+        assert!(discard_exited(&mut slot).unwrap());
+        assert!(slot.is_none());
+        assert!(!discard_exited(&mut slot).unwrap());
     }
 
     #[cfg(unix)]
@@ -1049,7 +1255,7 @@ mod tests {
             .spawn()
             .unwrap();
         let stdin = child.stdin.take().unwrap();
-        let stdout = BufReader::new(child.stdout.take().unwrap()).lines();
+        let stdout = Responses::start(BufReader::new(child.stdout.take().unwrap()).lines());
         let mut session = Session { child, stdin, stdout, seq: 0 };
 
         let rejected = roundtrip(&mut session, &json!({"id":1}), 2, None).await.unwrap();
@@ -1064,7 +1270,9 @@ mod tests {
         let mut child = Command::new("/bin/sh")
             .args(["-c", r#"
                 read -r request
+                echo '{"event":"scene_changed","observation":4,"baseline_seq":3,"seq":6,"box":[10,50,90,210],"changed_cells":12}'
                 echo '{"id":1,"event":"frame","seq":1,"jpeg":"first"}'
+                echo '{"event":"scene_changed","observation":3}'
                 echo '{"id":1,"event":"frame","seq":2,"jpeg":"last"}'
                 echo '{"id":1,"ok":true,"data":{"frames":2}}'
                 read -r request
@@ -1075,11 +1283,12 @@ mod tests {
             "#])
             .stdin(Stdio::piped()).stdout(Stdio::piped()).kill_on_drop(true).spawn().unwrap();
         let stdin = child.stdin.take().unwrap();
-        let stdout = BufReader::new(child.stdout.take().unwrap()).lines();
+        let stdout = Responses::start(BufReader::new(child.stdout.take().unwrap()).lines());
         let mut session = Session { child, stdin, stdout, seq: 0 };
         let (tx, rx) = tokio::sync::watch::channel(None);
         let data = roundtrip(&mut session, &json!({"id":1,"op":"watch"}),2,Some(tx)).await.unwrap().unwrap();
         assert_eq!(data, json!({"frames":2}));
+        assert_eq!(*session.stdout.changes.borrow(),4);
         assert_eq!(*rx.borrow(), Some((2,"last".into())));
         let next = roundtrip(&mut session, &json!({"id":2,"op":"sequence","steps":[{}]}),2,None).await.unwrap().unwrap();
         assert_eq!(next["completed"],1);
@@ -1093,6 +1302,28 @@ mod tests {
         assert!(is_noise_app("Clash Verge Graphics and Media", "com.apple.WebKit.GPU"));
         assert!(!is_noise_app("Google Chrome", "com.google.Chrome"));
         assert!(!is_noise_app("访达", "com.apple.finder"));
+    }
+
+    #[test]
+    fn read_surfaces_window_and_pending_input_state() {
+        let summary = render_read(&json!({"window_bounds":{"x":-30,"y":40,"w":800,"h":600},
+            "input_state":"uncertain","text":"test body"}));
+        assert!(summary.contains("x=-30 y=40 w=800 h=600"));
+        assert!(summary.contains("仍未核实"));
+        assert!(summary.contains("test body"));
+    }
+
+    #[test]
+    fn drag_and_extended_read_keep_wire_fields() {
+        let mut drag:Args = serde_json::from_value(json!({"op":"drag","x":3,"y":4,"to_x":90,"to_y":45,"duration_ms":240})).unwrap();
+        drag.normalize_action();
+        let req = drag.payload(1);
+        assert_eq!(req["action"],"drag");
+        assert_eq!(req["to_x"],90.0);
+        assert_eq!(req["to_y"],45.0);
+        assert_eq!(req["duration_ms"],240);
+        let read:Args = serde_json::from_value(json!({"op":"read","full":true})).unwrap();
+        assert_eq!(read.payload(2)["full"],true);
     }
 
     #[test]

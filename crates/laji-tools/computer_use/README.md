@@ -1,5 +1,7 @@
 # Laji 内置桌面操作（macOS 和 Windows）
 
+[桌面会话架构、结果契约与性能验收](../../../docs/internal/computer-use/desktop-session-v2.md)
+
 两端默认使用 `builtin:computer_use`。Rust 工具负责审批类别、参数、任务取消、结果和图像预算。macOS 使用常驻 Swift 助手 `laji-cu`，Windows 使用[内置 UI Automation 驱动](#windows-内置驱动)。下面的性能表和 Swift 操作说明仅适用于 macOS。
 
 ## 它和另外两套东西的关系
@@ -46,7 +48,7 @@
 `read` 的输出就是模型要照着念的东西：
 
 ```
-# Google Chrome — 「Sign in - Google Accounts」 · 快照 s1 · 56 行 / 122 节点
+# Google Chrome — 「Sign in - Google Accounts」 · 快照 s<实例标识>-1 · 56 行 / 122 节点
 [0] Window "Sign in - Google Accounts - Google Chrome"
 [2] Button "返回"
 [4] Button "重新加载"
@@ -55,7 +57,7 @@
 [15] TextField "Email or phone"
 ```
 
-拿到 `[4]` 就 `write action=click index=4`；不想先读也可以 `write action=click name="重新加载"`。
+使用最新一次 read 返回的 snapshot 原值和 index=4 定位。也可在同一快照内按唯一名称查找。快照 ID 不透明，重启后重新获取。
 
 ## 三个不显然的设计
 
@@ -63,7 +65,7 @@
    进程退出时全作废——读一次、点一次就得重扫一遍树。常驻之后「读 → 点」是同一份快照，点击 3 ms 完成。
 2. **编号绑定快照，而不是绑定名字。** `read` 把每个 `AXUIElement` 存在服务端，编号只是下标；
    `write` 直接拿那个元素去 AXPress，不重新按名字扫。名字会重名（三个「关闭」），下标不会；
-   界面变了旧下标会明确报 stale（`编号 4 超出 s1 的范围`），而不是点错行。
+   过期快照返回 stale_control。遇到 E_OFFSCREEN 应先滚到可视区域并重新读取，禁止沿用旧编号。
    快照还按 pid 隔离：用户一边点 Finder、模型一边操作 Chrome，不会串。
 3. **文本优先，截图兜底。** 同一窗口控件树 2.8k 字符 vs 截图 1.7k token。截图只在 Canvas / 游戏 /
    自绘界面（树是空壳）时用，并且一律落盘回路径，不内联 base64。
@@ -413,7 +415,13 @@ macOS 的 `builtin:computer_use` 提供 `sequence`。一次提交同一前台窗
 
 只在需要视觉验证时使用。macOS 确认前台窗口及录屏权限，在约 1.8 秒内最多向运行时发送 8 张变化帧。模型接收缩小的窗口图片和判断条件，不带历史、工具或记忆。单次观察最多调用两次视觉模型，使用最新样本替换待处理样本。6 秒判读超时，旧帧结果作废。READY、WAIT、BLOCKED 和 UNKNOWN 仅为观察结果，不会触发输入。画面可能包含敏感内容，调用前确认目标窗口适合发送到所选模型服务。
 
-运行时优先读取名为 `desktop-fast` 的视觉模型配置。未配置时复用本轮主模型的视觉能力，主模型不支持图片则拒绝采样。模型用量标记为 `desktop_observer`。这是变化帧采样和短上下文推理，没有建立常驻视频或语音连接。
+规划优先读取 `desktop-fast`。设置 `desktop-decide` 可为 watch、快速导航核验和 VERIFY 单独指定视觉模型，未设置时沿用桌面规划模型。
+未指定规划模型时，手动选择的模型保持不变。Auto 仅从同供应商、端点、请求头和鉴权配置的视觉模型中选择快速候选。按近期非缓存规划样本的实测正文 TTFT 和明确的零推理用量判断，不凭模型名选择。无合格候选时继续用主模型。
+
+run 默认 24 轮，可设置 1 至 200 轮，max_steps 只降低上限。默认 300 秒软预算加独立驱动时限，保留取消。跨应用的 NOTE / EXTRACT 事实在本次调用中保留，可用 TYPE_FACT 原样输入，返回 extracted 和模型统计 samples。结果可能进入本地会话记录，切勿记录凭据。
+设置中的 Auto 测速默认关闭。开启后可对同一服务和鉴权配置的视觉候选发出最多三次合成图片请求，可能计费。测得的合格候选供后续任务选择。支持探测的原生助手在规划期间按窗口采样比对，变化后丢弃旧指令。WAIT_FOR 可在本地等控件出现，FILL 仅按唯一标签填写空字段并回读。first_action_ack_ms 是会话开始到首次打开或非聚焦写入得到回执的时间。
+
+规划模型不支持视觉时不开启桌面视觉执行。模型用量标记为 `desktop_observer`。这是变化帧采样和短上下文推理，没有建立常驻视频或语音连接。
 
 ### Windows 内置驱动
 
@@ -451,3 +459,15 @@ cargo test -p laji-system-prompt --lib
 node_modules/.bin/vitest run packages/laji-ui/test/desktop-summary.test.ts
 python3 scripts/computer-use-latency.py
 ```
+
+## macOS 写入回执与文末追加
+
+`ok` 表示驱动请求已处理。使用 `action_state` 区分已派发（dispatched）、已核实（verified）、结果待核对（uncertain）及失败（failed）。未核实的点击或拖动需要观察业务结果，禁止直接重放。sequence 中未核实的点击后需要以 wait_for 核实下一目标再继续。
+
+用户明确要求在已打开的备忘录或文本编辑文稿末尾追加时，先核对文稿身份，再使用以下请求。普通 type 保持当前光标语义。
+
+```json
+{"op":"write","app":"com.apple.Notes","action":"type","append":true,"text":"\n追加测试🙂"}
+```
+
+目标必须在前台。追加会检查可读正文、UTF-16 字数和零长度选区，定位文末后仅粘贴一次，回读完整结果。无法确定正文或选区时不写入。E_WRITE_UNCERTAIN 后只读复核，不要重发。规划器对应命令为 APPEND。

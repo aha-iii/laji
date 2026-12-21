@@ -6,6 +6,7 @@
 // monitor.swift 是监视器坞 / 菜单栏 / 观测面板，这个文件只负责参数解析与启动分支。
 
 import Foundation
+import CoreMedia
 import AppKit
 
 // ---------------------------------------------------------------------------
@@ -183,6 +184,51 @@ func runSelfTest(_ suite: String) -> Int32 {
         let second = DesktopControl.Target(runID: "two", taskID: "task")
         var sent = ""
         var checks: [String: Bool] = [:]
+        checks["reject_partial_operator"] = (try? uniqueMatch(["正负转换","减去"],query:"减")) == nil
+        checks["reject_partial_equals"] = (try? uniqueMatch(["不等于"],query:"等于")) == nil
+        checks["plus_modifier"] = (try? chordParts("cmd++").1) == [.maskCommand,.maskShift]
+        checks["plus_code"] = (try? chordParts("cmd+plus").0) == KEYCODES["equal"]
+        checks["bracket_code"] = (try? chordParts("cmd+bracketleft").0) == KEYCODES["leftbracket"]
+        checks["brace_shift"] = (try? chordParts("cmd+}").1) == [.maskCommand,.maskShift]
+        checks["blank_without_selection"] = editorInsertion("",characters:nil,selection:nil)?.expected("你好🙂") == "你好🙂"
+        checks["count_only_blank"] = editorInsertion(nil,characters:0,selection:nil)?.expected("a") == "a"
+        checks["unknown_editor"] = editorInsertion(nil,characters:nil,selection:nil) == nil
+        checks["existing_without_selection"] = editorInsertion("x",characters:1,selection:nil) == nil
+        checks["conflicting_blank"] = editorInsertion("",characters:4,selection:nil) == nil
+        let buttons = [("AXButton","A"),("AXButton","B")]
+        checks["stable_sibling"] = uniqueSibling(buttons,index:1,name:"B")
+        checks["moved_sibling"] = !uniqueSibling(buttons,index:0,name:"B")
+        checks["duplicate_sibling"] = !uniqueSibling(buttons + [("AXButton","B")],index:1,name:"B")
+        checks["changed_role"] = !uniqueSibling([("AXGroup","B")],index:0,name:"B")
+        checks["toggle_readback"] = toggleChanged("0","1") && !toggleChanged(nil,"1") && !toggleChanged("1","1")
+        checks["path_duplicate"] = !documentMatches("/tmp/example/tmp/example","/tmp/example")
+        checks["exact_before_partial"] = (try? uniqueMatch(["10", "0"], query: "0")) == 1
+        do {
+            _ = try uniqueMatch(["0", "0"], query: "0")
+            checks["ambiguous_rejected"] = false
+        } catch { checks["ambiguous_rejected"] = (error as? DriverError)?.code == "ambiguous_control" }
+        checks["unknown_input"] = !confirmedInsertion(nil, nil, "abc")
+        checks["unrelated_change"] = !confirmedInsertion("a", "ab", "c")
+        checks["replacement"] = confirmedInsertion("hello", "你好", "你好")
+        checks["insertion"] = confirmedInsertion("ab", "a🙂b", "🙂")
+        checks["unchanged"] = !confirmedInsertion("abc", "abc", "abc")
+        checks["replacement_scope"] = replacementButton("全部") && replacementButton("Replace All") && !replacementButton("取消")
+        checks["paragraph_separator"] = confirmedInsertion("", "a\u{2029}b", "a\nb")
+        let path = try? dragPoints(from: .zero, to:CGPoint(x:80,y:40), milliseconds:320)
+        checks["drag_endpoints"] = path?.first == .zero && path?.last == CGPoint(x:80,y:40)
+        checks["drag_bounds"] = (try? dragPoints(from:.zero, to:.zero, milliseconds:10)) == nil
+        rememberInput(987654,run:"test")
+        do {
+            try guardUncertainInput(987654,run:"test",action:"click",chord:nil)
+            checks["uncertain_prevents_click"] = false
+        } catch { checks["uncertain_prevents_click"] = (error as? DriverError)?.code == "E_WRITE_UNCERTAIN" }
+        clearInputGuard(run:"test")
+        checks["literal_punctuation"] = KEYCODES["-"] == 27 && KEYCODES["="] == 24
+        let now = CMTime(value: 1000, timescale: 1000)
+        let fresh = CMTime(value: 975, timescale: 1000)
+        checks["warm_first_frame"] = usableInitialFrame(fresh, action: .invalid, now: now)
+        checks["pre_write_frame_rejected"] = !usableInitialFrame(fresh, action: fresh, now: now)
+        checks["expired_cache_rejected"] = !usableInitialFrame(.zero, action: .invalid, now: now)
         if let ctx = CGContext(data: nil, width: 128, height: 96, bitsPerComponent: 8,
                                bytesPerRow: 512, space: CGColorSpaceCreateDeviceRGB(),
                                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) {
@@ -271,7 +317,155 @@ func runSelfTest(_ suite: String) -> Int32 {
             try gate.check()
             checks["fresh_request_after_takeover"] = gate.finish()
         } catch { checks["queue_error"] = false }
-        let ok = checks.count == 21 && checks.values.allSatisfy { $0 }
+        let staleRevision = gate.revision
+        gate.set(.paused, for: third)
+        gate.set(.running, for: third)
+        do { try gate.checkRevision(["frame_revision": staleRevision]) }
+        catch let error as DriverError { checks["stale_frame_blocked"] = error.code == "E_REOBSERVE" }
+        catch { checks["stale_frame_blocked"] = false }
+        do {
+            try gate.checkRevision(["frame_revision": gate.revision])
+            checks["fresh_frame_accepted"] = true
+        } catch { checks["fresh_frame_accepted"] = false }
+        let panel = CGRect(x: -600, y: 200, width: 320, height: 480)
+        checks["focused_panel"] = focusedPanelMatches(panel, focused: panel)
+        checks["reject_other_panel"] = !focusedPanelMatches(panel.offsetBy(dx: 25, dy: 0), focused: panel)
+        checks["reject_tooltip"] = !focusedPanelMatches(.zero, focused: .zero)
+        // Pure in-memory tests. No event tap, UI, application or real key events.
+        let keyboard = DesktopControl()
+        let alpha = DesktopControl.Target(runID:"alpha",taskID:nil)
+        let beta = DesktopControl.Target(runID:"beta",taskID:nil)
+        do {
+            try keyboard.begin(alpha)
+            _ = keyboard.finish()
+            checks["single_escape_keeps_run"] = keyboard.escape(at:10) == nil && keyboard.state(alpha) == .running
+            checks["late_escape_starts_new_pair"] = keyboard.escape(at:900_000_010) == nil
+            try keyboard.begin(beta)
+            checks["no_cross_run_escape"] = keyboard.escape(at:950_000_010) == nil
+            _ = keyboard.finish()
+            checks["headless_stop_between_calls"] = keyboard.escape(at:1_050_000_010) == beta && keyboard.state(beta) == .stopped
+            do {
+                try keyboard.begin(beta)
+                checks["stopped_cannot_write"] = false
+            } catch { checks["stopped_cannot_write"] = (error as? DriverError)?.code == "E_USER_STOPPED" }
+            try keyboard.begin(alpha)
+            keyboard.endRun(alpha.run)
+            checks["ended_run_disarmed"] = keyboard.escape(at:2_000_000_000) == nil && keyboard.escape(at:2_050_000_000) == nil
+        } catch { checks["keyboard_setup"] = false }
+        let report = String(repeating:"第19段：验收长文写入的完整性。\n",count:70)
+        let insert = TextInsertion("🙂old尾",location:2,length:3)
+        checks["utf16_selection"] = insert?.expected(report) == "🙂" + report + "尾"
+        checks["invalid_surrogate_range"] = TextInsertion("🙂",location:1,length:0) == nil
+        checks["long_chunk_loss"] = !documentMatches(String(report.dropFirst(16)),report)
+        checks["exact_document"] = documentMatches(report,report)
+        let base = [UInt8](repeating:0,count:100)
+        let streamID = UUID()
+        let baselineAt = CMTime(value:100,timescale:1000)
+        let after = CMTime(value:150,timescale:1000)
+        var anchor = SceneAnchor(token:42,sample:SceneSample(coarse:base),streamID:streamID,baselineSeq:3,baselineAt:baselineAt)
+        var delta = base
+        delta[0] = 20
+        checks["suppress_small_delta"] = anchor.consume(SceneSample(coarse:delta),stream:streamID,seq:4,at:after) == nil
+        delta[1] = 30
+        delta[2] = 40
+        let different = SceneSample(coarse:delta)
+        checks["old_stream"] = anchor.consume(different,stream:UUID(),seq:5,at:after) == nil
+        checks["old_seq"] = anchor.consume(different,stream:streamID,seq:3,at:after) == nil
+        checks["older_pts"] = anchor.consume(different,stream:streamID,seq:5,at:.zero) == nil
+        checks["equal_pts"] = anchor.consume(different,stream:streamID,seq:5,at:baselineAt) == nil
+        checks["invalid_pts"] = anchor.consume(different,stream:streamID,seq:5,at:.invalid) == nil
+        let event = anchor.consume(different,stream:streamID,seq:5,at:after)
+        checks["push_changed_scene"] = event?["observation"] as? Int == 42
+        checks["coalesce_until_rearmed"] = anchor.consume(different,stream:streamID,seq:6,at:after) == nil
+        var next = SceneAnchor(token:43,sample:different,streamID:streamID,baselineSeq:3,baselineAt:baselineAt)
+        checks["reset_scene_baseline"] = next.consume(different,stream:streamID,seq:4,at:after) == nil &&
+            next.consume(SceneSample(coarse:base),stream:streamID,seq:5,at:after)?["observation"] as? Int == 43
+        let blank = RegionGrid(pixels:[UInt8](repeating:0,count:RegionGrid.width * RegionGrid.height))
+        var tiny = blank.pixels
+        for row in 7...8 { for column in 18...19 { tiny[row*192+column] = 100 } }
+        var local = SceneAnchor(token:44,sample:SceneSample(coarse:base,fine:blank),streamID:streamID,baselineSeq:3,baselineAt:baselineAt)
+        let localEvent = local.consume(SceneSample(coarse:base,fine:RegionGrid(pixels:tiny)),stream:streamID,seq:4,at:after)
+        checks["local_box"] = localEvent?["scope"] as? String == "region" && (localEvent?["box"] as? [Int])?.count == 4
+        checks["event_sequences"] = localEvent?["seq"] as? UInt64 == 4 && localEvent?["baseline_seq"] as? UInt64 == 3
+        var cells = blank.pixels
+        for y in 0..<5 { for x in 0..<8 { cells[y*192+x] = 100 } }
+        for y in 124..<128 { for x in 188..<192 { cells[y*192+x] = 100 } }
+        let regions = RegionGrid(pixels:cells)
+        checks["region_priority"] = regions.delta(from:blank,target:CGPoint(x:990,y:990)).box?.maxX == 1000
+        checks["region_largest"] = regions.delta(from:blank,target:nil).box?.minX == 0
+        checks["region_static"] = blank.delta(from:blank,target:nil).box == nil
+        checks["region_scene"] = RegionGrid(pixels:[UInt8](repeating:99,count:blank.pixels.count)).delta(from:blank,target:nil).box == nil
+        let basePixels = [UInt8](repeating:0,count:2560)
+        var popup = basePixels
+        popup[0] = 255
+        checks["ignore_pixel_noise"] = !desktopFrameChanged(basePixels,popup)
+        for y in 0..<3 { for x in 0..<5 { popup[y*64+x] = 90 } }
+        checks["small_popup"] = desktopFrameChanged(basePixels,popup) && !pageChanged(basePixels,popup)
+        if let canvas = CGContext(data:nil,width:1200,height:800,bitsPerComponent:8,bytesPerRow:0,
+                                  space:CGColorSpaceCreateDeviceGray(),bitmapInfo:CGImageAlphaInfo.none.rawValue) {
+            canvas.setFillColor(gray:0,alpha:1)
+            canvas.fill(CGRect(x:0,y:0,width:1200,height:800))
+            canvas.setFillColor(gray:1,alpha:1)
+            canvas.fill(CGRect(x:0,y:700,width:140,height:100))
+            if let image = canvas.makeImage(), let grid = RegionGrid(image),
+               let box = grid.delta(from:blank,target:nil).box,
+               let crop = detailCrop(image,box:box), let encoded = crop["jpeg"] as? String,
+               let bytes = Data(base64Encoded:encoded), let decoded = NSBitmapImageRep(data:bytes) {
+                checks["crop_top_left"] = box.minX == 0 && box.minY == 0 && box.maxY < 500 &&
+                    decoded.pixelsWide <= 640 && decoded.pixelsHigh <= 640 &&
+                    (decoded.colorAt(x:30,y:30)?.usingColorSpace(.deviceRGB)?.brightnessComponent ?? 0) > 0.8
+            }
+        }
+        checks["approval_budget"] = approvalSeconds(15000) < 15 && approvalSeconds(120000) < 15 && approvalSeconds(100) == 0
+        checks["snapshot_epoch"] = snapshotToken("A",1) != snapshotToken("B",1) && snapshotToken("A",2) != snapshotToken("A",1)
+        checks["action_states"] = actionState(["verified":false]) == "uncertain" && actionState([:]) == "dispatched" && actionState(["verified":true]) == "verified"
+        let body = "测试🙂"
+        checks["append_utf16"] = appendOffset(body,count:4,selection:TextInsertion(body,location:0,length:0)) == 4
+        checks["append_no_overwrite"] = appendOffset(body,count:4,selection:TextInsertion(body,location:0,length:1)) == nil
+        checks["append_no_truncation"] = appendOffset(body,count:6,selection:TextInsertion(body,location:0,length:0)) == nil
+        let temp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let lockURL = temp.appendingPathComponent("test.lock")
+        defer { try? FileManager.default.removeItem(at:temp) }
+        let owner = UIInstanceLock.claim(lockURL:lockURL,ownPid:getpid(),session:"a")
+        let other = UIInstanceLock.claim(lockURL:lockURL,ownPid:0,session:"b")
+        checks["keep_live_owner"] = owner.active && !other.active && other.holderPid == getpid()
+        UIInstanceLock.release(lockURL:lockURL,ownPid:getpid())
+        checks["owner_cleanup"] = !FileManager.default.fileExists(atPath:lockURL.path)
+        let orphan = UIInstanceLock.claim(lockURL:lockURL,ownPid:0,session:"stale")
+        let reclaimed = UIInstanceLock.claim(lockURL:lockURL,ownPid:getpid(),session:"new")
+        checks["replace_dead_lock"] = orphan.active && reclaimed.active
+        UIInstanceLock.release(lockURL:lockURL,ownPid:0)
+        checks["foreign_release_ignored"] = FileManager.default.fileExists(atPath:lockURL.path)
+        var high = basePixels
+        for i in [0,1,64] { high[i] = 90 }
+        checks["three_pixels_quiet"] = !desktopFrameChanged(basePixels,high)
+        high[65] = 90
+        checks["four_pixels_wake"] = desktopFrameChanged(basePixels,high)
+        var glyph = blank.pixels
+        for (i,v) in zip([7*192+7,7*192+8,8*192+7,8*192+8],[70,24,45,27]) { glyph[i] = UInt8(v) }
+        checks["antialiased_glyph"] = RegionGrid(pixels:glyph).delta(from:blank,target:nil).box != nil
+        var caret = blank.pixels
+        for i in 0..<5 { caret[i*192+8] = 130 }
+        checks["thin_caret_quiet"] = RegionGrid(pixels:caret).delta(from:blank,target:nil).box == nil
+        if let fixture = CGContext(data:nil,width:1600,height:1000,bitsPerComponent:8,bytesPerRow:0,
+                                   space:CGColorSpaceCreateDeviceGray(),bitmapInfo:CGImageAlphaInfo.none.rawValue) {
+            fixture.setFillColor(gray:1,alpha:1)
+            fixture.fill(CGRect(x:0,y:0,width:1600,height:1000))
+            if let start = fixture.makeImage(), let first = RegionGrid(start) {
+                fixture.setFillColor(gray:0,alpha:1)
+                fixture.fill(CGRect(x:40,y:924,width:36,height:36))
+                let targetPoint = CGPoint(x:36,y:58)
+                if let second = fixture.makeImage(), let small = RegionGrid(second) {
+                    checks["button_36"] = small.delta(from:first,target:nil).box?.contains(targetPoint) == true
+                }
+                fixture.fill(CGRect(x:1100,y:380,width:440,height:280))
+                if let third = fixture.makeImage(), let both = RegionGrid(third) {
+                    checks["button_over_ad"] = both.delta(from:first,target:targetPoint).box?.contains(targetPoint) == true &&
+                        both.delta(from:first,target:nil).box?.contains(targetPoint) == false
+                }
+            }
+        }
+        let ok = checks.count == 103 && checks.values.allSatisfy { $0 }
         emit(["self_test": suite, "ok": ok, "checks": checks])
         return ok ? 0 : 1
 
@@ -324,8 +518,12 @@ func runInputLoop() {
                 emit(["id": id, "ok": false, "error": "\(error)"])
             }
         } else {
-            emit(handle(req))
+            autoreleasepool { emit(handle(req)) }
         }
+    }
+    // Release metadata even if the host closes before the UI queue drains.
+    if uiClaim?.active == true {
+        UIInstanceLock.release(lockURL:UIInstanceLock.defaultURL(),ownPid:getpid())
     }
     // stdin 关了＝宿主不要我们了。先收掉浮层再退，别留孤儿。
     DispatchQueue.main.async { exit(0) }
@@ -334,6 +532,13 @@ func runInputLoop() {
 // ---------------------------------------------------------------------------
 // 启动
 // ---------------------------------------------------------------------------
+
+// Help must exit before taking ownership of an active desktop session.
+if CommandLine.arguments.dropFirst().contains(where: { $0 == "--help" || $0 == "-h" }) {
+    print("laji-cu [--headless | --ui] [--session NAME] [--pidfile PATH] | --preview-controls | --self-test SUITE")
+    print("Reads one JSON request per line from stdin. Use --headless for diagnostics.")
+    exit(0)
+}
 
 // Local UI smoke test. No event tap, screen capture or desktop actions.
 if CommandLine.arguments.dropFirst().elementsEqual(["--preview-controls"]) {

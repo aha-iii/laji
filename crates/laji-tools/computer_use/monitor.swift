@@ -874,8 +874,12 @@ final class MonitorDock: NSObject {
     private var selectedID: String?
     private var modalID: String?
     private var takeoverID: String?
+    private var pendingSheetWaiter: DispatchSemaphore?
     private var pendingAppKey: String?
     private var pendingAppName: String?
+    private let approvalWaitLock = NSLock()
+    private var approvalWaitSem: DispatchSemaphore?
+    private var approvalWaitDecision: ApprovalDecision?
     private var lastSnapshotKey = ""
     private var recentActionID: String?
     private var tier: DockTier = .default
@@ -1382,16 +1386,60 @@ final class MonitorDock: NSObject {
         }
     }
 
-    /// 挂审批闸门钩子：首次操作某 app 时弹审批层。
+    /// 挂审批闸门钩子：首次操作某 app 时弹审批层并真正阻塞等待用户决策。
     private func wireApprovalHook() {
-        approvalPrompt = { [weak self] key, name in
-            DispatchQueue.main.sync {
-                self?.pendingAppKey = key
-                self?.pendingAppName = name
-                self?.showApprovalSheet(appName: name)
+        approvalPrompt = { [weak self] key, name, deadline in
+            guard ProcessInfo.processInfo.systemUptime < deadline else { return nil }
+            guard let self else { return .denied }
+            let sem = DispatchSemaphore(value: 0)
+            self.approvalWaitLock.lock()
+            // 若已有挂起的审批请求，先释放旧的避免死锁
+            if let prev = self.approvalWaitSem {
+                self.approvalWaitDecision = .denied
+                prev.signal()
             }
-            // 演示期未做模态阻塞轮询；默认按 once 放行，决策落盘由按钮回填。
-            return .once
+            self.approvalWaitSem = sem
+            self.approvalWaitDecision = nil
+            self.approvalWaitLock.unlock()
+
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.approvalWaitLock.lock()
+                let current = self.approvalWaitSem === sem
+                self.approvalWaitLock.unlock()
+                guard current else { return }
+                self.pendingSheetWaiter = sem
+                self.pendingAppKey = key
+                self.pendingAppName = name
+                self.showApprovalSheet(appName: name)
+            }
+
+            var received = false
+            while (try? DesktopControl.shared.check()) != nil {
+                let left = deadline - ProcessInfo.processInfo.systemUptime
+                if left <= 0 { break }
+                if sem.wait(timeout:.now() + min(left,0.05)) == .success {
+                    received = true
+                    break
+                }
+            }
+            self.approvalWaitLock.lock()
+            let decision = received ? self.approvalWaitDecision : nil
+            if self.approvalWaitSem === sem {
+                self.approvalWaitSem = nil
+                self.approvalWaitDecision = nil
+            }
+            self.approvalWaitLock.unlock()
+            if decision == nil {
+                DispatchQueue.main.async { [weak self] in
+                    guard let self, self.pendingSheetWaiter === sem else { return }
+                    self.pendingSheetWaiter = nil
+                    self.pendingAppKey = nil
+                    self.pendingAppName = nil
+                    self.sheetPanel?.hideState = true
+                }
+            }
+            return decision
         }
     }
 
@@ -2370,6 +2418,7 @@ final class MonitorDock: NSObject {
     @objc private func pickApp(_ m: NSMenuItem) {
         guard let key = m.representedObject as? String,
               let choice = appChoices.first(where: { $0.key == key }) else { return }
+        guard pendingSheetWaiter == nil else { return }
         pendingAppKey = key
         pendingAppName = choice.name
         showApprovalSheet(appName: choice.name)
@@ -2379,29 +2428,35 @@ final class MonitorDock: NSObject {
 
     private func showApprovalSheet(appName: String) {
         sheetTitle?.stringValue = "允许 Laji 操作「\(appName)」？"
-        sheetDesc?.stringValue = "只在那块虚拟屏里操作，不碰你的窗口。"
+        sheetDesc?.stringValue = "将直接操作该应用窗口；可随时移动鼠标或双击 Esc 接管。"
         applySheetPalette()
         layoutSheet()
         sheetPanel?.hideState = false
-        sheetPanel?.orderFront(nil)
+        sheetPanel?.orderFrontRegardless()
     }
 
-    @objc private func sheetDeny() {
-        if let key = pendingAppKey { FocusPolicy.shared.setApproval(.denied, forKey: key) }
-        pendingAppKey = nil; pendingAppName = nil
+    private func answerSheet(_ answer:ApprovalDecision) {
+        let waiter = pendingSheetWaiter
+        pendingSheetWaiter = nil
+        let key = pendingAppKey
+        pendingAppKey = nil
+        pendingAppName = nil
         sheetPanel?.hideState = true
+        if let waiter {
+            // A late click may not apply to the next request or become a saved preference.
+            approvalWaitLock.lock()
+            defer { approvalWaitLock.unlock() }
+            guard approvalWaitSem === waiter else { return }
+            approvalWaitDecision = answer
+            approvalWaitSem = nil
+            waiter.signal()
+        } else if let key, answer != .once {
+            FocusPolicy.shared.setApproval(answer,forKey:key)
+        }
     }
-
-    @objc private func sheetOnce() {
-        pendingAppKey = nil; pendingAppName = nil
-        sheetPanel?.hideState = true
-    }
-
-    @objc private func sheetAlways() {
-        if let key = pendingAppKey { FocusPolicy.shared.setApproval(.always, forKey: key) }
-        pendingAppKey = nil; pendingAppName = nil
-        sheetPanel?.hideState = true
-    }
+    @objc private func sheetDeny() { answerSheet(.denied) }
+    @objc private func sheetOnce() { answerSheet(.once) }
+    @objc private func sheetAlways() { answerSheet(.always) }
 
     // MARK: 收起 / 展开
 

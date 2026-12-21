@@ -70,7 +70,8 @@ pub fn environment_block(base: impl IntoIterator<Item = (OsString, OsString)>, e
     let mut vars: Vec<(String, OsString)> = Vec::new();
     for (key, value) in base {
         let key = key.to_string_lossy().to_string();
-        if extra.iter().any(|(k, _)| k.eq_ignore_ascii_case(&key)) {
+        if ["VITE_DEV_SERVER_URL", "ELECTRON_RENDERER_URL"].iter().any(|k| k.eq_ignore_ascii_case(&key))
+            || extra.iter().any(|(k, _)| k.eq_ignore_ascii_case(&key)) {
             continue;
         }
         vars.push((key, value));
@@ -194,6 +195,14 @@ mod tests {
     fn release_uses_medium_flag() {
         let args = integrity_args(Path::new(r"C:\repo"), Integrity::Medium);
         assert_eq!(args[2], OsString::from("(OI)(CI)M"));
+    }
+
+    #[test]
+    fn environment_drops_dev_renderer_urls_case_insensitively() {
+        let vars = ["Vite_Dev_Server_Url", "ELECTRON_RENDERER_URL"]
+            .map(|key| (OsString::from(key), OsString::from("dev-only")));
+        let raw = environment_block(vars, &[("CI", "1")]);
+        assert_eq!(String::from_utf16_lossy(&raw), "CI=1\0\0");
     }
 
     #[test]

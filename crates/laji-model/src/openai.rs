@@ -27,6 +27,8 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use tokio_stream::wrappers::ReceiverStream;
 
+mod desktop_reasoning;
+mod desktop_transport;
 use crate::cache_trace::CachePrefixTrace;
 use crate::content_parts::{openai_message_content, MaterializedImages};
 use crate::content_tool_calls::parse_content_tool_calls;
@@ -107,21 +109,13 @@ pub enum ReasoningWire {
 
 /// 由 `base_url` 推断 thinking 开关方言；**唯一**允许按网关特征猜测该字段的位置。
 pub fn reasoning_wire_for(base_url: &str) -> ReasoningWire {
-    let b = base_url.trim().to_ascii_lowercase();
-    if b.contains("api.deepseek.com") {
-        ReasoningWire::DeepSeek
-    } else if b.contains("opencode.ai") {
-        // OpenCode Go：官方客户端发 `reasoning_effort`，`thinking` 对象是 api.deepseek.com
-        // 私有字段，发给该网关有被判 400 的风险，因此按 OpenAI 方言处理。
-        ReasoningWire::OpenAi
-    } else if b.contains("dashscope.aliyuncs.com") {
-        ReasoningWire::DashScope
-    } else if b.contains("openrouter.ai") {
-        ReasoningWire::OpenRouter
-    } else if b.contains("api.openai.com") {
-        ReasoningWire::OpenAi
-    } else {
-        ReasoningWire::Unknown
+    let Ok(url) = reqwest::Url::parse(base_url.trim()) else { return ReasoningWire::Unknown };
+    match url.host_str() {
+        Some("api.deepseek.com") => ReasoningWire::DeepSeek,
+        Some("opencode.ai" | "api.openai.com") => ReasoningWire::OpenAi,
+        Some("dashscope.aliyuncs.com") => ReasoningWire::DashScope,
+        Some("openrouter.ai") => ReasoningWire::OpenRouter,
+        _ => ReasoningWire::Unknown,
     }
 }
 
@@ -160,7 +154,8 @@ fn openai_tool_specs(tools: &[ToolDefinition], names: &WireNames) -> Vec<serde_j
         .collect()
 }
 
-fn apply_reasoning_wire(body: &mut serde_json::Value, config: &ModelConfig) {    if !config.supports_reasoning {
+fn apply_reasoning_wire(body: &mut serde_json::Value, config: &ModelConfig) {
+    if config.adapter.disable_thinking || !config.supports_reasoning {
         return;
     }
     let effort = effort_for_budget(config.reasoning_budget_tokens);
@@ -259,24 +254,33 @@ pub async fn stream(
         }
     }
     apply_reasoning_wire(&mut body, config);
+    let send = |payload: &serde_json::Value| {
+        let mut req = http.post(&url).json(payload);
+        if let Some(key) = api_key {
+            req = req.bearer_auth(key);
+        }
+        for (name, value) in &config.extra_headers {
+            req = req.header(name, value);
+        }
+        async move {
+            let resp = req.send().await.map_err(|e| ProviderError::Transport(e.to_string()))?;
+            if !resp.status().is_success() {
+                return Err(http_error(resp).await);
+            }
+            Ok(resp)
+        }
+    };
+    let desktop = tools.is_empty() && (config.adapter.disable_thinking || config.adapter.desktop_request);
+    let resp = if desktop {
+        desktop_transport::request(config, &mut body, send).await?
+    } else {
+        send(&body).await?
+    };
+    let single = desktop && (body["stream"] == false || resp.headers()
+        .get("content-type").and_then(|v| v.to_str().ok())
+        .is_some_and(|v| v.split(';').next().unwrap_or("").trim().eq_ignore_ascii_case("application/json")));
     let cache_trace = CachePrefixTrace::configured(&body, config).map(Box::new);
-    // 估算用：无 usage 的网关按请求体字符数折算输入 token。
     let input_chars = body["messages"].to_string().len() + body["tools"].to_string().len();
-
-    let mut req = http.post(&url).json(&body);
-    if let Some(key) = api_key {
-        req = req.bearer_auth(key);
-    }
-    for (name, value) in &config.extra_headers {
-        req = req.header(name, value);
-    }
-    let resp = req
-        .send()
-        .await
-        .map_err(|e| ProviderError::Transport(e.to_string()))?;
-    if !resp.status().is_success() {
-        return Err(http_error(resp).await);
-    }
 
     let (tx, rx) = tokio::sync::mpsc::channel(64);
     let promote_content = adapter.defer_text_deltas(!tools.is_empty());
@@ -289,6 +293,29 @@ pub async fn stream(
             .with_content_tool_call_promotion(promote_content);
         parser.cache_trace = cache_trace;
 
+        if single {
+            let mut bytes = Vec::new();
+            while let Some(item) = stream.next().await {
+                match item {
+                    Ok(part) if bytes.len() + part.len() <= 1024 * 1024 => bytes.extend_from_slice(&part),
+                    _ => {
+                        let _ = tx.send(Err(AgentError::Model("桌面模型响应中断或超过 1 MiB".into()))).await;
+                        return;
+                    }
+                }
+            }
+            match desktop_transport::validated_event(&bytes) {
+                Some(event) => {
+                    for item in parser.feed_line(&event).chunks.into_iter().chain(parser.finish()) {
+                        if tx.send(item).await.is_err() { break; }
+                    }
+                }
+                None => {
+                    let _ = tx.send(Err(AgentError::Model("桌面模型响应不完整，已丢弃整批指令".into()))).await;
+                }
+            }
+            return;
+        }
         while let Some(item) = stream.next().await {
             let chunk = match item {
                 Ok(b) => b,
@@ -542,6 +569,11 @@ impl SseParser {
                 self.input_reported = true;
             }
             self.usage.output_tokens = u.completion_tokens.unwrap_or(self.usage.output_tokens);
+            if let Some(n) = u.completion_tokens_details.and_then(|d| d.reasoning_tokens)
+                .or_else(|| u.output_tokens_details.and_then(|d| d.reasoning_tokens))
+                .or(u.reasoning_tokens) {
+                self.usage.reasoning_tokens = Some(n);
+            }
             // OpenAI：prompt_tokens_details.cached_tokens；DeepSeek：顶层 prompt_cache_hit_tokens。
             let cached = u
                 .prompt_tokens_details
@@ -875,9 +907,17 @@ struct FunctionDelta {
 struct Usage {
     prompt_tokens: Option<u32>,
     completion_tokens: Option<u32>,
+    completion_tokens_details: Option<OutputDetails>,
+    output_tokens_details: Option<OutputDetails>,
+    reasoning_tokens: Option<u32>,
     prompt_tokens_details: Option<PromptTokensDetails>,
     /// DeepSeek 的 prompt cache 命中字段。
     prompt_cache_hit_tokens: Option<u32>,
+}
+
+#[derive(Debug, Deserialize)]
+struct OutputDetails {
+    reasoning_tokens: Option<u32>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -889,6 +929,18 @@ struct PromptTokensDetails {
 mod tests {
     use super::*;
     use laji_core::ToolKind;
+
+    #[test]
+    fn reasoning_usage_is_optional_and_not_added_to_output() {
+        for count in [None, Some(0), Some(12)] {
+            let usage = json!({"completion_tokens":30,"completion_tokens_details":{"reasoning_tokens":count}});
+            let sse = format!("data: {}\n\ndata: [DONE]\n",json!({"choices":[],"usage":usage}));
+            let chunks = run_fixture(&sse, WireNames::default());
+            let Some(ModelChunk::Done {usage}) = chunks.last() else { panic!() };
+            assert_eq!(usage.output_tokens, 30);
+            assert_eq!(usage.reasoning_tokens, count);
+        }
+    }
 
     /// 逐行喂入 fixture，收集全部 chunk（含流末 finish）。
     fn run_fixture(sse: &str, names: WireNames) -> Vec<ModelChunk> {
@@ -1536,6 +1588,15 @@ data: [DONE]
         );
         assert_eq!(params["type"], "object");
         assert_eq!(params["properties"]["path"]["type"], "string");
+    }
+
+    #[test]
+    fn normal_chat_keeps_its_reasoning_budget() {
+        let mut cfg = reasoning_config("https://opencode.ai/zen/go/v1", 4096);
+        cfg.adapter.desktop_reasoning = Some(vec![]);
+        let mut body = json!({});
+        apply_reasoning_wire(&mut body, &cfg);
+        assert_eq!(body, json!({"reasoning_effort":"high"}));
     }
 
     #[test]

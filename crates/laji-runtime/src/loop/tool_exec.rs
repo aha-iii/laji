@@ -96,7 +96,7 @@ fn tool_error_message(e: impl std::fmt::Display) -> String {
 /// 通用工具超时（`[runtime].tool_timeout_secs`）的**适用边界**。
 ///
 /// 只约束「时长不可预测、自身又没有预算」的快速工具（read / grep / 索引 / MCP 等）。
-/// 两类工具**不套**通用超时 —— 它们各自有专属预算，外层重复设限只会把正常长任务掐死：
+/// 三类工具**不套**通用超时 —— 它们各自有专属预算，外层重复设限只会把正常长任务掐死：
 ///
 /// - **子 agent 控制工具**（`builtin:subagent` / `wait_subagent` / …）：墙钟由
 ///   `[runtime].subagent_max_wall_seconds` 约束、假死由 stall 看门狗兜底。
@@ -105,9 +105,10 @@ fn tool_error_message(e: impl std::fmt::Display) -> String {
 /// - **shell**（`builtin:run_terminal`）：自带 `[tools.shell].default_timeout_ms`，
 ///   且模型可用 `timeout_ms` 显式放宽到 600s；外层再设限会让该参数静默失效。
 ///
+/// - 内置桌面会话自带规划、流空闲、排队和驱动超时。取消和 Run 截止仍有效。
 /// `cfg_secs == 0` 表示整体关闭通用超时。
 fn generic_tool_timeout(name: &str, cfg_secs: u32) -> Option<Duration> {
-    if cfg_secs == 0 || is_subagent_control_tool(name) || is_shell_tool(name) {
+    if cfg_secs == 0 || is_subagent_control_tool(name) || is_shell_tool(name) || name == "builtin:computer_use" {
         return None;
     }
     Some(Duration::from_secs(cfg_secs as u64))
@@ -974,6 +975,12 @@ mod timeout_tests {
     #[test]
     fn shell_tool_is_exempt() {
         assert_eq!(generic_tool_timeout("builtin:run_terminal", 120), None);
+    }
+
+    #[test]
+    fn desktop_driver_owns_its_deadlines() {
+        assert_eq!(generic_tool_timeout("builtin:computer_use", 120), None);
+        assert_eq!(generic_tool_timeout("mcp:other:computer_use", 120), Some(Duration::from_secs(120)));
     }
 
     #[test]

@@ -518,10 +518,69 @@ pub fn current_run() -> Option<RunContext> {
 /// 桌面驱动底层执行回调：由 `ComputerUseTool` 实现，交给流式桌面执行引擎驱动。
 #[async_trait::async_trait]
 pub trait DesktopActionSink: Send + Sync {
+    /// Latest native scene invalidation, scoped to a driver-issued observation token.
+    /// Legacy drivers and test sinks continue to use periodic probes.
+    fn scene_events(&self) -> Option<tokio::sync::watch::Receiver<u64>> { None }
     /// 调用底层桌面驱动（如 `frame` / `write` / `read` / `list_apps`），返回 JSON data。
     async fn exec(&self, payload: serde_json::Value) -> Result<serde_json::Value, String>;
     /// 向宿主 UI 汇报当前步骤进度。
     fn progress(&self, detail: String, done: u32, total: u32);
+}
+
+/// A finished tool call can leave the user's goal unresolved.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DesktopStatus {
+    Completed,
+    NeedsInput,
+    Blocked,
+    BudgetExhausted,
+    Paused,
+    Stopped,
+    Failed,
+}
+
+#[derive(Debug, Default, serde::Serialize, serde::Deserialize)]
+pub struct DesktopSample {
+    pub round: u32,
+    pub role: String,
+    pub model: String,
+    pub ttft_ms: Option<u64>,
+    pub reasoning_tokens: Option<u32>,
+    pub reasoning_seen: bool,
+    pub bucket: String,
+}
+
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
+pub struct DesktopOutcome {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub first_action_ack_ms: Option<u64>,
+    /// Successful native calls, in milliseconds. Never record screen or input contents.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub driver_ms: std::collections::BTreeMap<String, Vec<u64>>,
+    #[serde(default)]
+    pub extracted: std::collections::BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub samples: Vec<DesktopSample>,
+    pub desktop_status: DesktopStatus,
+    pub summary: String,
+}
+
+impl DesktopOutcome {
+    pub fn new(desktop_status: DesktopStatus, summary: impl Into<String>) -> Self {
+        Self { desktop_status, first_action_ack_ms:None, driver_ms:Default::default(), summary: summary.into(), extracted: Default::default(), samples: Vec::new() }
+    }
+
+    pub fn interrupted(message: String) -> Self {
+        let status = if message.contains("E_USER_STOPPED") || message.contains("E_TASK_STOPPED") {
+            DesktopStatus::Stopped
+        } else if ["E_USER_PAUSED", "E_TASK_PAUSED", "user_took_over", "E_HUMAN_TAKEOVER"].iter().any(|s| message.contains(s)) {
+            DesktopStatus::Paused
+        } else {
+            DesktopStatus::Failed
+        };
+        Self::new(status, message)
+    }
 }
 
 // Bounded sample stream. A slow consumer cannot accumulate a history of the user's screen.
@@ -542,7 +601,7 @@ pub trait DesktopObserver: Send + Sync {
         app: Option<&str>,
         max_steps: u32,
         sink: &dyn DesktopActionSink,
-    ) -> Result<String, String> {
+    ) -> Result<DesktopOutcome, String> {
         let _ = (goal, app, max_steps, sink);
         Err("当前环境未启用流式桌面执行器".into())
     }

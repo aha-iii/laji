@@ -190,4 +190,100 @@ public static partial class LajiDesktop {
             foreach (var edge in edges) edge.Present(rect.Location,tables[palette],phase,(byte)(255*alpha*pulse));
         }
     }
+
+    // Non-activating, click-through, capture-excluded click ripple overlay for Windows.
+    sealed class ActionRipple : Forms.Form {
+        [DllImport("user32.dll")] static extern bool SetWindowDisplayAffinity(IntPtr hwnd, uint mode);
+        [DllImport("user32.dll")] static extern bool UpdateLayeredWindow(IntPtr hwnd, IntPtr dst, ref Point pos,
+            ref Size size, IntPtr src, ref Point origin, uint key, ref Blend blend, uint flags);
+        [DllImport("gdi32.dll")] static extern IntPtr CreateCompatibleDC(IntPtr dc);
+        [DllImport("gdi32.dll")] static extern bool DeleteDC(IntPtr dc);
+        [DllImport("gdi32.dll")] static extern IntPtr SelectObject(IntPtr dc, IntPtr item);
+        [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr item);
+        [StructLayout(LayoutKind.Sequential)]
+        struct Blend { public byte op, flags, opacity, alpha; }
+
+        readonly Forms.Timer ticker = new Forms.Timer { Interval = 16 };
+        readonly Stopwatch clock = new Stopwatch();
+        readonly double scale;
+        Point center;
+        bool rightClick;
+
+        protected override bool ShowWithoutActivation { get { return true; } }
+        protected override Forms.CreateParams CreateParams {
+            get {
+                var cp = base.CreateParams;
+                cp.ExStyle |= 0x80000 | 0x20 | 0x08000000 | 0x80; // LAYERED | TRANSPARENT | NOACTIVATE | TOOLWINDOW
+                return cp;
+            }
+        }
+        public ActionRipple(double dpiScale) {
+            scale = Math.Max(1.0, dpiScale);
+            FormBorderStyle = Forms.FormBorderStyle.None;
+            ShowInTaskbar = false;
+            TopMost = true;
+            StartPosition = Forms.FormStartPosition.Manual;
+            AutoScaleMode = Forms.AutoScaleMode.None;
+            ticker.Tick += delegate { Step(); };
+        }
+        protected override void OnHandleCreated(EventArgs e) {
+            base.OnHandleCreated(e);
+            SetWindowDisplayAffinity(Handle, 0x11); // WDA_EXCLUDEFROMCAPTURE
+        }
+        public void Pulse(int x, int y, bool isRight) {
+            center = new Point(x, y);
+            rightClick = isRight;
+            clock.Restart();
+            if (!Visible) Show();
+            Step();
+            ticker.Start();
+        }
+        void Step() {
+            double t = clock.Elapsed.TotalSeconds / 0.36;
+            if (t >= 1.0) {
+                ticker.Stop();
+                Hide();
+                return;
+            }
+            double ease = 1.0 - Math.Pow(1.0 - t, 3.0);
+            int dim = (int)Math.Ceiling(68 * scale);
+            double maxR = 26 * scale;
+            double r = (6 * scale) + (maxR - 6 * scale) * ease;
+            int alpha = Math.Max(0, Math.Min(255, (int)Math.Round((1.0 - t) * 240)));
+            Color ringColor = rightClick ? Color.FromArgb(alpha, 168, 154, 255) : Color.FromArgb(alpha, 68, 234, 218);
+            Color fillColor = rightClick ? Color.FromArgb(alpha / 6, 168, 154, 255) : Color.FromArgb(alpha / 6, 68, 234, 218);
+            Color dotColor = Color.FromArgb(alpha, 255, 255, 255);
+
+            using (var bmp = new Bitmap(dim, dim, PixelFormat.Format32bppPArgb)) {
+                using (var g = Graphics.FromImage(bmp)) {
+                    g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                    g.Clear(Color.Transparent);
+                    float cx = dim / 2f, cy = dim / 2f;
+                    float rf = (float)r;
+                    using (var fill = new SolidBrush(fillColor))
+                        g.FillEllipse(fill, cx - rf, cy - rf, rf * 2, rf * 2);
+                    using (var pen = new Pen(ringColor, (float)(2.2 * scale)))
+                        g.DrawEllipse(pen, cx - rf, cy - rf, rf * 2, rf * 2);
+                    float dr = (float)(3.5 * scale);
+                    using (var dot = new SolidBrush(dotColor))
+                        g.FillEllipse(dot, cx - dr, cy - dr, dr * 2, dr * 2);
+                }
+                IntPtr memDc = CreateCompatibleDC(IntPtr.Zero);
+                IntPtr hBmp = IntPtr.Zero, oldBmp = IntPtr.Zero;
+                try {
+                    hBmp = bmp.GetHbitmap(Color.FromArgb(0));
+                    oldBmp = SelectObject(memDc, hBmp);
+                    var pos = new Point(center.X - dim / 2, center.Y - dim / 2);
+                    var sz = new Size(dim, dim);
+                    var origin = Point.Empty;
+                    var blend = new Blend { op = 0, flags = 0, opacity = 255, alpha = 1 };
+                    UpdateLayeredWindow(Handle, IntPtr.Zero, ref pos, ref sz, memDc, ref origin, 0, ref blend, 2);
+                } finally {
+                    if (oldBmp != IntPtr.Zero) SelectObject(memDc, oldBmp);
+                    if (hBmp != IntPtr.Zero) DeleteObject(hBmp);
+                    if (memDc != IntPtr.Zero) DeleteDC(memDc);
+                }
+            }
+        }
+    }
 }
