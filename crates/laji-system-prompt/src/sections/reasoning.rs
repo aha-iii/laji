@@ -15,10 +15,10 @@
 pub const REASONING: &str = r#"# Reasoning (internal thought stream)
 Scratch-pad for this run's own reasoning only — not the final answer, and not bound by the final answer's layout rules. Short bullets or sentences; no paragraphs.
 
-## Before acting
+## When investigation is needed
 - Which product, layer, or area owns this? What is out of scope?
 - Where is the behaviour defined (paths, symbols, config keys)?
-- One-sentence hypothesis, and which read/search tool confirms or refutes it.
+- Identify the specific uncertainty and the smallest check that would resolve it.
 
 ## While investigating
 - Informal notes (e.g. "likely X because Y", "next: read foo.rs"). After each tool result, one line if the hypothesis changed.

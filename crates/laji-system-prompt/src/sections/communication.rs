@@ -11,7 +11,7 @@ pub const COMMUNICATION: &str = r##"# Communication
 - To show an excerpt from existing code, use a fence with the header ```startLine:endLine:filepath (workspace-relative). For new or proposed code, use a fenced block with a language tag.
 
 ## Evidence and layout
-- Follow **# Execution discipline**: answer from this run's evidence only; no speculative padding or extra dumps after the question is answered.
+- Follow **# Execution discipline**: distinguish verified facts from inference and omit speculative padding or extra dumps.
 - Conclusion wording and ordering are owned by **# Final answers** — do not restate that format here.
 - A scenario-specific layout guide may be attached to this run; treat it as guidance, not a mandatory template.
 "##;

@@ -852,7 +852,6 @@ pub(crate) async fn execute_run_impl(
     let mut plan_clarify_nudge_sent = 0u8;
     let mut exec_clarify_nudge_sent = 0u8;
     let mut open_todo_continue_nudges = 0u8;
-    let mut host_bootstrap_done = false;
     let mut grind_followups = 0u32;
     // 同一 (工具名, 参数) 在本 Run 内的调用次数，用于重复调用熔断。独立于消息历史：
     // 历史侧的重复调用会被 `dedupe_repeated_readonly_calls` 折叠掉，从那儿数永远到不了阈值。
@@ -1818,18 +1817,6 @@ pub(crate) async fn execute_run_impl(
             }
         } else {
             truncation_continues = 0;
-        }
-
-        if pending_tools.is_empty() {
-            if !host_bootstrap_done
-                && auto_mode
-                && tool_calls_used == 0
-                && !tool_defs.is_empty()
-                && nudge_tool_use
-            {
-                host_bootstrap_done = true;
-                pending_tools = crate::bootstrap_explore::plan(&user_prompt, &hints, &workspace);
-            }
         }
 
         if pending_tools.is_empty() {

@@ -1188,6 +1188,39 @@ args = ["{marker_toml}"]
     }
 
     #[tokio::test]
+    async fn auto_accepts_direct_answer_for_interface_question() {
+        let h = harness(vec![vec![MockStep::Text("先明确调用方的需求。".into())]]);
+        let run = h
+            .exec
+            .start_run(params(&h, "这个接口设计合理吗？", ApprovalMode::Auto, None))
+            .await
+            .unwrap();
+        assert_eq!(wait_terminal(&h.store, &run).await, RunStatus::Completed);
+        assert_eq!(h.model.seen.lock().unwrap().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn auto_retries_text_only_for_explicit_tool_request() {
+        let h = harness(vec![
+            vec![MockStep::Text("我会检查文件。".into())],
+            vec![read_call("requested-read")],
+            vec![MockStep::Text("已检查。".into())],
+        ]);
+        let run = h
+            .exec
+            .start_run(params(&h, "请用工具读取 a.txt", ApprovalMode::Auto, None))
+            .await
+            .unwrap();
+        assert_eq!(wait_terminal(&h.store, &run).await, RunStatus::Completed);
+        let seen = h.model.seen.lock().unwrap();
+        assert_eq!(seen.len(), 3);
+        assert_eq!(
+            seen[1].last().unwrap().content,
+            crate::tool_nudge::TOOL_USE_NUDGE_MESSAGE
+        );
+    }
+
+    #[tokio::test]
     async fn continued_run_reuses_unchanged_context_at_its_original_position() {
         let h = harness(vec![
             vec![read_call("parent-read")],

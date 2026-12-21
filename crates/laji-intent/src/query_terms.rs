@@ -1,6 +1,6 @@
 //! 从用户自然语言 prompt 提取检索 / grep 关键词（规则层，零 LLM 成本）。
 //!
-//! 供 `query_refine`（索引预检索）与 runtime `bootstrap_explore`（宿主只读探索）共用。
+//! 供 `query_refine`（索引预检索）使用。
 
 use laji_context::ContextHints;
 

@@ -6,7 +6,7 @@ use laji_core::ToolDefinition;
 pub const NO_TOOLS_ERROR_CODE: &str = "no_tools";
 
 /// 用户回灌：要求模型用工具读盘/改文件，勿再纯文字作答。
-pub const TOOL_USE_NUDGE_MESSAGE: &str = "Use the provided tools to complete this task: search/read the repository first, then apply_patch or write_file for any code change. Do not reply with implementation prose or pasted code without tool calls.";
+pub const TOOL_USE_NUDGE_MESSAGE: &str = "Use the appropriate tools to perform the requested action and verify the result. Reuse applicable evidence and inspect only missing details. Do not substitute a description for execution.";
 
 /// off-repo / 实时信息类问题：禁止只在正文里追问或臆测，应走 `ask_questions` 或 `web_search`。
 pub const OFF_REPO_TOOL_NUDGE_MESSAGE: &str = "This is an off-repository question that needs live facts or a missing user detail. \
@@ -23,41 +23,90 @@ pub const WEB_AVAILABLE_CORRECTION_MESSAGE: &str = "Correction: this run DOES pr
 Do not tell the user you have no web access, cannot browse, or that your knowledge is frozen. \
 Call `builtin:web_search` now for the live facts this question needs, then answer from what you retrieved.";
 
-/// 实现类任务关键词（中英）；命中且首轮无 tool call 时触发一次 nudge。
+/// Only backstop clear commands. Ambiguous requests still have full tool access.
 pub fn should_nudge_tool_use(prompt: &str) -> bool {
-    let p = prompt.to_lowercase();
-    const NEEDLES: &[&str] = &[
-        "写",
-        "修",
-        "改",
+    let lower = prompt.trim().to_lowercase();
+    let p = lower.as_str();
+    if p.lines().next().is_some_and(|line| line.contains(['?', '？']))
+        || [
+            "不要",
+            "不用",
+            "别改",
+            "别用",
+            "别动",
+            "无需",
+            "怎么",
+            "如何",
+            "为什么",
+            "是否",
+            "吗",
+            "能否",
+            "建议",
+            "讨论",
+            "解释",
+            "示例",
+            "给方案",
+            "只说",
+            "有什么",
+            "有何",
+            "don't ",
+            "do not ",
+            "without ",
+            "example",
+            "explain ",
+        ]
+        .iter()
+        .any(|word| p.contains(word))
+    {
+        return false;
+    }
+
+    let command = p.strip_prefix("please ").unwrap_or(p).trim_start();
+    if [
+        "fix ",
+        "implement ",
+        "refactor ",
+        "edit ",
+        "write to ",
+        "create file ",
+        "create a file ",
+        "add tests ",
+        "apply patch ",
+        "run tests",
+        "run the tests",
+        "grep ",
+        "read_file ",
+        "use tools ",
+        "use the tools ",
+    ]
+    .iter()
+    .any(|verb| command.starts_with(verb))
+    {
+        return true;
+    }
+
+    let command = p.strip_prefix('请').unwrap_or(p).trim_start();
+    let command = command.strip_prefix("帮我").unwrap_or(command).trim_start();
+    [
+        "用工具",
+        "使用工具",
+        "修复",
+        "修改",
+        "重构",
         "实现",
         "添加",
-        "导出",
-        "功能",
-        "接口",
-        "bug",
-        "fix",
-        "implement",
-        "add",
-        "export",
-        "create",
-        "refactor",
-        "write",
-        "patch",
-        "开发",
-        "编码",
-        "读",
-        "读取",
-        "grep",
-        "搜索",
-        "请用工具",
-        "用工具",
-        "use tools",
-        "use the tools",
-        "read_file",
-        "tool",
-    ];
-    NEEDLES.iter().any(|n| p.contains(n))
+        "新增",
+        "写个功能",
+        "写一个功能",
+        "写入",
+        "创建文件",
+        "运行测试",
+        "执行测试",
+        "改一下",
+        "改成",
+    ]
+    .iter()
+    .any(|verb| command.starts_with(verb))
 }
 
 /// 需要「实时外部事实」的信号词（中英）。
@@ -377,7 +426,29 @@ mod tests {
     }
 
     #[test]
+    fn questions_and_constraints_allow_text_only_answers() {
+        for prompt in [
+            "这个接口设计合理吗？",
+            "先别改代码，讨论一下",
+            "Rust 怎么实现异步的",
+            "修改以后为什么这么快",
+            "实现这个功能需要多久？",
+            "写一首诗",
+            "What tool should I use to fix this bug?",
+            "Explain how to add exports",
+            "Please fix this without editing anything",
+            "address lookup",
+            "toolchain",
+        ] {
+            assert!(!should_nudge_tool_use(prompt), "{prompt}");
+        }
+    }
+
+    #[test]
     fn nudge_on_tool_explicit_prompts() {
+        assert!(should_nudge_tool_use("请帮我修复登录失败"));
+        assert!(should_nudge_tool_use("Please refactor the parser"));
+        assert!(should_nudge_tool_use("修复识别错误\n日志如下：unknown?"));
         assert!(should_nudge_tool_use("请用工具完成，读取 webview/src/a.ts"));
         assert!(should_nudge_tool_use("grep activity-stream-cursor in src"));
     }

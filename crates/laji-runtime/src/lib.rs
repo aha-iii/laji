@@ -80,7 +80,6 @@ pub use expert_apply::{
     apply_manifest, ensure_expert_tools_non_empty, load_expert_capabilities,
     merge_expert_model_preset,
 };
-mod bootstrap_explore;
 mod tool_nudge;
 
 pub use laji_intent::{refine_query, RefinedQuery};
