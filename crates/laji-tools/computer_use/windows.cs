@@ -115,7 +115,8 @@ public static partial class LajiDesktop {
         EnumWindows(delegate(IntPtr h, IntPtr unused) {
             if (!IsWindowVisible(h)) return true;
             var title = new StringBuilder(512);
-            if (GetWindowText(h, title, title.Capacity) == 0) return true;
+            // WeCom profile cards and owner-drawn dialogs can have no caption.
+            if (GetWindowText(h, title, title.Capacity) == 0 && h!=GetForegroundWindow()) return true;
             int pid;
             GetWindowThreadProcessId(h, out pid);
             if (pid==self) return true;
@@ -252,6 +253,7 @@ public static partial class LajiDesktop {
     sealed class RunControl {
         public volatile bool paused;
         public volatile bool needsFrame;
+        public volatile int transitionPid;
         public volatile bool streaming;
         public volatile bool temporary;
         int lastMove;
@@ -285,6 +287,7 @@ public static partial class LajiDesktop {
         public void Observed(int revision) {
             lock (this) {
                 if (paused || generation!=revision) throw new Exception("E_USER_PAUSED 观察期间输入已变化");
+                transitionPid=0;
                 needsFrame=false;
             }
         }
@@ -299,6 +302,29 @@ public static partial class LajiDesktop {
         state.ResumeIfIdle(Environment.TickCount);
         if (state.paused) throw new Exception("E_USER_PAUSED "+(state.reason ?? "用户已暂停，请等待继续，勿重试"));
     }
+    // Closing a modal or opening a profile card may replace the HWND without
+    // any human input. Never transfer a click or keystroke to the new HWND.
+    static void CheckForeground(string run, int pid, IntPtr expected) {
+        CheckRun(run);
+        IntPtr fg=GetForegroundWindow();
+        if (fg==expected && fg!=IntPtr.Zero) return;
+        // Windows can briefly report no foreground window while destroying a modal.
+        for (int i=0; fg==IntPtr.Zero && i<6; i++) {
+            Thread.Sleep(15);
+            CheckRun(run);
+            fg=GetForegroundWindow();
+        }
+        int owner;
+        if (fg!=IntPtr.Zero && pid>0 && GetWindowThreadProcessId(fg,out owner)!=0 && owner==pid) {
+            CheckRun(run);
+            if (fg==expected) return;
+            ControlFor(run).transitionPid=pid;
+            ControlFor(run).needsFrame=true;
+            throw new Exception("E_REOBSERVE 同一应用已切换窗口，旧操作可能已生效。请查看新窗口，勿重复点击");
+        }
+        TakeOver(run,"前台已切到其他应用或不可用");
+    }
+
     static void TakeOver(string run, string reason) {
         var state=ControlFor(run);
         if (state.streaming && run.Length>0 && Environment.UserInteractive) {
@@ -945,9 +971,10 @@ public static partial class LajiDesktop {
             }
             if ((!Bar.IsDock(Forms.Cursor.Position) && (GetAsyncKeyState(1)<0 || GetAsyncKeyState(2)<0)) ||
                 GetAsyncKeyState(16)<0 || GetAsyncKeyState(17)<0 || GetAsyncKeyState(18)<0 ||
-                GetAsyncKeyState(91)<0 || GetAsyncKeyState(92)<0 || !win.active) {
-                TakeOver(run,win.active ? "你已接管" : "前台窗口已切换");
+                GetAsyncKeyState(91)<0 || GetAsyncKeyState(92)<0) {
+                TakeOver(run,"你已接管");
             }
+            CheckForeground(run,win.pid,win.hwnd);
             win.Check(true);
         }
         public void Wait(int ms) {
@@ -1581,7 +1608,14 @@ public static partial class LajiDesktop {
             return new {apps};
         }
         List<Window> found;
-        if (String.IsNullOrWhiteSpace(app)) {
+        int transitionPid=ControlFor(run).transitionPid;
+        if (transitionPid>0 && (op=="frame" || op=="read" || op=="screenshot")) {
+            // Never substitute another instance of the same executable or
+            // silently fall back to a full desktop image during recovery.
+            found=Windows(String.IsNullOrWhiteSpace(app) ? transitionPid.ToString() : app);
+            found.RemoveAll(w => w.pid!=transitionPid || !w.active);
+            if (found.Count==0) throw new Exception("E_REOBSERVE 目标进程的前台窗口尚未就绪");
+        } else if (String.IsNullOrWhiteSpace(app)) {
             if ((op == "frame" || op == "write") && Str(req,"via")!="uia") {
                 IntPtr fg = GetForegroundWindow();
                 found = Windows("").Where(w => w.hwnd == fg).ToList();
@@ -1595,6 +1629,8 @@ public static partial class LajiDesktop {
         }
         if (req.ContainsKey("window")) found.RemoveAll(w => w.handle!=Convert.ToInt64(req["window"]));
         if (found.Count==0) {
+            if (req.ContainsKey("frame_bounds"))
+                CheckForeground(run,Number(req,"frame_pid",-1),IntPtr.Zero);
             throw new Exception("no matching visible window");
         }
         Window win;
@@ -1631,7 +1667,7 @@ public static partial class LajiDesktop {
                 rect.top!=Convert.ToInt32(expected[1]) || rect.right-rect.left!=Convert.ToInt32(expected[2]) ||
                 rect.bottom-rect.top!=Convert.ToInt32(expected[3]))
                 throw new Exception("E_REOBSERVE 窗口位置或大小已变化，请重新观察");
-            if (!win.active) TakeOver(run,"前台窗口已切换");
+            CheckForeground(run,win.pid,win.hwnd);
         }
         string label = op=="write" ? Str(req,"action") : op;
         bool background=Str(req,"via")=="uia";
@@ -1642,7 +1678,13 @@ public static partial class LajiDesktop {
         if (op=="frame") ControlFor(run).streaming=true;
         if (op=="frame" || op=="read") {
             int revision=Volatile.Read(ref ControlFor(run).generation);
-            var observation=op=="frame" ? CaptureFrame(win,req,run) : Read(win,req);
+            bool tracking=op=="frame" && win.active;
+            object observation;
+            try {
+                observation=op=="frame" ? CaptureFrame(win,req,run) : Read(win,req);
+            } finally {
+                if (tracking) CheckForeground(run,win.pid,win.hwnd);
+            }
             CheckRun(run);
             ControlFor(run).Observed(revision);
             return observation;
@@ -1677,7 +1719,8 @@ public static partial class LajiDesktop {
                 win.Check(true);
             } else {
                 if (!background && !win.active) {
-                    if (!Guard.BringToForeground(win.hwnd))
+                    if (req.ContainsKey("frame_bounds")) CheckForeground(run,win.pid,win.hwnd);
+                    else if (!Guard.BringToForeground(win.hwnd))
                         throw new Exception("E_INTERRUPTED 目标窗口未在前台且无法激活，已禁止输入");
                 }
                 win.Check(!background);
@@ -1694,6 +1737,11 @@ public static partial class LajiDesktop {
                         Scan(win,guard,path,Number(req,"pages",1));
                     } else {
                         guard.Act(req);
+                        // Give a dialog close/open event a chance to reach the
+                        // window manager before accepting another streamed line.
+                        if (req.ContainsKey("frame_bounds") &&
+                            (action=="click_at" || action=="doubleclick" || action=="rightclick" ||
+                             (action=="key" && Str(req,"key")=="escape"))) guard.Wait(35);
                     }
                 }
             }
