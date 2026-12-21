@@ -20,6 +20,7 @@ import { AppearanceSettings } from "./AppearanceSettings";
 import { ConversationSettings } from "./ConversationSettings";
 import { PlanUsageSettings } from "./PlanUsageSettings";
 import { SecuritySettings } from "./SecuritySettings";
+import { ComputerUseSettings } from "./ComputerUseSettings";
 import { SkinSettings } from "./SkinSettings";
 import { ArchivedChatsSettings } from "./ArchivedChatsSettings";
 
@@ -163,6 +164,8 @@ export function SettingsView({
         ) : null}
 
         {show("security") && <SecuritySettings draft={draft} onCommit={saveAppearance} onNotify={onNotify} />}
+
+        {show("computerUse") && <ComputerUseSettings draft={draft} onCommit={saveAppearance} />}
 
         {show("runtime") && <RuntimeSettings draft={draft} onPatch={patch} />}
 

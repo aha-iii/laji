@@ -20,6 +20,7 @@ export type SettingsSection =
   | "memory"
   | "archived"
   | "security"
+  | "computerUse"
   | "runtime"
   | "plan";
 
@@ -41,7 +42,7 @@ interface Props {
 // then system-level controls, with account and billing last.
 const NAV: Array<{
   id: SettingsSection;
-  icon: "settings" | "event" | "message" | "sparkles" | "file" | "bookmark" | "layers" | "history" | "shield" | "shirt" | "archive";
+  icon: "settings" | "event" | "message" | "sparkles" | "file" | "bookmark" | "layers" | "history" | "shield" | "monitor" | "shirt" | "archive";
   labelKey: MessageKey;
   /** 先隐藏入口：页面代码保留，只是不再出现在左侧导航里。 */
   hidden?: boolean;
@@ -56,6 +57,7 @@ const NAV: Array<{
   // 归档会话的完整列表：侧栏底部那个分组只看得到当前取回的会话，这里才是全量。
   { id: "archived", icon: "archive", labelKey: "settings.nav.archived" },
   { id: "security", icon: "shield", labelKey: "settings.nav.security" },
+  { id: "computerUse", icon: "monitor", labelKey: "settings.nav.computerUse" },
   { id: "runtime", icon: "history", labelKey: "settings.nav.runtime" },
   { id: "plan", icon: "event", labelKey: "settings.nav.plan", hidden: true },
 ];

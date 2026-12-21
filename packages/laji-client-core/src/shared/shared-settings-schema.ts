@@ -22,6 +22,16 @@ export interface SharedComposerHidden {
 export interface SharedSettings {
   locale?: "zh-CN" | "en";
   telemetry?: boolean;
+  computerUseMaxRounds?: number;
+  computerUseTimeoutSecs?: number;
+  computerUseCalibrate?: boolean;
+  computerUseEnabled?: boolean;
+  computerUseAskPolicy?: "always_ask" | "per_app" | "allow_all";
+  computerUseConfirmSensitive?: boolean;
+  computerUseTakeoverOnInput?: boolean;
+  computerUseShowGlow?: boolean;
+  computerUseShowRipple?: boolean;
+  computerUseShowControlBar?: boolean;
   maxWallSeconds?: number;
   maxToolCalls?: number;
   maxOutputTokens?: number;
@@ -41,6 +51,16 @@ export interface SharedSettings {
 export const SHARED_SETTINGS_KEYS = [
   "locale",
   "telemetry",
+  "computerUseMaxRounds",
+  "computerUseTimeoutSecs",
+  "computerUseCalibrate",
+  "computerUseEnabled",
+  "computerUseAskPolicy",
+  "computerUseConfirmSensitive",
+  "computerUseTakeoverOnInput",
+  "computerUseShowGlow",
+  "computerUseShowRipple",
+  "computerUseShowControlBar",
   "maxWallSeconds",
   "maxToolCalls",
   "maxOutputTokens",
@@ -99,6 +119,23 @@ export function parseSharedSettingsValues(raw: unknown): SharedSettings {
   };
   put("locale", typeof o.locale === "string" && LOCALES.has(o.locale) ? o.locale : undefined);
   put("telemetry", bool(o.telemetry));
+  put("computerUseMaxRounds", int(o.computerUseMaxRounds, 1));
+  put("computerUseTimeoutSecs", int(o.computerUseTimeoutSecs, 60));
+  put("computerUseCalibrate", bool(o.computerUseCalibrate));
+  put("computerUseEnabled", bool(o.computerUseEnabled));
+  put(
+    "computerUseAskPolicy",
+    o.computerUseAskPolicy === "always_ask" ||
+      o.computerUseAskPolicy === "per_app" ||
+      o.computerUseAskPolicy === "allow_all"
+      ? o.computerUseAskPolicy
+      : undefined,
+  );
+  put("computerUseConfirmSensitive", bool(o.computerUseConfirmSensitive));
+  put("computerUseTakeoverOnInput", bool(o.computerUseTakeoverOnInput));
+  put("computerUseShowGlow", bool(o.computerUseShowGlow));
+  put("computerUseShowRipple", bool(o.computerUseShowRipple));
+  put("computerUseShowControlBar", bool(o.computerUseShowControlBar));
   put("maxWallSeconds", int(o.maxWallSeconds, 1));
   put("maxToolCalls", int(o.maxToolCalls, 1));
   put("maxOutputTokens", int(o.maxOutputTokens, 1));

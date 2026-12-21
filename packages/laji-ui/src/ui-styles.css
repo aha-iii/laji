@@ -8788,3 +8788,415 @@ html[data-laji-host="vscode"] .nd-root.nd-ui-laji .workspace-symmetric .nd-conve
   opacity: 0.8;
   transform: rotate(90deg);
 }
+
+
+/* ── Desktop Live Session Card · B1 Linear Rail (Computer Use) ──────────────── */
+@keyframes desktop-shimmer-slide {
+  0% { background-position: 0% 50%; }
+  100% { background-position: 200% 50%; }
+}
+
+@keyframes desktop-dot-pulse {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.42); opacity: 0.45; }
+}
+
+.desktop-live-wrap {
+  margin: 6px 0;
+}
+
+.desktop-live-card {
+  position: relative;
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--ui-surface, var(--laji-surface, transparent));
+  border: 1px solid color-mix(in srgb, var(--ui-border, rgba(128, 128, 140, 0.22)) 95%, transparent);
+  transition: border-color 0.2s ease;
+}
+
+.desktop-live-card--live {
+  border-color: color-mix(in srgb, #38bdf8 46%, var(--ui-border, rgba(128, 128, 140, 0.22)));
+}
+
+.desktop-live-card--warn {
+  border-color: color-mix(in srgb, #f59e0b 48%, var(--ui-border, rgba(128, 128, 140, 0.22)));
+}
+
+.desktop-live-card--error {
+  border-color: color-mix(in srgb, #ef4444 46%, var(--ui-border, rgba(128, 128, 140, 0.22)));
+}
+
+.desktop-live-shimmer {
+  height: 2px;
+  width: 100%;
+  background: linear-gradient(90deg, #34d399, #38bdf8, #818cf8, #34d399);
+  background-size: 200% 100%;
+  animation: desktop-shimmer-slide 2.4s linear infinite;
+}
+
+.desktop-live-inner {
+  padding: 11px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.desktop-live-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.desktop-live-head-left {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.desktop-live-head-icon {
+  color: var(--ui-fg-muted, rgba(140, 145, 160, 0.88));
+  flex: none;
+}
+
+.desktop-live-crumb {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.desktop-live-crumb-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.desktop-live-crumb-sep {
+  font-size: 12px;
+  color: var(--ui-fg-muted, rgba(140, 145, 160, 0.65));
+  flex: none;
+}
+
+.desktop-live-app {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ui-fg, inherit);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.desktop-live-badge {
+  font-size: 11px;
+  font-weight: 500;
+  padding: 1.5px 8px;
+  border-radius: 999px;
+  flex: none;
+}
+
+.desktop-live-badge--live {
+  background: color-mix(in srgb, #38bdf8 15%, transparent);
+  color: #38bdf8;
+}
+
+.desktop-live-badge--ok {
+  background: color-mix(in srgb, #10b981 14%, transparent);
+  color: #10b981;
+}
+
+.desktop-live-badge--warn {
+  background: color-mix(in srgb, #f59e0b 15%, transparent);
+  color: #d97706;
+}
+
+.desktop-live-badge--error {
+  background: color-mix(in srgb, #ef4444 14%, transparent);
+  color: #ef4444;
+}
+
+.desktop-live-badge--muted {
+  background: color-mix(in srgb, var(--ui-fg, #888) 10%, transparent);
+  color: var(--ui-fg-muted, rgba(140, 145, 160, 0.9));
+}
+
+.desktop-live-head-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ui-fg-muted, rgba(140, 145, 160, 0.88));
+}
+
+.desktop-live-toggle {
+  border: none;
+  background: none;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  outline: none;
+}
+
+.desktop-live-toggle:hover {
+  color: var(--ui-fg, inherit);
+}
+
+.desktop-live-toggle:focus-visible {
+  outline: 1.5px solid var(--ui-accent, #1677ff);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.desktop-live-body {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+/* Linear vertical rail (scrollable for long runs) */
+.desktop-live-rail {
+  max-height: 220px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  padding-right: 8px;
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+
+.desktop-live-rail:hover,
+.desktop-live-rail:focus-within {
+  scrollbar-color: color-mix(in srgb, var(--ui-fg, #888) 28%, transparent) transparent;
+}
+
+.desktop-live-rail::-webkit-scrollbar {
+  width: 6px;
+}
+
+.desktop-live-rail::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.desktop-live-rail::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ui-fg, #888) 16%, transparent);
+}
+
+.desktop-live-rail:hover::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--ui-fg, #888) 28%, transparent);
+}
+
+.desktop-live-rail::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--ui-fg, #888) 42%, transparent);
+}
+
+.desktop-live-rail.has-scroll-top {
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 18px, #000 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 18px, #000 100%);
+}
+
+.desktop-live-rail.has-scroll-bottom {
+  -webkit-mask-image: linear-gradient(to bottom, #000 0, #000 calc(100% - 18px), transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0, #000 calc(100% - 18px), transparent 100%);
+}
+
+.desktop-live-rail.has-scroll-top.has-scroll-bottom {
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 18px, #000 calc(100% - 18px), transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 18px, #000 calc(100% - 18px), transparent 100%);
+}
+
+.desktop-live-rail-track {
+  position: relative;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.desktop-live-rail-line {
+  position: absolute;
+  left: 6px;
+  top: 8px;
+  bottom: 8px;
+  width: 1px;
+  background: color-mix(in srgb, var(--ui-border, rgba(128, 128, 140, 0.28)) 95%, transparent);
+}
+
+.desktop-live-node {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  min-width: 0;
+}
+
+.desktop-live-node.is-done {
+  color: var(--ui-fg-muted, rgba(140, 145, 160, 0.88));
+}
+
+.desktop-live-node.is-current {
+  color: var(--ui-fg, inherit);
+  font-weight: 500;
+}
+
+.desktop-live-node-dot {
+  position: absolute;
+  left: -17px;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--ui-surface, var(--laji-surface, var(--laji-bg, #fff)));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.desktop-live-node-core {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #10b981;
+}
+
+.desktop-live-node.is-current .desktop-live-node-core {
+  background: #38bdf8;
+  animation: desktop-dot-pulse 1.5s ease-in-out infinite;
+}
+
+.desktop-live-node-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.desktop-live-callout {
+  font-size: 12px;
+  line-height: 1.48;
+  padding: 7px 10px;
+  border-radius: 8px;
+}
+
+.desktop-live-callout--warn {
+  background: color-mix(in srgb, #f59e0b 11%, transparent);
+  color: #d97706;
+}
+
+.desktop-live-callout--error {
+  background: color-mix(in srgb, #ef4444 10%, transparent);
+  color: #ef4444;
+}
+
+.desktop-live-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.desktop-live-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2.5px 8px;
+  border-radius: 6px;
+  font-size: 11.5px;
+  background: color-mix(in srgb, var(--ui-fg, #888) 6%, transparent);
+}
+
+.desktop-live-chip-k {
+  color: var(--ui-fg-muted, rgba(140, 145, 160, 0.9));
+}
+
+.desktop-live-chip-v {
+  color: var(--ui-fg, inherit);
+  font-family: var(--laji-mono-font, ui-monospace, SFMono-Regular, Menlo, monospace);
+}
+
+/* Compact pill for quick single-step desktop actions */
+.desktop-live-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 100%;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  background: color-mix(in srgb, var(--ui-fg, #888) 5%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ui-border, rgba(128, 128, 140, 0.2)) 80%, transparent);
+}
+
+.desktop-live-pill-app {
+  font-weight: 600;
+  color: var(--ui-fg, inherit);
+  flex: none;
+}
+
+.desktop-live-pill-detail {
+  color: var(--ui-fg-muted, rgba(140, 145, 160, 0.92));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.desktop-live-pill-time {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ui-fg-muted, rgba(140, 145, 160, 0.78));
+  flex: none;
+}
+
+/* Inline approval controls inside B1 card */
+.desktop-live-ask-text {
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--ui-fg, inherit);
+}
+
+.desktop-live-ask-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.desktop-live-ask-btn {
+  padding: 5px 12px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  border: 1px solid color-mix(in srgb, var(--ui-border, rgba(128, 128, 140, 0.28)) 95%, transparent);
+  background: transparent;
+  color: var(--ui-fg, inherit);
+}
+
+.desktop-live-ask-btn:hover {
+  border-color: var(--ui-accent, #1677ff);
+}
+
+.desktop-live-ask-btn.is-primary {
+  border-color: transparent;
+  background: var(--ui-accent, #1677ff);
+  color: #fff;
+}
+
+.desktop-live-ask-btn.is-primary:hover {
+  opacity: 0.9;
+}
+
+.desktop-live-ask-btn.is-ghost {
+  border-color: transparent;
+  color: var(--ui-fg-muted, rgba(140, 145, 160, 0.92));
+}
+
+.desktop-live-ask-btn.is-ghost:hover {
+  color: #ef4444;
+}

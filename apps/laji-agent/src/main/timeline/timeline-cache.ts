@@ -33,13 +33,13 @@ const CACHE_FLUSH_DEBOUNCE_MS = 300;
 
 export interface TimelineCacheRecord {
   /**
-   * 2 = 搬运的行带上 `explicitPaths` 等展示字段。
+   * 3 = `ToolItem` 新增 `progressSteps`，保存多步工具（如 `computer_use`）的完整进度步骤。
    *
-   * v1 的文件里，完成轮的搬运只留了 `items`/`lastSeq`：附件与编辑器上下文在行里是空的，
-   * 而搬过来的 `lastSeq` 又让重放的 `media_attached` 过不了 seq 去重——那些行永远补不回来，
-   * 所以旧文件直接作废、由 daemon 重读一遍，而不是留着显示缺附件的时间线。
+   * v2 的缓存文件里 `ToolItem` 只有最新一条 `progressDetail`，且 `lastSeq` 已到终值——
+   * 若继续沿用，重放的 `tool_progress` 会被 `ev.seq <= run.lastSeq` 去重挡掉，历史步骤永远补不回来。
+   * 所以旧文件直接作废、由 daemon 从 `seq = 0` 重读一遍。
    */
-  version: 2;
+  version: 3;
   sessionRootRunId: string;
   /** Logical workspace identity (`workspaceKey`); not a filesystem path segment. */
   workspaceKey: string;
@@ -142,7 +142,7 @@ export class TimelineCacheStore {
     try {
       const raw = await readFile(file, "utf8");
       const parsed = JSON.parse(raw) as TimelineCacheRecord;
-      if (parsed.version !== 2 || parsed.sessionRootRunId !== sessionRootRunId) return null;
+      if (parsed.version !== 3 || parsed.sessionRootRunId !== sessionRootRunId) return null;
       const conversation = normalizeConversationState(parsed.conversation);
       this.rememberRows(file, conversation);
       return {
@@ -180,7 +180,7 @@ export class TimelineCacheStore {
     const file = this.filePath(logicalWorkspaceKey, sessionRootRunId);
     const merged = this.withCarriedRows(file, capConversationForCache(conversation));
     const record: TimelineCacheRecord = {
-      version: 2,
+      version: 3,
       sessionRootRunId,
       workspaceKey: workspaceKey(logicalWorkspaceKey),
       conversation: merged,

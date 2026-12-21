@@ -9,9 +9,13 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { tmpdir } from "node:os";
 import {
+  clearCuApprovals,
   getDesktopPermissionsStatus,
+  listCuApprovals,
   relaunchForDesktopPermissions,
+  removeCuApproval,
   requestDesktopPermission,
+  setCuApproval,
 } from "./desktop-permissions";
 import { openPathInBrowser } from "./open-in-browser";
 import { ChatWebPreview } from "./chat-web-preview";
@@ -2935,6 +2939,11 @@ export class IpcHub {
         return requestDesktopPermission(normalized);
       },
       "desktop:permissionsRelaunch": () => relaunchForDesktopPermissions(),
+      "desktop:cuApprovalsList": () => listCuApprovals(),
+      "desktop:cuApprovalsRemove": ({ key }) => removeCuApproval(String(key ?? "")),
+      "desktop:cuApprovalsSet": ({ key, decision }) =>
+        setCuApproval(String(key ?? ""), decision === "denied" ? "denied" : "always"),
+      "desktop:cuApprovalsClear": () => clearCuApprovals(),
       "security:relax": async ({ minutes }) => {
         const client = await d.daemon.ensureClient();
         const res = await client.setSecurityRelax(minutes);

@@ -51,6 +51,7 @@ import { StreamBatchFold } from "./StreamBatchFold";
 import { batchFoldSummary, groupPiecesByHeading } from "../stream-batch-title";
 import { ToolHarnessPendingBlock } from "./ToolHarnessPendingBlock";
 import { SubagentControlHarnessRow } from "./SubagentControlHarnessRow";
+import { DesktopLiveCard } from "./DesktopLiveCard";
 import { RunErrorCard } from "./RunErrorCard";
 import { WaitSubagentHarnessRow } from "./WaitSubagentHarnessRow";
 import { GatePullHarnessRow } from "./GatePullHarnessRow";
@@ -956,6 +957,19 @@ export function StreamLineBody({
       <div className="activity-stream-line activity-stream-tool-pending-wrap">
         <ToolHarnessPendingBlock tool={line.tool} runId={runId} onApprove={onApprove} />
       </div>
+    );
+  }
+
+  if (line.kind === "desktop-live") {
+    return (
+      <DesktopLiveCard
+        tool={line.tool}
+        live={line.live}
+        failed={line.failed}
+        elapsedMs={line.elapsedMs}
+        runId={runId}
+        onApprove={onApprove}
+      />
     );
   }
 

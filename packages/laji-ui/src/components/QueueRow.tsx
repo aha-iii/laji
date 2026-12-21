@@ -14,7 +14,12 @@ import { queuePreviewText, type QueuedComposerPayload } from "../composer-queue"
 import { extractFileCommentsFromPrompt, type ParsedPromptComment } from "../file-comments";
 import { blobFromUrl } from "../image-actions";
 import { dataTransferFiles, dataTransferHasFiles, defaultPasteName, htmlDataImageUrls } from "../paste-attach";
-import { extractQuotesFromPrompt, formatQuotesPrompt } from "../quote-selection";
+import {
+  extractQuoteItemsFromPrompt,
+  formatQuotesPrompt,
+  locateQuoteInConversation,
+  type ParsedQuote,
+} from "../quote-selection";
 import { useT } from "../i18n";
 import { FileTypeBadge } from "./FileTypeBadge";
 import { Icon } from "./Icon";
@@ -51,7 +56,7 @@ export function QueueRow({
   const [paths, setPaths] = useState<string[]>([]);
   /** 引用目录 / 引用 / 批注：编辑态的可变副本（× 整组移除），提交时按 composer 顺序重组。 */
   const [refs, setRefs] = useState<ReferenceFolderEntry[]>([]);
-  const [quotes, setQuotes] = useState<string[]>([]);
+  const [quotes, setQuotes] = useState<ParsedQuote[]>([]);
   const [comments, setComments] = useState<ParsedPromptComment[]>([]);
   const [attachBusy, setAttachBusy] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -110,7 +115,11 @@ export function QueueRow({
     if (composed !== "") parts.push(composed);
     if (refs.length > 0) parts.push(referenceBlock(refsHeader, refs));
     if (quotes.length > 0) {
-      parts.push(formatQuotesPrompt(quotes.map((qtext) => ({ id: "queue-quote", text: qtext }))));
+      parts.push(
+        formatQuotesPrompt(
+          quotes.map((q) => ({ id: "queue-quote", text: q.text, ...(q.comment ? { comment: q.comment } : {}) })),
+        ),
+      );
     }
     if (comments.length > 0) parts.push(comments.map(formatParsedComment).join("\n\n"));
     const prompt = parts.join("\n\n");
@@ -296,7 +305,7 @@ interface QueueContext {
   refsHeader: string;
   refEntries: ReferenceFolderEntry[];
   comments: ParsedPromptComment[];
-  quotes: string[];
+  quotes: ParsedQuote[];
   /** 引用目录块、引用与批注全剥掉后的正文（附件 mention 另行处理）。 */
   body: string;
 }
@@ -308,7 +317,7 @@ interface QueueContext {
 function parseQueueContext(prompt: string): QueueContext {
   const { block } = splitReferenceFolderBlock(prompt);
   const noComments = extractFileCommentsFromPrompt(prompt);
-  const noQuotes = extractQuotesFromPrompt(noComments.body);
+  const noQuotes = extractQuoteItemsFromPrompt(noComments.body);
   return {
     refsHeader: block === "" ? "" : referenceBlockHeader(block),
     refEntries: block === "" ? [] : parseReferenceFolderEntries(prompt).entries,
@@ -437,7 +446,7 @@ function QueueContextChips({
 }: {
   refs: readonly ReferenceFolderEntry[];
   comments: readonly ParsedPromptComment[];
-  quotes: readonly string[];
+  quotes: readonly ParsedQuote[];
 }) {
   const t = useT();
   const [open, setOpen] = useState<"refs" | "comments" | "quotes" | null>(null);
@@ -484,13 +493,24 @@ function QueueContextChips({
       {quotes.length > 0 ? (
         <div className="composer-comments-anchor">
           {open === "quotes" ? (
-            <div className="composer-comments-popover" role="dialog" aria-label="引用列表">
+            <div className="composer-comments-popover" role="dialog" aria-label={t("quote.listAria")}>
               {quotes.map((q, idx) => (
                 <div key={idx} className="composer-comments-item">
                   <div className="composer-comments-item-head">
                     <span className="composer-comments-line">{`#${idx + 1}`}</span>
                   </div>
-                  <div className="user-msg-quote-text">{q}</div>
+                  <button
+                    type="button"
+                    className="user-msg-quote-text user-msg-quote-text-btn"
+                    title={t("quote.locate")}
+                    onClick={() => {
+                      locateQuoteInConversation(q.text);
+                      setOpen(null);
+                    }}
+                  >
+                    {q.text}
+                  </button>
+                  {q.comment ? <div className="composer-quote-comment-display">{q.comment}</div> : null}
                 </div>
               ))}
             </div>
@@ -542,7 +562,7 @@ function QueueContextEditRow({
 }: {
   refs: readonly ReferenceFolderEntry[];
   comments: readonly ParsedPromptComment[];
-  quotes: readonly string[];
+  quotes: readonly ParsedQuote[];
   onRemoveRefs(): void;
   onRemoveComments(): void;
   onRemoveQuotes(): void;

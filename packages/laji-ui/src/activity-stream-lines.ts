@@ -420,6 +420,17 @@ export function buildStreamLines(
 
     const approvalPending = item.state === "awaiting" || item.approval?.decision === "pending";
     if (approvalPending) {
+      if (desktop) {
+        out.push({
+          key: item.id,
+          kind: "desktop-live",
+          tool: item,
+          live: false,
+          failed: false,
+          elapsedMs: Math.max(0, now - item.startedAtMs),
+        });
+        continue;
+      }
       if (cat === "write" && pushWriteStreamLines(out, item, { running: false, failed: false })) {
         continue;
       }
@@ -428,6 +439,18 @@ export function buildStreamLines(
         continue;
       }
       out.push({ key: item.id, kind: "tool-harness-pending", tool: item });
+      continue;
+    }
+
+    if (desktop) {
+      out.push({
+        key: item.id,
+        kind: "desktop-live",
+        tool: item,
+        live: item.state === "running",
+        failed,
+        elapsedMs: Math.max(0, now - item.startedAtMs),
+      });
       continue;
     }
 

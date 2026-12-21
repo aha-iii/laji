@@ -198,7 +198,7 @@ describe("TimelineCacheStore content retention", () => {
       const dir = (await readdir(root))[0]!;
       const file = path.join(root, dir, `${SESSION}.json`);
       const doc = JSON.parse(await readFile(file, "utf8")) as { version: number };
-      expect(doc.version).toBe(2);
+      expect(doc.version).toBe(3);
       await writeFile(file, JSON.stringify({ ...doc, version: 1 }), "utf8");
 
       await expect(store.read(WS, SESSION)).resolves.toBeNull();

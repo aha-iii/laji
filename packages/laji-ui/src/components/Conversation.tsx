@@ -1,9 +1,10 @@
-import { memo, useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 
 import type { ApprovalChoice, ModeSwitchChoice, PlanChoice, ToolCancelMode } from "@laji/client-core/shared/messages";
 import type { QuestionsChoice } from "./QuestionsCard";
 import { AUTO_MODEL_ID, type ConversationState, ModelOption, RunItem, RunView } from "@laji/client-core/shared/model";
 import { isImagePath, parseReferenceFolderEntries, partitionExplicitPathsForDisplay, stripAttachmentMentions, stripReferenceFolders } from "@laji/client-core/shared/prompt";
+import { desktopOutcomeLabel } from "../desktop-summary";
 import { FileTypeBadge } from "./FileTypeBadge";
 import { ForkSessionDialog } from "./ForkSessionDialog";
 import {
@@ -22,14 +23,24 @@ import { initialProcessCollapsed } from "@laji/client-core/shared/process-collap
 import { summarizeArgs, toolDisplayLabel } from "@laji/client-core/shared/args";
 import { formatDateTime, formatDuration, formatRunStart, formatTokens, formatTokensExact, selectionRange, shortId } from "../format";
 import { extractFileCommentsFromPrompt } from "../file-comments";
-import { extractQuotesFromPrompt } from "../quote-selection";
-import { addQuote } from "../quote-selection";
+import {
+  addQuote,
+  extractQuoteItemsFromPrompt,
+  findQuoteRangeInConversation,
+  hasQuoteSendHandler,
+  locateQuoteInConversation,
+  removeQuote,
+  requestQuoteSend,
+  updateQuoteComment,
+  useQuotes,
+  type QuoteItem,
+} from "../quote-selection";
 import { isBrowserOpenablePath } from "../browser-openable";
 import { setFilePathMenuHandlers } from "./FilePathMenuBus";
 import { buildAttachmentClipboard } from "../paste-attach";
 import { blobFromUrl } from "../image-actions";
 import { FilePathContextMenu } from "./FilePathContextMenu";
-import { useI18n } from "../i18n";
+import { useI18n, type WebviewI18n } from "../i18n";
 import { useUiStyle } from "../ui-style";
 import { ApprovalCard } from "./ApprovalCard";
 import { CheckpointRestoredNote } from "./CheckpointRestoredNote";
@@ -79,6 +90,7 @@ import { hasReviewableChanges, isChangesRolledBack, StreamRunChanges } from "./S
 import { RunArtifactsBlock } from "./RunArtifactsBlock";
 import {
   buildContinueStreamBlocks,
+  isBudgetPausedRun,
   isDaemonRestartedFailure,
   isSilentContinuePrompt,
   type ContinueStreamBlock,
@@ -291,11 +303,278 @@ export interface ConversationProps {
 
 interface Props extends ConversationProps {}
 
-function QuoteSelectionPopup() {
-  const [pop, setPop] = useState<{ text: string; top: number; left: number } | null>(null);
+function QuoteAnchorsOverlay() {
+  const { t } = useI18n();
+  const quotes = useQuotes();
+  const [anchors, setAnchors] = useState<Array<{ q: QuoteItem; idx: number; top: number; left: number }>>([]);
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const [draft, setDraft] = useState("");
+  const popoverRef = useRef<HTMLDivElement | null>(null);
+  const inputRef = useRef<HTMLTextAreaElement | null>(null);
 
   useEffect(() => {
-    const updateFromSelection = () => {
+    if (activeId && !quotes.some((q) => q.id === activeId)) {
+      setActiveId(null);
+      setDraft("");
+    }
+  }, [quotes, activeId]);
+
+  useEffect(() => {
+    if (activeId) {
+      inputRef.current?.focus();
+    }
+  }, [activeId]);
+
+  useEffect(() => {
+    if (!activeId) return;
+    const onMouseDown = (e: MouseEvent) => {
+      if (popoverRef.current?.contains(e.target as Node)) return;
+      if ((e.target as HTMLElement | null)?.closest?.(".nd-quote-anchor-bubble")) return;
+      setActiveId(null);
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        setActiveId(null);
+      }
+    };
+    document.addEventListener("mousedown", onMouseDown);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onMouseDown);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [activeId]);
+
+  useEffect(() => {
+    let rafId = 0;
+    const cssAny = globalThis.CSS as unknown as {
+      highlights?: { set(name: string, h: unknown): void; delete(name: string): void };
+    };
+    const HighlightCtor = (globalThis as unknown as { Highlight?: new (...ranges: Range[]) => unknown }).Highlight;
+
+    const recompute = () => {
+      rafId = 0;
+      if (quotes.length === 0) {
+        cssAny?.highlights?.delete("laji-quote-active");
+        setAnchors((prev) => (prev.length === 0 ? prev : []));
+        return;
+      }
+      const scroller = document.querySelector<HTMLElement>(".nd-conversation-scroll");
+      const clipRect = scroller?.getBoundingClientRect() ?? {
+        top: 0,
+        bottom: window.innerHeight,
+        left: 0,
+        right: window.innerWidth,
+      };
+      const ranges: Range[] = [];
+      const next: Array<{ q: QuoteItem; idx: number; top: number; left: number }> = [];
+
+      quotes.forEach((q, idx) => {
+        const range = findQuoteRangeInConversation(q.text, q.runId);
+        if (!range) return;
+        ranges.push(range);
+        const rects = range.getClientRects();
+        const anchorRect = rects.length > 0 ? rects[rects.length - 1] : range.getBoundingClientRect();
+        if (anchorRect.width === 0 && anchorRect.height === 0) return;
+        if (anchorRect.bottom < clipRect.top || anchorRect.top > clipRect.bottom) return;
+        next.push({
+          q,
+          idx,
+          top: anchorRect.top + anchorRect.height / 2 - 10,
+          left: Math.min(clipRect.right - 26, Math.max(clipRect.left + 8, anchorRect.right + 4)),
+        });
+      });
+
+      if (cssAny?.highlights && HighlightCtor) {
+        if (ranges.length > 0) {
+          try {
+            cssAny.highlights.set("laji-quote-active", new HighlightCtor(...ranges));
+          } catch {
+            // ignore
+          }
+        } else {
+          cssAny.highlights.delete("laji-quote-active");
+        }
+      }
+
+      setAnchors(next);
+    };
+
+    const schedule = () => {
+      if (rafId) return;
+      rafId = window.requestAnimationFrame(recompute);
+    };
+
+    schedule();
+    window.addEventListener("scroll", schedule, true);
+    window.addEventListener("resize", schedule);
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+      window.removeEventListener("scroll", schedule, true);
+      window.removeEventListener("resize", schedule);
+      cssAny?.highlights?.delete("laji-quote-active");
+    };
+  }, [quotes]);
+
+  if (anchors.length === 0) return null;
+
+  const activeAnchor = activeId ? anchors.find((a) => a.q.id === activeId) : undefined;
+  const canSendDirectly = hasQuoteSendHandler();
+
+  return (
+    <>
+      {anchors.map(({ q, idx, top, left }) => (
+        <button
+          key={q.id}
+          type="button"
+          className={`nd-quote-anchor-bubble${activeId === q.id ? " is-active" : ""}`}
+          style={{ top, left }}
+          title={q.comment ? `#${idx + 1} ${q.comment}` : `#${idx + 1} ${q.text}`}
+          aria-label={q.comment ? `#${idx + 1} ${q.comment}` : `#${idx + 1}`}
+          onMouseDown={(e) => e.stopPropagation()}
+          onClick={() => {
+            if (activeId === q.id) {
+              setActiveId(null);
+            } else {
+              setActiveId(q.id);
+              setDraft(q.comment ?? "");
+            }
+          }}
+        >
+          <Icon name="message" size={11} />
+        </button>
+      ))}
+      {activeAnchor ? (
+        <div
+          ref={popoverRef}
+          className="nd-quote-popover"
+          style={{
+            top: Math.max(12, Math.min(window.innerHeight - 160, activeAnchor.top - 138 > 12 ? activeAnchor.top - 138 : activeAnchor.top + 28)),
+            left: Math.min(Math.max(12, window.innerWidth - 312), Math.max(12, activeAnchor.left - 140)),
+            width: 300,
+          }}
+          role="dialog"
+          aria-label={t("quote.dialog")}
+          onMouseDown={(e) => e.stopPropagation()}
+        >
+          <div className="nd-quote-popover-preview" title={activeAnchor.q.text}>
+            {activeAnchor.q.text}
+          </div>
+          <textarea
+            ref={inputRef}
+            className="nd-quote-popover-input"
+            placeholder={t("quote.placeholder")}
+            rows={2}
+            value={draft}
+            onChange={(e) => {
+              const val = e.target.value;
+              setDraft(val);
+              updateQuoteComment(activeAnchor.q.id, val);
+            }}
+            onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing) return;
+              if (e.key === "Escape") {
+                e.preventDefault();
+                setActiveId(null);
+                return;
+              }
+              if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+                e.preventDefault();
+                if (canSendDirectly) {
+                  const item = { ...activeAnchor.q, ...(draft.trim() ? { comment: draft.trim() } : {}) };
+                  void requestQuoteSend(item);
+                  removeQuote(activeAnchor.q.id);
+                  setActiveId(null);
+                }
+                return;
+              }
+              if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                setActiveId(null);
+              }
+            }}
+          />
+          <div className="nd-quote-popover-actions">
+            <button
+              type="button"
+              className="nd-quote-popover-btn is-danger"
+              title={t("quote.remove")}
+              aria-label={t("quote.remove")}
+              onClick={() => {
+                removeQuote(activeAnchor.q.id);
+                setActiveId(null);
+              }}
+            >
+              <Icon name="x" size={13} />
+            </button>
+            <button
+              type="button"
+              className="nd-quote-popover-btn"
+              title={t("quote.save")}
+              aria-label={t("quote.save")}
+              onClick={() => setActiveId(null)}
+            >
+              <Icon name="check" size={14} />
+            </button>
+            {canSendDirectly ? (
+              <button
+                type="button"
+                className="nd-quote-popover-btn is-send"
+                title={t("quote.send")}
+                aria-label={t("quote.sendAria")}
+                onClick={() => {
+                  const item = { ...activeAnchor.q, ...(draft.trim() ? { comment: draft.trim() } : {}) };
+                  void requestQuoteSend(item);
+                  removeQuote(activeAnchor.q.id);
+                  setActiveId(null);
+                }}
+              >
+                <Icon name="arrow-up" size={14} />
+              </button>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
+    </>
+  );
+}
+
+function QuoteSelectionPopup() {
+  const { t } = useI18n();
+  const [pop, setPop] = useState<{
+    text: string;
+    runId?: string;
+    top: number;
+    left: number;
+    anchorCenterX: number;
+  } | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [comment, setComment] = useState("");
+  const inputRef = useRef<HTMLTextAreaElement | null>(null);
+  const popoverRef = useRef<HTMLDivElement | null>(null);
+  const editingRef = useRef(false);
+  editingRef.current = editing;
+
+  const closePopup = useCallback(() => {
+    setPop(null);
+    setEditing(false);
+    setComment("");
+  }, []);
+
+  useEffect(() => {
+    if (editing) {
+      inputRef.current?.focus();
+    }
+  }, [editing]);
+
+  useEffect(() => {
+    const updateFromSelection = (e: MouseEvent) => {
+      if (editingRef.current) {
+        if (popoverRef.current?.contains(e.target as Node)) return;
+        closePopup();
+        return;
+      }
       const sel = window.getSelection();
       if (!sel || sel.isCollapsed || sel.rangeCount === 0) {
         setPop(null);
@@ -318,52 +597,174 @@ function QuoteSelectionPopup() {
         setPop(null);
         return;
       }
+      const runEl = el.closest("[data-run-id]");
+      const runId = runEl?.getAttribute("data-run-id") ?? undefined;
       setPop({
         text,
-        top: Math.min(window.innerHeight - 40, Math.max(8, rect.bottom + 6)),
-        left: Math.min(window.innerWidth - 140, Math.max(8, rect.left)),
+        runId,
+        top: Math.min(window.innerHeight - 48, Math.max(8, rect.bottom + 6)),
+        left: Math.min(window.innerWidth - 200, Math.max(8, rect.left)),
+        anchorCenterX: Math.min(window.innerWidth - 24, Math.max(24, rect.left + rect.width / 2)),
       });
     };
 
     const onKeyDown = (e: KeyboardEvent) => {
+      if (editingRef.current && e.key === "Escape") {
+        e.preventDefault();
+        closePopup();
+        return;
+      }
       if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "l") {
         const sel = window.getSelection();
         if (!sel || sel.isCollapsed || sel.rangeCount === 0) return;
         const text = sel.toString().trim();
         if (!text) return;
-        const node = sel.getRangeAt(0).commonAncestorContainer;
+        const range = sel.getRangeAt(0);
+        const node = range.commonAncestorContainer;
         const el = node instanceof HTMLElement ? node : node.parentElement;
         if (!el?.closest(".conversation")) return;
+        const rect = range.getBoundingClientRect();
+        if (rect.width === 0 && rect.height === 0) return;
         e.preventDefault();
-        addQuote(text);
-        sel.removeAllRanges();
-        setPop(null);
+        const runEl = el.closest("[data-run-id]");
+        const runId = runEl?.getAttribute("data-run-id") ?? undefined;
+        setPop({
+          text,
+          runId,
+          top: Math.min(window.innerHeight - 48, Math.max(8, rect.bottom + 6)),
+          left: Math.min(window.innerWidth - 200, Math.max(8, rect.left)),
+          anchorCenterX: Math.min(window.innerWidth - 24, Math.max(24, rect.left + rect.width / 2)),
+        });
+        setEditing(true);
       }
     };
 
-    const onScroll = () => setPop(null);
+    const onScroll = () => {
+      if (!editingRef.current) setPop(null);
+    };
+    const onMouseDownOutside = (e: MouseEvent) => {
+      if (!editingRef.current) return;
+      if (popoverRef.current?.contains(e.target as Node)) return;
+      closePopup();
+    };
     document.addEventListener("mouseup", updateFromSelection);
+    document.addEventListener("mousedown", onMouseDownOutside);
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("scroll", onScroll, true);
     return () => {
       document.removeEventListener("mouseup", updateFromSelection);
+      document.removeEventListener("mousedown", onMouseDownOutside);
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("scroll", onScroll, true);
     };
-  }, []);
+  }, [closePopup]);
+
+  const handleSaveQuote = useCallback(() => {
+    if (!pop) return;
+    addQuote(pop.text, { comment, runId: pop.runId });
+    window.getSelection()?.removeAllRanges();
+    closePopup();
+  }, [pop, comment, closePopup]);
+
+  const handleSendNow = useCallback(() => {
+    if (!pop) return;
+    const item = {
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      text: pop.text.length > 1500 ? `${pop.text.slice(0, 1500)}…` : pop.text,
+      ...(comment.trim() ? { comment: comment.trim() } : {}),
+      ...(pop.runId ? { runId: pop.runId } : {}),
+    };
+    if (hasQuoteSendHandler()) {
+      void requestQuoteSend(item);
+    } else {
+      addQuote(pop.text, { comment, runId: pop.runId });
+    }
+    window.getSelection()?.removeAllRanges();
+    closePopup();
+  }, [pop, comment, closePopup]);
 
   if (!pop) return null;
+
+  if (editing) {
+    const popWidth = 300;
+    const popLeft = Math.min(
+      Math.max(12, window.innerWidth - popWidth - 12),
+      Math.max(12, pop.anchorCenterX - popWidth / 2),
+    );
+    const showAbove = pop.top > 180;
+    const popTop = showAbove ? Math.max(12, pop.top - 148) : Math.min(window.innerHeight - 150, pop.top + 4);
+    const canSendDirectly = hasQuoteSendHandler();
+
+    return (
+      <div
+        ref={popoverRef}
+        className="nd-quote-popover"
+        style={{ top: popTop, left: popLeft, width: popWidth }}
+        role="dialog"
+        aria-label={t("quote.dialog")}
+        onMouseDown={(e) => e.stopPropagation()}
+      >
+        <div className="nd-quote-popover-preview" title={pop.text}>
+          {pop.text}
+        </div>
+        <textarea
+          ref={inputRef}
+          className="nd-quote-popover-input"
+          placeholder={t("quote.placeholder")}
+          rows={2}
+          value={comment}
+          onChange={(e) => setComment(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.nativeEvent.isComposing) return;
+            if (e.key === "Escape") {
+              e.preventDefault();
+              closePopup();
+              return;
+            }
+            if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+              e.preventDefault();
+              handleSendNow();
+              return;
+            }
+            if (e.key === "Enter" && !e.shiftKey) {
+              e.preventDefault();
+              handleSendNow();
+            }
+          }}
+        />
+        <div className="nd-quote-popover-actions">
+          <button
+            type="button"
+            className="nd-quote-popover-btn"
+            title={t("quote.save")}
+            aria-label={t("quote.save")}
+            onClick={handleSaveQuote}
+          >
+            <Icon name="check" size={14} />
+          </button>
+          {canSendDirectly ? (
+            <button
+              type="button"
+              className="nd-quote-popover-btn is-send"
+              title={t("quote.send")}
+              aria-label={t("quote.sendAria")}
+              onClick={handleSendNow}
+            >
+              <Icon name="arrow-up" size={14} />
+            </button>
+          ) : null}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <button
       type="button"
       className="nd-quote-selection-pill"
       style={{ top: pop.top, left: pop.left }}
       onMouseDown={(e) => e.preventDefault()}
-      onClick={() => {
-        addQuote(pop.text);
-        window.getSelection()?.removeAllRanges();
-        setPop(null);
-      }}
+      onClick={() => setEditing(true)}
     >
       <span>Quote</span>
       <kbd>⌘L</kbd>
@@ -522,6 +923,7 @@ function ConversationBase(props: Props) {
   return (
     <div className="conversation">
       <QuoteSelectionPopup />
+      <QuoteAnchorsOverlay />
       {showRootBanner ? <SessionRootBanner prompt={props.sessionRootPrompt!} /> : null}
       {/*
         Lazy-history boundary. A zero-height marker sitting above the oldest loaded turn, so the
@@ -973,7 +1375,7 @@ export function RunBlock({
     [displayPrompt],
   );
   const msgComments = parsedComments.comments;
-  const parsedQuotes = useMemo(() => extractQuotesFromPrompt(parsedComments.body), [parsedComments]);
+  const parsedQuotes = useMemo(() => extractQuoteItemsFromPrompt(parsedComments.body), [parsedComments]);
   const msgQuotes = parsedQuotes.quotes;
   const msgRefDirs = refFolders.entries;
   const msgCommentGroups = useMemo(() => {
@@ -1169,13 +1571,26 @@ export function RunBlock({
             {msgQuotes.length > 0 ? (
               <div className="composer-comments-anchor">
                 {msgCtxOpen === "quotes" ? (
-                  <div className="composer-comments-popover" role="dialog" aria-label="引用列表">
+                  <div className="composer-comments-popover" role="dialog" aria-label={t("quote.listAria")}>
                     {msgQuotes.map((q, idx) => (
                       <div key={idx} className="composer-comments-item">
                         <div className="composer-comments-item-head">
                           <span className="composer-comments-line">{`#${idx + 1}`}</span>
                         </div>
-                        <div className="user-msg-quote-text">{q}</div>
+                        <button
+                          type="button"
+                          className="user-msg-quote-text user-msg-quote-text-btn"
+                          title={t("quote.locate")}
+                          onClick={() => {
+                            locateQuoteInConversation(q.text, undefined, run.runId);
+                            setMsgCtxOpen(null);
+                          }}
+                        >
+                          {q.text}
+                        </button>
+                        {q.comment ? (
+                          <div className="composer-quote-comment-display">{q.comment}</div>
+                        ) : null}
                       </div>
                     ))}
                   </div>
@@ -1753,8 +2168,17 @@ function RunStreamErrorCard({
  * 定案 A + 常驻切换：跑完的轮次留一行左对齐字 `已完成 1m24s ›`（无分隔点），
  * 不带图标；步数不占行面，收进悬停提示。展开态也渲染，点击原地切换，
  * 条本身不消失；展开/收起入口与 RunFooter 的「收起过程」同一状态。
- * 时长拿不到（未落 metrics 且无 endedAtMs）时只显示「已完成」。
+ * 时长拿不到（未落 metrics 且无 endedAtMs）时只显示状态文案。
  */
+export function runProcessFoldLabel(run: RunView, t: WebviewI18n["t"]): string {
+  if (run.status === "cancelled") return t("status.cancelled");
+  const desktop = desktopOutcomeLabel(run.items, t);
+  if (desktop) return desktop;
+  if (isBudgetPausedRun(run)) return t("status.suspended");
+  if (run.status === "failed") return t("status.failed");
+  return t("status.completed");
+}
+
 export function RunProcessFold({
   run,
   expanded,
@@ -1793,7 +2217,7 @@ export function RunProcessFold({
       onClick={onToggle}
     >
       <span className="run-fold-head">
-        <span className="run-fold-main">{t("status.completed")}</span>
+        <span className="run-fold-main">{runProcessFoldLabel(run, t)}</span>
         {durationText !== "" ? (
           <span className="run-fold-meta">{durationText}</span>
         ) : null}

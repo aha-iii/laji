@@ -14,13 +14,20 @@ interface CardProps {
   initialStatus?: DesktopPermissionsView | null;
   /** Called whenever status refreshes. */
   onStatusChange?: (status: DesktopPermissionsView) => void;
+  /** Flat hairline layout for pages that don't wrap sections in boxed cards. */
+  variant?: "card" | "flat";
 }
 
 /**
  * Reusable macOS Computer Use permission checklist card (Accessibility + Screen Recording).
- * Used both inline in Security Settings and inside the Just-in-Time modal.
+ * Used both inline in Security Settings / Computer Use Settings and inside the Just-in-Time modal.
  */
-export function DesktopPermissionsCard({ onNotify, initialStatus, onStatusChange }: CardProps) {
+export function DesktopPermissionsCard({
+  onNotify,
+  initialStatus,
+  onStatusChange,
+  variant = "card",
+}: CardProps) {
   const [deskPerms, setDeskPerms] = useState<DesktopPermissionsView | null>(initialStatus ?? null);
   const [permBusy, setPermBusy] = useState<"accessibility" | "screen" | null>(null);
 
@@ -66,13 +73,138 @@ export function DesktopPermissionsCard({ onNotify, initialStatus, onStatusChange
 
   const allReady = deskPerms.accessibility && deskPerms.screenRecording && !deskPerms.needsRestart;
 
+  if (variant === "flat") {
+    const hairline: React.CSSProperties = {
+      borderBottom: "1px solid color-mix(in srgb, var(--laji-border, rgba(128,128,140,0.22)) 65%, transparent)",
+    };
+    const rowStyle: React.CSSProperties = {
+      display: "flex",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: 16,
+      padding: "14px 0",
+      ...hairline,
+    };
+    const badgeStyle = (ok: boolean): React.CSSProperties => ({
+      fontSize: 12,
+      fontWeight: 500,
+      color: ok ? "#10b981" : "#d97706",
+      flex: "none",
+    });
+
+    return (
+      <div>
+        <div
+          style={{
+            fontSize: 13.5,
+            fontWeight: 600,
+            paddingBottom: 10,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            ...hairline,
+          }}
+        >
+          <span>系统权限</span>
+          {!allReady ? (
+            <span style={{ fontSize: 12, fontWeight: 400, opacity: 0.56 }}>
+              授权后即可使用电脑操作
+            </span>
+          ) : null}
+        </div>
+
+        <div style={rowStyle}>
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontSize: 13.5, fontWeight: 500 }}>辅助功能</div>
+            <div style={{ fontSize: 12, opacity: 0.56, marginTop: 1 }}>
+              读取控件与执行键鼠操作
+            </div>
+          </div>
+          {deskPerms.accessibility ? (
+            <span style={badgeStyle(true)}>已授权</span>
+          ) : (
+            <button
+              type="button"
+              onClick={() => void handleRequestPerm("accessibility")}
+              disabled={permBusy === "accessibility"}
+              style={{
+                padding: "4px 12px",
+                borderRadius: 999,
+                border: "none",
+                background: "var(--ui-accent, #0a84ff)",
+                color: "#fff",
+                fontSize: 12,
+                fontWeight: 500,
+                cursor: "pointer",
+                flex: "none",
+              }}
+            >
+              {permBusy === "accessibility" ? "正在打开…" : "去授权"}
+            </button>
+          )}
+        </div>
+
+        <div style={rowStyle}>
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontSize: 13.5, fontWeight: 500 }}>屏幕录制</div>
+            <div style={{ fontSize: 12, opacity: 0.56, marginTop: 1 }}>
+              实时窗口截图，首次授权后需重启 Laji
+            </div>
+          </div>
+          {deskPerms.needsRestart ? (
+            <button
+              type="button"
+              onClick={() => void invoke("desktop:permissionsRelaunch", {})}
+              style={{
+                padding: "4px 12px",
+                borderRadius: 999,
+                border: "1px solid rgba(245,158,11,0.45)",
+                background: "rgba(245,158,11,0.12)",
+                color: "#d97706",
+                fontSize: 12,
+                fontWeight: 500,
+                cursor: "pointer",
+                flex: "none",
+              }}
+            >
+              重启生效
+            </button>
+          ) : deskPerms.screenRecording ? (
+            <span style={badgeStyle(true)}>已授权</span>
+          ) : (
+            <button
+              type="button"
+              onClick={() => void handleRequestPerm("screen")}
+              disabled={permBusy === "screen"}
+              style={{
+                padding: "4px 12px",
+                borderRadius: 999,
+                border: "none",
+                background: "var(--ui-accent, #0a84ff)",
+                color: "#fff",
+                fontSize: 12,
+                fontWeight: 500,
+                cursor: "pointer",
+                flex: "none",
+              }}
+            >
+              {permBusy === "screen" ? "正在打开…" : "去授权"}
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <section className="nd-settings-group" style={{ marginBottom: 0 }}>
       <div className="nd-settings-group-head">
         <h3>macOS 桌面操作权限（Computer Use）</h3>
-        <span className="nd-settings-hint-inline">
-          {allReady ? "已全部就绪" : "点击按钮自动注册并直达系统设置"}
-        </span>
+        {!allReady && (
+          <span className="nd-settings-hint-inline">
+            点击按钮自动注册并直达系统设置
+          </span>
+        )}
       </div>
       <div className="nd-settings-card">
         <div className="nd-settings-row">
@@ -95,7 +227,7 @@ export function DesktopPermissionsCard({ onNotify, initialStatus, onStatusChange
               </span>
             </div>
             <div className="nd-settings-row-hint">
-              用于读取应用控件结构、点击按钮、输入文字与切换窗口。
+              读取控件与执行键鼠操作。
             </div>
           </div>
           <div className="nd-settings-row-control">
@@ -136,7 +268,7 @@ export function DesktopPermissionsCard({ onNotify, initialStatus, onStatusChange
               </span>
             </div>
             <div className="nd-settings-row-hint">
-              用于实时流式画面感知（ScreenCaptureKit）；首次勾选后需重启 Laji 生效。
+              实时窗口截图（首次勾选后需重启 Laji）。
             </div>
           </div>
           <div className="nd-settings-row-control" style={{ display: "flex", gap: 8 }}>

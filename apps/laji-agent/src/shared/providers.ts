@@ -274,6 +274,7 @@ const VISION_CAPABLE_MODEL_IDS: readonly string[] = [
   "qwen3.7-plus",
   "qwen3.8-flash",
   "qwen3.8-max",
+  "qwen3.8-27b-4bit",
   "gemini-4-argon",
   "hy4",
   "hy4-flash-free",

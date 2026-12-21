@@ -28,6 +28,14 @@ describe("shared-settings", () => {
     expect(sharedSettingsPath(env)).toBe(path.join(dir, "laji-settings.json"));
   });
 
+  it("preserves desktop budgets and the explicit calibration switch across hosts", () => {
+    const desktop = { computerUseMaxRounds: 19, computerUseTimeoutSecs: 240, computerUseCalibrate: true };
+    patchSharedSettings(desktop, "desktop", env);
+    patchSharedSettings({ telemetry: false }, "vscode", env);
+    expect(readSharedSettings(env)?.values).toMatchObject(desktop);
+    expect(parseSharedSettingsValues({ computerUseCalibrate: "true" })).toEqual({});
+  });
+
   it("round-trips every shared field", () => {
     const written = writeSharedSettings(
       {

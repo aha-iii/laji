@@ -48,3 +48,33 @@ export function desktopSummary(name: string, raw: string, t: WebviewI18n["t"]) {
   }
   return { label: app || label, detail: !app && detail === label ? "" : detail };
 }
+
+// A completed run means the agent stopped working. A desktop goal may still
+// need input. Only interpret the typed result of the latest relevant run.
+export function desktopOutcomeLabel(
+  items: readonly import("@laji/client-core/shared/model").RunItem[],
+  t: WebviewI18n["t"],
+): string | undefined {
+  for (let i = items.length - 1; i >= 0; --i) {
+    const item = items[i];
+    if (item.kind !== "tool") continue;
+    if (item.toolName.replaceAll("__", ":") !== "builtin:computer_use") return undefined;
+    try {
+      const args = JSON.parse(item.argumentsJson);
+      if ((args.op ?? (args.goal ? "run" : "")) !== "run") return undefined;
+      const result = JSON.parse(item.output);
+      switch (result.desktop_status) {
+        case "needs_input": return t("desktop.needsInput");
+        case "blocked": return t("desktop.blocked");
+        case "budget_exhausted": return t("desktop.limit");
+        case "paused": return t("desktop.paused");
+        case "stopped": return t("desktop.stopped");
+        case "failed": return t("desktop.failed");
+        default: return undefined;
+      }
+    } catch {
+      return item.state === "failed" ? t("desktop.failed") : undefined;
+    }
+  }
+  return undefined;
+}

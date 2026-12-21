@@ -187,6 +187,8 @@ export interface ToolItem {
   progressPhase?: string;
   /** Latest progress detail (e.g. "indexing workspace", "scanned 128 files"). */
   progressDetail?: string;
+  /** Accumulated progress detail history for multi-step tools (deduped consecutive, capped). */
+  progressSteps?: string[];
   progressDone?: number;
   progressTotal?: number;
   approval?: ApprovalInfo;

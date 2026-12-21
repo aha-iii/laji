@@ -720,6 +720,12 @@ export const en = {
   "toolName.web_search": "Web search",
   "toolName.web_fetch": "Fetch page",
   "toolName.edit_notebook": "Edit notebook",
+  "desktop.needsInput": "Waiting for your input",
+  "desktop.blocked": "Desktop task blocked",
+  "desktop.limit": "Execution limit reached",
+  "desktop.paused": "Desktop task paused",
+  "desktop.stopped": "Desktop task stopped",
+  "desktop.failed": "Desktop task failed",
   "desktop.title": "Desktop",
   "desktop.steps": "{n} steps",
   "desktop.navigate": "Open page",
@@ -1421,6 +1427,17 @@ export const en = {
   "rc.video.failed": "Cannot load video: {src}",
   "rc.webpage.blocked": "This site cannot be embedded. Open it externally.",
   "rc.prototype.unavailable": "Prototype preview unavailable.",
+
+  // quotes
+  "quote.dialog": "Quote follow-up",
+  "quote.listAria": "Quotes",
+  "quote.placeholder": "Add a follow-up...",
+  "quote.save": "Add to composer quotes",
+  "quote.send": "Send now (Enter)",
+  "quote.sendAria": "Send now",
+  "quote.locate": "Jump to original message",
+  "quote.remove": "Remove quote",
+  "quote.clearAll": "Clear all quotes",
 } as const;
 
 export type MessageKey = keyof typeof en;

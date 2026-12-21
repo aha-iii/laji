@@ -1808,6 +1808,22 @@ export interface DesktopInvokeMap {
       needsRestart: boolean;
     };
   };
+  "desktop:cuApprovalsList": {
+    params: Record<string, never>;
+    result: Array<{ key: string; decision: "always" | "denied" }>;
+  };
+  "desktop:cuApprovalsRemove": {
+    params: { key: string };
+    result: Array<{ key: string; decision: "always" | "denied" }>;
+  };
+  "desktop:cuApprovalsSet": {
+    params: { key: string; decision: "always" | "denied" };
+    result: Array<{ key: string; decision: "always" | "denied" }>;
+  };
+  "desktop:cuApprovalsClear": {
+    params: Record<string, never>;
+    result: Array<{ key: string; decision: "always" | "denied" }>;
+  };
   /** Trigger native macOS permission registration + open the exact System Settings pane. */
   "desktop:permissionsRequest": {
     params: { kind: "accessibility" | "screen" };
@@ -2711,6 +2727,10 @@ const SCHEMAS: Record<InvokeMethod, Schema> = {
   "security:catalog": {},
   "security:openConfig": {},
   "desktop:permissionsStatus": {},
+  "desktop:cuApprovalsList": {},
+  "desktop:cuApprovalsRemove": { key: "string" },
+  "desktop:cuApprovalsSet": { key: "string", decision: "string" },
+  "desktop:cuApprovalsClear": {},
   "desktop:permissionsRequest": { kind: "string" },
   "desktop:permissionsRelaunch": {},
   "security:relax": { minutes: "number" },

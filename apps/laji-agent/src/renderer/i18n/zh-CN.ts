@@ -718,6 +718,7 @@ export const zhCN = {
   "settings.nav.userRules": "用户规则",
   "settings.nav.memory": "记忆",
   "settings.nav.security": "安全",
+  "settings.nav.computerUse": "电脑操作",
   "settings.nav.runtime": "运行设置",
   "settings.nav.about": "关于",
   "settings.nav.archived": "已归档",

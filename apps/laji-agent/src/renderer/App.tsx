@@ -969,34 +969,35 @@ export function App() {
   const current = activeRun(state.chat.conversation);
   const [desktopPermModal, setDesktopPermModal] = useState<DesktopPermissionsView | null>(null);
   const promptedDesktopRunsRef = useRef<Set<string>>(new Set());
-  const currentHasComputerUse = Boolean(
-    current &&
-      current.status === "running" &&
-      current.items.some(
-        (it) =>
-          it.kind === "tool" &&
-          (it.toolName === "builtin:computer_use" || it.toolName === "builtin__computer_use"),
-      ),
-  );
+  const activeSessionScope = isSessionDraft(state.sessionView)
+    ? `draft:${state.sessionView.draftId}`
+    : `session:${state.sessionView.sessionRootRunId ?? ""}`;
+
+  // Permission status belongs to the session. A denied tool can finish
+  // before the IPC reply arrives, so only invalidate it on leave/unmount.
+  const permissionEpoch = useRef(0);
+  useEffect(() => () => {
+    permissionEpoch.current += 1;
+  }, [activeSessionScope]);
+  const desktopRunId = current && !current.replay && current.items.some(
+    (it) => it.kind === "tool" &&
+      (it.toolName === "builtin:computer_use" || it.toolName === "builtin__computer_use"),
+  ) ? current.runId : null;
   useEffect(() => {
-    if (!current || !currentHasComputerUse) return;
-    if (promptedDesktopRunsRef.current.has(current.runId)) return;
-    promptedDesktopRunsRef.current.add(current.runId);
-    let alive = true;
-    void (async () => {
-      try {
-        const st = await invoke("desktop:permissionsStatus", {});
-        if (alive && st.platform === "darwin" && (!st.accessibility || !st.screenRecording)) {
-          setDesktopPermModal(st);
-        }
-      } catch {
-        // Non-Electron preview environment.
+    if (!desktopRunId || promptedDesktopRunsRef.current.has(desktopRunId)) return;
+    const epoch = permissionEpoch.current;
+    const prompted = promptedDesktopRunsRef.current;
+    prompted.add(desktopRunId);
+    void invoke("desktop:permissionsStatus", {}).then((st) => {
+      if (epoch !== permissionEpoch.current) return;
+      if (st.platform === "darwin" && (!st.accessibility || !st.screenRecording)) {
+        setDesktopPermModal(st);
       }
-    })();
+    }).catch(() => prompted.delete(desktopRunId));
     return () => {
-      alive = false;
+      if (epoch !== permissionEpoch.current) prompted.delete(desktopRunId);
     };
-  }, [current?.runId, currentHasComputerUse]);
+  }, [activeSessionScope, desktopRunId]);
   const [draftSuppressed, setDraftSuppressed] = useState(false);
   /**
    * Last seen sidebar draft (id + workspace it was drafted in). The draft row is
@@ -2172,10 +2173,6 @@ export function App() {
   const pushEditorContext = useCallback((editor: EditorContext) => {
     void invoke("editor:context", { editor });
   }, []);
-
-  const activeSessionScope = isSessionDraft(state.sessionView)
-    ? `draft:${state.sessionView.draftId}`
-    : `session:${state.sessionView.sessionRootRunId ?? ""}`;
 
   useEffect(() => {
     setFileCommentsScope(activeSessionScope);

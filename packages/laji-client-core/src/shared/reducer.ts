@@ -1041,10 +1041,20 @@ function applyToolProgress(
   const idx = items.findIndex((i) => i.kind === "tool" && i.callId === ev.callId);
   if (idx < 0) return items;
   const tool = items[idx] as ToolItem;
+  const detail = ev.detail?.trim() || "";
+  let progressSteps = tool.progressSteps;
+  if (detail) {
+    const prev = tool.progressSteps ?? [];
+    if (prev[prev.length - 1] !== detail) {
+      const next = [...prev, detail];
+      progressSteps = next.length > 120 ? next.slice(next.length - 120) : next;
+    }
+  }
   const updated: ToolItem = {
     ...tool,
     progressPhase: ev.phase || tool.progressPhase,
     progressDetail: ev.detail || tool.progressDetail,
+    progressSteps,
     progressDone: ev.done > 0 || ev.total > 0 ? ev.done : tool.progressDone,
     progressTotal: ev.total > 0 ? ev.total : tool.progressTotal,
   };

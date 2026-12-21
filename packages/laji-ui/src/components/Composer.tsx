@@ -34,7 +34,15 @@ import {
   removeFileComment,
   useFileComments,
 } from "../file-comments";
-import { clearQuotes, formatQuotesPrompt, removeQuote, useQuotes } from "../quote-selection";
+import {
+  clearQuotes,
+  formatQuotesPrompt,
+  locateQuoteInConversation,
+  registerQuoteSendHandler,
+  removeQuote,
+  updateQuoteComment,
+  useQuotes,
+} from "../quote-selection";
 import { selectionRange } from "../format";
 import { blobFromUrl } from "../image-actions";
 import { useT } from "../i18n";
@@ -1171,6 +1179,61 @@ export function Composer({
     parallelQueueMode,
   ]);
 
+  useEffect(() => {
+    return registerQuoteSendHandler((item) => {
+      const prompt = formatQuotesPrompt([item]);
+      if (!prompt || inputBlocked) return false;
+      const runSkills = selectedSkills.length > 0 ? selectedSkills : defaultSkills;
+      const options: SendOptions = {
+        attachActiveFile: false,
+        attachSelection: false,
+        skills: runSkills.length > 0 ? runSkills : undefined,
+        connectors: selectedConnectors.length > 0 ? selectedConnectors : undefined,
+        experts: [...selectedExperts],
+      };
+      if (runActive) {
+        if (busyBehavior === "parallel" && parallelQueueMode !== "daemon-held") {
+          void Promise.resolve(onSend(prompt, mode, modelId, { ...options, parallel: true })).then((sent) => {
+            if (sent === false) {
+              pushQueue({
+                prompt,
+                mode,
+                modelId,
+                options,
+                preview: queuePreviewText(prompt),
+                attachedPaths: [],
+              });
+            }
+          });
+          return true;
+        }
+        pushQueue({
+          prompt,
+          mode,
+          modelId,
+          options,
+          preview: queuePreviewText(prompt),
+          attachedPaths: [],
+        });
+        return true;
+      }
+      return Promise.resolve(onSend(prompt, mode, modelId, options)).then((sent) => sent !== false);
+    });
+  }, [
+    inputBlocked,
+    selectedSkills,
+    defaultSkills,
+    selectedConnectors,
+    selectedExperts,
+    runActive,
+    busyBehavior,
+    parallelQueueMode,
+    onSend,
+    mode,
+    modelId,
+    pushQueue,
+  ]);
+
   const startQueued = useCallback(
     (item: QueuedComposerPayload) => {
       // 手动放行一条：先出队，避免下面的「会话空闲 → 放行队首」effect 再发一遍。
@@ -1387,7 +1450,7 @@ export function Composer({
           {quotes.length > 0 ? (
             <div className="composer-comments-anchor">
               {quotesOpen && (
-                <div className="composer-comments-popover" role="dialog" aria-label="引用列表">
+                <div className="composer-comments-popover" role="dialog" aria-label={t("quote.listAria")}>
                   {quotes.map((q, idx) => (
                     <div key={q.id} className="composer-comments-item">
                       <div className="composer-comments-item-head">
@@ -1395,13 +1458,30 @@ export function Composer({
                         <button
                           type="button"
                           className="composer-comments-del"
-                          aria-label="删除引用"
+                          aria-label={t("quote.remove")}
                           onClick={() => removeQuote(q.id)}
                         >
                           ×
                         </button>
                       </div>
-                      <div className="user-msg-quote-text">{q.text}</div>
+                      <button
+                        type="button"
+                        className="user-msg-quote-text user-msg-quote-text-btn"
+                        title={t("quote.locate")}
+                        onClick={() => {
+                          locateQuoteInConversation(q.text, q.runId);
+                          setQuotesOpen(false);
+                        }}
+                      >
+                        {q.text}
+                      </button>
+                      <input
+                        type="text"
+                        className="composer-quote-comment-input"
+                        placeholder={t("quote.placeholder")}
+                        value={q.comment ?? ""}
+                        onChange={(e) => updateQuoteComment(q.id, e.target.value)}
+                      />
                     </div>
                   ))}
                 </div>
@@ -1418,8 +1498,8 @@ export function Composer({
                 <button
                   type="button"
                   className="ctx-chip-remove"
-                  title="清空全部引用"
-                  aria-label="清空全部引用"
+                  title={t("quote.clearAll")}
+                  aria-label={t("quote.clearAll")}
                   onClick={() => clearQuotes()}
                 >
                   <Icon name="x" size={11} />

@@ -33,6 +33,7 @@ export type StreamLineData =
       lines: StreamLineData[];
     }
   | { key: string; kind: "subagent-control"; tool: ToolItem; live: boolean; failed: boolean }
+  | { key: string; kind: "desktop-live"; tool: ToolItem; live: boolean; failed: boolean; elapsedMs: number }
   | {
       key: string;
       kind: "compact";

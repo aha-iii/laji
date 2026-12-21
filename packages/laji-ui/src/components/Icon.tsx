@@ -2,6 +2,7 @@
 
 export type IconName =
   | "shield"
+  | "monitor"
   | "history"
   | "skill"
   | "branch"
@@ -119,6 +120,7 @@ export type IconName =
 
 const PATHS: Record<IconName, string> = {
   shield: "M12 2.5 4 6v6c0 4.6 3.4 8.4 8 9.5 4.6-1.1 8-4.9 8-9.5V6l-8-3.5zM8.5 15.5v-7l7 7v-7",
+  monitor: "M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5zM8 21h8M12 17v4",
   history: "M3 12a9 9 0 1 0 3-6.7M3 4v5h5M12 7v5l3 2",
   /** Skill: open book (distinct from `history` clock). */
   skill: "M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z",

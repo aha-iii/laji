@@ -709,6 +709,7 @@ export const en: Record<MessageKey, string> = {
   "settings.nav.userRules": "User rules",
   "settings.nav.memory": "Memory",
   "settings.nav.security": "Security",
+  "settings.nav.computerUse": "Computer Use",
   "settings.nav.runtime": "Runtime",
   "settings.nav.about": "About",
   "settings.nav.archived": "Archived",

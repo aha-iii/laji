@@ -297,6 +297,27 @@ export interface DesktopSettings {
   toolResultSpillPreviewBytes: number;
   /** 单次 read_file 写入模型的字符顶（0 = 仅行数限制）。 */
   readPageMaxChars: number;
+  /** Computer Use：启用总开关。 */
+  computerUseEnabled: boolean;
+  /** Computer Use：操作前确认方式。 */
+  computerUseAskPolicy: "always_ask" | "per_app" | "allow_all";
+  /** Computer Use：移动鼠标或双击 Esc 自动接管暂停。 */
+  computerUseTakeoverOnInput: boolean;
+  /** Computer Use：发送/支付/删除/提交等敏感动作前询问确认。 */
+  computerUseConfirmSensitive: boolean;
+  /** Computer Use：显示窗口流光边框。 */
+  computerUseShowGlow: boolean;
+  /** Computer Use：显示点击波纹与控件高亮。 */
+  computerUseShowRipple: boolean;
+  /** Computer Use：显示顶部悬浮控制条。 */
+  computerUseShowControlBar: boolean;
+  /** Computer Use：单次任务最长运行时间（秒，默认 300s = 5 分钟）。 */
+  computerUseTimeoutSecs: number;
+  /** Computer Use：单次任务最大轮次（默认 24）。 */
+  computerUseMaxRounds: number;
+  /** Computer Use：开发者模式——启用完整 CDP 访问权限（默认关；开启后浏览器/Electron 优先走 L1 CDP，失败自动降级到 L2 AX → L3 视觉）。 */
+  computerUseEnableCdp: boolean;
+  computerUseCalibrate: boolean;
   /** 界面字号（`--laji-font-size` / 助手正文基准）。 */
   uiFontSize: UiFontSizeId;
   /** 正文字重（`--laji-text-weight` / 强调 `--nv-answer-em-weight`）。 */
@@ -467,6 +488,17 @@ export const DEFAULT_SETTINGS: DesktopSettings = {
   toolResultInlineMaxBytes: 32_768,
   toolResultSpillPreviewBytes: 2_048,
   readPageMaxChars: 32_000,
+  computerUseEnabled: true,
+  computerUseAskPolicy: "per_app",
+  computerUseTakeoverOnInput: true,
+  computerUseConfirmSensitive: true,
+  computerUseShowGlow: true,
+  computerUseShowRipple: true,
+  computerUseShowControlBar: true,
+  computerUseTimeoutSecs: 300,
+  computerUseMaxRounds: 24,
+  computerUseEnableCdp: false,
+  computerUseCalibrate: false,
   uiFontSize: "14",
   textWeight: "normal",
   cursorSkin: "system",
@@ -848,6 +880,30 @@ export function normalizeSettings(raw: unknown): DesktopSettings {
     toolResultInlineMaxBytes: clampInt(o.toolResultInlineMaxBytes, DEFAULT_SETTINGS.toolResultInlineMaxBytes, 4_096, 1_048_576),
     toolResultSpillPreviewBytes: clampInt(o.toolResultSpillPreviewBytes, DEFAULT_SETTINGS.toolResultSpillPreviewBytes, 512, 65_536),
     readPageMaxChars: clampInt(o.readPageMaxChars, DEFAULT_SETTINGS.readPageMaxChars, 0, 200_000),
+    computerUseEnabled: bool(o.computerUseEnabled, DEFAULT_SETTINGS.computerUseEnabled),
+    computerUseAskPolicy:
+      o.computerUseAskPolicy === "always_ask" || o.computerUseAskPolicy === "allow_all"
+        ? o.computerUseAskPolicy
+        : DEFAULT_SETTINGS.computerUseAskPolicy,
+    computerUseTakeoverOnInput: bool(o.computerUseTakeoverOnInput, DEFAULT_SETTINGS.computerUseTakeoverOnInput),
+    computerUseConfirmSensitive: bool(o.computerUseConfirmSensitive, DEFAULT_SETTINGS.computerUseConfirmSensitive),
+    computerUseShowGlow: bool(o.computerUseShowGlow, DEFAULT_SETTINGS.computerUseShowGlow),
+    computerUseShowRipple: bool(o.computerUseShowRipple, DEFAULT_SETTINGS.computerUseShowRipple),
+    computerUseShowControlBar: bool(o.computerUseShowControlBar, DEFAULT_SETTINGS.computerUseShowControlBar),
+    computerUseTimeoutSecs: clampInt(
+      o.computerUseTimeoutSecs,
+      DEFAULT_SETTINGS.computerUseTimeoutSecs,
+      60,
+      7_200,
+    ),
+    computerUseEnableCdp: bool(o.computerUseEnableCdp, DEFAULT_SETTINGS.computerUseEnableCdp),
+    computerUseCalibrate: bool(o.computerUseCalibrate, DEFAULT_SETTINGS.computerUseCalibrate),
+    computerUseMaxRounds: clampInt(
+      o.computerUseMaxRounds,
+      DEFAULT_SETTINGS.computerUseMaxRounds,
+      1,
+      200,
+    ),
     uiFontSize: normalizeUiFontSize(o.uiFontSize, DEFAULT_SETTINGS.uiFontSize),
     textWeight: o.textWeight === "bold" ? "bold" : DEFAULT_SETTINGS.textWeight,
     cursorSkin: o.cursorSkin === "laji" ? "laji" : DEFAULT_SETTINGS.cursorSkin,
@@ -1311,6 +1367,9 @@ export function sharedSettingsFromSettings(s: DesktopSettings): SharedSettings {
   return {
     locale: s.locale,
     telemetry: s.telemetry,
+    computerUseMaxRounds: s.computerUseMaxRounds,
+    computerUseTimeoutSecs: s.computerUseTimeoutSecs,
+    computerUseCalibrate: s.computerUseCalibrate,
     maxWallSeconds: s.maxWallSeconds,
     maxToolCalls: s.maxToolCalls,
     maxOutputTokens: s.maxOutputTokens,
