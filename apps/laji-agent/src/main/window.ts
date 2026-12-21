@@ -12,6 +12,7 @@ import type { WindowBounds } from "../shared/state";
 import { WINDOW_MIN_HEIGHT, WINDOW_MIN_WIDTH, boundsOnScreen } from "../shared/state";
 import { isPrototypePreviewUrl } from "../shared/prototype-preview-path";
 import { contentSecurityPolicy } from "./csp";
+import { attachEditContextMenu } from "./edit-context-menu";
 import { packChromeColors } from "./skin-packs";
 import {
   DEV_RENDERER_STALL_MS,
@@ -245,6 +246,7 @@ export function createMainWindow(opts: WindowOptions): BrowserWindow {
     if (/^https?:\/\//.test(url)) void shell.openExternal(url);
     return { action: "deny" };
   });
+  attachEditContextMenu(win);
   win.webContents.on("will-frame-navigate", (event) => {
     if (isPrototypePreviewUrl(event.frame?.url) || isPrototypePreviewUrl(event.initiator?.url)) {
       event.preventDefault();
@@ -522,6 +524,7 @@ export function createEditorWindow(opts: EditorWindowOptions): BrowserWindow {
     win.show();
   });
 
+  attachEditContextMenu(win);
   const editorUrl = opts.devServerUrl
     ? `${opts.devServerUrl.replace(/\/$/, "")}/editor.html`
     : null;
@@ -602,6 +605,7 @@ export function createZaomengWindow(opts: EditorWindowOptions): BrowserWindow {
     win.show();
   });
 
+  attachEditContextMenu(win);
   const zaomengUrl = opts.devServerUrl
     ? `${opts.devServerUrl.replace(/\/$/, "")}/zaomeng.html`
     : null;
