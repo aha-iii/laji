@@ -1299,3 +1299,513 @@ mod desktop_image_wire {
         }
     }
 }
+
+#[test]
+fn explicit_return_requires_a_new_foreground_visit() {
+    let mut visits = completion::Visits::new("在 Chrome 查资料，然后打开计算器，最后返回 Chrome 核对");
+    visits.observe("Calculator");
+    assert_eq!(visits.pending(),routing::target("chrome"));
+    visits.observe("Google Chrome");
+    assert_eq!(visits.pending(),routing::target("计算器"));
+    visits.observe("计算器");
+    assert_eq!(visits.pending(),routing::target("chrome"));
+    visits.observe("Chrome");
+    assert_eq!(visits.pending(),None);
+}
+
+#[test]
+fn local_fill_never_discards_other_instructions() {
+    let parse = |goal| controls::literal_fields_for_window(goal,"Google Chrome");
+    assert!(parse("在 Chrome，在「主题」填写「进度」").is_some());
+    for goal in ["在 Safari，在「主题」填写「进度」","在 Chrome 不要操作，在「主题」填写「进度」",
+                 "在 Chrome，在「主题」填写「进度」，然后发送"] {
+        assert!(parse(goal).is_none());
+    }
+}
+
+#[tokio::test(start_paused=true)]
+async fn wait_for_label_wakes_before_fallback_timer() {
+    struct Labels(watch::Receiver<u64>);
+    #[async_trait::async_trait]
+    impl DesktopActionSink for Labels {
+        fn scene_events(&self)->Option<watch::Receiver<u64>> { Some(self.0.clone()) }
+        async fn exec(&self,req:Value)->Result<Value,String> {
+            assert_eq!(req["op"],"frame");
+            Ok(json!({"pid":7,"window":11,"frontmost":true,"frame_revision":1,
+                "ui_summary":"Button \"Ready\" @ 40,20"}))
+        }
+        fn progress(&self,_:String,_:u32,_:u32) {}
+    }
+    let (tx,rx)=watch::channel(6);
+    let start=tokio::time::Instant::now();
+    tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_millis(12)).await;
+        tx.send_replace(7);
+    });
+    let next=perception::until_label(&Labels(rx),json!({"pid":7,"window":11,"frontmost":true,
+        "frame_revision":1,"observation":7}),"Ready",std::time::Instant::now()+Duration::from_secs(2)).await.unwrap();
+    assert!(controls::has_unique(&next,"Ready"));
+    assert!(start.elapsed()<Duration::from_millis(80));
+}
+
+#[tokio::test]
+async fn action_timing_excludes_focus_and_separates_rounds() {
+    let browser=Browser{changed:true,calls:Mutex::new(Vec::new())};
+    let meter=evidence::MeasuredSink::new(&browser,10);
+    meter.exec(json!({"op":"write","action":"focus"})).await.unwrap();
+    assert!(meter.first_ack().is_none());
+    for r in [1,1,2] {
+        meter.begin_round(r);
+        meter.exec(json!({"op":"write","action":"key"})).await.unwrap();
+    }
+    let times=meter.timings();
+    assert!(times["first_dispatch"][0] <= meter.first_ack().unwrap());
+    assert_eq!(times["action_ack"].len(),3);
+    assert_eq!(times["gap_same_round"].len(),1);
+    assert_eq!(times["gap_next_round"].len(),1);
+}
+
+#[tokio::test]
+async fn nonstream_multistep_starts_with_visual_context() {
+    let client = Arc::new(MockModelClient::new(["CLICK_LABEL 详情","DONE ok"]
+        .into_iter().map(|s|vec![MockStep::Text(s.into())]).collect()));
+    let mut cfg = ModelConfig::direct("test","local","");
+    cfg.supports_vision = true;
+    cfg.adapter.desktop_stream = Some(false);
+    let service = observer(client.clone(),None,&cfg,MediaLimits::default(),None).unwrap();
+    let sink = Browser { changed:true, calls:Mutex::new(Vec::new()) };
+    let out = service.run_task("打开详情，然后核对页面",None,3,&sink).await.unwrap();
+    assert_eq!(out.desktop_status,DesktopStatus::Completed);
+    let seen = client.seen.lock().unwrap();
+    assert_eq!(seen.len(),2);
+    assert!(!seen[0][1].parts.is_empty());
+    assert_eq!(out.driver_ms["plan_start"].len(),2);
+    assert!(out.driver_ms["plan_start"][0] <= out.driver_ms["first_dispatch"][0]);
+}
+
+#[tokio::test]
+async fn once_blocks_coordinate_replay_even_after_a_changed_frame() {
+    let (_,calls,_) = run("点一次详情，检查状态",&["CLICK_LABEL 详情","CLICK 234 300","DONE ok"],true).await;
+    assert_eq!(calls.iter().filter(|r| r["action"]=="click_at").count(),1);
+}
+
+#[test]
+fn once_is_scoped_and_counter_requires_a_fresh_increment() {
+    let mut ledger = controls::ClickLimits::default();
+    let goal="先点一次检查，再点下一项直到第 8 项，点一次结束";
+    let ui="Button \"检查\" @ 111,111\nButton \"下一项\" @ 300,111\nStaticText \"进度 第 6 项\" @ 100,700";
+    let mut g=FrameGeometry{pid:Some(7),window:Some(8),revision:Some(1),frontmost:true,..Default::default()};
+    ledger.observe(goal,ui);
+    let click=|x| StreamAction::Click{x,y:111.,kind:"click_at"};
+    ledger.ack(goal,&g,ui,&click(111.));
+    let mut pronoun = controls::ClickLimits::default();
+    let request = "找到检查按钮，只点它一次，不能点跳过";
+    pronoun.ack(request,&g,ui,&click(111.));
+    assert!(pronoun.blocked(request,&g,ui,&click(111.)));
+    assert!(ledger.blocked(goal,&g,&ui.replace("111,111","800,111"),&click(800.)));
+    assert!(!ledger.blocked(goal,&g,ui,&click(300.)));
+    ledger.ack(goal,&g,ui,&click(300.));
+    assert!(ledger.advance(&g,ui).is_none());
+    ledger.ack(goal,&g,ui,&click(300.));
+    assert!(ledger.advance(&g,&ui.replace("6 项","7 项")).is_some());
+    let mut pronoun = controls::ClickLimits::default();
+    let request = "找到检查按钮，只点它一次，不能点跳过";
+    pronoun.ack(request,&g,ui,&click(111.));
+    assert!(pronoun.blocked(request,&g,ui,&click(111.)));
+    assert!(ledger.blocked(goal,&g,&ui.replace("6 项","8 项"),&click(300.)));
+    ledger.ack(goal,&g,ui,&click(300.));
+    g.window=Some(9);
+    assert!(ledger.advance(&g,&ui.replace("6 项","7 项")).is_none());
+    assert!(!ledger.blocked(goal,&g,ui,&click(111.)));
+}
+
+#[tokio::test]
+async fn bounded_navigation_reuses_only_verified_increments() {
+    #[derive(Default)]
+    struct Steps(Mutex<Vec<Value>>,bool);
+    #[async_trait::async_trait]
+    impl DesktopActionSink for Steps {
+        async fn exec(&self, req: Value) -> Result<Value,String> {
+            let mut clicks=self.0.lock().unwrap();
+            if req["action"]=="click_at" {
+                clicks.push(req);
+                return Ok(json!({}));
+            }
+            let n=if self.1 {0} else {clicks.len()};
+            if !self.1 && (2..8).contains(&n) {
+                assert_eq!(req["timeout_ms"],80);
+                assert!(req.get("regional").is_none());
+            }
+            if n==8 { assert_eq!(req["timeout_ms"],150); }
+            Ok(json!({"app":"chrome","frontmost":true,"pid":33,"window":44,"frame_revision":17,
+                "supports_button_guard":true,"channel":"ax","waited_ms":12,"logical_w":1000,"logical_h":1000,
+                "jpeg":"eA==","changed":true,
+                "ui_summary":format!("Button \"下一项\" @ 200,500\nStaticText \"第 {n} 项\" @ 200,700")}))
+        }
+        fn progress(&self,_:String,_:u32,_:u32){}
+    }
+    let client=Arc::new(MockModelClient::new(vec![vec![MockStep::Text("CLICK_LABEL 下一项\nWAIT 300".into())],
+        vec![MockStep::Text("DONE ok".into())]]));
+    let mut cfg=ModelConfig::direct("test","local","");
+    cfg.supports_vision=true;
+    let service=observer(client.clone(),None,&cfg,MediaLimits::default(),None).unwrap();
+    let sink=Steps::default();
+    let result=service.run_task("点下一项直到第 8 项，检查界面",None,12,&sink).await.unwrap();
+    assert_eq!(result.desktop_status,DesktopStatus::Completed);
+    assert_eq!(client.seen.lock().unwrap().len(),2);
+    let calls=sink.0.lock().unwrap();
+    assert_eq!(calls.len(),8);
+    assert_eq!(result.driver_ms["local_advance"].len(),7);
+    assert_eq!(result.driver_ms["wait_command_ms"],[300]);
+    assert_eq!(result.driver_ms["wait_budget_ms"],[300,80,80,80,80,80,80,150]);
+    assert_eq!(result.driver_ms["waited_ms"],[12;8]);
+    assert!(calls[1..].iter().all(|a|a["expected_button"]=="下一项" && a["frame_pid"]==33));
+    drop(calls);
+    let local=Steps::default();
+    let direct=service.run_task("在 Chrome，点下一项直到第 8 项",None,12,&local).await.unwrap();
+    assert_eq!(direct.desktop_status,DesktopStatus::Completed);
+    assert!(direct.samples.is_empty());
+    assert_eq!(direct.driver_ms["local_advance"].len(),8);
+    assert_eq!(direct.driver_ms["local_navigation_verified"].len(),1);
+    assert_eq!(client.seen.lock().unwrap().len(),2);
+    let frozen=Steps(Mutex::default(),true);
+    let client=Arc::new(MockModelClient::new(vec![vec![MockStep::Text("CLICK_LABEL 下一项\nWAIT 300".into())]]));
+    let service=observer(client.clone(),None,&cfg,MediaLimits::default(),None).unwrap();
+    let result=service.run_task("点下一项直到第 8 项",None,12,&frozen).await.unwrap();
+    assert_eq!(result.desktop_status,DesktopStatus::NeedsInput);
+    assert_eq!(result.driver_ms["counter_unconfirmed"].len(),1);
+    assert_eq!(frozen.0.lock().unwrap().len(),1);
+}
+
+#[test]
+fn return_to_final_app_prevents_replaying_source() {
+    let mut visits = completion::Visits::new("在 TextEdit 读取邮箱，切到 Chrome 填写，切回 TextEdit 再核对，最后返回 Chrome 检查");
+    assert!(visits.reads_editor("在 TextEdit 读取邮箱，切到 Chrome 填写"));
+    for name in ["文本编辑","Google Chrome","com.apple.TextEdit"] {
+        visits.observe(name);
+        assert!(!visits.replay("Google Chrome","com.apple.TextEdit"));
+    }
+    visits.observe("Chrome");
+    assert!(visits.replay("Google Chrome","com.apple.TextEdit"));
+    assert!(!visits.replay("Google Chrome","Chrome"));
+}
+
+#[tokio::test]
+async fn source_binding_follows_destination_and_rejects_stale_write() {
+    struct Bound;
+    #[async_trait::async_trait]
+    impl DesktopActionSink for Bound {
+        async fn exec(&self,r:Value)->Result<Value,String> {
+            if r["op"]=="frame" {
+                assert_eq!(r["bind_read_source"],true);
+                return Ok(json!({"source_binding":"v1"}));
+            }
+            assert_eq!(r["source_binding"],"v1");
+            Err("E_SOURCE_CHANGED".into())
+        }
+        fn progress(&self,_:String,_:u32,_:u32){}
+    }
+    let mut sink=evidence::MeasuredSink::new(&Bound,5);
+    sink.bind_source=true;
+    sink.exec(json!({"op":"frame"})).await.unwrap();
+    let e=sink.exec(json!({"op":"write","action":"type"})).await.unwrap_err();
+    assert!(is_fatal_interrupt(&e));
+    assert_eq!(sink.first_ack(),None);
+    assert_eq!(sink.timings()["source_invalidated"].len(),1);
+}
+
+#[test]
+fn literal_navigation_rejects_extra_instructions_and_ambiguous_counts() {
+    let geom = FrameGeometry { frontmost:true, app:"Google Chrome".into(),pid:Some(5),
+        window:Some(6),revision:Some(7),logical_w:800.,logical_h:600.,..Default::default() };
+    let ui = "Button \"下一页\" @ 400,500\nStaticText \"第 1 页\" @ 100,200";
+    let mut clicks = controls::ClickLimits::default();
+    let goal = "在 Chrome，点击下一页直到第 5 页。";
+    clicks.observe(goal,ui);
+    assert!(clicks.literal_start(goal,&geom,ui,5).is_some());
+    assert!(clicks.pending_count(ui).unwrap().contains("CLICK_LABEL 下一页"));
+    for other in [ui.replace("第 1 页","第 6 页"),format!("{ui}\nButton \"下一页\" @ 600,500")] {
+        assert!(!clicks.pending_count(&other).unwrap().contains("CLICK_LABEL"));
+    }
+    assert!(clicks.literal_start(goal,&geom,&ui.replace("第 1 页","未知"),6).is_none());
+    assert!(clicks.literal_start(goal,&geom,ui,4).is_none());
+    for invalid in ["不要点击下一页直到第 5 页","在 Safari，点击下一页直到第 5 页",
+        "点击下一页直到第 5 页，再点确认","如果已登录，点击下一页直到第 5 页"] {
+        assert!(clicks.literal_start(invalid,&geom,ui,6).is_none());
+    }
+    for extra in ["StaticText \"第 3 页\" @ 80,80","Button \"下一页\" @ 600,500",
+        "Button \"提交\" @ 401,501"] {
+        assert!(clicks.literal_start(goal,&geom,&format!("{ui}\n{extra}"),6).is_none());
+    }
+}
+
+#[tokio::test]
+async fn newly_qualified_auto_is_used_only_at_round_boundary_then_demoted_on_missing_evidence() {
+    struct Calibrating { browser:Browser, candidate:ModelConfig }
+    #[async_trait::async_trait]
+    impl DesktopActionSink for Calibrating {
+        async fn exec(&self,req:Value)->Result<Value,String> {
+            if req["action"]=="click_at" {
+                evidence::calibrated(&self.candidate,vec![310,320,330]);
+            }
+            self.browser.exec(req).await
+        }
+        fn progress(&self,_:String,_:u32,_:u32){}
+    }
+    let mut cfg=ModelConfig::direct("test","primary","https://live-promotion.invalid");
+    cfg.profile="auto-primary".into();
+    cfg.supports_vision=true;
+    let mut candidate=cfg.clone();
+    candidate.profile="auto-low-latency".into();
+    candidate.model_id="candidate".into();
+    let client=Arc::new(MockModelClient::new(["CLICK 210 350","CLICK 720 400","DONE ok"]
+        .into_iter().map(|s|vec![MockStep::Text(s.into())]).collect()));
+    let mut service=observer(client,None,&cfg,MediaLimits::default(),None).unwrap();
+    Arc::get_mut(&mut service).unwrap().candidates.push(candidate.clone());
+    let sink=Calibrating{browser:Browser{changed:true,calls:Mutex::new(vec![])},candidate};
+    let run=service.run_task("inspect",None,4,&sink).await.unwrap();
+    assert_eq!(run.desktop_status, DesktopStatus::Completed);
+    assert_eq!(run.samples.iter().map(|s|s.model.as_str()).collect::<Vec<_>>(),["primary","candidate","primary"]);
+    assert_eq!(run.driver_ms["planner_promoted"].len(),1);
+    assert_eq!(run.driver_ms["planner_restored"].len(),1);
+    let mut single=sink.candidate.clone();
+    single.adapter.desktop_stream=Some(false);
+    evidence::calibrated(&single,vec![120,130,125]);
+    assert!(evidence::eligible(&single));
+    assert!(!evidence::eligible(&sink.candidate));
+}
+
+#[tokio::test]
+async fn hidden_counter_needs_one_guarded_click_then_observed_first_item() {
+    struct List {
+        mode: &'static str,
+        writes: Mutex<usize>,
+    }
+    #[async_trait::async_trait]
+    impl DesktopActionSink for List {
+        async fn exec(&self,req:Value) -> Result<Value,String> {
+            if req["action"]=="focus" {
+                if self.mode=="collision" {return Err("E_AMBIGUOUS_WINDOW".into());}
+                return Ok(json!({}));
+            }
+            let mut n=self.writes.lock().unwrap();
+            if req["op"]=="write" {
+                assert_eq!(req["action"],"click_at");
+                assert_eq!(req["expected_button"],"下一项");
+                assert_eq!(req["frame_pid"],33);
+                if self.mode=="overlay" { return Err("E_REOBSERVE CU_POINT_OVERLAY secret".into()); }
+                *n+=1;
+                return Ok(json!({}));
+            }
+            let status = match self.mode {
+                "skip" if *n>0 => "第 2 项".to_string(),
+                "freeze" if *n>0 => "第 0 项".to_string(),
+                "no-count" => "尚未核对".to_string(),
+                "conflict" => "第 0 项 · 第 2 项".to_string(),
+                "alternative" => "3/8".to_string(),
+                "numeric" => "3".to_string(),
+                "already" => "第 8 项".to_string(),
+                _ if *n==0 => "尚未核对".to_string(),
+                _ => format!("尚未核对 · 第 {} 项", *n),
+            };
+            let mut ui = format!("Button \"下一项\" @ 200,687\nStaticText \"{status}\" @ 200,800");
+            if self.mode=="duplicate" {ui.push_str("\nButton \"下一项\" @ 500,300");}
+            let window=if self.mode=="switch" && *n>0 {45} else {44};
+            Ok(json!({"app":"Google Chrome","pid":33,"window":window,"frame_revision":7,
+                "supports_button_guard":true,"channel":"ax","frontmost":true,"ui_summary":ui,
+                "logical_w":900,"logical_h":760,"jpeg":"eA==","changed":true}))
+        }
+        fn progress(&self,_:String,_:u32,_:u32){}
+    }
+    let mut cfg=ModelConfig::direct("test","local","");
+    cfg.supports_vision=true;
+    for (mode,writes) in [("reveal",8),("freeze",1),("skip",1),("no-count",1),("switch",1),
+                         ("duplicate",0),("conflict",0),("alternative",0),("numeric",0),("already",0),("collision",0),("overlay",0)] {
+        let client=Arc::new(MockModelClient::new(vec![]));
+        let service=observer(client.clone(),None,&cfg,MediaLimits::default(),None).unwrap();
+        let list=List{mode,writes:Mutex::new(0)};
+        let out=service.run_task("在 Chrome，点下一项直到第 8 项。",Some("Google Chrome"),12,&list).await.unwrap();
+        assert_eq!(*list.writes.lock().unwrap(),writes,"{mode}");
+        if mode=="overlay" {
+            assert_eq!(out.desktop_status,DesktopStatus::Blocked);
+            assert_eq!(out.driver_ms["navigation_overlay_unverified"].len(),1);
+            assert_eq!(out.driver_ms["driver_error"].len(),1);
+            assert!(client.seen.lock().unwrap().is_empty());
+            continue;
+        }
+        assert_eq!(out.desktop_status,if writes==8 || mode=="already" {DesktopStatus::Completed} else {DesktopStatus::NeedsInput},"{mode}");
+        assert!(client.seen.lock().unwrap().is_empty(),"{mode}");
+        if writes==8 {
+            assert_eq!(out.driver_ms["first_position_verified"].len(),1);
+            assert_eq!(out.driver_ms["local_advance"].len(),8);
+        }
+    }
+}
+
+#[tokio::test]
+async fn compound_counter_enforces_each_prerequisite_and_verifies_the_final_frame() {
+    #[derive(Default)]
+    struct Review(Mutex<Vec<Value>>, &'static str);
+    #[async_trait::async_trait]
+    impl DesktopActionSink for Review {
+        async fn exec(&self, req: Value) -> Result<Value, String> {
+            let mut clicks = self.0.lock().unwrap();
+            if req["action"] == "click_at" {
+                clicks.push(req);
+                return Ok(json!({}));
+            }
+            let status = match clicks.len() {
+                0 => "尚未核对".to_owned(),
+                1 if self.1=="unchecked" => "尚未核对 · 第 0 项".to_owned(),
+                1 if self.1=="failed" => "已核对失败 · 第 0 项".to_owned(),
+                4 if self.1=="revoked" => "尚未核对 · 第 3 项".to_owned(),
+                10 if self.1=="stale" => "已核对 · 第 8 项".to_owned(),
+                10 if self.1=="false" => "尚未核对 · 第 8 项 · 已结束".to_owned(),
+                10 => "已核对 · 第 8 项 · 已结束".to_owned(),
+                n => format!("已核对 · 第 {} 项", n - 1),
+            };
+            let ui = format!("Button \"核对清单\" @ 200,200\nButton \"下一项\" @ 200,500\nButton \"结束检查\" @ 600,500\nStaticText \"{status}\" @ 200,700");
+            Ok(json!({"app":"Google Chrome","frontmost":true,"pid":33,"window":44,
+                "window_title":"清单 - Google Chrome","frame_revision":7,"supports_button_guard":true,
+                "channel":"ax","logical_w":1000,"logical_h":1000,"jpeg":"eA==","changed":true,"ui_summary":ui}))
+        }
+        fn progress(&self, _:String, _:u32, _:u32) {}
+    }
+    for (case, written, plans) in [("ok",10,2), ("unchecked",1,1), ("failed",1,1),
+        ("revoked",4,1), ("stale",10,2), ("false",10,2), ("premature",9,2), ("extra",9,2), ("wrong",0,1),
+        ("ok",10,0), ("unchecked",1,0), ("failed",1,0), ("revoked",4,0), ("stale",10,0), ("false",10,0)] {
+        let first = if case=="wrong" { "CLICK_LABEL 下一项" } else {
+            "CLICK_LABEL 核对清单\nCLICK_LABEL 下一项\nDONE 不应执行"
+        };
+        let last = match case {
+            "premature" => "DONE 错误声明",
+            "extra" => "KEY return",
+            _ => "CLICK_LABEL 结束检查\nDONE 仍需核实",
+        };
+        let client = Arc::new(MockModelClient::new(vec![
+            vec![MockStep::Text(first.into())],
+            vec![MockStep::Text(last.into())],
+            vec![MockStep::Text("DONE 已结束".into())],
+        ]));
+        let mut cfg = ModelConfig::direct("test","local","");
+        cfg.supports_vision = true;
+        let service = observer(client.clone(),None,&cfg,MediaLimits::default(),None).unwrap();
+        let sink = Review(Mutex::default(),case);
+        let goal = "在 Chrome 的清单页先点一次核对清单，再点下一项直到第 8 项，核对计数后点一次结束检查，检查已结束。";
+        let goal = if plans==0 { goal } else { goal.strip_prefix("在 Chrome 的清单页").unwrap() };
+        let result = service.run_task(goal,None,14,&sink).await.unwrap();
+        assert_eq!(result.driver_ms.contains_key("handoff_local_first"),plans==0,"{case}");
+        assert_eq!(result.driver_ms.contains_key("handoff_local_finish"),plans==0 && written==10,"{case}");
+        assert_eq!(client.seen.lock().unwrap().len(),plans,"{case}: {:?}",result.driver_ms);
+        assert_eq!(sink.0.lock().unwrap().len(),written,"{case}");
+        if case != "ok" {
+            assert_eq!(result.desktop_status,DesktopStatus::NeedsInput,"{case}");
+            assert!(!result.driver_ms.contains_key("handoff_final_verified"));
+            if matches!(case,"unchecked"|"failed"|"revoked"|"stale"|"false") {
+                assert_eq!(result.driver_ms["handoff_invalidated"].len(),1);
+            }
+            continue;
+        }
+        assert_eq!(result.driver_ms.get("handoff_verified").map(Vec::len),Some(1),"{:?}",result.driver_ms);
+        assert_eq!(result.desktop_status,DesktopStatus::Completed);
+        assert_eq!(result.driver_ms["handoff_final_verified"].len(),1);
+        assert_eq!(result.driver_ms["local_advance"].len(),8);
+        assert!(!result.driver_ms.contains_key("local_navigation_verified"));
+        let calls = sink.0.lock().unwrap();
+        assert_eq!(calls.len(),10);
+        assert!(calls[1..9].iter().all(|a|a["expected_button"]=="下一项" && a["frame_window"]==44));
+        assert_eq!(calls[0]["expected_button"],"核对清单");
+        assert_eq!(calls[9]["expected_button"],"结束检查");
+        assert_eq!(calls[9]["x"].as_f64(),Some(600.0));
+    }
+}
+
+#[test]
+fn counter_handoff_rejects_ambiguous_or_unrelated_proof() {
+    let goal = "先点一次检查资料，然后点击下一项直到第 3 项，核实结果";
+    let before = "Button \"检查资料\" @ 100,200\nButton \"下一项\" @ 500,600\nStaticText \"未检查\" @ 400,800";
+    let g = FrameGeometry { frontmost:true, app:"Test".into(), pid:Some(1), window:Some(2),
+        revision:Some(3), window_title:"Test".into(), logical_w:800., logical_h:900., ..Default::default() };
+    let mut limits = controls::ClickLimits::default();
+    limits.observe(goal,before);
+    let mut h = limits.prepare_handoff(goal,&g,before).unwrap();
+    h.phase = controls::Phase::Count(0);
+    let after = before.replace("未检查","已检查 · 第 0 项");
+    assert!(limits.handoff_step(&h,&g,&after,5).is_some());
+    for status in ["未检查 · 第 0 项","已检查 · 第 1 项","已检查失败 · 第 0 项","已检查","已检查 · 第 0 项 · 等待"] {
+        assert!(limits.handoff_step(&h,&g,&before.replace("未检查",status),5).is_none());
+    }
+    for tail in ["Button \"下一项\" @ 100,100","StaticText \"第 1 项\" @ 100,100","StaticText \"未检查\" @ 100,100"] {
+        assert!(limits.handoff_step(&h,&g,&format!("{after}\n{tail}"),5).is_none());
+    }
+    assert!(limits.handoff_step(&h,&g,&after,2).is_none());
+    let mut moved = g.clone();
+    moved.revision = Some(4);
+    assert!(limits.handoff_step(&h,&moved,&after,5).is_none());
+    for bad in [goal.replace("然后","如果成功再"), goal.replace("检查资料","检查其他"),format!("不要{goal}"),
+        goal.replace("核实结果","遇到异常就停"),format!("{goal}，不要继续")] {
+        assert!(limits.prepare_handoff(&bad,&g,before).is_none());
+    }
+}
+
+#[test]
+fn local_review_needs_exact_scope_safe_labels_and_a_fresh_unique_button() {
+    let g = FrameGeometry { frontmost:true, app:"Example".into(), pid:Some(4), window:Some(5),
+        revision:Some(1), window_title:"批次 A".into(), logical_w:800., logical_h:900., ..Default::default() };
+    let goal = "在 Example 的批次 A 页先点一次校验数据，再点下一项直到第 3 项，核对计数后点一次结束校验，检查已结束。";
+    let ui = "Button \"校验数据\" @ 100,200\nButton \"下一项\" @ 500,600\nButton \"结束校验\" @ 600,300\nStaticText \"尚未校验\" @ 400,800";
+    let mut limits = controls::ClickLimits::default();
+    limits.observe(goal,ui);
+    let mut h = limits.prepare_handoff(goal,&g,ui).unwrap();
+    assert!(h.local_review);
+    assert!(h.boundary_click(ui,4).is_none());
+    assert!(h.boundary_click(ui,5).is_some());
+    assert!(h.boundary_click(&format!("{ui}\nButton \"删除\" @ 105,202"),5).is_none());
+    h.phase = controls::Phase::Count(3);
+    assert!(h.boundary_click(ui,1).is_some());
+    assert!(h.boundary_click(&format!("{ui}\nButton \"结束校验\" @ 300,100"),1).is_none());
+    assert!(h.boundary_click(&ui.replace("结束校验","发送"),1).is_none());
+    for (from,to) in [("批次 A","批次 B"),("在 Example 的批次 A 页",""),
+        ("校验数据","校验数据并发送"),("结束校验","结束交易")] {
+        let changed = if from=="批次 A" {ui.to_owned()} else {ui.replace(from,to)};
+        assert!(!limits.prepare_handoff(&goal.replace(from,to),&g,&changed).is_some_and(|h| h.local_review));
+    }
+}
+
+#[tokio::test]
+async fn scoped_page_mismatch_never_reaches_planning_or_launch() {
+    struct Target(&'static str, Mutex<Vec<Value>>);
+    #[async_trait::async_trait]
+    impl DesktopActionSink for Target {
+        async fn exec(&self, req: Value) -> Result<Value, String> {
+            self.1.lock().unwrap().push(req.clone());
+            if req["action"] == "focus" {
+                assert_eq!(req["launch"],false);
+                assert_eq!(req["expected_page"],"清单");
+                return match self.0 {
+                    "ambiguous" => Err("E_AMBIGUOUS_WINDOW".into()),
+                    "missing" => Err("target_not_found".into()),
+                    "changed" => Err("E_TARGET_MISMATCH".into()),
+                    _ => Ok(json!({})),
+                };
+            }
+            assert_eq!(req["op"],"frame");
+            Ok(json!({"app":"Google Chrome","frontmost":true,"pid":11,"window":22,
+                "window_title":self.0,"frame_revision":0,"supports_button_guard":true,
+                "channel":"ax","logical_w":800,"logical_h":600,"jpeg":"eA==","ui_summary":""}))
+        }
+        fn progress(&self,_:String,_:u32,_:u32) {}
+    }
+    for case in ["ambiguous","changed","missing","个人页面","清单",""] {
+        let client = Arc::new(MockModelClient::new(vec![]));
+        let mut cfg = ModelConfig::direct("test","local","");
+        cfg.supports_vision = true;
+        let service = observer(client.clone(),None,&cfg,MediaLimits::default(),None).unwrap();
+        let sink = Target(case,Mutex::default());
+        let out = service.run_task("在 Chrome 的清单页先点一次核对清单，再点下一项直到第 3 项。",
+            Some("Google Chrome"),12,&sink).await.unwrap();
+        assert_eq!(out.desktop_status,DesktopStatus::NeedsInput,"{case}");
+        assert!(client.seen.lock().unwrap().is_empty());
+        assert!(sink.1.lock().unwrap().len() <= 2);
+    }
+}
