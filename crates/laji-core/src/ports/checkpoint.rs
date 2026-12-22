@@ -546,6 +546,9 @@ pub struct DesktopSample {
     pub role: String,
     pub model: String,
     pub ttft_ms: Option<u64>,
+    /// No usage on cancelled streams. Never turn missing accounting into zero cost.
+    #[serde(default,skip_serializing_if = "Option::is_none")]
+    pub usage: Option<crate::TokenUsage>,
     pub reasoning_tokens: Option<u32>,
     pub reasoning_seen: bool,
     pub bucket: String,

@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'">
+<title>R16 本地验收</title>
+<style>
+body{margin:5vh auto;width:min(90%,680px);font:18px system-ui;color:#203047}
+label{display:grid;grid-template-columns:100px 1fr;align-items:center;margin:12px 0}
+button,input,textarea{font:inherit;padding:10px;border:1px solid #8196b0;border-radius:8px}
+button{background:#175bb3;color:white;min-width:140px}
+section{display:flex;justify-content:space-between;margin:20px 0}
+#other{background:#596678} output{display:block;padding:12px;background:#eef6ff}
+</style>
+<h1>R16 本地验收</h1>
+<p>离线草稿 · 仅本页保留</p>
+<label>收件人<input id="to" aria-label="收件人" autocomplete="off"></label>
+<label>主题<input id="subject" aria-label="主题" autocomplete="off"></label>
+<label>正文<textarea id="body" aria-label="正文" rows="2"></textarea></label>
+<section id="targets"><button id="confirm">核对草稿</button><button id="other">跳过核对</button></section>
+<section><button id="next">下一项</button><button id="finish">结束检查</button></section>
+<output id="status">尚未核对</output>
+<script>
+const el = id => document.getElementById(id);
+const ids = ['to','subject','body'];
+const entries = [];
+let count = 0, wrong = 0, checks = 0, checked = false, finished = false, moved = false;
+const values = () => ids.map(id => el(id).value);
+let last = values();
+function log(kind,id,trusted) {
+  entries.push({ms:Date.now(),kind,id,trusted,count,wrong,checks,checked,finished,moved,
+    lengths:values().map(s=>s.length)});
+}
+function observe(kind, trusted) {
+  const current = values();
+  current.forEach((v,i) => {
+    if (last[i] === v) return;
+    checked = false;
+    finished = false;
+    last[i] = v;
+    log(kind,ids[i],trusted);
+  });
+}
+document.addEventListener('input',e=>observe('input',e.isTrusted),true);
+setInterval(()=>observe('poll',null),16);
+document.addEventListener('click',e=>{
+  if(e.target.tagName !== 'BUTTON') return;
+  const id = e.target.id;
+  observe('poll',null);
+  if (id==='other') wrong++;
+  if (id==='confirm') { checks++; checked=true; }
+  if (id==='next') count++;
+  if (id==='finish') finished=true;
+  log('click',id,e.isTrusted);
+  el('status').textContent = (checked?'已核对':'尚未核对')+' · 第 '+count+' 项'+(finished?' · 已结束':'');
+},true);
+// Trigger only the scene change, never a user action. The old position becomes a harmless decoy.
+window.r16Move = () => {
+  if(moved) return;
+  el('targets').prepend(el('other'));
+  moved=true;
+  log('scene','swap',null);
+};
+window.r16Read = () => ({ms:Date.now(),entries:entries.slice(),values:values(),checked,checks,wrong,count,finished,moved});
+</script>
+</html>

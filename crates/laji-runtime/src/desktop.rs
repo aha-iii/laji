@@ -269,7 +269,7 @@ fn can_launch_after_focus_error(err: &str) -> bool {
 }
 
 fn is_fatal_interrupt(err: &str) -> bool {
-    err.contains("E_DRIVER_TIMEOUT")
+    err.contains("E_TARGET_MISMATCH") || err.contains("E_AMBIGUOUS_WINDOW") || err.contains("E_SOURCE_CHANGED") || err.contains("E_DRIVER_TIMEOUT")
         || err.contains("E_USER_STOPPED")
         || err.contains("E_TASK_PAUSED")
         || err.contains("E_USER_PAUSED")
@@ -322,7 +322,8 @@ impl DesktopObserver for Observer {
     ) -> Result<DesktopOutcome, String> {
         let mut record = evidence::Record::default();
         let config = load_desktop_run_config(max_steps);
-        let measured = evidence::MeasuredSink::new(sink,config.timeout_secs);
+        let mut measured = evidence::MeasuredSink::new(sink,config.timeout_secs);
+        measured.bind_source = cfg!(target_os="macos") && completion::Visits::new(goal).reads_editor(goal);
         let calibrate = config.calibrate && !self.candidates.is_empty();
         let output = {
             let task = self.drive(goal, app, config, &measured, &mut record);
@@ -333,7 +334,21 @@ impl DesktopObserver for Observer {
                 _ = self.measure(), if calibrate => task.await,
             }
         };
-        let mut result = output.unwrap_or_else(DesktopOutcome::interrupted);
+        let mut result = match output {
+            Err(e) if e.contains("E_TARGET_MISMATCH") => {
+                measured.mark("target_mismatch");
+                DesktopOutcome::new(DesktopStatus::NeedsInput,"无法核实指定的应用、窗口或页面，已停止。请确认目标窗口和页面。")
+            }
+            Err(e) if e.contains("E_AMBIGUOUS_WINDOW") => {
+                measured.mark("ambiguous_window");
+                DesktopOutcome::new(DesktopStatus::NeedsInput,"找到多个同名应用实例，无法确认目标。请明确指定目标进程。")
+            }
+            Err(e) if e.contains("E_SOURCE_CHANGED") => {
+                record.facts.clear();
+                DesktopOutcome::new(DesktopStatus::NeedsInput,"来源文稿已变化或无法复核，已停止。请重新加载并核对。")
+            }
+            other => other.unwrap_or_else(DesktopOutcome::interrupted),
+        };
         result.first_action_ack_ms = measured.first_ack();
         result.driver_ms = measured.timings();
         result.extracted = record.facts;
@@ -348,7 +363,7 @@ impl Observer {
         goal: &str,
         app: Option<&str>,
         run_cfg: policy::DesktopRunConfig,
-        sink: &dyn DesktopActionSink,
+        sink: &evidence::MeasuredSink<'_>,
         record: &mut evidence::Record,
     ) -> Result<DesktopOutcome, String> {
         if !run_cfg.enabled {
@@ -377,15 +392,29 @@ impl Observer {
         let mut ground_attempted = false;
         let mut checked_once = false;
 
+        let page_scope = controls::review_page(goal);
+        if let Some((name, title)) = page_scope {
+            if title.is_empty() || name.is_empty() ||
+                active_app.as_ref().is_none_or(|a| !controls::matches_app(name, a)) {
+                return Err("E_TARGET_MISMATCH".into());
+            }
+        }
+
         // 如果指定了目标应用，先在本地直接激活它（未启动则自动打开），省掉一整轮 LLM 往返。
         if let Some(ref target) = active_app {
             sink.progress(format!("打开 / 切到 {target}"), 0, max_rounds);
-            match sink.exec(motor::focus(target, None)).await {
+            let mut focus = motor::focus(target, None);
+            if let Some((_, title)) = page_scope {
+                focus["expected_page"] = json!(title);
+                focus["launch"] = json!(false);
+            }
+            match sink.exec(focus).await {
                 Ok(_) => {
                     history.push(format!("FOCUS {target} -> ok"));
                     // No previous frame to compare on initial focus.
                 }
                 Err(e) if is_fatal_interrupt(&e) => return Err(e),
+                Err(_) if page_scope.is_some() => return Err("E_TARGET_MISMATCH".into()),
                 Err(e) if e.contains("E_REOBSERVE") => history.push(e),
                 Err(e) if !can_launch_after_focus_error(&e) => {
                     return Ok(DesktopOutcome::new(DesktopStatus::Blocked,
@@ -405,15 +434,9 @@ impl Observer {
             }
         }
 
-        let mut fast_cfg = self.planner.clone();
-        fast_cfg.require_tool_call = false;
-        fast_cfg.supports_tools = false;
-        fast_cfg.supports_reasoning = false;
-        fast_cfg.reasoning_budget_tokens = 0;
-        fast_cfg.adapter.disable_thinking = true;
-        // 某些网关上的思考模型（如 glm-5.3-flash）会忽略 reasoning_budget_tokens=0，
-        // 若上限太小（如 256）会导致思考占满配额、正文一个字都没吐出来。
-        fast_cfg.max_output_tokens = if evidence::eligible(&fast_cfg) { 2048 } else { 4096 };
+        let mut fast_cfg = dispatch::planner_config(&self.planner);
+        let mut promoted = false;
+        let mut promotion_closed = false;
         let mut strategy = recovery::Recovery::default();
         let mut recoveries = 0;
         let mut slow_start_retried = false;
@@ -421,6 +444,11 @@ impl Observer {
         // Keep only the interrupted batch in memory, never serialize typed values.
         let mut last_batch = Vec::new();
         let mut visits = completion::Visits::new(goal);
+        let mut clicks = controls::ClickLimits::default();
+        let mut awaiting_increment = false;
+        let mut local_navigation = false;
+        let mut first_pending = false;
+        let mut handoff: Option<controls::Handoff> = None;
         let mut requirements = completion::Requirements::new(goal);
         let mut previous_document = None;
         let mut created_document = None;
@@ -428,7 +456,7 @@ impl Observer {
         let mut premature = false;
         let mut stalled: Option<(FrameGeometry, String, StreamAction)> = None;
         let mut recovering = false;
-        fast_cfg.temperature = Some(0.0);
+
 
         let mut scene_restarts: u32 = 0;
         let mut no_progress_rounds: u32 = 0;
@@ -444,6 +472,7 @@ impl Observer {
         };
 
         'rounds: for round in 1..=max_rounds {
+            sink.begin_round(round);
             if round > 1 && std::time::Instant::now() >= run_deadline {
                 if last_round_wrote_text && !finish_grace_granted {
                     finish_grace_granted = true;
@@ -458,10 +487,12 @@ impl Observer {
             // animating. Coalesce frames locally before restarting inference.
             let settling = scene_restarts >= 2;
             let wait = wait_for_change.take().or(settling.then_some(240));
+            let intermediate = clicks.intermediate_step() && !awaiting_increment
+                && !settling && !prev_navigated && !recovering;
             let frame_result = perception::acquire(sink, active_app.as_deref(), prev_acted || settling,
                 prev_navigated, wait, requirements.create_document && !requirements.requested_document,
                 regions::request(if prev_acted { &last_batch } else { &[] },
-                    self.limits.max_images >= 2 && fast_cfg.max_images_per_request != 1), run_deadline).await;
+                    !intermediate && self.limits.max_images >= 2 && fast_cfg.max_images_per_request != 1), run_deadline).await;
             let mut frame_data = match frame_result {
                 Ok(d) => d,
                 Err(e) if is_fatal_interrupt(&e) => return Err(e),
@@ -495,6 +526,14 @@ impl Observer {
                 frame_seq = frame_data["frame_timing"]["seq"].as_u64(), capture_ms = capture.elapsed().as_millis() as u64,
                 elapsed_ms = started.elapsed().as_millis() as u64, "desktop frame ready");
             let geom = FrameGeometry::from_value(&frame_data);
+            if let Some((name, title)) = page_scope {
+                let page = geom.window_title.strip_suffix(&format!(" - {}", geom.app))
+                    .unwrap_or(&geom.window_title);
+                if !controls::matches_app(name, &geom.app) || page != title || !geom.frontmost
+                    || geom.pid.unwrap_or_default() <= 0 || geom.window.unwrap_or_default() <= 0 {
+                    return Err("E_TARGET_MISMATCH".into());
+                }
+            }
             if scene_restarts >= 5 {
                 return Ok(DesktopOutcome::new(DesktopStatus::Blocked,
                     "窗口连续变化，五次规划均已失效。已保留此前进度，未执行过期动作。"));
@@ -537,13 +576,51 @@ impl Observer {
                     "已离开新建文稿，未继续在其他文稿内操作。"));
             }
             requirements.editor_frame(&geom,&frame_data);
-            visits.observe(&geom.app);
+            if sink.source_missing() && completion::is_editor(&geom.app) && geom.frontmost {
+                return Ok(DesktopOutcome::new(DesktopStatus::NeedsInput,
+                    "无法绑定来源文稿，已停止跨应用填写。请确认原文档内容可读。"));
+            }
+            if geom.frontmost {
+                let before = visits.pending();
+                visits.observe(&geom.app);
+                if before != visits.pending() { sink.mark("visit_observed"); }
+            }
+            let reading_source = geom.frontmost && completion::is_editor(&geom.app)
+                && frame_data["document_structure"]["characters"].as_u64().unwrap_or(0) > 0
+                && frame_data["supports_editor_probe"] == true && visits.pending().is_some();
+            if let Some(destination) = visits.pending().filter(|_| reading_source) {
+                watch.read_editor(destination);
+            }
             requirements.observe(&geom);
             if frame_data["new_document_requested"] == true {
                 requirements.requested_document = true;
                 history.push("New Document was invoked once during recovery. Verify the blank document, then type. Do not create a second document.".into());
             }
             let ui = frame_data["ui_summary"].as_str().unwrap_or_default();
+            clicks.observe(goal,ui);
+            if clicks.has_counter() && round == 1 { sink.mark("counter_bound"); }
+            if clicks.waiting_for_increment(&geom,ui) {
+                if awaiting_increment || round == max_rounds {
+                    sink.mark("counter_unconfirmed");
+                    return Ok(DesktopOutcome::new(DesktopStatus::NeedsInput,
+                        "未能核实计数恰好前进一项，已停止，未重复点击。"));
+                }
+                // Never give an unconfirmed step back to the planner to replay.
+                awaiting_increment = true;
+                prev_acted = true;
+                wait_for_change = Some(350);
+                continue;
+            }
+            if first_pending {
+                if clicks.local_position(ui).is_none() {
+                    return Ok(DesktopOutcome::new(DesktopStatus::NeedsInput,"首次前进后无法核实当前位置，已停止。"));
+                }
+                first_pending = false;
+                sink.mark("first_position_verified");
+            }
+            awaiting_increment = false;
+            let pending_count = clicks.pending_count(ui);
+            if pending_count.is_some() { pending_verification = None; }
             if stalled.as_ref().is_some_and(|(g,s,_)| !g.same_window(&geom)
                 || g.window_title != geom.window_title || s != ui) { stalled = None; }
             if matches!(stage,planner::Stage::SwitchWindow) && !record.facts.is_empty() {
@@ -607,6 +684,165 @@ impl Observer {
                 .unwrap_or("")
                 .trim();
 
+            let guarded = frame_data["supports_button_guard"] == true && frame_data["channel"] == "ax"
+                && frame_data["loading"] != true && watch.allows(&StreamAction::Verify)
+                && !recovering && !dynamic && visits.pending().is_none()
+                && !requirements.protect_new_fields(&geom) && std::time::Instant::now() < run_deadline;
+            if local_navigation && clicks.local_position(ui_summary).is_none() {
+                return Ok(DesktopOutcome::new(DesktopStatus::NeedsInput,
+                    "当前计数无法独立核实，已停止，未重复点击。"));
+            }
+            if local_navigation && guarded && clicks.local_position(ui_summary) == Some(true) {
+                sink.mark("local_navigation_verified");
+                return Ok(DesktopOutcome::new(DesktopStatus::Completed,"已逐步核对计数，当前已到达指定位置。"));
+            }
+            if round == 1 && guarded {
+                handoff = clicks.prepare_handoff(goal,&geom,ui_summary);
+            }
+            if round == 1 && page_scope.is_some() && goal.contains("直到第") && handoff.is_none() {
+                sink.mark("scoped_review_refused");
+                return Ok(DesktopOutcome::new(DesktopStatus::NeedsInput,
+                    "指定页面的检查步骤或控件未能唯一确认，未执行。"));
+            }
+            let mut continuation = None;
+            let mut boundary = None;
+            if let Some(h) = &handoff {
+                use controls::Phase;
+                if !guarded || !h.permits_window(&geom) ||
+                    (h.phase != Phase::First && !h.proof(&clicks,ui_summary)) {
+                    sink.mark("handoff_invalidated");
+                    return Ok(DesktopOutcome::new(DesktopStatus::NeedsInput,
+                        "无法核实同一窗口的核对状态、计数或结束结果，已停止，未继续点击。"));
+                }
+                match h.phase {
+                    phase if h.local_review && h.planned_button().is_some() => {
+                        continuation = h.boundary_click(ui_summary, max_rounds - round);
+                        if continuation.is_none() || active_app.as_ref()
+                            .is_some_and(|app| !completion::same_app(app,&geom.app)) {
+                            sink.mark("handoff_boundary_refused");
+                            return Ok(DesktopOutcome::new(DesktopStatus::NeedsInput,
+                                "无法唯一定位检查按钮、目标应用不一致或剩余步数不足，已停止。"));
+                        }
+                        boundary = Some(phase);
+                    }
+                    Phase::First => {}
+                    Phase::Count(_) if h.at_target() => {
+                        if h.planned_button().is_none() { handoff = None; }
+                    }
+                    Phase::Count(n) => {
+                        continuation = clicks.handoff_step(h,&geom,ui_summary,max_rounds-round);
+                        if continuation.is_none() {
+                            sink.mark("handoff_invalidated");
+                            return Ok(DesktopOutcome::new(DesktopStatus::NeedsInput,
+                                "无法确认下一步按钮或剩余步数不足，已停止。"));
+                        }
+                        if n == 0 { sink.mark("handoff_verified"); }
+                    }
+                    Phase::FinalRead => {
+                        if let Some(reason) = requirements.missing() {
+                            return Ok(DesktopOutcome::new(DesktopStatus::NeedsInput,reason));
+                        }
+                        sink.mark("handoff_final_verified");
+                        return Ok(DesktopOutcome::new(DesktopStatus::Completed,h.summary()));
+                    }
+                }
+            }
+            let next = if boundary.is_some() {
+                continuation
+            } else if round == 1 && guarded &&
+                active_app.as_ref().is_none_or(|app|completion::same_app(app,&geom.app)) {
+                let start = clicks.literal_start(goal,&geom,ui_summary,max_rounds);
+                if start.is_none() && clicks.literal_target(goal,&geom).is_some() {
+                    if clicks.local_position(ui_summary) == Some(true) {
+                        sink.mark("navigation_already_at_target");
+                        return Ok(DesktopOutcome::new(DesktopStatus::Completed,"已核实当前位置就是目标，未点击。"));
+                    }
+                    sink.mark("navigation_refused");
+                    return Ok(DesktopOutcome::new(DesktopStatus::NeedsInput,
+                        "当前计数、按钮或剩余步数不能唯一满足要求，未点击。"));
+                }
+                start
+            } else {
+                continuation.or_else(|| clicks.advance(&geom,ui_summary))
+            }.filter(|_|guarded && round < max_rounds);
+            if local_navigation && next.is_none() {
+                return Ok(DesktopOutcome::new(DesktopStatus::NeedsInput,
+                    "计数、窗口或按钮无法继续核验，已停止，未补点。"));
+            }
+            if let Some((label,action)) = next {
+                if round==1 && boundary.is_none() {
+                    local_navigation = true;
+                    sink.mark("local_navigation_start");
+                }
+                let reveal = round == 1 && boundary.is_none() && clicks.can_reveal_counter(ui_summary);
+                let message = if boundary.is_some() { format!("点击「{label}」，随后核实状态") }
+                    else if reveal { "前进一次，核实首项位置".into() }
+                    else { "已核对计数，继续前进".into() };
+                sink.progress(message,round,max_rounds);
+                match self.dispatch_guarded(&action,&mut active_app,&geom,sink,false,Some(&label)).await {
+                    Ok(desc) => {
+                        if let (Some(phase), Some(h)) = (boundary, handoff.as_mut()) {
+                            h.phase = if phase == controls::Phase::First {
+                                sink.mark("handoff_local_first");
+                                sink.mark("handoff_armed");
+                                controls::Phase::Count(0)
+                            } else {
+                                sink.mark("handoff_local_finish");
+                                sink.mark("handoff_final_requested");
+                                controls::Phase::FinalRead
+                            };
+                        } else {
+                            sink.mark("local_advance");
+                            if let Some(controls::Handoff { phase: controls::Phase::Count(n), .. }) = handoff.as_mut() {
+                                *n += 1;
+                            }
+                        }
+                        clicks.ack(goal,&geom,ui_summary,&action);
+                        if reveal {
+                            clicks.expect_first(&geom);
+                            first_pending = true;
+                            sink.mark("first_position_requested");
+                        }
+                        requirements.ack(&action,&geom);
+                        total_actions += 1;
+                        last_batch = vec![action];
+                        progress.dispatched(&geom,&frame_data,&last_batch);
+                        history.push(format!("R{round}: {desc}. Verify the resulting count before continuing."));
+                        prev_acted = true;
+                        prev_navigated = false;
+                        // A missed increment gets a read-only retry, never another click.
+                        wait_for_change = Some(if boundary.is_some() { 400 }
+                            else if clicks.intermediate_step() { 80 } else { 150 });
+                        continue;
+                    }
+                    Err(e) if is_fatal_interrupt(&e) => return Err(e),
+                    Err(error) => {
+                        // Only emit stable, allowlisted identifiers. Driver messages may contain UI data.
+                        let (mark, reason) = if error.contains("CU_POINT_WINDOW") {
+                            ("navigation_window_mismatch", "落点窗口与观察窗口不一致")
+                        } else if error.contains("CU_POINT_OVERLAY") {
+                            ("navigation_overlay_unverified", "浮层下的实际落点无法核实")
+                        } else if error.contains("CU_POINT_OWNER") {
+                            ("navigation_owner_mismatch", "落点不属于目标应用")
+                        } else if error.contains("CU_BUTTON_HIT") {
+                            ("navigation_hit_unverified", "无法读取落点控件")
+                        } else if error.contains("CU_BUTTON_IDENTITY") {
+                            ("navigation_button_changed", "落点按钮身份变化")
+                        } else if error.contains("CU_FRAME_BOUNDS") {
+                            ("navigation_frame_changed", "前台窗口或边界变化")
+                        } else if error.contains("CU_FRAME_REVISION") {
+                            ("navigation_revision_changed", "控制状态已变化")
+                        } else if error.contains("E_REOBSERVE") {
+                            ("navigation_reobserve", "需要重新观察目标")
+                        } else {
+                            ("navigation_unconfirmed", "无法确认连续操作的目标或回执")
+                        };
+                        sink.mark(mark);
+                        return Ok(DesktopOutcome::new(DesktopStatus::Blocked,
+                            format!("{reason}，已停止，未自动补点。")));
+                    }
+                }
+            }
             let grounded = round == 1 && geom.frontmost && geom.pid.unwrap_or(0) > 0
                 && geom.window.unwrap_or(0) > 0 && geom.revision.is_some()
                 && geom.logical_w > 0.0 && geom.logical_h > 0.0
@@ -632,7 +868,7 @@ impl Observer {
                 continue;
             }
             if grounded {
-                if let Some(fields) = controls::literal_fields(goal) {
+                if let Some(fields) = controls::literal_fields_for_window(goal,&geom.app) {
                     // Custom-drawn interfaces without any native fields still need visual planning.
                     if fields.iter().any(|(name,_)| !controls::missing(ui_summary,name)) {
                         return self.fill_fields(&fields, frame_data, &mut active_app, sink, run_deadline).await;
@@ -643,6 +879,27 @@ impl Observer {
                 strategy.take(round, run_deadline.saturating_duration_since(std::time::Instant::now()),
                     Duration::from_secs(run_cfg.reasoning_timeout_secs)).map(|reason| (cfg, reason))
             });
+            // Calibration runs concurrently. Adopt a qualified sibling only
+            // before a fresh plan, never in the middle of a stream or retry.
+            if review.is_none() && !self.candidates.is_empty() && !promotion_closed
+                && !recovering && !dynamic && !slow_start_retried && fast_cfg.max_output_tokens < 8192
+            {
+                if promoted && !evidence::eligible(&fast_cfg) {
+                    fast_cfg = dispatch::planner_config(&self.planner);
+                    promotion_closed = true;
+                    recovering = true;
+                    visuals = visual_history::History::default();
+                    sink.mark("planner_restored");
+                } else if !promoted && !evidence::eligible(&self.planner) {
+                    if let Some(candidate) = dispatch::fastest_sibling(&self.candidates,&self.planner) {
+                        fast_cfg = dispatch::planner_config(candidate);
+                        promoted = true;
+                        recovering = true;
+                        visuals = visual_history::History::default();
+                        sink.mark("planner_promoted");
+                    }
+                }
+            }
             let (model, role) = match review {
                 Some((cfg, reason)) => {
                     sink.progress("操作未取得进展，重新核对当前界面".into(), round, max_rounds);
@@ -655,7 +912,11 @@ impl Observer {
                 .as_str()
                 .filter(|s| !s.is_empty())
                 .unwrap_or(if ui_summary.is_empty() { "vision" } else { "ax" });
-            let labels_only = grounded && max_rounds > 1 && review.is_none() && visits.pending().is_none()
+            // A label-only response cannot express a multi-step plan. Avoid
+            // paying for a second full response just to request the screenshot.
+            let complex_single = model.adapter.desktop_stream == Some(false)
+                && goal.contains(['，', ',', '；', ';', '\n']);
+            let labels_only = !complex_single && grounded && max_rounds > 1 && review.is_none() && visits.pending().is_none()
                 && controls::named_target(goal, ui_summary);
             let mut suggestion = None;
             if let Some((anchor,name)) = locate_next.take() {
@@ -696,6 +957,11 @@ impl Observer {
             }
             tracing::debug!(round, images=messages[1].parts.len(),
                 native_events=frame_data["observation"].as_u64().unwrap_or(0)>0, "desktop visual context");
+            messages[1].content.push_str(&clicks.guidance(&geom));
+            if let Some(hint) = &pending_count { messages[1].content.push_str(&format!("\n{hint}")); }
+            if reading_source {
+                messages[0].content.push_str("\nIf this document is the source, NOTE the requested facts and FOCUS the next required app in the same reply. If missing, ASK_USER. Never edit a source to read it.");
+            }
             if dynamic {
                 messages[0].content.push_str("\nThe page is animated. While pixels change use only KEY cmd+t (ctrl+t on Windows), SWITCH_TAB, KEY pagedown or KEY pageup for requested browser steps. Never repeat completed steps. No coordinates or typing until stable.");
             }
@@ -705,8 +971,11 @@ impl Observer {
                 messages[1].content.push_str(&format!(
                     "\nTiming: task {elapsed}ms, sampled window stable ~{stable}ms, frame age {age}ms. Stability alone does not prove completion. Prefer WAIT_FOR over repeated clicks while loading."));
             }
+            if visits.final_return(&geom.app) {
+                messages[0].content.push_str("\nThe requested round trip is complete. The source was already revisited and you are back at the final destination. Stay here. Inspect and finish only the remaining destination steps.");
+            }
             if let Some(app) = visits.pending() {
-                messages[0].content.push_str(&format!("\nStill unobserved: {app}. Finish the current stage and continue to the missing app before DONE."));
+                messages[0].content.push_str(&format!("\nNext required foreground observation: {app}. Finish this stage and visit it in the requested order before DONE."));
             }
             if no_progress_rounds > 0 {
                 messages[0].content.push_str("\nCorrection: reply with exactly ONE valid plain command line. No JSON, narration, markdown, or punctuation prefix. If stuck, ASK_USER with the actual obstacle.");
@@ -735,6 +1004,8 @@ impl Observer {
                 return Ok(DesktopOutcome::new(DesktopStatus::BudgetExhausted, "时间预算已用完，不再启动新一轮推理。"));
             }
             record.begin(model, role, round);
+            sink.metric("plan_images", messages[1].parts.len() as u64);
+            sink.mark("plan_start");
             let plan_start = std::time::Instant::now();
             let first_text_deadline = tokio::time::Instant::now() + Duration::from_secs(run_cfg.reasoning_timeout_secs);
             let remaining = || run_deadline.saturating_duration_since(std::time::Instant::now());
@@ -744,6 +1015,8 @@ impl Observer {
             );
             let Some(opened) = watch.until(sink, opening).await? else {
                 scene_restarts += 1;
+                sink.mark("scene_cancel_at");
+                sink.metric("cancel_open",plan_start.elapsed().as_millis() as u64);
                 history.push("Window changed while connecting. Replan on a fresh frame.".into());
                 prev_acted = false;
                 continue;
@@ -751,6 +1024,17 @@ impl Observer {
             let stream = match opened {
                 Err(_) if remaining().is_zero() => return Ok(DesktopOutcome::new(
                     DesktopStatus::BudgetExhausted, "建流期间时间预算已用完，已停止操作。")),
+                Err(_) | Ok(Err(laji_core::AgentError::ModelRetryable(_)))
+                    if promoted && !promotion_closed && review.is_none() && recoveries < 2
+                        && round < max_rounds && !remaining().is_zero() => {
+                    fast_cfg = dispatch::planner_config(&self.planner);
+                    promotion_closed = true;
+                    recovering = true;
+                    recoveries += 1;
+                    visuals = visual_history::History::default();
+                    sink.mark("planner_restored");
+                    continue;
+                }
                 Err(_) | Ok(Err(laji_core::AgentError::ModelRetryable(_)))
                     if recoveries < 2 && round < max_rounds && !remaining().is_zero() => {
                     recoveries += 1;
@@ -822,6 +1106,8 @@ impl Observer {
                 if draining { watch.disarm(); }
                 let Some(received) = watch.until(sink, receive).await? else {
                     scene_restarts += 1;
+                    sink.mark("scene_cancel_at");
+                    sink.metric("cancel_plan",plan_start.elapsed().as_millis() as u64);
                     history.push("Window changed during planning. Pending commands discarded. Re-observe.".into());
                     sink.progress("窗口已更新，重新定位".into(), round, max_rounds);
                     prev_acted = false;
@@ -906,7 +1192,7 @@ impl Observer {
                             Some(StreamAction::Fill {name,value,..}) =>
                                 executed_in_round == 0 && name.chars().count() >= 2 && goal.contains(name)
                                     && !value.is_empty() && goal.contains(value) && !value.starts_with('$'),
-                            Some(StreamAction::Verify) if executed_in_round > 0 => true,
+                            Some(StreamAction::Verify | StreamAction::Wait(_)) if executed_in_round > 0 => true,
                             None if line.trim().is_empty() => true,
                             Some(StreamAction::AskUser(_) | StreamAction::Blocked(_)) => true,
                             _ => false,
@@ -927,7 +1213,7 @@ impl Observer {
                     }
                     if let Some(act) = parsed {
                         if !watch.allows(&act) {
-                            history.push("Animated page invalidated this command. No coordinate, text or completion accepted. Use a safe browser key or a tab command.".into());
+                            history.push(if reading_source { "Only NOTE, FOCUS the requested next app or ASK_USER while the source repaints." } else { "Animated page invalidated this command. No coordinate, text or completion accepted. Use a safe browser key or a tab command." }.into());
                             round_skip = RoundSkip::Duplicate;
                             batch_aborted = true;
                             break;
@@ -1012,6 +1298,10 @@ impl Observer {
                                 batch_aborted = true;
                                 break;
                             }
+                            StreamAction::Done(_) if handoff.is_some() => {
+                                sink.mark("handoff_premature");
+                                return Ok(DesktopOutcome::new(DesktopStatus::NeedsInput,"尚未核实全部步骤，已停止。"));
+                            }
                             StreamAction::Done(summary) => {
                                 pending_done = Some(summary);
                                 continue;
@@ -1069,6 +1359,8 @@ impl Observer {
                                 if let StreamAction::Wait(ms) = &other {
                                     // An explicit wait already consumes the next observation budget.
                                     // Wait on driver pixels instead of sleeping then waiting again.
+                                    sink.metric("wait_command_round", round.into());
+                                    sink.metric("wait_command_ms", *ms);
                                     wait_for_change = Some(*ms);
                                 }
                                 if matches!(other, StreamAction::Navigate(_) | StreamAction::Open(_)) {
@@ -1077,6 +1369,21 @@ impl Observer {
                                 if remaining().is_zero() {
                                     return Ok(DesktopOutcome::new(DesktopStatus::BudgetExhausted,
                                         "桌面执行时间已用完，剩余动作已丢弃。"));
+                                }
+                                if matches!(&other,StreamAction::Focus(app) | StreamAction::Open(app)
+                                    if visits.replay(&geom.app,app)) {
+                                    sink.mark("return_replay_prevented");
+                                    history.push("Already returned to final destination. Do not revisit the source again. Finish the remaining actions here.".into());
+                                    round_skip = RoundSkip::Duplicate;
+                                    batch_aborted = true;
+                                    break;
+                                }
+                                if clicks.blocked(goal,&geom,ui_summary,&other) {
+                                    sink.metric("repeat_prevented",1);
+                                    history.push("Explicit one-click limit. Dispatch suppressed. Inspect the result, continue with the next requested control, or ASK_USER if the result cannot be verified.".into());
+                                    round_skip = RoundSkip::Duplicate;
+                                    batch_aborted = true;
+                                    break;
                                 }
                                 if stalled.as_ref().is_some_and(|(_,_,a)| a.same_or_near(&other))
                                     || guard_previous_batch
@@ -1105,6 +1412,11 @@ impl Observer {
                                         break;
                                     }
                                 }
+                                if handoff.as_ref().is_some_and(|h| !h.accepts(ui_summary,&other)) {
+                                    sink.mark("handoff_unexpected_action");
+                                    return Ok(DesktopOutcome::new(DesktopStatus::NeedsInput,
+                                        "当前操作与待核实的按钮不一致，未执行。"));
+                                }
                                 // Own changes after dispatch must not invalidate this batch.
                                 watch.disarm();
                                 executed_in_round += 1;
@@ -1119,7 +1431,8 @@ impl Observer {
                                 tracing::info!(round, total_actions, action = other.label(),
                                     dispatch_ms = started.elapsed().as_millis() as u64, "desktop action dispatch");
                                 match self
-                                    .dispatch_checked(&other, &mut active_app, &geom, sink, requirements.protect_new_fields(&geom))
+                                    .dispatch_guarded(&other, &mut active_app, &geom, sink, requirements.protect_new_fields(&geom),
+                                        handoff.as_ref().and_then(controls::Handoff::planned_button))
                                     .await
                                 {
                                     Ok(desc) => {
@@ -1128,6 +1441,7 @@ impl Observer {
                                         if !matches!(other,StreamAction::Wait(_)) { stalled = None; }
                                         last_failed_action = None;
                                         strategy.acknowledged();
+                                        clicks.ack(goal,&geom,ui_summary,&other);
                                         requirements.ack(&other,&geom);
                                         if !matches!(other, StreamAction::Wait(_)) {
                                             stage = planner::Stage::after(&other);
@@ -1143,6 +1457,11 @@ impl Observer {
                                         }
                                     }
                                     Err(e) if is_fatal_interrupt(&e) => return Err(e),
+                                    Err(_) if handoff.is_some() => {
+                                        sink.mark("handoff_dispatch_failed");
+                                        return Ok(DesktopOutcome::new(DesktopStatus::Blocked,
+                                            "无法确认按钮身份或点击回执，已停止，未补点。"));
+                                    }
                                     Err(e) if e.contains("E_REOBSERVE") && matches!(other,StreamAction::Focus(_)) => {
                                         history.push("Focus transition pending. Inspect the new target frame before acting. If already foreground do not focus again.".into());
                                         batch_aborted = true;
@@ -1190,6 +1509,17 @@ impl Observer {
                                         break;
                                     }
                                 }
+                                if let Some(h) = handoff.as_mut() {
+                                    h.phase = if h.phase == controls::Phase::First {
+                                        sink.mark("handoff_armed");
+                                        controls::Phase::Count(0)
+                                    } else {
+                                        sink.mark("handoff_final_requested");
+                                        controls::Phase::FinalRead
+                                    };
+                                    batch_aborted = true;
+                                    break;
+                                }
                                 if (requirements.protect_new_fields(&geom) && matches!(other, StreamAction::Click { .. })) || dynamic || review.is_some() || executed_in_round >= 5 || matches!(other, StreamAction::Drag { .. } | StreamAction::Hover { .. } | StreamAction::Open(_) | StreamAction::Focus(_) | StreamAction::Navigate(_) | StreamAction::SwitchTab(_) | StreamAction::Wait(_)) {
                                     batch_aborted = true;
                                     break;
@@ -1210,6 +1540,15 @@ impl Observer {
                 if stalled.as_ref().is_some_and(|(_,_,a)| matches!(a, StreamAction::Click{..})) {
                     return Ok(DesktopOutcome::new(DesktopStatus::NeedsInput,
                         "点击已下发，但没有观察到目标变化，无法确认完成。未自动补点。"));
+                }
+                if let Some(hint) = pending_count {
+                    if premature || round == max_rounds {
+                        return Ok(DesktopOutcome::new(DesktopStatus::Blocked,"当前界面计数与要求不一致，未确认完成。"));
+                    }
+                    premature = true;
+                    history.push(hint);
+                    prev_acted = false;
+                    continue;
                 }
                 if requirements.insufficient_draft() {
                     return Ok(DesktopOutcome::new(DesktopStatus::NeedsInput,
@@ -1251,7 +1590,7 @@ impl Observer {
                     checked_once = true;
                 }
                 if !batch_aborted && interrupted.is_none() && !did_navigate && wait_for_change.is_none() {
-                    wait_for_change = perception::field_wait(&acknowledged);
+                    wait_for_change = perception::field_wait(&acknowledged,sink.verified_field(round));
                 }
                 last_batch = acknowledged;
             }
@@ -1285,14 +1624,15 @@ impl Observer {
                 }
                 match round_skip {
                     RoundSkip::NoteOnly => {
+                        sink.mark("plan_note_only");
                         if no_progress_rounds == 2 {
                             history.push("NOTE already recorded. Do NOT repeat NOTE with no action — output your next concrete action (CLICK, TYPE, KEY, OPEN, DONE, or ASK_USER) now.".into());
                         }
                     }
-                    RoundSkip::LabelMissing | RoundSkip::Duplicate => {
-                        // Already recorded a specific skip reason in `history` above.
-                    }
+                    RoundSkip::LabelMissing => { sink.mark("plan_label_missing"); }
+                    RoundSkip::Duplicate => { sink.mark("plan_duplicate"); }
                     RoundSkip::None => {
+                        sink.mark(if received_text { "plan_unparsed" } else { "plan_empty" });
                         if !received_text {
                             history.push(format!("R{round}: no valid command (empty text). Use one supported command or ASK_USER."));
                         } else {

@@ -179,6 +179,17 @@ func appInfo(_ app: NSRunningApplication, active: pid_t) -> [String: Any] {
     return d
 }
 
+private func exactInstances(_ query: String, _ apps: [NSRunningApplication]) -> Set<pid_t> {
+    matchingInstances(query, canonical: canonicalAppQuery(query), apps: apps.filter { !$0.isTerminated }
+        .map { ($0.processIdentifier, $0.localizedName ?? "", $0.bundleIdentifier ?? "") })
+}
+
+private func requireUnambiguousApp(_ query: String) throws {
+    if exactInstances(query, runningApps()).count > 1 {
+        throw DriverError("多个应用实例匹配，请指定目标 PID。",code:"E_AMBIGUOUS_WINDOW")
+    }
+}
+
 func findApp(_ query: String?) -> NSRunningApplication? {
     let apps = runningApps()
     let active = NSWorkspace.shared.frontmostApplication?.processIdentifier ?? 0
@@ -192,6 +203,7 @@ func findApp(_ query: String?) -> NSRunningApplication? {
         return nil
     }
     let lower = q.lowercased()
+    if exactInstances(q, apps).count > 1 { return nil }
     if let hit = apps.first(where: { ($0.bundleIdentifier ?? "").lowercased() == lower }) {
         return hit
     }
@@ -278,6 +290,7 @@ struct ResolvedTarget {
 
 func resolveTarget(pidArg: pid_t?, appQuery: String?, allowFrontmost: Bool) throws -> ResolvedTarget {
     if let pid = pidArg {
+        guard pid > 0 else { throw DriverError("PID 必须是正整数。按应用名定位时请省略 pid。",code:"E_INVALID_PID") }
         guard pidAlive(pid) else {
             throw DriverError("目标 pid \(pid) 已不在运行（kill(pid,0) 失败）。先用 list_apps / get_app 核对当前 pid。",
                                code: "target_not_found")
@@ -289,16 +302,20 @@ func resolveTarget(pidArg: pid_t?, appQuery: String?, allowFrontmost: Bool) thro
     if let q = appQuery, !q.isEmpty {
         // 纯数字字符串按 pid 直通。
         if let v = pid_t(q) {
-            guard pidAlive(v) else {
+            guard v > 0, pidAlive(v) else {
                 throw DriverError("查询 \(q) 被当作 pid，但进程 \(v) 已不在运行。", code: "target_not_found")
             }
             let app = NSRunningApplication(processIdentifier: v)
             return ResolvedTarget(pid: v, app: app,
                                   name: app?.localizedName ?? "pid \(v)", source: "app-pid")
         }
+        try requireUnambiguousApp(q)
         guard let app = findApp(q) ?? findApp(canonicalAppQuery(q)) else {
             throw DriverError("没找到 \(q)。按名字 / bundle 查「\(q)」在运行进程里无匹配；先用 list_apps 核对，或直接给 pid。",
                                code: "target_not_found")
+        }
+        if let bundle = app.bundleIdentifier {
+            try requireUnambiguousApp(bundle)
         }
         return ResolvedTarget(pid: app.processIdentifier, app: app,
                               name: app.localizedName ?? q, source: "app")
@@ -354,6 +371,10 @@ func chromeAddressField(_ pid: pid_t) -> AXUIElement? {
     return nil
 }
 
+private let chromiumAXApps: Set<String> = [
+    "com.google.Chrome","com.microsoft.edgemac","org.chromium.Chromium","com.brave.Browser"
+]
+
 func focusedInput(_ pid: pid_t) -> AXUIElement? {
     guard let raw = axCopy(axApp(pid), kAXFocusedUIElementAttribute as String),
           CFGetTypeID(raw) == AXUIElementGetTypeID() else { return nil }
@@ -361,6 +382,15 @@ func focusedInput(_ pid: pid_t) -> AXUIElement? {
 }
 
 // A different value alone can be a focus transition or an unrelated page update.
+func pendingInsertion(_ before:String?, selection:TextInsertion?, text:String) -> String? {
+    // An empty field has exactly one insertion point, even if the app omits
+    // AXSelectedTextRange. A missing value cannot establish this precondition.
+    guard let before, !text.isEmpty,
+          let expected = selection?.expected(text) ?? (before.isEmpty ? text : nil),
+          expected != before, expected.utf16.count <= 65536 else { return nil }
+    return expected
+}
+
 func confirmedInsertion(_ before: String?, _ after: String?, _ text: String) -> Bool {
     guard let after, !text.isEmpty, after != before else { return false }
     guard let before else { return after == text }
@@ -388,33 +418,24 @@ func uniqueMatch(_ names: [String], query: String) throws -> Int? {
 
 /// A system overlay can cover the entire screen in CG even when transparent.
 /// Prefer the actual AX hit for overlays. Never click through an unverified panel.
-func topmostOwnerPid(at point: CGPoint) -> pid_t? {
-    let selfPid = ProcessInfo.processInfo.processIdentifier
+private func pointOwner(at point: CGPoint, expectedWindow: Int?) throws -> pid_t {
     guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements],
-                                                kCGNullWindowID) as? [[String: Any]] else { return nil }
-    for w in list {
-        guard let owner = w[kCGWindowOwnerPID as String] as? pid_t,
-              owner != selfPid else { continue }
-        let alpha = (w[kCGWindowAlpha as String] as? Double) ?? 1.0
-        guard alpha > 0.01 else { continue }
-        guard let bounds = w[kCGWindowBounds as String] as? [String: CGFloat],
-              let x = bounds["X"], let y = bounds["Y"],
-              let wd = bounds["Width"], let ht = bounds["Height"],
-              wd > 8, ht > 8 else { continue }   // 极小窗口（输入法条/指针）不参与遮挡判定
-        let rect = CGRect(x: x, y: y, width: wd, height: ht)
-        guard rect.contains(point) else { continue }
-        let layer = w[kCGWindowLayer as String] as? Int ?? 0
-        if layer != 0 || (w[kCGWindowOwnerName as String] as? String) == "Dock" {
-            var hit: AXUIElement?
-            var actual: pid_t = 0
-            let system = AXUIElementCreateSystemWide()
-            guard AXUIElementCopyElementAtPosition(system,Float(point.x),Float(point.y),&hit) == .success,
-                  let hit, AXUIElementGetPid(hit,&actual) == .success, actual > 0 else { return nil }
-            return actual
-        }
-        return owner
+                                                kCGNullWindowID) as? [[String: Any]] else {
+        throw PointOwnerError.owner
     }
-    return nil
+    return try resolvePointOwner(list, at: point, excluding: ProcessInfo.processInfo.processIdentifier,
+                                 expectedWindow: expectedWindow) {
+        var hit: AXUIElement?
+        var actual: pid_t = 0
+        guard AXUIElementCopyElementAtPosition(AXUIElementCreateSystemWide(), Float(point.x),
+                Float(point.y), &hit) == .success, let hit,
+              AXUIElementGetPid(hit, &actual) == .success else { return nil }
+        return actual
+    }
+}
+
+func topmostOwnerPid(at point: CGPoint) -> pid_t? {
+    try? pointOwner(at: point, expectedWindow: nil)
 }
 
 /// 隔离口径：驱动不主动 activate / 抬窗 / 抢前台。这里只做「目标是否已是前台」的判定，
@@ -501,13 +522,16 @@ var lastActedElementBounds: CGRect?
 // 读树
 // ---------------------------------------------------------------------------
 
-func label(_ el: AXUIElement) -> (role: String, name: String, value: String?) {
+func label(_ el: AXUIElement, inWebArea:Bool = false) -> (role: String, name: String, value: String?) {
     let role = axString(el, kAXRoleAttribute as String) ?? "AXUnknown"
     var name = axString(el, kAXTitleAttribute as String) ?? ""
     if name.isEmpty { name = axString(el, kAXDescriptionAttribute as String) ?? "" }
     // 刻意不回退到 AXIdentifier：AppKit 控件的 identifier 长成 `_NS:29`，
     // 对模型毫无信息量，却会挤掉真正该出现的那一行。
     if name.hasPrefix("_NS:") { name = "" }
+    if inWebArea && webFieldRoles.contains(role) && name.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty {
+        name = webFieldFallback { axString(el,$0) }
+    }
     var value = axString(el, kAXValueAttribute as String)
     if let v = value, v.trimmingCharacters(in: .whitespaces).isEmpty { value = nil }
     return (role, name, value)
@@ -522,7 +546,7 @@ func walk(_ el: AXUIElement, depth: Int, snap: Snapshot, nodes: inout Int,
     }
     nodes += 1
 
-    let (role, name, rawValue) = label(el)
+    let (role, name, rawValue) = label(el,inWebArea:inWebArea)
     let value = rawValue != nil && axString(el,"AXSubrole") == "AXSecureTextField" ? nil : rawValue
     let kids = axChildren(el)
     let acts = axActions(el)
@@ -863,10 +887,51 @@ func opListApps() throws -> Any {
     return ["apps": apps, "count": apps.count]
 }
 
+// Chromium debounces AXEnhancedUserInterface requests for two seconds.
+// Keep the lease on the serialized command lane, independent of frame rate.
+private struct BrowserAXLease {
+    let app: NSRunningApplication
+    let issued: TimeInterval
+    let result: AXError
+}
+private var browserAXLeases: [pid_t:BrowserAXLease] = [:]
+
+@discardableResult
+private func warmBrowserAX(_ app:NSRunningApplication?) -> BrowserAXLease? {
+    guard let app, let bundle = app.bundleIdentifier, chromiumAXApps.contains(bundle),
+          !app.isTerminated, AXIsProcessTrusted() else { return nil }
+    let pid = app.processIdentifier
+    if let existing = browserAXLeases[pid], !existing.app.isTerminated,
+       existing.app.isEqual(app) { return existing }
+    browserAXLeases = browserAXLeases.filter { !$0.value.app.isTerminated }
+    let root = axApp(pid)
+    _ = axString(root,"AXRole")
+    _ = AXUIElementSetAttributeValue(root,"AXManualAccessibility" as CFString,kCFBooleanTrue)
+    let result = AXUIElementSetAttributeValue(root,"AXEnhancedUserInterface" as CFString,kCFBooleanTrue)
+    let lease = BrowserAXLease(app:app,issued:ProcessInfo.processInfo.systemUptime,result:result)
+    browserAXLeases[pid] = lease
+    return lease
+}
+
+func releaseBrowserAX() {
+    for (pid,lease) in browserAXLeases where lease.result == .success && !lease.app.isTerminated {
+        guard let running = NSRunningApplication(processIdentifier:pid), running.isEqual(lease.app) else { continue }
+        _ = AXUIElementSetAttributeValue(axApp(pid),"AXEnhancedUserInterface" as CFString,kCFBooleanFalse)
+    }
+    browserAXLeases.removeAll()
+}
+
+// Absolute offsets from the first request. An already warm process never waits.
+func webAXRetryOffsets(elapsed:TimeInterval) -> [TimeInterval] {
+    [0.08, 0.32, 2.05, 2.30].filter { $0 > elapsed }
+}
+
 func opGetApp(_ args: [String: Any]) throws -> Any {
     let target = try resolveTarget(pidArg: parsePid(args), appQuery: args["app"] as? String, allowFrontmost: true)
     let pid = target.pid
+    warmBrowserAX(target.app)
     let windows = readableWindows(axApp(pid)).map { windowDesc($0) }
+    if hasTestWindowRestriction && windows.count != 1 { throw targetMismatch() }
     return [
         "pid": Int(pid),
         "name": target.name,
@@ -892,7 +957,11 @@ func opRead(_ args: [String: Any], window: Int, maxChars: Int, preferredWindow: 
         try checkFrameWindow(args,pid:pid)
         return ["input_state":state]
     }
-    let wins = readableWindows(axApp(pid))
+    let appElement = axApp(pid)
+    let chromium = target.app?.bundleIdentifier.map(chromiumAXApps.contains) ?? false
+    let lease = warmBrowserAX(target.app)
+    let wins = readableWindows(appElement)
+    if hasTestWindowRestriction && wins.count != 1 { throw targetMismatch() }
     guard !wins.isEmpty else {
         throw DriverError("\(target.name) 没有可读窗口（可能最小化或还没加载完）。",code:"target_window_not_found")
     }
@@ -915,9 +984,45 @@ func opRead(_ args: [String: Any], window: Int, maxChars: Int, preferredWindow: 
     var nodes = 0
     var chars = 0
     var truncated = false
+    var webRetries = 0
+    var webWaitMs = 0
     do {
         try walk(win, depth: 0, snap: snap, nodes: &nodes, chars: &chars,
                  truncated: &truncated, indent: "", limit: budget)
+        if let lease, snap.wasFrontmost, idx == 0, preferredWindow == nil,
+           args["op"] as? String == "read" {
+            let clock = ProcessInfo.processInfo
+            let revision = DesktopControl.shared.revision
+            for offset in webAXRetryOffsets(elapsed:clock.systemUptime - lease.issued) {
+                if truncated || snap.elements.contains(where:{ $0.inWebArea }) { break }
+                let deadline = lease.issued + offset
+                let start = clock.systemUptime
+                if start >= deadline { continue }
+                while clock.systemUptime < deadline {
+                    try DesktopControl.shared.check()
+                    guard revision == DesktopControl.shared.revision, isFrontmost(pid) else {
+                        throw DriverError("等待网页时焦点或控制状态变化，请重新观察。",code:"E_REOBSERVE")
+                    }
+                    Thread.sleep(forTimeInterval:min(0.025,max(0,deadline-clock.systemUptime)))
+                }
+                webWaitMs += Int((clock.systemUptime - start)*1000)
+                guard !lease.app.isTerminated, readableWindows(appElement).first.map({CFEqual($0,win)}) == true,
+                      axString(win,"AXTitle") == snap.title, axString(win,"AXDocument") == snap.document else {
+                    throw DriverError("等待网页时窗口或文档已变化，请重新观察。",code:"E_REOBSERVE")
+                }
+                snap.elements.removeAll(keepingCapacity:true)
+                snap.rows.removeAll(keepingCapacity:true)
+                nodes = 0
+                chars = 0
+                webRetries += 1
+                try walk(win,depth:0,snap:snap,nodes:&nodes,chars:&chars,
+                         truncated:&truncated,indent:"",limit:budget)
+                try DesktopControl.shared.check()
+                guard isFrontmost(pid), revision == DesktopControl.shared.revision else {
+                    throw DriverError("网页焦点或控制状态变化，请重新观察。",code:"E_REOBSERVE")
+                }
+            }
+        }
     } catch {
         snapshots.removeValue(forKey: snap.id)
         snapshotOrder.removeAll { $0 == snap.id }
@@ -942,6 +1047,20 @@ func opRead(_ args: [String: Any], window: Int, maxChars: Int, preferredWindow: 
         "truncated": truncated,
         "text": text,
     ]
+    if chromium {
+        let web = snap.elements.filter { $0.inWebArea }
+        out["web_ax_retries"] = webRetries
+        out["web_ax_wait_ms"] = webWaitMs
+        if let lease {
+            out["web_ax_request_result"] = Int(lease.result.rawValue)
+            out["web_ax_age_ms"] = Int((ProcessInfo.processInfo.systemUptime-lease.issued)*1000)
+        }
+        out["web_ax_nodes"] = web.count
+        out["web_ax_fields"] = web.filter { webFieldRoles.contains($0.role) }.count
+        if web.isEmpty {
+            out["web_ax_hint"] = "此快照未读到网页控件。请重新读取或用当前窗口画面定位，勿把地址栏当网页输入框。"
+        }
+    }
     if let state = reconcileInput(pid,run:args["run_id"] as? String ?? "") { out["input_state"] = state }
     if full {
         out["element_bounds"] = snap.elements.enumerated().compactMap { index, control -> [String:Any]? in
@@ -1058,7 +1177,7 @@ func validateObservedControl(_ control: ObservedControl, in snap: Snapshot, pid:
             throw stale("control_window")
         }
     }
-    let current = label(element)
+    let current = label(element,inWebArea:control.inWebArea)
     if click, ["AXButton","AXRow","AXCell"].contains(control.role),
        (axFrame(element)?.isEmpty == true || (current.role == "AXUnknown" && axCopy(element,"AXParent") == nil)) {
         // Do not click after a scroll. The virtualized row may now represent a different item.
@@ -1079,6 +1198,20 @@ func validateObservedControl(_ control: ObservedControl, in snap: Snapshot, pid:
     guard current.name == control.name else { throw stale("name") }
     guard !control.name.isEmpty || current.value == control.value else { throw stale("unnamed_value") }
     return element
+}
+
+private let webFieldRoles:Set<String> = ["AXTextField","AXTextArea","AXSearchField","AXComboBox"]
+
+func webFieldFallback(_ attribute:(String)->String?) -> String {
+    for key in ["AXPlaceholderValue","AXLabel","AXDOMIdentifier"] {
+        if let value = attribute(key)?.trimmingCharacters(in:.whitespacesAndNewlines),
+           !value.isEmpty, !value.hasPrefix("_NS:") { return value }
+    }
+    return ""
+}
+
+func browserFieldAllowed(role:String, inWebArea:Bool, requestedName:String) -> Bool {
+    !webFieldRoles.contains(role) || inWebArea || !requestedName.isEmpty
 }
 
 func resolveElement(_ args: [String: Any], pid: pid_t) throws -> (AXUIElement, String) {
@@ -1102,11 +1235,19 @@ func resolveElement(_ args: [String: Any], pid: pid_t) throws -> (AXUIElement, S
     guard let id = snapId, let snap = snapshots[id] else {
         throw DriverError("还没有这个应用的快照。先 read 一次，再按 name 操作。")
     }
+    let chromium = NSRunningApplication(processIdentifier:pid)?.bundleIdentifier.map(chromiumAXApps.contains) ?? false
     let candidates = snap.elements.indices.filter {
         let r = snap.elements[$0].role
+        if chromium && !browserFieldAllowed(role:r,inWebArea:snap.elements[$0].inWebArea,requestedName:name) {
+            return false
+        }
         if role.isEmpty && ["click","doubleclick","rightclick"].contains(args["action"] as? String ?? "click")
             && ["AXSheet","AXWindow","AXGroup","AXScrollArea"].contains(r) { return false }
         return role.isEmpty || shortRole(r).lowercased() == role || r.lowercased() == role
+    }
+    if chromium && name.isEmpty && candidates.isEmpty &&
+        webFieldRoles.contains(where:{ shortRole($0).lowercased() == role || $0.lowercased() == role }) {
+        throw DriverError("没有可唯一定位的网页输入框。工具栏需明确名称或快照编号，未操作。",code:"ambiguous_control")
     }
     if let match = try uniqueMatch(candidates.map { snap.elements[$0].name }, query: name) {
         let i = candidates[match]
@@ -1474,6 +1615,32 @@ func approvalSeconds(_ milliseconds:Int?) -> Double {
     max(0,Double(min(milliseconds ?? 15000,15000))/1000 - 0.25)
 }
 
+private func awaitInputFocus(_ field:AXUIElement,pid:pid_t,args:[String:Any]) throws {
+    let end = ProcessInfo.processInfo.systemUptime + 0.16
+    repeat {
+        try DesktopControl.shared.check()
+        guard isFrontmost(pid) else { break }
+        if focusedInput(pid).map({CFEqual($0,field)}) == true {
+            try checkFrameWindow(args,pid:pid)
+            return
+        }
+        usleep(10_000)
+    } while ProcessInfo.processInfo.systemUptime < end
+    throw DriverError("输入框焦点未确认，请重新观察，未补点。",code:"E_REOBSERVE")
+}
+
+private func targetMismatch() -> DriverError {
+    DriverError("指定的应用、窗口或页面无法核实，已停止。", code:"E_TARGET_MISMATCH")
+}
+
+private func verifyPage(_ args: [String:Any], pid:pid_t) throws {
+    guard let page = args["expected_page"] as? String else { return }
+    guard !page.isEmpty, let front = frameWindows(pid).first,
+          let title = front[kCGWindowName as String] as? String,
+          title == page || title == page + " - " + (NSRunningApplication(processIdentifier:pid)?.localizedName ?? "")
+    else { throw targetMismatch() }
+}
+
 func opWrite(_ args: [String: Any]) throws -> Any {
     try requireTrusted()
     let action = (args["action"] as? String ?? "click").lowercased()
@@ -1512,6 +1679,7 @@ func opWrite(_ args: [String: Any]) throws -> Any {
         target = try resolveTarget(pidArg:app.processIdentifier,appQuery:nil,allowFrontmost:false)
     }
     let pid = target.pid
+    try verifyPage(args,pid:pid)
     if let supplied = args["snapshot"] {
         guard let id = supplied as? String, let snap = snapshots[id],
               snap.pid == pid, !snap.invalidated, snapshotFor(pid)?.id == id,
@@ -1562,6 +1730,7 @@ func opWrite(_ args: [String: Any]) throws -> Any {
                         payload: ["task_id": taskRec!.state.id])
     }
     let run = args["run_id"] as? String ?? ""
+    if let source = sourceBindings[run] { try source.validate() }
     try guardUncertainInput(pid, run:run, action:action, chord:args["key"] as? String)
     let directed = (via == "ax" && ["click","set_value","setvalue"].contains(action))
         || (args["keyboard_policy"] as? String == "direct" && ["type","text","key","hotkey"].contains(action))
@@ -1628,8 +1797,11 @@ private func performWrite(_ args: [String:Any], target: ResolvedTarget, action: 
               ["AXTextField", "AXTextArea", "AXSearchField"].contains(axString(field, "AXRole") ?? ""),
               axString(field, "AXSubrole") != "AXSecureTextField",
               groundedLabel(field, editable: true) == name,
-              let existing = axString(field, "AXValue"), existing.isEmpty || existing == text else {
-            throw DriverError("字段无法唯一核实或已有内容，请重新观察", code: "E_REOBSERVE")
+              let existing = axString(field, "AXValue") else {
+            throw DriverError("字段无法唯一核实，请重新观察", code: "E_REOBSERVE")
+        }
+        guard existing.isEmpty || existing == text else {
+            throw DriverError("目标字段已有不同内容，未覆盖。", code:"E_FIELD_NOT_EMPTY")
         }
         try checkFrameWindow(args, pid: pid)
         try DesktopControl.shared.check()
@@ -1644,6 +1816,7 @@ private func performWrite(_ args: [String:Any], target: ResolvedTarget, action: 
 
     case "focus", "activate":
         try DesktopControl.shared.check()
+        try verifyPage(args,pid:pid)
         if let app = target.app ?? NSRunningApplication(processIdentifier: pid) {
             // Only the scoped observation carries the target PID and revision.
             // An initial focus must not try to restore using the previous app's identity.
@@ -1659,6 +1832,7 @@ private func performWrite(_ args: [String:Any], target: ResolvedTarget, action: 
         guard isFrontmost(pid) else {
             throw DriverError("目标应用尚未进入前台。", code: "E_REOBSERVE")
         }
+        warmBrowserAX(target.app)
         return ["action": "focus", "pid": Int(pid), "app": target.name, "frontmost": true]
 
     case "key", "hotkey":
@@ -1689,7 +1863,9 @@ private func performWrite(_ args: [String:Any], target: ResolvedTarget, action: 
         let rawQ = ((args["text"] as? String) ?? (args["name"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         guard !rawQ.isEmpty else { throw DriverError("switch_tab 要给 text 或 name（标签页标题关键词）。") }
         let appEl = axApp(pid)
-        _ = AXUIElementSetAttributeValue(appEl, "AXManualAccessibility" as CFString, kCFBooleanTrue)
+        if warmBrowserAX(target.app) == nil {
+            _ = AXUIElementSetAttributeValue(appEl, "AXManualAccessibility" as CFString, kCFBooleanTrue)
+        }
         guard let win = axWindows(appEl).first else {
             throw DriverError("\(target.name) 没有可读窗口。")
         }
@@ -1771,8 +1947,10 @@ private func performWrite(_ args: [String:Any], target: ResolvedTarget, action: 
         }
         if let el = element {
             try DesktopControl.shared.check()
-            AXUIElementSetAttributeValue(el, kAXFocusedAttribute as CFString, kCFBooleanTrue)
-            usleep(40_000)
+            if focusedInput(pid).map({CFEqual($0,el)}) != true {
+                AXUIElementSetAttributeValue(el, kAXFocusedAttribute as CFString, kCFBooleanTrue)
+                try awaitInputFocus(el,pid:pid,args:args)
+            }
         }
         guard let input = focusedInput(pid) else {
             throw DriverError("无法定位输入焦点，未输入。请重新观察并定位输入框。", code: "E_REOBSERVE")
@@ -1782,6 +1960,10 @@ private func performWrite(_ args: [String:Any], target: ResolvedTarget, action: 
         }
         guard axString(input,"AXSubrole") != "AXSecureTextField" else {
             throw DriverError("受保护的输入框，未输入。",code:"E_FIELD_PROTECTED")
+        }
+        if let bundle, chromiumAXApps.contains(bundle),
+           ["AXWebArea","AXWindow","AXApplication","AXButton","AXStaticText"].contains(axString(input,"AXRole") ?? "") {
+            throw DriverError("网页焦点不在输入框，未派发按键，请重新定位字段。",code:"E_REOBSERVE")
         }
         if notes && !["AXTextField","AXTextArea","AXSearchField","AXComboBox"].contains(axString(input,"AXRole") ?? "") {
             throw DriverError("备忘录焦点不在编辑区，未输入。请先定位正文，追加请用 append=true。",code:"E_REOBSERVE")
@@ -1860,7 +2042,7 @@ private func performWrite(_ args: [String:Any], target: ResolvedTarget, action: 
             return ["action":"type","pid":Int(pid),"via":"ax_selected_text","verified":true,"typed":text.count] as [String:Any]
         }
         let route = sheetWrite ? "ax_selected_text" : (hid ? "hid" : "pid")
-        let deadline = ProcessInfo.processInfo.systemUptime + (sheetWrite || text.utf16.count > 160 ? 0.6 : (hid ? 0.15 : 0.35))
+        let deadline = ProcessInfo.processInfo.systemUptime + (sheetWrite || text.utf16.count > 160 ? 0.6 : 0.35)
         var after = readElementValue(input)
         while !confirmedInsertion(before, after, text) && ProcessInfo.processInfo.systemUptime < deadline {
             try DesktopControl.shared.check()
@@ -1868,7 +2050,7 @@ private func performWrite(_ args: [String:Any], target: ResolvedTarget, action: 
             after = readElementValue(input)
         }
         guard confirmedInsertion(before, after, text) else {
-            if let expected = selection?.expected(text), expected.utf16.count <= 65536, before != expected {
+            if let expected = pendingInsertion(before,selection:selection,text:text) {
                 rememberInput(pid,run:args["run_id"] as? String ?? "",field:input,expected:expected)
             }
             throw DriverError("AX_PENDING 输入已下发，无法核实内容。请只读核对，禁止重输、删除、撤销或提交。", code: "E_WRITE_UNCERTAIN")
@@ -1951,8 +2133,41 @@ private func performWrite(_ args: [String:Any], target: ResolvedTarget, action: 
                    let app = target.app ?? NSRunningApplication(processIdentifier: pid) {
                     try focusApp(app)
                 }
-                guard isFrontmost(pid), topmostOwnerPid(at:point) == pid else {
+                if args["expected_button"] != nil {
+                    guard let window = args["frame_window"] as? Int, window > 0, isFrontmost(pid) else {
+                        throw DriverError("CU_FRAME_BOUNDS 缺少前台窗口绑定，未点击。", code:"E_REOBSERVE")
+                    }
+                    do {
+                        guard try pointOwner(at: point, expectedWindow: window) == pid else {
+                            throw PointOwnerError.owner
+                        }
+                    } catch let failure as PointOwnerError {
+                        throw DriverError("\(failure.rawValue) 落点无法绑定到目标窗口，未点击。", code:"E_REOBSERVE")
+                    }
+                } else if !isFrontmost(pid) || topmostOwnerPid(at:point) != pid {
                     throw DriverError("落点不在目标前台窗口，未点击。", code:"E_REOBSERVE")
+                }
+                if let expected = args["expected_button"] as? String {
+                    var hit: AXUIElement?
+                    var owner: pid_t = 0
+                    guard !expected.isEmpty,
+                          AXUIElementCopyElementAtPosition(axApp(pid),Float(x),Float(y),&hit) == .success,
+                          let leaf = hit, AXUIElementGetPid(leaf,&owner) == .success, owner == pid else {
+                        throw DriverError("CU_BUTTON_HIT 落点身份无法复核，未点击。",code:"E_REOBSERVE")
+                    }
+                    // Chromium may return the text leaf rather than its button.
+                    var button = leaf
+                    if axString(leaf,"AXRole") == "AXStaticText",
+                       let parent = axCopy(leaf,"AXParent"), CFGetTypeID(parent) == AXUIElementGetTypeID() {
+                        button = parent as! AXUIElement
+                    }
+                    guard AXUIElementGetPid(button,&owner) == .success, owner == pid,
+                          axString(button,"AXRole") == "AXButton",
+                          groundedLabel(button,editable:false) == expected else {
+                        throw DriverError("CU_BUTTON_IDENTITY 按钮身份已变化，未点击。",code:"E_REOBSERVE")
+                    }
+                    try checkFrameWindow(args,pid:pid)
+                    try DesktopControl.shared.check()
                 }
                 if action == "doubleclick" {
                     try doubleClickAt(point,pid:pid,args:args)
@@ -1986,8 +2201,9 @@ private func performWrite(_ args: [String:Any], target: ResolvedTarget, action: 
                 return ["action":"click","target":token,"via":"cursor","pid":Int(pid),"verified":false]
             }
             if ["AXTextField","AXTextArea","AXSearchField"].contains(axString(el,"AXRole") ?? ""),
-               isFrontmost(pid), AXUIElementSetAttributeValue(el,kAXFocusedAttribute as CFString,kCFBooleanTrue) == .success,
-               focusedInput(pid).map({CFEqual($0,el)}) == true {
+               isFrontmost(pid), AXUIElementSetAttributeValue(el,kAXFocusedAttribute as CFString,kCFBooleanTrue) == .success {
+                // Chromium can acknowledge focus before the AX tree catches up.
+                try awaitInputFocus(el,pid:pid,args:args)
                 return ["action":"click","target":token,"via":"ax_focus","pid":Int(pid),"verified":true,"note":"已确认输入框获得焦点。"]
             }
             if ((args["via"] as? String)?.lowercased() ?? "auto") == "auto",
@@ -2000,6 +2216,10 @@ private func performWrite(_ args: [String:Any], target: ResolvedTarget, action: 
                     throw DriverError("网页目标已变化，未点击。",code:"E_REOBSERVE")
                 }
                 try clickAt(p,button:"left")
+                if ["AXTextField","AXTextArea","AXSearchField"].contains(axString(el,"AXRole") ?? "") {
+                    try awaitInputFocus(el,pid:pid,args:args)
+                    return ["action":"click","target":token,"via":"web_cursor","pid":Int(pid),"verified":true] as [String:Any]
+                }
                 return ["action":"click","target":token,"via":"web_cursor","pid":Int(pid),"verified":false] as [String:Any]
             }
             // 先试语义动作 AXPress：不抢焦点、不依赖坐标，Electron / 原生控件都吃。
@@ -2259,13 +2479,15 @@ private func checkFrameWindow(_ args: [String: Any], pid: pid_t) throws {
     guard args["frame_pid"] as? Int == Int(pid), isFrontmost(pid),
           let front = frameWindows(pid).first,
           front[kCGWindowNumber as String] as? Int == expected,
+          (args["expected_window_title"] == nil ||
+           (front[kCGWindowName as String] as? String) == (args["expected_window_title"] as? String)),
           let b = front[kCGWindowBounds as String] as? [String: CGFloat],
           let bounds = args["frame_bounds"] as? [Double], bounds.count == 4,
           ["X","Y","Width","Height"].enumerated().allSatisfy({ i,key in
               guard let value = b[key] else { return false }
               return abs(Double(value) - bounds[i]) < 0.5
           }) else {
-        throw DriverError("前台窗口、进程或窗口边界变化，请重新观察。", code: "E_REOBSERVE")
+        throw DriverError("CU_FRAME_BOUNDS 前台窗口、进程或窗口边界变化，请重新观察。", code: "E_REOBSERVE")
     }
     try DesktopControl.shared.checkRevision(args)
 }
@@ -2276,38 +2498,62 @@ struct RegionGrid {
     static let width = 192, height = 128
     let pixels: [UInt8]
 
-    init(pixels: [UInt8]) { self.pixels = pixels }
+    // Chroma catches small saturated status indicators without treating a
+    // narrow monochrome caret as a notification.
+    private let chroma: [UInt8]
+    init(pixels: [UInt8]) { self.pixels = pixels; chroma = [] }
 
     init?(_ image: CGImage) {
-        var bytes = [UInt8](repeating:0,count:Self.width * Self.height)
+        let count = Self.width * Self.height
+        var bytes = [UInt8](repeating:0,count:count*4)
         let drawn = bytes.withUnsafeMutableBytes { buffer -> Bool in
             guard let ctx = CGContext(data:buffer.baseAddress,width:Self.width,height:Self.height,
-                  bitsPerComponent:8,bytesPerRow:Self.width,space:CGColorSpaceCreateDeviceGray(),
-                  bitmapInfo:CGImageAlphaInfo.none.rawValue) else { return false }
+                  bitsPerComponent:8,bytesPerRow:Self.width*4,space:CGColorSpaceCreateDeviceRGB(),
+                  bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue) else { return false }
             ctx.interpolationQuality = .medium
             ctx.draw(image,in:CGRect(x:0,y:0,width:Self.width,height:Self.height))
             return true
         }
         guard drawn else { return nil }
-        pixels = bytes
+        var gray = [UInt8](repeating:0,count:count)
+        var color = gray
+        for i in gray.indices {
+            let r = bytes[i*4], g = bytes[i*4+1], b = bytes[i*4+2]
+            gray[i] = UInt8((77*Int(r) + 150*Int(g) + 29*Int(b)) >> 8)
+            color[i] = max(r,g,b) - min(r,g,b)
+        }
+        pixels = gray
+        chroma = color
     }
 
     // Group nearby changes in a 24x16 tile mask. Prefer the component containing
     // the last target, not an unrelated moving banner elsewhere in the window.
     func delta(from old: RegionGrid, target: CGPoint?) -> (count:Int, box:CGRect?) {
         guard pixels.count == Self.width * Self.height, old.pixels.count == pixels.count,
-              pixels != old.pixels else { return (0,nil) }
+              pixels != old.pixels || chroma != old.chroma else { return (0,nil) }
         var tiles = [Int](repeating:0,count:384)
         var strong = [Int](repeating:0,count:384)
+        var extents = [CGRect](repeating:.null,count:384)
         var compact = [Bool](repeating:false,count:384)
         var columns = [UInt8](repeating:0,count:384)
         var count = 0
+        let compareColor = chroma.count == pixels.count && old.chroma.count == pixels.count
+        var peak = 0, colorMass = 0
+        var colorBounds = CGRect.null
         for i in pixels.indices {
-            let difference = abs(Int(pixels[i]) - Int(old.pixels[i]))
+            let saturation = compareColor ? abs(Int(chroma[i]) - Int(old.chroma[i])) : 0
+            if saturation >= 12 {
+                peak = max(peak,saturation)
+                colorMass += saturation
+                colorBounds = colorBounds.union(CGRect(x:i % Self.width,y:i / Self.width,width:1,height:1))
+            }
+            let difference = max(saturation,abs(Int(pixels[i]) - Int(old.pixels[i])))
             guard difference > 14 else { continue }
             let tile = (i / (Self.width * 8)) * 24 + (i % Self.width) / 8
             count += 1
             tiles[tile] += 1
+            let x = i % Self.width, y = i / Self.width
+            extents[tile] = extents[tile].union(CGRect(x:x,y:y,width:1,height:1))
             columns[tile] |= 1 << (i % 8)
             if difference > 60 { strong[tile] += 1 }
             // A single downscaled character can leave one dark core and three
@@ -2316,11 +2562,18 @@ struct RegionGrid {
                 let left = abs(Int(pixels[i-1]) - Int(old.pixels[i-1]))
                 let up = abs(Int(pixels[i-Self.width]) - Int(old.pixels[i-Self.width]))
                 let corner = abs(Int(pixels[i-Self.width-1]) - Int(old.pixels[i-Self.width-1]))
-                if min(left,up,corner) > 20, max(difference,left,up,corner) > 60,
-                   difference + left + up + corner >= 160 { compact[tile] = true }
+                let total = difference + left + up + corner
+                if min(left,up,corner) > 20, total >= 160,
+                   max(difference,left,up,corner) > 60 {
+                    compact[tile] = true
+                    extents[tile] = extents[tile].union(CGRect(x:x-1,y:y-1,width:2,height:2))
+                }
             }
         }
-        guard count >= 4, count < pixels.count / 4 else { return (count,nil) }
+        let scale = CGAffineTransform(scaleX:1000.0/CGFloat(Self.width),y:1000.0/CGFloat(Self.height))
+        let indicator = peak >= 22 && colorMass >= 54 && colorBounds.width <= 4 && colorBounds.height <= 4
+            ? colorBounds.applying(scale) : nil
+        guard count >= 4, count < pixels.count / 4 else { return (count,indicator) }
         // A 2x2 patch can straddle all four tile corners.
         for i in compact.indices where compact[i] { tiles[i] = max(tiles[i],2) }
         var best = 0
@@ -2339,27 +2592,31 @@ struct RegionGrid {
                 hasWidth = hasWidth || columns[k].nonzeroBitCount >= 2
                 tiles[k] = 0
                 let x = k%24, y = k/24
-                box = box.union(CGRect(x:x,y:y,width:1,height:1))
+                box = box.union(extents[k])
                 for row in max(0,y-1)...min(15,y+1) {
                     for col in max(0,x-1)...min(23,x+1) where tiles[row*24+col] >= 2 {
                         stack.append(row*24+col)
                     }
                 }
             }
-            guard hasPatch || ((hasWidth || box.width > 1) && (weight >= 10 || contrast >= 4)) else { continue }
-            box = box.insetBy(dx:-2,dy:-1.5).intersection(CGRect(x:0,y:0,width:24,height:16))
-            guard box.width*box.height <= 150 else { continue }
-            let normalized = box.applying(CGAffineTransform(scaleX:1000.0/24,y:1000.0/16))
+            guard hasPatch || ((hasWidth || box.width >= 2) && (weight >= 10 || contrast >= 4)) else { continue }
+            guard box.width*box.height <= 150*64 else { continue }
+            // A 2px caret straddling a sampling boundary can cover two
+            // columns. Preserve compact glyphs and saturated status dots.
+            if box.width <= 2 && box.height >= 4 && peak < 22 && weight <= 16 { continue }
+            let normalized = box.applying(scale)
             let score = weight + ((target.map {normalized.contains($0)} ?? false) ? pixels.count : 0)
             if score > best { best = score; selected = normalized }
         }
-        return (count,selected)
+        return (count,selected ?? indicator)
     }
 }
 
 func detailCrop(_ image: CGImage, box: CGRect) -> [String:Any]? {
     let sx = CGFloat(image.width)/1000, sy = CGFloat(image.height)/1000
-    let area = box.applying(CGAffineTransform(scaleX:sx,y:sy)).integral
+    // Keep context padding out of localization and target ranking.
+    let context = box.insetBy(dx:-80,dy:-90)
+    let area = context.applying(CGAffineTransform(scaleX:sx,y:sy)).integral
         .intersection(CGRect(x:0,y:0,width:image.width,height:image.height))
     guard area.width >= 40, area.height >= 24, let cut = image.cropping(to:area),
           let detail = downscaleCGImage(cut,maxEdge:640),
@@ -2425,12 +2682,61 @@ private final class StaticOverview {
         self.jpeg = jpeg
     }
 }
-private var observedFrame: (run: String, pid: pid_t, window: Int, revision: Int, sample: SceneSample, stream: UUID?, bounds: CGRect, title: String, overview: StaticOverview?)?
+// A read-only source outlives observedFrame when a task switches applications.
+// Retain AX handles and a process-local fingerprint, never document contents.
+private struct SourceBinding {
+    let token = UUID().uuidString
+    let field: AXUIElement
+    let window: AXUIElement
+    let stamp: Int
+    let document: String?
+    let version: FileVersion?
+
+    struct FileVersion: Equatable {
+        let inode: UInt64
+        let modified: Date
+        let size: UInt64
+    }
+
+    static func versionOf(_ path: String?) throws -> FileVersion? {
+        guard let path, !path.isEmpty else { return nil }
+        let url = path.hasPrefix("/") ? URL(fileURLWithPath:path) : URL(string:path)
+        guard let url, url.isFileURL, url.host == nil || url.host == "" || url.host == "localhost",
+              let attrs = try? FileManager.default.attributesOfItem(atPath:url.path),
+              let id = attrs[.systemFileNumber] as? NSNumber,
+              let date = attrs[.modificationDate] as? Date,
+              let size = attrs[.size] as? NSNumber else { throw staleSource() }
+        return FileVersion(inode:id.uint64Value,modified:date,size:size.uint64Value)
+    }
+
+    func validate() throws {
+        guard let parent = axCopy(field,"AXWindow"), CFEqual(parent,window),
+              axString(window,"AXDocument") == document,
+              try Self.versionOf(document) == version,
+              let text = axString(field,"AXValue"), text.hashValue == stamp else { throw staleSource() }
+    }
+}
+private func staleSource() -> DriverError {
+    DriverError("来源文稿已变化或无法复核。请重新加载并核对，未继续使用旧值。",code:"E_SOURCE_CHANGED")
+}
+private var sourceBindings: [String:SourceBinding] = [:]
+
+private var observedFrame: (run: String, pid: pid_t, window: Int, revision: Int, sample: SceneSample, stream: UUID?, bounds: CGRect, title: String, overview: StaticOverview?, editorStamp: Int?)?
 
 /// 极速抓取窗口帧：优先从 ScreenCaptureKit 流缓存拿，缩放到长边 ≤ max_edge 并编码为 JPEG base64，
 /// 同时返回窗口在 macOS 逻辑坐标系的 origin/size，供流式视觉引擎做 0–1000 归一化坐标映射。
 /// 只有未限定窗口的桌面请求允许回退到主屏。
+func normalizedRegionTarget(_ raw:Any?) throws -> CGPoint? {
+    guard let raw, !(raw is NSNull) else { return nil }
+    guard let values = raw as? [NSNumber], values.count == 2,
+          values.allSatisfy({ CFGetTypeID($0) != CFBooleanGetTypeID() && (0...1000).contains($0.doubleValue) }) else {
+        throw DriverError("region_target 需要整窗 0–1000 的 [x,y] 中心点，不能传四元框。",code:"E_REGION_TARGET")
+    }
+    return CGPoint(x:values[0].doubleValue,y:values[1].doubleValue)
+}
+
 func opFrame(_ args: [String: Any]) throws -> Any {
+    let regionTarget = try normalizedRegionTarget(args["region_target"])
     // An explicit target must never silently broaden to the whole desktop.
     let target: ResolvedTarget?
     let scoped = parsePid(args) != nil || !((args["app"] as? String) ?? "").isEmpty || args["window"] != nil
@@ -2439,6 +2745,7 @@ func opFrame(_ args: [String: Any]) throws -> Any {
     } else {
         target = try? resolveTarget(pidArg: nil, appQuery: nil, allowFrontmost: true)
     }
+
     let pid = target?.pid ?? 0
     let appName = target?.name ?? "Desktop"
     let probe = args["probe"] as? Bool == true
@@ -2469,6 +2776,10 @@ func opFrame(_ args: [String: Any]) throws -> Any {
             }
         }
     }
+    if let raw = testWindowRestriction {
+        guard let scope = TestWindowScope(raw), pid == scope.pid, windowNumber == scope.window,
+              winTitle == scope.title else { throw targetMismatch() }
+    }
     try DesktopControl.shared.check()
     let run = args["run_id"] as? String ?? ""
     let previous = observedFrame.flatMap { item -> SceneSample? in
@@ -2485,14 +2796,16 @@ func opFrame(_ args: [String: Any]) throws -> Any {
     if let wid = CGWindowID(exactly: windowNumber), wid != 0, pid != 0 {
         if Indicator.started { Indicator.shared.bindGlow(pid: pid, window: wid) }
         Preview.shared.attach(pid: pid, name: appName, window: wid, captureRun: run.isEmpty ? "" : "run:" + run, revision: revision)
+        let warmupMs = (args["observe_changes"] as? Int ?? 0) > 0 && !run.isEmpty ? 450 : 160
         let waitChange = (args["wait_change"] as? Bool) ?? false
         let timeoutMs = (args["timeout_ms"] as? Int) ?? 450
         let settleMs = (args["settle_ms"] as? Int) ?? 40
+        let navigation = args["navigation"] as? Bool == true
         if waitChange,
            let waited = Preview.shared.waitForChangedFrame(
                pid: pid,
                window: wid,
-               timeoutMs: previous == nil ? min(timeoutMs,160) : timeoutMs,
+               timeoutMs: previous == nil ? min(timeoutMs,warmupMs) : timeoutMs,
                settleMs: previous == nil ? 0 : settleMs, previous: previous
            ) {
             streamFrame = waited.frame
@@ -2505,12 +2818,22 @@ func opFrame(_ args: [String: Any]) throws -> Any {
                let waited = Preview.shared.waitForChangedFrame(
                    pid: pid,
                    window: wid,
-                   timeoutMs: 160,
+                   timeoutMs: warmupMs,
                    settleMs: 0
                ) {
                 streamFrame = waited.frame
                 waitedMs = waited.waitedMs
             }
+        }
+        // Settle only an unstable first paint or an explicit navigation.
+        // A warm window switch alone must not pay a second settling delay.
+        if !probe, warmupMs > 160, let first = streamFrame,
+           (previous == nil && first.seq <= 2) ||
+               (navigation && !waitChange && (Preview.shared.timing(first)?["stable_ms"] ?? 0) < 55),
+           let settled = Preview.shared.settledBaseline(pid:pid, window:wid, first:first,
+               quietMs:55, budgetMs:90) {
+            streamFrame = settled.frame
+            waitedMs += settled.waitedMs
         }
         cgImage = streamFrame?.image
         if cgImage == nil {
@@ -2594,7 +2917,22 @@ func opFrame(_ args: [String: Any]) throws -> Any {
         try DesktopControl.shared.check()
         // Compare to the planner's original frame, never move the anchor.
         let changed = previous.map { desktopFrameChanged($0, sample) } ?? true
-        return ["scene_changed": changed, "window_title": winTitle] as [String: Any]
+        // A caret can invalidate every video frame. This signal authorizes only
+        // read-only planning. Never treat it as unchanged pixels for a write.
+        var stableEditor = false
+        if previous != nil, let old = observedFrame, let stamp = old.editorStamp,
+           old.title == winTitle, old.bounds == CGRect(x:originX,y:originY,width:logicalW,height:logicalH),
+           isFrontmost(pid), let raw = axCopy(axApp(pid), "AXFocusedUIElement"),
+           CFGetTypeID(raw) == AXUIElementGetTypeID() {
+            let field = raw as! AXUIElement
+            if axString(field,"AXRole") == "AXTextArea", let text = axString(field,"AXValue") {
+                stableEditor = !text.isEmpty && text.hashValue == stamp
+            }
+        }
+        try DesktopControl.shared.check()
+        try checkFrameWindow(args, pid: pid)
+        return ["scene_changed": changed, "window_title": winTitle,
+                "editor_content_stable": stableEditor] as [String: Any]
     }
     let bounds = CGRect(x:originX,y:originY,width:logicalW,height:logicalH)
     let regional = args["regional"] as? Bool == true && streamFrame != nil &&
@@ -2609,9 +2947,7 @@ func opFrame(_ args: [String: Any]) throws -> Any {
     // current image is cropped. Pixel reuse and history still require title equality.
     if regional, let previous, let old = observedFrame, old.bounds == bounds,
        old.stream == streamFrame?.streamID {
-        let hint = args["region_target"] as? [Double]
-        let target = hint.flatMap { $0.count == 2 ? CGPoint(x:$0[0],y:$0[1]) : nil }
-        let delta = sample.delta(from:previous,target:target)
+        let delta = sample.delta(from:previous,target:regionTarget)
         if let box = delta.box { changeBox = normalizedEdges(box) }
         changedCells = delta.count
         if let box = delta.box, max(rawImage.width,rawImage.height) > 900,
@@ -2656,34 +2992,61 @@ func opFrame(_ args: [String: Any]) throws -> Any {
     }
     if let previous { frameChanged = desktopFrameChanged(previous, sample) || !detail.isEmpty }
     // Report only structure. Never forward AX document text to the planner.
+    var editorStamp: Int?
     var document: [String:Int] = [:]
     if pid > 0, target?.app?.bundleIdentifier == "com.apple.TextEdit", isFrontmost(pid),
        let raw = axCopy(axApp(pid), "AXFocusedUIElement"), CFGetTypeID(raw) == AXUIElementGetTypeID() {
         let field = raw as! AXUIElement
         if axString(field,"AXRole") == "AXTextArea", let text = axString(field, "AXValue") {
+            if !text.isEmpty { editorStamp = text.hashValue }
+            if args["bind_read_source"] as? Bool == true, !run.isEmpty, !text.isEmpty {
+                if let existing = sourceBindings[run] {
+                    guard CFEqual(existing.field,field) else { throw staleSource() }
+                    try existing.validate()
+                } else {
+                    guard let owner = axCopy(field,"AXWindow"), CFGetTypeID(owner) == AXUIElementGetTypeID()
+                        else { throw staleSource() }
+                    let win = owner as! AXUIElement
+                    let path = axString(win,"AXDocument")
+                    let binding = SourceBinding(field:field,window:win,stamp:text.hashValue,
+                                                document:path,version:try SourceBinding.versionOf(path))
+                    if sourceBindings.count >= 32 { throw staleSource() }
+                    sourceBindings[run] = binding
+                }
+            }
             let lines = text.prefix(65536).split(whereSeparator: { $0.isNewline })
             document = ["nonempty_lines": lines.filter { !$0.allSatisfy({$0.isWhitespace}) }.count,
                         "characters": text.prefix(65536).count]
         }
     }
     observedFrame = (run, pid, windowNumber, revision, sample, streamFrame?.streamID, bounds, winTitle,
-                     regional ? StaticOverview(rawImage,maxEdge,jpegData,size) : nil)
+                     regional ? StaticOverview(rawImage,maxEdge,jpegData,size) : nil, editorStamp)
     var observation = 0
     if let token = args["observe_changes"] as? Int, token > 0, !run.isEmpty,
        let base = streamFrame, pid > 0, isFrontmost(pid), let wid = CGWindowID(exactly:windowNumber), wid != 0 {
-        observation = Preview.shared.armChanges(token:token,run:run,revision:revision,pid:pid,window:wid,baseline:base)
+        observation = Preview.shared.armChanges(token:token,run:run,revision:revision,pid:pid,window:wid,baseline:base,continuous:args["continuous_changes"] as? Bool == true,target:regionTarget)
+    }
+    if observation == 0 && !run.isEmpty {
+        Preview.shared.disarmChanges(run:run)
     }
     return [
-        "observation": observation,
+        "observation": observation, "armed": observation > 0,
+        "observation_state": observation > 0 ? "armed" :
+            ((args["observe_changes"] as? Int ?? 0) <= 0 ? "off" :
+                (streamFrame == nil ? "stream_unavailable" : "scope_changed")),
         "detail": detail,
         "changed_cells": changedCells,
-        "box": changeBox,
+        "box": changeBox, "change_box": changeBox, "crop_box": detail["box"] as? [Int] ?? [],
         "overview_reused": reused,
         "loading": loading,
         "frame_revision": revision,
         "supports_probe": true,
+        "supports_button_guard": true,
         "frame_timing": timing ?? [:],
         "document_structure": document,
+        "supports_editor_probe": editorStamp != nil,
+        "source_binding": sourceBindings[run]?.token ?? "",
+        "source_file_bound": sourceBindings[run]?.version != nil,
         "jpeg": jpegData.base64EncodedString(),
         "bytes": jpegData.count,
         "width": size.0,
@@ -2784,7 +3147,7 @@ private func compactCdpUI(pid: pid_t, appName: String, windowTitle: String) -> S
 // Keep field identification and write-time validation identical. A field's
 // current value is never its name, even when Chromium omits AXTitle.
 private func groundedLabel(_ el: AXUIElement, editable: Bool) -> String {
-    let attributes = editable ? ["AXTitle", "AXDescription", "AXPlaceholderValue"]
+    let attributes = editable ? ["AXTitle", "AXDescription", "AXPlaceholderValue", "AXLabel", "AXDOMIdentifier"]
                               : ["AXTitle", "AXDescription", "AXValue"]
     for attribute in attributes {
         if let text = axString(el, attribute)?.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -2803,7 +3166,9 @@ private func compactGroundedUI(
     logicalH: Double
 ) -> String {
     let appEl = axApp(pid)
-    _ = AXUIElementSetAttributeValue(appEl, "AXManualAccessibility" as CFString, kCFBooleanTrue)
+    if warmBrowserAX(NSRunningApplication(processIdentifier:pid)) == nil {
+        _ = AXUIElementSetAttributeValue(appEl, "AXManualAccessibility" as CFString, kCFBooleanTrue)
+    }
     guard let win = readableWindows(appEl).first else { return "" }
     let interactiveRoles: Set<String> = [
         "AXButton", "AXLink", "AXTextField", "AXTextArea", "AXSearchField",
@@ -2951,6 +3316,7 @@ func opOpen(_ args: [String: Any]) throws -> Any {
         throw DriverError("open 需要提供应用名、Bundle ID 或 HTTP(S) 网址。")
     }
     try DesktopControl.shared.check()
+    if !raw.contains("://") { try requireUnambiguousApp(raw) }
     try beginDesktopAction(args, pid: 0, app: raw, action: "正在打开 \(raw)")
     let proc = Process()
     proc.executableURL = URL(fileURLWithPath: "/usr/bin/open")
@@ -3282,7 +3648,7 @@ func usableInitialFrame(_ time: CMTime, action: CMTime, now: CMTime) -> Bool {
         (0...0.25).contains(CMTimeSubtract(now,time).seconds)
 }
 
-// One pending wake-up per planner observation. Never move the reference on
+// One wake-up per plan, optional rolling subscription for live observers. Never move the reference on
 // small changes: cumulative changes must eventually cross the same threshold.
 func normalizedEdges(_ box:CGRect) -> [Int] {
     [box.minX,box.minY,box.maxX,box.maxY].map { max(0,min(1000,Int($0.rounded()))) }
@@ -3294,16 +3660,22 @@ struct SceneAnchor {
     let streamID: UUID
     let baselineSeq: UInt64
     let baselineAt: CMTime
-    private(set) var sent = false
+    var continuous = false
+    var target: CGPoint? = nil
+    private(set) var lastEvent: (sample:SceneSample, seq:UInt64, at:CMTime)? = nil
 
     mutating func consume(_ current: SceneSample, stream: UUID, seq: UInt64, at: CMTime) -> [String:Any]? {
-        guard !sent, token > 0, stream == streamID, seq > baselineSeq,
-              baselineAt.isNumeric, at.isNumeric, at > baselineAt else { return nil }
-        let diff = current.delta(from:sample)
-        guard diff.box != nil || desktopFrameChanged(sample.coarse,current.coarse) else { return nil }
-        sent = true
-        return ["event":"scene_changed","observation":token,"seq":seq,"baseline_seq":baselineSeq,
+        let prior = lastEvent
+        guard (continuous || prior == nil), token > 0, stream == streamID,
+              seq > (prior?.seq ?? baselineSeq), baselineAt.isNumeric, at.isNumeric,
+              at > (prior?.at ?? baselineAt) else { return nil }
+        let reference = prior?.sample ?? sample
+        let diff = current.delta(from:reference,target:target)
+        guard diff.box != nil || desktopFrameChanged(reference.coarse,current.coarse) else { return nil }
+        lastEvent = (current,seq,at)
+        return ["event":"scene_changed","observation":token,"seq":seq,"baseline_seq":baselineSeq,"previous_seq":prior?.seq ?? baselineSeq,
                 "delta_ms":Int(CMTimeSubtract(at,baselineAt).seconds * 1000),
+                "change_box":diff.box.map(normalizedEdges) ?? [],
                 "box":diff.box.map(normalizedEdges) ?? [0,0,1000,1000],
                 "changed_cells":diff.count,"scope":diff.box == nil ? "window" : "region"]
     }
@@ -3329,19 +3701,25 @@ fileprivate final class WindowFrameStream: NSObject, SCStreamOutput, SCStreamDel
     private var retired = false
     private var lastPTS = CMTime.invalid
 
-    func arm(token:Int, baseline:Frame) -> Bool {
+    func arm(token:Int, baseline:Frame, continuous:Bool, target:CGPoint?) -> Bool {
         cond.lock()
         guard !retired, baseline.streamID == streamID, baseline.capturedAt.isNumeric else {
             cond.unlock()
             return false
         }
         anchor = SceneAnchor(token:token,sample:baseline.sample,streamID:streamID,
-                             baselineSeq:baseline.seq,baselineAt:baseline.capturedAt)
+                             baselineSeq:baseline.seq,baselineAt:baseline.capturedAt,continuous:continuous,target:target)
         // Catch up only on frames newer than the pixels actually sent to the planner.
         let event = frame.flatMap { anchor?.consume($0.sample,stream:streamID,seq:$0.seq,at:$0.capturedAt) }
         cond.unlock()
         if let event { emit(event) }
         return true
+    }
+
+    func disarm() {
+        cond.lock()
+        anchor = nil
+        cond.unlock()
     }
 
     func retire() {
@@ -3432,6 +3810,14 @@ final class Preview {
     private var appName = ""
     private var timer: Timer?
     private var stream: SCStream?
+    // Main queue only, scoped by run, control revision and PID via resetCapture.
+    private struct Spare {
+        let window: CGWindowID
+        let stream: SCStream
+        let output: WindowFrameStream
+        let expires: TimeInterval
+    }
+    private var spare: Spare?
     private var capture: WindowFrameStream?
     private var generation = 0
     private var lastDisplayed = CMTime.invalid
@@ -3497,7 +3883,7 @@ final class Preview {
                 self.captureRevision = revision
             } else {
                 guard Indicator.shared.allowsPreview(pid: pid) else { return }
-                if self.captureRun != nil && self.ownerPID == pid && explicitWindow == nil { return }
+                if self.captureRun != nil && self.ownerPID == pid { return }
                 if self.ownerPID != pid { self.stop() }
             }
             let wid = explicitWindow ?? self.frontWindowID(of: pid)
@@ -3507,7 +3893,24 @@ final class Preview {
     }
 
     private func bind(pid: pid_t, name: String, window: CGWindowID) {
-        if windowID != window || ownerPID != pid { resetCapture() }
+        if windowID != window || ownerPID != pid {
+            if captureRun != nil, ownerPID == pid, window != 0, let active = stream, let output = capture {
+                let now = ProcessInfo.processInfo.systemUptime
+                let next = spare.flatMap { $0.window == window && now < $0.expires ? $0 : nil }
+                if next == nil { discardSpare() }
+                publishCapture(nil)
+                output.disarm()
+                spare = Spare(window:windowID,stream:active,output:output,expires:now+8)
+                generation += 1
+                stream = next?.stream
+                capture = next?.output
+                retryAfter = .distantPast
+                lastDisplayed = .invalid
+                imageView?.image = nil
+                placeholder?.isHidden = false
+                if let next { publishCapture((pid,window,next.output)) }
+            } else { resetCapture() }
+        }
         appName = name
         ownerPID = pid
         windowID = window
@@ -3585,6 +3988,7 @@ final class Preview {
     }
 
     private func tick() {
+        if let spare, ProcessInfo.processInfo.systemUptime >= spare.expires { discardSpare() }
         if captureRun != nil {
             guard captureRevision == DesktopControl.shared.revision, Date() <= hideAt,
                   (try? DesktopControl.shared.check()) != nil else { stop(); return }
@@ -3703,7 +4107,15 @@ final class Preview {
         frameLock.unlock()
     }
 
+    private func discardSpare() {
+        guard let old = spare else { return }
+        spare = nil
+        old.output.retire()
+        Task { try? await old.stream.stopCapture() }
+    }
+
     fileprivate func captureFailed(_ output: WindowFrameStream) {
+        if spare?.output === output { discardSpare(); return }
         guard capture === output else { return }
         resetCapture()
         placeholder?.stringValue = "暂时无法获取窗口画面"
@@ -3711,6 +4123,7 @@ final class Preview {
     }
 
     private func resetCapture() {
+        discardSpare()
         generation += 1
         publishCapture(nil)
         capture?.retire()
@@ -3739,8 +4152,14 @@ final class Preview {
         return frame.image
     }
 
+    fileprivate func disarmChanges(run:String) {
+        frameLock.lock()
+        defer { frameLock.unlock() }
+        if publishedRun == "run:" + run { publishedCapture?.output.disarm() }
+    }
+
     fileprivate func armChanges(token: Int, run: String, revision: Int, pid: pid_t,
-                    window: CGWindowID, baseline: WindowFrameStream.Frame) -> Int {
+                    window: CGWindowID, baseline: WindowFrameStream.Frame, continuous:Bool, target:CGPoint?) -> Int {
         frameLock.lock()
         guard let current = publishedCapture, current.pid == pid, current.window == window,
               publishedRun == "run:" + run, publishedRevision == revision else {
@@ -3748,7 +4167,7 @@ final class Preview {
             return 0
         }
         frameLock.unlock()
-        return current.output.arm(token:token,baseline:baseline) ? token : 0
+        return current.output.arm(token:token,baseline:baseline,continuous:continuous,target:target) ? token : 0
     }
 
     fileprivate func timing(_ frame:WindowFrameStream.Frame) -> [String:Int]? {
@@ -3777,6 +4196,30 @@ final class Preview {
     /// 事件驱动变化帧 + 防抖稳定（Change + Quiet Settle）：
     /// 由 SCStream 回调直接唤醒，先等画面相对基线发生像素变化，再等待短防抖窗口内无进一步变化，
     /// 彻底替代固定 sleep，既不白等也不抓半渲染帧。
+    fileprivate func settledBaseline(pid:pid_t, window:CGWindowID, first:WindowFrameStream.Frame,
+                                    quietMs:Int, budgetMs:Int) -> (frame:WindowFrameStream.Frame,waitedMs:Int)? {
+        frameLock.lock()
+        let binding = publishedCapture
+        frameLock.unlock()
+        guard let binding, binding.pid == pid, binding.window == window else { return nil }
+        let start = Date()
+        let deadline = start.addingTimeInterval(Double(budgetMs)/1000)
+        var current = first
+        var quietUntil = start.addingTimeInterval(Double(quietMs)/1000)
+        while Date() < min(quietUntil,deadline),
+              let next = binding.output.waitNext(afterSeq:current.seq,until:min(quietUntil,deadline)) {
+            guard next.streamID == first.streamID else { return nil }
+            if desktopFrameChanged(current.sample,next.sample) {
+                quietUntil = Date().addingTimeInterval(Double(quietMs)/1000)
+            }
+            current = next
+        }
+        frameLock.lock()
+        defer { frameLock.unlock() }
+        guard publishedCapture?.output === binding.output else { return nil }
+        return (current,Int(Date().timeIntervalSince(start)*1000))
+    }
+
     fileprivate func waitForChangedFrame(
         pid: pid_t,
         window: CGWindowID,
@@ -4493,15 +4936,58 @@ func actionState(_ result:[String:Any]) -> String {
     return result["verified"] as? Bool == false ? "uncertain" : "dispatched"
 }
 
-func dispatchOp(_ op: String, _ req: [String: Any]) throws -> Any {
+#if CU_ISOLATED_RETEST
+// This acceptance build must fail closed even when the launcher drops its environment.
+private let testWindowRestriction: String? = ProcessInfo.processInfo.environment["LAJI_CU_TEST_WINDOW"] ?? ""
+#else
+private let testWindowRestriction = ProcessInfo.processInfo.environment["LAJI_CU_TEST_WINDOW"]
+#endif
+
+var hasTestWindowRestriction: Bool { testWindowRestriction != nil }
+var missingTestWindowBinding: Bool {
+    guard let raw = testWindowRestriction else { return false }
+    return TestWindowScope(raw) == nil
+}
+
+private func observeTestWindow(_ pid: pid_t) -> TestWindowScope.Observation? {
+    guard let app = NSRunningApplication(processIdentifier:pid), !app.isTerminated,
+          let bundle = app.bundleIdentifier, bundle == "com.google.Chrome" else { return nil }
+    let windows = frameWindows(pid)
+    guard windows.count == 1, let front = windows.first,
+          let id = front[kCGWindowNumber as String] as? Int,
+          let title = front[kCGWindowName as String] as? String else { return nil }
+    return .init(pid:app.processIdentifier, bundle:bundle, window:id, title:title, frontmost:isFrontmost(pid))
+}
+
+func dispatchOp(_ op: String, _ input: [String: Any]) throws -> Any {
+    var req = input
+    if let raw = testWindowRestriction, op != "finish" {
+        if op == "status" {
+            // Never construct opStatus: even a transient snapshot includes unrelated metadata.
+            let state = DesktopControl.shared.state(.init(runID:input["run_id"] as? String, taskID:nil))
+            return ["restricted":true, "version":VERSION, "ax_trusted":AXIsProcessTrusted(),
+                    "screen_capture":CGPreflightScreenCaptureAccess(),
+                    "paused":InputGate.shared.isPaused || state == .paused,
+                    "stopped":state == .stopped] as [String:Any]
+        }
+        guard let scope = TestWindowScope(raw),
+              let bound = scope.boundRequest(op,input,observe:observeTestWindow) else { throw targetMismatch() }
+        if op == "ping" { return scope.receipt }
+        req = bound
+    }
     let target = DesktopControl.Target(runID: req["run_id"] as? String, taskID: nil)
     if ["read", "write", "cdp", "screenshot", "screen", "sequence", "watch"].contains(op) {
         try DesktopControl.shared.rejectStopped(target)
     }
+    if let token = req["source_binding"] as? String, op != "finish" {
+        guard let run = req["run_id"] as? String, let source = sourceBindings[run],
+              source.token == token else { throw staleSource() }
+        try source.validate()
+    }
     switch op {
     case "finish":
         DesktopControl.shared.endRun(target.run)
-        if let run = req["run_id"] as? String { clearInputGuard(run:run) }
+        if let run = req["run_id"] as? String { clearInputGuard(run:run); sourceBindings.removeValue(forKey:run) }
         observedFrame = nil
         Preview.shared.finishCapture(run: target.run)
         if Indicator.started { Indicator.shared.endRun(target.run, confirm: req["confirm"] as? Bool ?? false) }

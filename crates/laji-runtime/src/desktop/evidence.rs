@@ -110,14 +110,14 @@ impl Record {
 }
 
 // Recent live planner observations only. Never key on or store credentials.
-type Key = (String, String, String, String, Option<Vec<laji_core::ports::model::DesktopReasoning>>);
+type Key = (String, String, String, String, Option<bool>, Option<Vec<laji_core::ports::model::DesktopReasoning>>);
 type History = HashMap<Key, VecDeque<Option<u64>>>;
 fn history() -> &'static Mutex<History> {
     static HISTORY: OnceLock<Mutex<History>> = OnceLock::new();
     HISTORY.get_or_init(Default::default)
 }
 fn key(p: &ModelConfig) -> Key {
-    (p.profile.clone(), p.provider.clone(), p.base_url.clone(), p.model_id.clone(), p.adapter.desktop_reasoning.clone())
+    (p.profile.clone(), p.provider.clone(), p.base_url.clone(), p.model_id.clone(), p.adapter.desktop_stream, p.adapter.desktop_reasoning.clone())
 }
 
 pub(super) fn calibrated(cfg:&ModelConfig, times:Vec<u64>) {
@@ -152,6 +152,7 @@ pub(super) fn observe(sample: &mut DesktopSample, cfg: &ModelConfig, start: Inst
             sample.bucket = "reasoning".into();
         }
         ModelChunk::Done { usage } => {
+            sample.usage = Some(usage.clone());
             sample.reasoning_tokens = usage.reasoning_tokens;
             sample.bucket = if usage.cached { "cached" }
                 else if sample.reasoning_seen || usage.reasoning_tokens.unwrap_or(0) > 0 { "reasoning" }
@@ -231,17 +232,46 @@ pub(super) struct MeasuredSink<'a> {
     approval_deadline: Instant,
     started: Instant,
     first: OnceLock<u64>,
+    epoch_ms: u64,
+    pub(super) bind_source: bool,
+    source: OnceLock<String>,
+    round: std::sync::atomic::AtomicU32,
+    last_ack: Mutex<Option<(Instant,u32,bool)>>,
     timings: Mutex<BTreeMap<String, Vec<u64>>>,
 }
 
 impl<'a> MeasuredSink<'a> {
     pub(super) fn new(inner:&'a dyn super::DesktopActionSink, budget_secs:u64) -> Self {
         let approval_deadline = Instant::now() + std::time::Duration::from_secs(budget_secs);
-        Self { inner, approval_deadline, started:Instant::now(), first:OnceLock::new(), timings:Mutex::default() }
+        let epoch_ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default().as_millis() as u64;
+        Self { inner, approval_deadline, started:Instant::now(), first:OnceLock::new(),
+            epoch_ms, bind_source:false, source:OnceLock::new(), round:Default::default(), last_ack:Mutex::default(), timings:Mutex::default() }
+    }
+    pub(super) fn begin_round(&self, round:u32) {
+        self.round.store(round,std::sync::atomic::Ordering::Relaxed);
+    }
+    pub(super) fn verified_field(&self, round:u32) -> bool {
+        self.last_ack.lock().ok().is_some_and(|last| matches!(*last,Some((_,r,true)) if r==round))
+    }
+    pub(super) fn mark(&self, name:&str) {
+        self.metric(name,self.started.elapsed().as_millis() as u64);
+    }
+    pub(super) fn metric(&self, name:&str, value:u64) {
+        if let Ok(mut metrics) = self.timings.lock() {
+            let slot = metrics.entry(name.to_owned()).or_default();
+            if slot.len() < 200 { slot.push(value); }
+        }
     }
     pub(super) fn timings(&self) -> BTreeMap<String,Vec<u64>> {
-        self.timings.lock().map(|mut map|std::mem::take(&mut *map)).unwrap_or_default()
+        let mut metrics = self.timings.lock().map(|mut map|std::mem::take(&mut *map)).unwrap_or_default();
+        metrics.entry("repeat_prevented".into()).or_default();
+        metrics.entry("local_advance".into()).or_default();
+        metrics.insert("session_epoch".into(),vec![self.epoch_ms]);
+        metrics.insert("session_elapsed".into(),vec![self.started.elapsed().as_millis() as u64]);
+        metrics
     }
+    pub(super) fn source_missing(&self) -> bool { self.bind_source && self.source.get().is_none() }
     pub(super) fn first_ack(&self) -> Option<u64> { self.first.get().copied() }
 }
 
@@ -276,9 +306,40 @@ impl super::DesktopActionSink for MeasuredSink<'_> {
             _ => "other",
         };
         let begin = Instant::now();
+        let mut request = request;
+        if self.bind_source {
+            if let Some(token) = self.source.get() {
+                request["source_binding"] = serde_json::json!(token);
+            } else if request["op"] == "frame" && request["probe"] != true {
+                request["bind_read_source"] = serde_json::json!(true);
+            }
+        }
+        let frame_budget = (phase == "frame" && request["wait_change"] == true)
+            .then(|| request["timeout_ms"].as_u64()).flatten();
         let result = self.inner.exec(request).await;
+        if self.bind_source && self.source.get().is_none() {
+            if let Ok(frame) = &result {
+                if let Some(token) = frame["source_binding"].as_str().filter(|t| !t.is_empty()) {
+                    let _ = self.source.set(token.to_owned());
+                    self.mark("source_bound");
+                    if frame["source_file_bound"] == true { self.mark("source_file_bound"); }
+                }
+            }
+        }
+        if result.as_ref().is_err_and(|e|e.contains("E_SOURCE_CHANGED")) {
+            self.mark("source_invalidated");
+        }
         let reply = result.as_ref().ok();
-        let elapsed = begin.elapsed().as_millis() as u64;
+        let ack = Instant::now();
+        let elapsed = ack.duration_since(begin).as_millis() as u64;
+        if let Some(budget) = frame_budget {
+            if let Some(waited) = reply.and_then(|v| v["waited_ms"].as_u64()) {
+                self.metric("wait_frame_round", self.round.load(std::sync::atomic::Ordering::Relaxed).into());
+                self.metric("wait_budget_ms", budget);
+                self.metric("waited_ms", waited);
+                self.metric("wait_frame_total_ms", elapsed);
+            }
+        }
         let phase = match (phase,reply.and_then(|v|v.get("capture")).and_then(|v|v.as_str())) {
             (_,_) if result.is_err() => "driver_error",
             ("frame",Some("stream"|"stream_change"|"stream_timeout")) => "frame_stream",
@@ -295,7 +356,19 @@ impl super::DesktopActionSink for MeasuredSink<'_> {
             return Err("E_WRITE_UNCERTAIN".into());
         }
         if count && (!fill || reply["verified"] == true) {
-            let _ = self.first.set(self.started.elapsed().as_millis() as u64);
+            let round = self.round.load(std::sync::atomic::Ordering::Relaxed);
+            let verified = (typing || fill) && reply["verified"] == true;
+            if self.first.set(ack.duration_since(self.started).as_millis() as u64).is_ok() {
+                self.metric("first_dispatch",begin.duration_since(self.started).as_millis() as u64);
+            }
+            if let Ok(mut last) = self.last_ack.lock() {
+                if let Some((previous,r,_)) = *last {
+                    self.metric(if r == round {"gap_same_round"} else {"gap_next_round"},
+                        begin.saturating_duration_since(previous).as_millis() as u64);
+                }
+                *last = Some((ack,round,verified));
+            }
+            self.metric("action_ack",ack.duration_since(self.started).as_millis() as u64);
         }
         Ok(reply)
     }

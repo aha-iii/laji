@@ -40,7 +40,7 @@ final class DesktopControl {
     func checkRevision(_ args: [String: Any]) throws {
         guard let expected = args["frame_revision"] as? Int else { return }
         guard expected == revision else {
-            throw DriverError("控制状态已变化，请重新观察窗口。", code: "E_REOBSERVE")
+            throw DriverError("CU_FRAME_REVISION 控制状态已变化，请重新观察窗口。", code: "E_REOBSERVE")
         }
     }
 

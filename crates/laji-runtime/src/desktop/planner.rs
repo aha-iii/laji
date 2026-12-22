@@ -23,8 +23,21 @@ pub(super) fn context(
     let recent_log = if history.is_empty() {
         "(none yet)".to_string()
     } else {
-        let start = history.len().saturating_sub(12);
-        history[start..].join("\n")
+        // Keep newest evidence and partial-write warnings. Long driver errors
+        // must not crowd out the current frame or duplicate across retries.
+        let mut lines = Vec::new();
+        let mut left = 3000usize;
+        for row in history.iter().rev().take(12) {
+            if left == 0 { break; }
+            if lines.last().is_some_and(|line:&String| line == row) { continue; }
+            let cap = left.min(640);
+            let mut line:String = row.chars().take(cap).collect();
+            left -= line.chars().count();
+            if line.len() < row.len() { line.push('…'); }
+            lines.push(line);
+        }
+        lines.reverse();
+        lines.join("\n")
     };
     let ui_block = if ui_summary.is_empty() {
         String::new()

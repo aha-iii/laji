@@ -273,7 +273,7 @@ impl ComputerUseTool {
             // 请求取消时同时丢弃正在执行的连接，避免下一次读到旧响应。
             let mut sess = match guard.take() {
                 Some(session) => session,
-                None => spawn(helper)?,
+                None => connect_driver(helper).await?,
             };
             let mut payload = args.payload(sess.seq + 1);
             // 只信任运行时的标识，停止本轮桌面操作后，模型不能自行换 ID 恢复。
@@ -325,7 +325,7 @@ impl ComputerUseTool {
         for attempt in 0..2 {
             let mut sess = match guard.take() {
                 Some(session) => session,
-                None => spawn(helper)?,
+                None => connect_driver(helper).await?,
             };
             let mut payload = req.clone();
             #[cfg(target_os="macos")]
@@ -450,6 +450,55 @@ fn discard_exited(slot: &mut Option<Session>) -> Result<bool, String> {
     Ok(false)
 }
 
+// The isolated acceptance host pins its driver at compile time. Losing all
+// launcher environment variables must never enable ordinary helper discovery.
+#[cfg(target_os = "macos")]
+const RETEST_DRIVER: Option<&str> = option_env!("LAJI_BUILD_CU_RETEST_SHA256");
+
+#[cfg(target_os = "macos")]
+const RETEST_ERROR: &str = "E_TARGET_MISMATCH 隔离驱动或目标窗口未通过校验，未下发操作。";
+
+#[cfg(target_os = "macos")]
+fn verify_retest_target(helper: &Path, digest: &str, scope: &str) -> Result<(u32,u32), String> {
+    use sha2::{Digest, Sha256};
+    let mut fields = scope.splitn(3, ':');
+    let pid = fields.next().and_then(|s| s.parse::<i32>().ok()).filter(|n| *n > 0);
+    let window = fields.next().and_then(|s| s.parse::<u32>().ok()).filter(|n| *n > 0);
+    let (Some(pid), Some(window), Some(title)) = (pid, window, fields.next()) else {
+        return Err(RETEST_ERROR.into());
+    };
+    if title.trim().is_empty() || !helper.is_absolute() || helper.is_symlink()
+        || !helper.ends_with("isolated/laji-cu") || !helper.is_file() {
+        return Err(RETEST_ERROR.into());
+    }
+    let bytes = std::fs::read(helper).map_err(|_| RETEST_ERROR.to_string())?;
+    if format!("{:x}", Sha256::digest(bytes)) != digest {
+        return Err(RETEST_ERROR.into());
+    }
+    Ok((pid as u32, window))
+}
+
+#[cfg(target_os = "macos")]
+async fn verify_driver_receipt(sess: &mut Session, pid: u32, window: u32) -> Result<(),String> {
+    let ping = json!({"op":"ping","id":sess.seq+1,"pid":pid,"frame_window":window});
+    match roundtrip(sess, &ping, 5, None).await {
+        Ok(Ok(data)) if data == json!({"restricted":true,"pid":pid,"window":window}) => Ok(()),
+        _ => Err(RETEST_ERROR.into()),
+    }
+}
+
+async fn connect_driver(helper: &Path) -> Result<Session,String> {
+    #[cfg(target_os = "macos")]
+    if let Some(digest) = RETEST_DRIVER {
+        let scope = std::env::var("LAJI_CU_TEST_WINDOW").map_err(|_| RETEST_ERROR.to_string())?;
+        let (pid, window) = verify_retest_target(helper, digest, &scope)?;
+        let mut sess = spawn(helper)?;
+        verify_driver_receipt(&mut sess, pid, window).await?;
+        return Ok(sess);
+    }
+    spawn(helper)
+}
+
 fn spawn(helper: &Path) -> Result<Session, String> {
     let mut command = Command::new(helper);
     #[cfg(windows)]
@@ -570,11 +619,13 @@ fn missing_helper_hint() -> String {
 
 #[cfg(not(windows))]
 fn locate_helper() -> Option<PathBuf> {
-    if let Ok(explicit) = std::env::var("LAJI_CU_HELPER") {
-        let p = PathBuf::from(explicit);
-        if p.is_file() {
-            return Some(p);
-        }
+    if let Some(explicit) = std::env::var_os("LAJI_CU_HELPER") {
+        let path = PathBuf::from(explicit);
+        return path.is_file().then_some(path);
+    }
+    #[cfg(target_os = "macos")]
+    if RETEST_DRIVER.is_some() || std::env::var_os("LAJI_CU_TEST_WINDOW").is_some() {
+        return None;
     }
     let mut candidates: Vec<PathBuf> = Vec::new();
     if let Ok(exe) = std::env::current_exe() {
@@ -591,6 +642,13 @@ fn locate_helper() -> Option<PathBuf> {
 
 #[cfg(not(windows))]
 fn missing_helper_hint() -> String {
+    #[cfg(target_os = "macos")]
+    if RETEST_DRIVER.is_some() || std::env::var_os("LAJI_CU_TEST_WINDOW").is_some() {
+        return RETEST_ERROR.into();
+    }
+    if std::env::var_os("LAJI_CU_HELPER").is_some() {
+        return "LAJI_CU_HELPER 指定的驱动不存在，已停止，未切换到其他驱动。".into();
+    }
     "没有找到 laji-cu（macOS 桌面驱动）。先跑 `bash scripts/build-computer-use-helper.sh`，\
      或用 LAJI_CU_HELPER 指向编译好的二进制。"
         .into()
@@ -654,6 +712,10 @@ fn render_read(data: &Value) -> String {
         if let (Some(x),Some(y),Some(w),Some(h)) = (bounds.get("x"),bounds.get("y"),bounds.get("w"),bounds.get("h")) {
             out.push_str(&format!("窗口逻辑坐标 x={x} y={y} w={w} h={h}\n"));
         }
+    }
+    if let Some(hint) = data["web_ax_hint"].as_str() {
+        out.push_str(hint);
+        out.push('\n');
     }
     match data["input_state"].as_str() {
         Some("verified") => out.push_str("上次输入已由同一字段完整回读确认，勿重发。\n"),
@@ -1228,6 +1290,68 @@ mod tests {
         assert!(output.contains("效果待核验"));
     }
 
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn retest_driver_requires_exact_file_and_binding() {
+        use sha2::{Digest, Sha256};
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join("isolated");
+        std::fs::create_dir(&dir).unwrap();
+        let helper = dir.join("laji-cu");
+        std::fs::write(&helper, b"fixture").unwrap();
+        let digest = format!("{:x}", Sha256::digest(b"fixture"));
+        let scope = "52:23:page:one";
+        assert_eq!(verify_retest_target(&helper, &digest, scope).unwrap(), (52,23));
+        for bad in ["", "0:23:title", "52:0:title", "52:23: ", "52:23", "-1:12:name"] {
+            assert!(verify_retest_target(&helper, &digest, bad).is_err());
+        }
+        let other = tmp.path().join("laji-cu");
+        std::fs::copy(&helper, &other).unwrap();
+        assert!(verify_retest_target(&other, &digest, scope).is_err());
+        std::fs::write(&helper, b"changed").unwrap();
+        assert!(verify_retest_target(&helper, &digest, scope).is_err());
+        std::fs::remove_file(&helper).unwrap();
+        assert!(verify_retest_target(&helper, &digest, scope).is_err());
+        std::os::unix::fs::symlink(&other, &helper).unwrap();
+        assert!(verify_retest_target(&helper, &digest, scope).is_err());
+        if RETEST_DRIVER.is_some() && std::env::var_os("LAJI_CU_HELPER").is_none() {
+            assert!(locate_helper().is_none());
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    #[tokio::test]
+    async fn retest_handshake_checks_actual_session_before_business_requests() {
+        for (data, allowed) in [
+            (json!({"restricted":true,"pid":52,"window":23}), true),
+            (json!({"restricted":false,"pid":52,"window":23}), false),
+            (json!({"restricted":true,"pid":91,"window":23}), false),
+            (json!({"restricted":true,"pid":52,"window":25}), false),
+            (json!({"version":"ordinary"}), false),
+        ] {
+            let mut child = Command::new("/bin/sh")
+                .args(["-c", r#"
+                    read -r request
+                    case "$request" in *'"op":"ping"'*) ;; *) exit 1 ;; esac
+                    printf '%s\n' "$REPLY_JSON"
+                    read -r request
+                    printf '%s\n' '{"id":2,"ok":true,"data":{"frame":true}}'
+                "#])
+                .env("REPLY_JSON",json!({"id":1,"ok":true,"data":data}).to_string())
+                .stdin(Stdio::piped()).stdout(Stdio::piped()).kill_on_drop(true).spawn().unwrap();
+            let stdin = child.stdin.take().unwrap();
+            let stdout = Responses::start(BufReader::new(child.stdout.take().unwrap()).lines());
+            let mut sess = Session { child, stdin, stdout, seq: 0 };
+            let verified = verify_driver_receipt(&mut sess,52,23).await;
+            assert_eq!(verified.is_ok(),allowed);
+            assert_eq!(sess.seq,1);
+            if allowed {
+                let frame = roundtrip(&mut sess,&json!({"op":"frame","id":2}),2,None).await.unwrap().unwrap();
+                assert_eq!(frame["frame"],true);
+            }
+        }
+    }
+
     #[cfg(unix)]
     #[tokio::test]
     async fn discard_dead_driver_before_first_write() {
@@ -1302,6 +1426,12 @@ mod tests {
         assert!(is_noise_app("Clash Verge Graphics and Media", "com.apple.WebKit.GPU"));
         assert!(!is_noise_app("Google Chrome", "com.google.Chrome"));
         assert!(!is_noise_app("访达", "com.apple.finder"));
+    }
+
+    #[test]
+    fn read_surfaces_missing_web_tree_before_toolbar() {
+        let summary = render_read(&json!({"web_ax_hint":"no web fields","text":"toolbar only"}));
+        assert!(summary.contains("no web fields\ntoolbar only"));
     }
 
     #[test]

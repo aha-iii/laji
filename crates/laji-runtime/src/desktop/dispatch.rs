@@ -3,6 +3,13 @@
 use super::{FrameGeometry, StreamAction};
 use laji_core::ModelConfig;
 
+pub(super) fn planner_config(model:&ModelConfig) -> ModelConfig {
+    let mut cfg = super::decision::quick_config(model.clone());
+    // Leave room for gateways that ignore the disabled thinking hint.
+    cfg.max_output_tokens = if super::evidence::eligible(model) { 2048 } else { 4096 };
+    cfg
+}
+
 pub(crate) fn fast_profile<'a>(
     profiles: &'a [ModelConfig],
     primary: &ModelConfig,
