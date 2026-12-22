@@ -75,6 +75,11 @@ final class ControlBar: NSView {
     private var accent = mint
 
     override var mouseDownCanMoveWindow: Bool { true }
+    var onRightClickMenu: ((NSEvent) -> Void)?
+
+    override func rightMouseDown(with event: NSEvent) {
+        onRightClickMenu?(event)
+    }
 
     init() {
         super.init(frame: NSRect(origin: .zero, size: Self.size))
@@ -144,7 +149,11 @@ final class Indicator: NSObject, NSWindowDelegate {
     private(set) static var started = false
     private var panel: NSPanel?
     private var bar: ControlBar?
+    private var orbPanel: NSPanel?
+    private var orbView: OrbView?
+    private let flyingCursor = FlyingCursorOverlay()
     private var pulse: NSPanel?
+    private var orbManuallyPositioned = false
     private lazy var glow = WindowGlow()
     private var observedWindow: CGWindowID = 0
     private var glowMode: WindowGlow.Mode? = nil
@@ -205,6 +214,36 @@ final class Indicator: NSObject, NSWindowDelegate {
         if InputGate.shared.tapInstalled { bar.stop.toolTip = "停止本轮桌面操作（连按两次 Esc）" }
         bar.stop.target = self
         bar.stop.action = #selector(stop)
+        bar.onRightClickMenu = { [weak self] event in self?.showContextMenu(event: event, anchor: bar) }
+
+        // 新版无框旋涡光标悬浮球（与经典控制条并存，右键/设置随时切换）
+        let orbSz = OrbView.panelSize(for: OrbSettings.shared.size)
+        let orb = OrbView(orbSize: OrbSettings.shared.size)
+        let orbWin = NSPanel(contentRect: NSRect(origin: .zero, size: orbSz),
+                             styleMask: [.borderless, .nonactivatingPanel],
+                             backing: .buffered, defer: false)
+        orbWin.contentView = orb
+        orbWin.level = .statusBar
+        orbWin.hidesOnDeactivate = false
+        orbWin.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
+        orbWin.isOpaque = false
+        orbWin.backgroundColor = .clear
+        orbWin.hasShadow = false
+        orbWin.isMovableByWindowBackground = false
+        orbWin.sharingType = ProcessInfo.processInfo.environment["LAJI_CU_PREVIEW_SHARE"] == "0" ? .none : .readOnly
+        orbWin.delegate = self
+        self.orbPanel = orbWin
+        self.orbView = orb
+        orb.onRightClickMenu = { [weak self] event in self?.showContextMenu(event: event, anchor: orb) }
+        orb.onDoubleClickPreview = { [weak self] in self?.togglePreview() }
+        orb.onDragged = { [weak self] in
+            self?.orbManuallyPositioned = true
+            self?.syncRect()
+        }
+
+        NotificationCenter.default.addObserver(forName: OrbSettings.changedNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.applyOrbSettings()
+        }
         InputGate.shared.onPause = { [weak self] _ in self?.refresh() }
         InputGate.shared.onResume = { [weak self] in self?.refresh() }
         _ = FocusPolicy.shared.observe { [weak self] _ in
@@ -212,14 +251,37 @@ final class Indicator: NSObject, NSWindowDelegate {
         }
     }
 
-    func windowWillMove(_ notification: Notification) { manuallyPositioned = true }
+    private func applyOrbSettings() {
+        if let orbWin = orbPanel, let orb = orbView {
+            let newSz = OrbView.panelSize(for: OrbSettings.shared.size)
+            let oldFrame = orbWin.frame
+            if abs(oldFrame.width - newSz.width) > 0.5 {
+                let center = NSPoint(x: oldFrame.midX, y: oldFrame.midY)
+                let newFrame = NSRect(x: center.x - newSz.width / 2, y: center.y - newSz.height / 2,
+                                      width: newSz.width, height: newSz.height)
+                orbWin.setFrame(newFrame, display: true)
+                orb.frame = NSRect(origin: .zero, size: newSz)
+            }
+            orb.applySettings()
+            if !OrbSettings.shared.flyCursor {
+                flyingCursor.hideNow()
+            }
+        }
+        refresh()
+    }
+
+    func windowWillMove(_ notification: Notification) {
+        if notification.object as? NSPanel === orbPanel { orbManuallyPositioned = true }
+        else { manuallyPositioned = true }
+    }
     func windowDidMove(_ notification: Notification) { syncRect() }
 
     private func syncRect() {
         rectLock.lock()
         defer { rectLock.unlock() }
-        guard let panel, panel.isVisible else { rect = .zero; return }
-        let f = panel.frame
+        let active: NSPanel? = (orbPanel?.isVisible == true) ? orbPanel : ((panel?.isVisible == true) ? panel : nil)
+        guard let active else { rect = .zero; return }
+        let f = active.frame
         rect = CGRect(x: f.minX, y: (NSScreen.screens.first?.frame.maxY ?? 0) - f.maxY,
                       width: f.width, height: f.height)
     }
@@ -333,17 +395,42 @@ final class Indicator: NSObject, NSWindowDelegate {
         } else { glow.hide() }
         if !prefs.showControlBar {
             panel.orderOut(nil)
+            orbPanel?.orderOut(nil)
+            flyingCursor.hideNow()
             syncRect()
             return
         }
         bar.preview.isHidden = pid <= 0 || mode == .stopped || !Preview.shared.enabled
-        if !panel.isVisible || !panel.isOnActiveSpace || panel.screen == nil {
-            if !manuallyPositioned || !NSScreen.screens.contains(where: { $0.visibleFrame.contains(panel.frame) }) {
-                let visible = screen.visibleFrame
-                panel.setFrameOrigin(NSPoint(x: round(visible.midX - panel.frame.width / 2),
-                                              y: visible.maxY - panel.frame.height - 14))
+
+        if OrbSettings.shared.style == .orb, let orbPanel, let orbView {
+            // 新版悬浮球模式：隐藏经典控制条
+            panel.orderOut(nil)
+            let tip = mode == .paused ? "Laji · 已暂停" : (mode == .stopped ? "Laji · 已停止" : "\(app) · \(action)")
+            orbView.updateState(state: mode, deployed: busy && mode == .running, tooltip: tip)
+            if !orbPanel.isVisible || !orbPanel.isOnActiveSpace || orbPanel.screen == nil {
+                if !orbManuallyPositioned || !NSScreen.screens.contains(where: { $0.visibleFrame.intersects(orbPanel.frame) }) {
+                    let visible = screen.visibleFrame
+                    orbPanel.setFrameOrigin(NSPoint(x: visible.maxX - orbPanel.frame.width - 14,
+                                                    y: visible.maxY - orbPanel.frame.height - 14))
+                }
+                orbPanel.orderFrontRegardless()
             }
-            panel.orderFrontRegardless()
+            if mode != .running || !busy {
+                flyingCursor.returnHome(to: NSPoint(x: orbPanel.frame.midX, y: orbPanel.frame.midY))
+            }
+            syncRect()
+        } else {
+            // 经典控制条模式：隐藏悬浮球
+            orbPanel?.orderOut(nil)
+            flyingCursor.hideNow()
+            if !panel.isVisible || !panel.isOnActiveSpace || panel.screen == nil {
+                if !manuallyPositioned || !NSScreen.screens.contains(where: { $0.visibleFrame.contains(panel.frame) }) {
+                    let visible = screen.visibleFrame
+                    panel.setFrameOrigin(NSPoint(x: round(visible.midX - panel.frame.width / 2),
+                                                  y: visible.maxY - panel.frame.height - 14))
+                }
+                panel.orderFrontRegardless()
+            }
             syncRect()
         }
         if mode == .stopped || (!busy && target.task == nil && mode == .running) {
@@ -355,16 +442,92 @@ final class Indicator: NSObject, NSWindowDelegate {
 
     private func hide() {
         glow.hide()
+        flyingCursor.hideNow()
         panel?.orderOut(nil)
+        orbPanel?.orderOut(nil)
         syncRect()
+    }
+
+    private func showContextMenu(event: NSEvent, anchor: NSView) {
+        let menu = NSMenu(title: "Laji · 电脑操作")
+        let mode = state
+        let headerText = mode == .paused ? "\(app) · 已暂停" : (mode == .stopped ? "桌面操作已停止" : (action.isEmpty ? app : "\(app) · \(action)"))
+        let header = NSMenuItem(title: headerText, action: nil, keyEquivalent: "")
+        header.isEnabled = false
+        menu.addItem(header)
+        menu.addItem(.separator())
+
+        // 小眼睛预览
+        if pid > 0 && mode != .stopped && Preview.shared.enabled {
+            let eyeTitle = Preview.shared.isOpen ? "收起小眼睛预览" : "小眼睛预览"
+            let eyeItem = NSMenuItem(title: eyeTitle, action: #selector(togglePreview), keyEquivalent: "")
+            eyeItem.image = NSImage(systemSymbolName: Preview.shared.isOpen ? "eye.fill" : "eye", accessibilityDescription: eyeTitle)
+            eyeItem.target = self
+            menu.addItem(eyeItem)
+        }
+
+        // 暂停 / 继续
+        if mode != .stopped {
+            let pauseTitle = mode == .paused ? "继续操作" : "暂停操作"
+            let pauseItem = NSMenuItem(title: pauseTitle, action: #selector(togglePause), keyEquivalent: "")
+            pauseItem.image = NSImage(systemSymbolName: mode == .paused ? "play.fill" : "pause.fill", accessibilityDescription: pauseTitle)
+            pauseItem.target = self
+            menu.addItem(pauseItem)
+
+            // 停止
+            let stopItem = NSMenuItem(title: "停止操作", action: #selector(stop), keyEquivalent: "")
+            stopItem.image = NSImage(systemSymbolName: "stop.fill", accessibilityDescription: "停止")
+            stopItem.target = self
+            menu.addItem(stopItem)
+        }
+
+        if taskCount > 1 {
+            let tasksItem = NSMenuItem(title: "打开任务坞（\(taskCount)）", action: #selector(showTasks), keyEquivalent: "")
+            tasksItem.image = NSImage(systemSymbolName: "square.stack.3d.up", accessibilityDescription: "任务坞")
+            tasksItem.target = self
+            menu.addItem(tasksItem)
+        }
+
+        menu.addItem(.separator())
+
+        // 切换样式（保留经典控制条）
+        let switchItem = NSMenuItem(title: "显示样式", action: nil, keyEquivalent: "")
+        let sub = NSMenu(title: "显示样式")
+        for st in OverlayStyle.allCases {
+            let mi = NSMenuItem(title: st.label, action: #selector(selectStyle(_:)), keyEquivalent: "")
+            mi.representedObject = st.rawValue
+            mi.state = (OrbSettings.shared.style == st) ? .on : .off
+            mi.target = self
+            sub.addItem(mi)
+        }
+        switchItem.submenu = sub
+        menu.addItem(switchItem)
+
+        // 外观与动画设置
+        let setItem = NSMenuItem(title: "外观与动画设置…", action: #selector(openSettings), keyEquivalent: "")
+        setItem.image = NSImage(systemSymbolName: "gearshape", accessibilityDescription: "设置")
+        setItem.target = self
+        menu.addItem(setItem)
+
+        NSMenu.popUpContextMenu(menu, with: event, for: anchor)
+    }
+
+    @objc private func selectStyle(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String, let st = OverlayStyle(rawValue: raw) else { return }
+        OrbSettings.shared.style = st
+    }
+
+    @objc private func openSettings() {
+        OrbSettingsController.shared.show()
     }
 
     func addMenuItems(to menu: NSMenu) {
         guard target != nil, state != .stopped else { return }
-        let visible = panel?.isVisible == true
-        let entries = [(visible ? "收起控制条" : "显示控制条", #selector(toggleBar)),
+        let visible = (panel?.isVisible == true) || (orbPanel?.isVisible == true)
+        let entries = [(visible ? "收起悬浮指示器" : "显示悬浮指示器", #selector(toggleBar)),
                        (state == .paused ? "继续" : "暂停", #selector(togglePause)),
-                       ("停止桌面操作", #selector(stop))]
+                       ("停止桌面操作", #selector(stop)),
+                       ("外观与动画设置…", #selector(openSettings))]
         for (title, selector) in entries {
             let item = NSMenuItem(title: title, action: selector, keyEquivalent: "")
             item.target = self
@@ -374,7 +537,7 @@ final class Indicator: NSObject, NSWindowDelegate {
     }
 
     @objc private func toggleBar() {
-        tuckedAway = panel?.isVisible == true
+        tuckedAway = (panel?.isVisible == true) || (orbPanel?.isVisible == true)
         lastAction = Date()
         refresh()
     }
@@ -432,9 +595,14 @@ final class Indicator: NSObject, NSWindowDelegate {
     /// 只标出当前前台窗口上可见的真实落点，浮层不参与鼠标命中。
     func highlight(pid: pid_t, point: CGPoint) {
         DispatchQueue.main.async {
-            guard self.panel?.isVisible == true, self.pid == pid, self.state == .running,
+            let anyVisible = (self.panel?.isVisible == true) || (self.orbPanel?.isVisible == true)
+            guard anyVisible, self.pid == pid, self.state == .running,
                   isFrontmost(pid), topmostOwnerPid(at: point) == pid,
                   let top = NSScreen.screens.first?.frame.maxY else { return }
+            if OrbSettings.shared.style == .orb, OrbSettings.shared.flyCursor, let orbPanel = self.orbPanel, orbPanel.isVisible {
+                self.flyingCursor.fly(from: NSPoint(x: orbPanel.frame.midX, y: orbPanel.frame.midY),
+                                      to: point, screenTop: top)
+            }
             let ring = self.pulse ?? NSPanel(contentRect: NSRect(x: 0, y: 0, width: 36, height: 36),
                                               styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
             ring.level = .floating
