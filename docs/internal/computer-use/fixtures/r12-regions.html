@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>R12 局部变化测试</title>
+<style>
+  body { margin:0; overflow:hidden; background:#fafafa; color:#172331; font:16px system-ui }
+  header { position:fixed; bottom:24px; left:4vw }
+  #btn { position:fixed; left:8vw; top:20vh; width:36px; height:36px;
+         border:0; border-radius:5px; background:#172331 }
+  #ad { position:fixed; right:7vw; top:30vh; width:31vw; height:32vh; background:#ddd }
+  #text { position:fixed; left:8vw; top:50vh; font:20px monospace; white-space:pre }
+  #caret { position:absolute; width:2px; height:20px; background:transparent }
+  .changed #btn.active { background:#f8cc55 }
+  .changed #ad.active { background:#184977 }
+  .changed #caret.active { background:#172331 }
+</style>
+<header>R12 · 局部变化测试</header>
+<button id="btn" aria-label="测试按钮"></button>
+<div id="ad"></div>
+<div id="text">sample <span id="glyph"></span><span id="caret"></span></div>
+<script>
+  // One mutation per navigation. No ticking HUD, repeated interval or title
+  // changes unless explicitly requested. Coordinates are CSS viewport pixels.
+  const params = new URLSearchParams(location.search);
+  const mode = params.get('mode') || 'btn';
+  const delay = Math.max(500, Number(params.get('delay')) || 2000);
+  const button = document.querySelector('#btn');
+  const ad = document.querySelector('#ad');
+  if (mode === 'btn' || mode === 'target') button.classList.add('active');
+  if (mode === 'ad' || mode === 'target') ad.classList.add('active');
+  if (mode === 'caret') document.querySelector('#caret').classList.add('active');
+  window.r12 = { mode, delay, button:button.getBoundingClientRect().toJSON(),
+                 ad:ad.getBoundingClientRect().toJSON(), start:Date.now() };
+  setTimeout(() => {
+    if (mode === 'typing') document.querySelector('#glyph').textContent = 'x';
+    if (params.get('title') === '1') document.title += ' · 已更新';
+    document.body.classList.add('changed');
+    window.r12.mutation = Date.now();
+    requestAnimationFrame(() => { window.r12.raf = Date.now(); });
+  }, delay);
+</script>
+</html>
