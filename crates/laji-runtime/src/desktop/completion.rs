@@ -3,7 +3,7 @@
 use super::routing::target;
 
 #[derive(Default)]
-pub(super) struct Visits(Vec<&'static str>);
+pub(super) struct Visits(Vec<&'static str>, Vec<&'static str>);
 
 impl Visits {
     pub(super) fn new(goal: &str) -> Self {
@@ -14,19 +14,39 @@ impl Visits {
             for prefix in ["然后", "之后", "最后", "接着", "再", "then ", "finally "] {
                 step = step.strip_prefix(prefix).unwrap_or(step).trim_start();
             }
-            if i > 0 && !["打开","切到","切换到","切回","转到","回到","在","去","open ","switch to ","in "]
+            if i > 0 && !["打开","切到","切换到","切回","转到","回到","返回","在","去","open ","switch to ","return to ","in "]
                 .iter().any(|s|step.starts_with(s)) { continue; }
+            let step = step.strip_prefix("返回").or_else(||step.strip_prefix("return to ")).unwrap_or(step).trim_start();
             if let Some(app) = target(step) {
-                if !apps.contains(&app) { apps.push(app); }
+                // A → B → A requires a fresh observation of the return visit.
+                if apps.last() != Some(&app) { apps.push(app); }
             }
         }
         if apps.len() < 2 { apps.clear(); }
-        Self(apps)
+        Self(apps,Vec::new())
     }
 
     pub(super) fn observe(&mut self, app: &str) {
         let canonical = target(&app.to_ascii_lowercase());
-        self.0.retain(|name| !name.eq_ignore_ascii_case(app) && Some(*name) != canonical);
+        if self.pending().is_some_and(|name| name.eq_ignore_ascii_case(app) || Some(name) == canonical) {
+            self.1.push(self.0.remove(0));
+        }
+    }
+
+    pub(super) fn reads_editor(&self,goal:&str) -> bool {
+        self.pending().is_some_and(is_editor) && self.0.len() > 1 &&
+            goal.split(['，',',','。','；',';','\n']).next().is_some_and(|first|
+                ["读取","查找","提取","查看","核对","read ","extract "].iter().any(|s|first.to_ascii_lowercase().contains(s)))
+    }
+
+    // Only lock an explicitly repeated destination after the full round trip.
+    pub(super) fn final_return(&self,app:&str) -> bool {
+        self.0.is_empty() && self.1.len() >= 3 && self.1.last().is_some_and(|last|
+            same_app(last,app) && self.1[..self.1.len()-1].contains(last))
+    }
+
+    pub(super) fn replay(&self,app:&str,next:&str) -> bool {
+        self.final_return(app) && !same_app(app,next) && self.1.iter().any(|s|same_app(s,next))
     }
 
     pub(super) fn pending(&self) -> Option<&'static str> { self.0.first().copied() }
