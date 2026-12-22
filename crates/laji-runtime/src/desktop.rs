@@ -279,6 +279,10 @@ fn is_fatal_interrupt(err: &str) -> bool {
         || err.contains("E_HUMAN_TAKEOVER")
 }
 
+/// 视觉规划建流上限：必须覆盖模型客户端的建流重试（6 次、退避合计约 25–30 秒），
+/// 否则 15 秒的外层超时会在重试途中把请求截断。
+const PLAN_STREAM_TIMEOUT: Duration = Duration::from_secs(45);
+
 #[async_trait::async_trait]
 impl DesktopObserver for Observer {
     async fn observe(&self, condition: &str, mut frames: watch::Receiver<Option<(u64,String)>>) -> Result<String,String> {
@@ -735,7 +739,7 @@ impl Observer {
             let first_text_deadline = tokio::time::Instant::now() + Duration::from_secs(run_cfg.reasoning_timeout_secs);
             let remaining = || run_deadline.saturating_duration_since(std::time::Instant::now());
             let opening = tokio::time::timeout(
-                remaining().min(Duration::from_secs(15)),
+                remaining().min(PLAN_STREAM_TIMEOUT),
                 self.client.chat_stream(&messages, &[], model),
             );
             let Some(opened) = watch.until(sink, opening).await? else {
