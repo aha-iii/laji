@@ -139,6 +139,17 @@ func runSelfTest(_ suite: String) -> Int32 {
         emit(["self_test": "cpu", "result": result])
         return 0
 
+    case "headless_queue":
+        runHeadlessLoop {
+            let gate = DispatchSemaphore(value:0)
+            let worker = !Thread.isMainThread
+            DispatchQueue.main.async { if Thread.isMainThread { gate.signal() } }
+            let ok = worker && gate.wait(timeout:.now()+1) == .success
+            emit(["self_test":suite, "ok":ok])
+            exit(ok ? 0 : 1)
+        }
+        return 1
+
     case "headless":
         let app = NSApplication.shared
         emit([
@@ -465,7 +476,64 @@ func runSelfTest(_ suite: String) -> Int32 {
                 }
             }
         }
-        let ok = checks.count == 103 && checks.values.allSatisfy { $0 }
+        var live = SceneAnchor(token:81,sample:SceneSample(coarse:base),streamID:streamID,
+            baselineSeq:3,baselineAt:baselineAt,continuous:true)
+        let firstWake = live.consume(different,stream:streamID,seq:5,at:after)
+        let later = CMTime(value:300,timescale:1000)
+        checks["continuous_same_quiet"] = firstWake != nil && live.consume(different,stream:streamID,seq:6,at:later) == nil
+        let secondWake = live.consume(SceneSample(coarse:base),stream:streamID,seq:7,at:later)
+        checks["continuous_return"] = secondWake?["previous_seq"] as? UInt64 == 5 && secondWake?["baseline_seq"] as? UInt64 == 3
+        checks["continuous_stale"] = live.consume(different,stream:streamID,seq:6,at:later) == nil
+        for pid:pid_t in [0,-1] {
+            do {
+                _ = try resolveTarget(pidArg:pid,appQuery:"TextEdit",allowFrontmost:true)
+                checks["reject_pid_\(pid)"] = false
+            } catch let e as DriverError { checks["reject_pid_\(pid)"] = e.code == "E_INVALID_PID" }
+            catch { checks["reject_pid_\(pid)"] = false }
+        }
+        if let ctx = CGContext(data:nil,width:1600,height:1000,bitsPerComponent:8,bytesPerRow:0,
+                     space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue) {
+            func render(_ rect:CGRect, dot:Bool) -> RegionGrid {
+                ctx.setFillColor(red:1,green:1,blue:1,alpha:1)
+                ctx.fill(CGRect(x:0,y:0,width:1600,height:1000))
+                ctx.setFillColor(red:dot ? 0.93 : 0.09,green:0.18,blue:0.2,alpha:1)
+                if dot { ctx.fillEllipse(in:rect) } else { ctx.fill(rect) }
+                return RegionGrid(ctx.makeImage()!)!
+            }
+            let white = render(.zero,dot:false)
+            let dotHits = (0..<16).filter { i in
+                render(CGRect(x:1400+i,y:854+i,width:8,height:8),dot:true).delta(from:white,target:nil).box != nil
+            }
+            checks["tiny_status_indicator"] = dotHits.count == 16
+            checks["caret_2x20"] = (0..<16).allSatisfy { i in
+                render(CGRect(x:400+i,y:500,width:2,height:20),dot:false).delta(from:white,target:nil).box == nil
+            }
+            let tight = render(CGRect(x:40,y:924,width:36,height:36),dot:false).delta(from:white,target:nil).box
+            checks["tight_bounds"] = tight.map { $0.width < 40 && $0.height < 55 && $0.contains(CGPoint(x:36,y:58)) } ?? false
+        }
+        checks["empty_field_expected"] = pendingInsertion("",selection:nil,text:"abc") == "abc"
+        checks["missing_field_unknown"] = pendingInsertion(nil,selection:nil,text:"abc") == nil
+        checks["unknown_selection_no_guess"] = pendingInsertion("prev",selection:nil,text:"abc") == nil
+        checks["web_placeholder"] = webFieldFallback { ["AXPlaceholderValue":" 收件人 ","AXDOMIdentifier":"to"][$0] } == "收件人"
+        checks["web_dom_id"] = webFieldFallback { ["AXDOMIdentifier":"subj"][$0] } == "subj"
+        checks["web_no_value_label"] = webFieldFallback { ["AXValue":"内容"][$0] }.isEmpty
+        checks["toolbar_role_rejected"] = !browserFieldAllowed(role:"AXTextField",inWebArea:false,requestedName:"")
+        checks["explicit_toolbar"] = browserFieldAllowed(role:"AXTextField",inWebArea:false,requestedName:"地址和搜索栏")
+        checks["web_field_allowed"] = browserFieldAllowed(role:"AXTextField",inWebArea:true,requestedName:"")
+        var targeted = SceneAnchor(token:91,sample:SceneSample(coarse:base,fine:blank),streamID:streamID,
+                                   baselineSeq:1,baselineAt:baselineAt,target:CGPoint(x:990,y:990))
+        let selected = targeted.consume(SceneSample(coarse:base,fine:regions),stream:streamID,seq:2,at:after)
+        checks["event_region_target"] = (selected?["change_box"] as? [Int])?.last == 1000
+        var splitCaret = blank.pixels
+        for y in 16..<20 { for x in 0..<2 { splitCaret[y*192+x] = 70 } }
+        checks["split_caret"] = RegionGrid(pixels:splitCaret).delta(from:blank,target:nil).box == nil
+        checks["web_ax_warm_skip"] = webAXRetryOffsets(elapsed:2.31).isEmpty
+        checks["web_ax_cold_budget"] = webAXRetryOffsets(elapsed:0.33) == [2.05,2.30]
+        checks["region_target_point"] = (try? normalizedRegionTarget([125.5,900])) == CGPoint(x:125.5,y:900)
+        checks["region_target_box_rejected"] = (try? normalizedRegionTarget([0,0,3,4])) == nil
+        checks["region_target_bool_rejected"] = (try? normalizedRegionTarget([true, false])) == nil
+        checks["region_target_bounds"] = (try? normalizedRegionTarget([-1,1001])) == nil
+        let ok = checks.count == 128 && checks.values.allSatisfy { $0 }
         emit(["self_test": suite, "ok": ok, "checks": checks])
         return ok ? 0 : 1
 
@@ -476,7 +544,7 @@ func runSelfTest(_ suite: String) -> Int32 {
         return 0
 
     default:
-        FileHandle.standardError.write("未知 self-test 套件：\(suite)（可用 layout / policy / cpu / headless / platform / state / control / permission）\n".data(using: .utf8)!)
+        FileHandle.standardError.write("未知 self-test 套件：\(suite)（可用 layout / policy / cpu / headless / headless_queue / platform / state / control / permission）\n".data(using: .utf8)!)
         return 2
     }
 }
@@ -485,6 +553,15 @@ func runSelfTest(_ suite: String) -> Int32 {
 // 本地输入循环：helper.dispatchOp 的 switch 在不可改的 helper.swift 内，这里在分发前
 // 拦截 op=="monitor" 转调 opMonitor；其余请求走 helper 的 handle(_:)。
 // ---------------------------------------------------------------------------
+
+func runHeadlessLoop(_ body: @escaping @Sendable () -> Void) {
+    // Keep the run loop alive before the first capture timer is installed.
+    let port = Port()
+    RunLoop.main.add(port, forMode:.default)
+    Thread.detachNewThread(body)
+    CFRunLoopRun()
+    port.invalidate()
+}
 
 func runInputLoop() {
     while let line = readLine(strippingNewline: true) {
@@ -503,7 +580,7 @@ func runInputLoop() {
             emit(["id": id, "ok": true, "data": ["panic": true]])
             continue
         }
-        if op == "monitor" {
+        if op == "monitor" && !hasTestWindowRestriction {
             let id = req["id"] ?? 0
             do {
                 let data = try opMonitor(req)
@@ -521,6 +598,7 @@ func runInputLoop() {
             autoreleasepool { emit(handle(req)) }
         }
     }
+    releaseBrowserAX()
     // Release metadata even if the host closes before the UI queue drains.
     if uiClaim?.active == true {
         UIInstanceLock.release(lockURL:UIInstanceLock.defaultURL(),ownPid:getpid())
@@ -582,15 +660,16 @@ if let suite = opts.selfTest {
 // stderr 只写真正要人看的启动信息，模型看不到它。
 FileHandle.standardError.write("laji-cu \(VERSION) ready\n".data(using: .utf8)!)
 
-installShadowCleanup()
-Shadow.shared.recover()
-InputGate.shared.install()
-
-// 启动前看门狗：旧 pid 已死则打 instance_died，不静默消失。
-watchForDeadInstance(pidfile: opts.pidfile)
+// Retest drivers must not replay saved desktop state or clean up another session.
+if !hasTestWindowRestriction {
+    installShadowCleanup()
+    Shadow.shared.recover()
+    watchForDeadInstance(pidfile: opts.pidfile)
+}
+if !missingTestWindowBinding { InputGate.shared.install() }
 
 // pidfile（调用方拿 pid 用；headless / UI 都可写）。
-if let pf = opts.pidfile {
+if !hasTestWindowRestriction, let pf = opts.pidfile {
     try? "\(getpid())\n".write(toFile: pf, atomically: true, encoding: .utf8)
 }
 
@@ -598,10 +677,11 @@ if let pf = opts.pidfile {
 let envUIOff = ProcessInfo.processInfo.environment["LAJI_CU_UI"] == "0"
 var wantUI = !opts.headless && opts.uiExplicit != false && !envUIOff
 if opts.uiExplicit == true { wantUI = true }
+if missingTestWindowBinding { wantUI = false }
 
 let showControls = wantUI
 var uiClaim: UIInstanceLock.Claim?
-if wantUI {
+if wantUI && !hasTestWindowRestriction {
     uiClaim = UIInstanceLock.claim(lockURL: UIInstanceLock.defaultURL(),
                                     ownPid: getpid(), session: opts.session)
     if let claim = uiClaim, !claim.active {
@@ -624,7 +704,7 @@ if showControls {
     let app = NSApplication.shared
     app.setActivationPolicy(.accessory)      // 菜单栏常驻，不进 Dock
     FocusPolicy.shared.reload()
-    if wantUI {
+    if wantUI && !hasTestWindowRestriction {
         MonitorMenu.shared.install()
         MonitorDock.shared.start()
     }
@@ -632,6 +712,7 @@ if showControls {
     Thread.detachNewThread { runInputLoop() }
     app.run()
 } else {
-    // headless：不注册菜单栏、不建坞、不碰 UI 锁文件；输入循环同样拦截 monitor op。
-    runInputLoop()
+    // ScreenCaptureKit binding and teardown run on MainActor even without
+    // AppKit. Blocking stdin or frame waits here would starve that queue.
+    runHeadlessLoop { runInputLoop() }
 }
