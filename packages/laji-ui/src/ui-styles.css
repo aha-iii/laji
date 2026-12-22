@@ -943,14 +943,19 @@ html.as-selection-hold .activity-stream--virtualized > [data-row-skippable="1"] 
   padding-left: 2px;
 }
 
-/* Mark live batches without continuously repainting the heading. */
-.activity-stream .activity-stream-batch.live > .activity-stream-batch-head::after {
-  content: "";
-  flex: none;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--nv-hunk-fg, #1677ff);
+@keyframes as-batch-breathe {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.62;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .activity-stream .activity-stream-batch.live > .activity-stream-batch-head {
+    animation: as-batch-breathe 1.5s ease-in-out infinite;
+  }
 }
 
 /* 叙述已留在折叠体外：body 里只剩工具行，不用再抵消叙述的缩进。 */
