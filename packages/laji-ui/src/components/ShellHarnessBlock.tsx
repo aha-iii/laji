@@ -1,3 +1,4 @@
+import { useLiveElapsed } from "../use-live-elapsed";
 import type { ApprovalChoice } from "@laji/client-core/shared/messages";
 import type { ApprovalInfo, ToolItem } from "@laji/client-core/shared/model";
 import { parseRunTerminatedBeforeToolFinished } from "@laji/client-core/shared/tool-failure";
@@ -44,26 +45,32 @@ interface Props {
   line?: ShellLine;
 }
 
+function ShellElapsed({ startedAt, initial, timeoutMs }: {
+  startedAt: number;
+  initial: number;
+  timeoutMs?: number;
+}) {
+  const elapsed = useLiveElapsed(startedAt, initial);
+  const budget = timeoutMs !== undefined && timeoutMs > 0;
+  if (!budget && !elapsed) return null;
+  return (
+    <span className="harness-stream-meta">
+      {formatDuration(elapsed)}{budget ? " / " + formatDuration(timeoutMs) : ""}
+    </span>
+  );
+}
+
 function shellHarnessMeta(
   t: (key: MessageKey) => string,
   opts: {
-    running: boolean;
     failed: boolean;
     pending: boolean;
     elapsedMs?: number;
-    timeoutMs?: number;
     durationMs?: number;
     output: string;
   },
 ): string | undefined {
   if (opts.pending) return t("status.awaiting");
-  if (opts.running) {
-    if (opts.timeoutMs !== undefined && opts.timeoutMs > 0 && opts.elapsedMs !== undefined) {
-      return `${formatDuration(opts.elapsedMs)} / ${formatDuration(opts.timeoutMs)}`;
-    }
-    if (opts.elapsedMs !== undefined && opts.elapsedMs > 0) return formatDuration(opts.elapsedMs);
-    return undefined;
-  }
   const elapsed = opts.durationMs ?? opts.elapsedMs;
   if (opts.failed) {
     const runTerm = parseRunTerminatedBeforeToolFinished(opts.output);
@@ -114,15 +121,13 @@ export function ShellHarnessBlock({
     : (approvalMeta.meta ??
       policyDenyMeta.meta ??
       runTerminatedMeta.meta ??
-      shellHarnessMeta(t, {
-        running,
+      (running ? undefined : shellHarnessMeta(t, {
         failed,
         pending,
         elapsedMs,
-        timeoutMs,
         durationMs,
         output: tool.output,
-      }));
+      })));
 
   const harnessFromLine = line ? buildHarnessStreamModel(line, t as (key: string) => string) : null;
   const harness =
@@ -166,7 +171,12 @@ export function ShellHarnessBlock({
           failed={failed}
           className="shell-harness-summary-row"
           shimmerName={running}
-          trailing={pending ? <ApprovalTail timeoutSecs={tool.approval?.timeoutSecs} /> : undefined}
+          trailing={
+            pending ? <ApprovalTail timeoutSecs={tool.approval?.timeoutSecs} /> :
+            running && !harness.meta && !approvalBlurb && elapsedMs !== undefined ? (
+              <ShellElapsed startedAt={tool.startedAtMs} initial={elapsedMs} timeoutMs={timeoutMs} />
+            ) : undefined
+          }
         />
         <Icon name="chevron" size={14} className="chev stream-row-lead write-harness-chev" aria-hidden />
       </summary>

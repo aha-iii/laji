@@ -37,6 +37,8 @@ import {
   isPlanPhaseCueSuppressed,
   isPlanWorkflowTimeline,
   planningLiveLabelKey,
+  PLANNING_SLOW_MS,
+  PLANNING_LONG_MS,
   trailingExploreGroupKey,
 } from "../run-activity";
 import { ModeSwitchActivity } from "./ModeSwitchActivity";
@@ -78,7 +80,7 @@ import { harnessRunTerminatedToolMeta } from "../harness-run-terminated-meta";
 import { formatToolFailureDisplay, skipInlineFailureOutput } from "../tool-failure-format";
 import { resolveTodoPanelRows, shouldSuppressTodoPanelAnchor, todosForUpdateToolPanel } from "../todo-panel-data";
 import { todoStepActivePreview } from "../todo-step-bundle";
-import { buildInterleavedChunks, interleavedChunkKey, type InterleavedChunk } from "../interleaved-chunks";
+import { buildInterleavedChunks, interleavedChunkKey } from "../interleaved-chunks";
 
 /** One rendered piece of the activity feed: a delegate section or a single timeline block. */
 type StreamPiece =
@@ -252,16 +254,11 @@ export function ActivityStreamFeed({
     () => (live ? deriveLiveRunActionFromItems(timelineForLive, terminal, t) : null),
     [timelineForLive, live, terminal],
   );
-  const [now, setNow] = useState(Date.now());
-  const planningSinceRef = useRef<number | null>(null);
   const todoPanelShownLocalRef = useRef(false);
   const todoPanelShownRef = todoPanelShownRefProp ?? todoPanelShownLocalRef;
   useEffect(() => {
     todoPanelShownRef.current = false;
   }, [runId, todoPanelShownRef]);
-  const hasRunningShell = timelineForLive.some(
-    (it) => it.kind === "tool" && toolCategory(it.toolName) === "shell" && it.state === "running",
-  );
   const hasRunningTool = timelineForLive.some((it) => it.kind === "tool" && it.state === "running");
   const hasDelegateSections = streamItems.some(
     (it) => it.kind === "subagent" || (it.kind === "tool" && isSpawnSubagentTool(it)),
@@ -289,26 +286,8 @@ export function ActivityStreamFeed({
 
   const isPlanning = liveAction?.phase === "planning";
 
-  useEffect(() => {
-    if (isPlanning) {
-      if (planningSinceRef.current === null) {
-        planningSinceRef.current = Date.now();
-      }
-    } else {
-      planningSinceRef.current = null;
-    }
-  }, [isPlanning]);
-
-  useEffect(() => {
-    if (terminal && !hasRunningShell && !hasRunningTool && !isPlanning) return;
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, [terminal, hasRunningShell, hasRunningTool, isPlanning]);
-
-  const planningElapsedMs =
-    isPlanning && planningSinceRef.current !== null ? now - planningSinceRef.current : 0;
-  const planningLabelKey = planningLiveLabelKey(planningElapsedMs) as MessageKey;
-  const planningDisplayKey = (planPhaseLabelKey ?? planningLabelKey) as MessageKey;
+  // Keep the phase start even when another row temporarily hides the tail.
+  const planningSince = useMemo(() => isPlanning ? Date.now() : null, [isPlanning, runId]);
   const exploreBurstActive = useMemo(
     () => isExploreBurstActive(timelineForLive, live, terminal),
     [timelineForLive, live, terminal],
@@ -347,7 +326,7 @@ export function ActivityStreamFeed({
   // interleavedChunks → streamPiecesFor 的二次构建。若两条路径共享同一个锚点对象，
   // useMemo 会先把它消费掉，渲染路径就再也插不进锚点 —— 卡片永远不出现。
   const buildStreamBlocks = (segItems: RunItem[], segIdx: number, keyPrefix: string, anchor: { anchored: boolean }) => {
-    const blocks = buildActivityStreamBlocks(segItems, now, finalAssistantId, t, tn, {
+    const blocks = buildActivityStreamBlocks(segItems, Date.now(), finalAssistantId, t, tn, {
       omitFinalAssistant,
       allItems: timeline,
       terminal,
@@ -379,7 +358,6 @@ export function ActivityStreamFeed({
     [
       runId,
       timelineSegments,
-      now,
       finalAssistantId,
       runMode,
       t,
@@ -656,12 +634,24 @@ export function ActivityStreamFeed({
       })}
       {showPlanningTail &&
         (planPhaseLabelKey ? (
-          <PlanPhaseLine labelKey={planningDisplayKey} live />
+          <PlanPhaseLine labelKey={planPhaseLabelKey as MessageKey} live />
         ) : (
-          <NextStepLine labelKey={planningLabelKey} live />
+          planningSince !== null && <PlanningTail key={planningSince} since={planningSince} />
         ))}
     </div>
   );
+}
+
+/** Wake only when the waiting message changes. */
+function PlanningTail({ since }: { since: number }) {
+  const [elapsed, setElapsed] = useState(() => Date.now() - since);
+  useEffect(() => {
+    const next = [PLANNING_SLOW_MS, PLANNING_LONG_MS].find((ms) => ms > elapsed);
+    if (next === undefined) return;
+    const timer = setTimeout(() => setElapsed(Date.now() - since), Math.max(0, since + next - Date.now()));
+    return () => clearTimeout(timer);
+  }, [since, elapsed]);
+  return <NextStepLine labelKey={planningLiveLabelKey(elapsed) as MessageKey} live />;
 }
 
 function renderTodoPanelOnce(
@@ -756,7 +746,7 @@ type StreamLineBodyProps = {
 
 function TodoStepBundleBlock(props: StreamLineBodyProps & { line: Extract<StreamLineData, { kind: "todo-step-bundle" }> }) {
   const { line, runId, terminal, runTodos, allRunItems, reasoningCapable, todoPanelShownRef, shellExpandedDefault, onApprove, onOpenDiff, onOpenFile, onRestoreCheckpoint, onCancelTool, onOpenSubagentRun } = props;
-  const { t, tn } = useI18n();
+  const { t } = useI18n();
   const active = line.live ? todoStepActivePreview(line.lines, t) : null;
   // 完结的折叠行不带「N Tool / N Shell / N Write」计数尾巴（用户要求）；
   // live 中保留实时执行预览（正在写哪个文件 / 正在跑哪条命令）。
@@ -1303,11 +1293,6 @@ export function StreamLineBody({
       {toolFailureFooter(line)}
     </div>
   );
-}
-
-function basename(path: string): string {
-  const i = Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
-  return i >= 0 ? path.slice(i + 1) : path;
 }
 
 function truncate(text: string, max: number): string {

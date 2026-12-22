@@ -1,3 +1,4 @@
+import { useLiveElapsed } from "../use-live-elapsed";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type { ApprovalChoice } from "@laji/client-core/shared/messages";
@@ -217,6 +218,11 @@ function formatDuration(ms: number): string {
   return rem > 0 ? `${min}m ${rem}s` : `${min}m`;
 }
 
+function DesktopElapsed({ startedAt, initial }: { startedAt: number; initial: number }) {
+  const elapsed = useLiveElapsed(startedAt, initial);
+  return elapsed >= 1000 ? <span className="desktop-live-time">{formatDuration(elapsed)}</span> : null;
+}
+
 type CardTone = "live" | "ok" | "warn" | "error" | "muted";
 
 function resolveOutcomeMeta(
@@ -423,7 +429,9 @@ export function DesktopLiveCard({ tool, live, failed, elapsedMs, runId, onApprov
             </div>
 
             <div className="desktop-live-head-right">
-              {durationMs >= 1000 ? (
+              {live ? (
+                <DesktopElapsed startedAt={tool.startedAtMs} initial={elapsedMs} />
+              ) : durationMs >= 1000 ? (
                 <span className="desktop-live-time">{formatDuration(durationMs)}</span>
               ) : null}
               {hasDetails ? (

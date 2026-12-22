@@ -122,7 +122,7 @@ export function FileChangeCard({
   const preview = resolveWritePreview(toolName, argumentsJson, approvalPreview, output, writePreview);
   const hunks = useMemo(
     () => (preview !== "" ? splitDiffHunks(preview) : []),
-    [preview, toolName, argumentsJson, approvalPreview, output, writePreview],
+    [preview],
   );
   const ext = fileExtension(path);
   const showApproval =

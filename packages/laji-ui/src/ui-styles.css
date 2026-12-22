@@ -943,37 +943,14 @@ html.as-selection-hold .activity-stream--virtualized > [data-row-skippable="1"] 
   padding-left: 2px;
 }
 
-/* 这段还在跑：头一出现就呼吸，不用等步骤满、也不用等折叠。
-   v1 纯灰字没有图标可动静，呼吸就是唯一能告诉读者「下面在执行」的信号。
-   谷值取 0.62 —— 这条是段的标题，闪得很了会抢正文。 */
-@keyframes as-batch-breathe {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.62;
-  }
-}
-
-.activity-stream .activity-stream-batch.live > .activity-stream-batch-head {
-  animation: as-batch-breathe 1.5s ease-in-out infinite;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .activity-stream .activity-stream-batch.live > .activity-stream-batch-head {
-    animation: as-batch-breathe-soft 2.4s ease-in-out infinite;
-  }
-
-  @keyframes as-batch-breathe-soft {
-    0%,
-    100% {
-      opacity: 1;
-    }
-    50% {
-      opacity: 0.72;
-    }
-  }
+/* Mark live batches without continuously repainting the heading. */
+.activity-stream .activity-stream-batch.live > .activity-stream-batch-head::after {
+  content: "";
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--nv-hunk-fg, #1677ff);
 }
 
 /* 叙述已留在折叠体外：body 里只剩工具行，不用再抵消叙述的缩进。 */

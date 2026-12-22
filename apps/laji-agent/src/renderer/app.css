@@ -1768,7 +1768,6 @@
 .nd-dot.created,
 .nd-dot.awaiting {
   background: var(--nd-running);
-  animation: pulse 1.2s infinite;
 }
 
 /* ---- 空间区页签：极简下划线（样式 A） ---- */

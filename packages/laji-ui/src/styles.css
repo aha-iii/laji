@@ -506,7 +506,6 @@ kbd {
 .conn-starting,
 .conn-connecting {
   background: var(--nv-hunk-fg);
-  animation: pulse 1.2s infinite;
 }
 
 .session-chip {
@@ -655,7 +654,6 @@ kbd {
 .session-dot.created,
 .session-dot.awaiting {
   background: var(--nv-hunk-fg, #1677ff);
-  animation: pulse 1.2s infinite;
 }
 
 .session-dot.draft {
@@ -6942,7 +6940,6 @@ html[data-laji-host="vscode"] .workspace-symmetric .chat-rail-wrap > .conversati
   border-radius: 50%;
   background: var(--nv-hunk-fg);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--nv-hunk-fg) 22%, transparent);
-  animation: pulse 1.2s infinite;
 }
 
 .run-status-awaiting .run-status-dot {

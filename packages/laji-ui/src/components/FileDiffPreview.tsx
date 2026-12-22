@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
+import { memo, useEffect, useMemo, useState } from "react";
 
 import { languageFromPath } from "../code-highlight";
 import {
   buildWriteDiffViewModel,
   type DiffHunkBlock,
+  type FileDiffDisplayLine,
   type WriteDiffExpandPhase,
   type WriteDiffSegment,
 } from "../file-change-preview";
@@ -22,15 +23,16 @@ function gutterSign(kind: "add" | "del" | "context"): string {
   return " ";
 }
 
-export function DiffCodeLine({
+export const DiffCodeLine = memo(function DiffCodeLine({
   line,
   lang,
   keyId,
 }: {
-  line: import("../file-change-preview").FileDiffDisplayLine;
+  line: FileDiffDisplayLine;
   lang: string;
   keyId: string;
 }) {
+  const markup = useMemo(() => ({ __html: renderDiffLineHtml(line, lang) }), [line, lang]);
   return (
     <div
       key={keyId}
@@ -45,11 +47,11 @@ export function DiffCodeLine({
       </span>
       <code
         className={`file-diff-code hljs language-${lang}`}
-        dangerouslySetInnerHTML={{ __html: renderDiffLineHtml(line, lang) }}
+        dangerouslySetInnerHTML={markup}
       />
     </div>
   );
-}
+});
 
 /** Cursor-style gap row: peek line + centered ∨ (stronger on hover). */
 function DiffGapExpandRow({
@@ -87,7 +89,7 @@ function DiffGapExpandRow({
 /**
  * Inline diff hunk: folded → click gap (∨) opens full context; footer 「查看更多」 drops line cap; pane scrolls.
  */
-export function FileDiffPreview({ path, hunk }: Props) {
+export const FileDiffPreview = memo(function FileDiffPreview({ path, hunk }: Props) {
   const { tn, t } = useI18n();
   const gapAria = (hidden: number) => tn("diff.unmodifiedLines", hidden);
   const [phase, setPhase] = useState<WriteDiffExpandPhase>("folded");
@@ -157,4 +159,4 @@ export function FileDiffPreview({ path, hunk }: Props) {
       })}
     </div>
   );
-}
+});
