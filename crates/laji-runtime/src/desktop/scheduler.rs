@@ -8,6 +8,7 @@ pub(super) struct Watch {
     due: Instant,
     dynamic_title: Option<String>,
     pixels_changed: bool,
+    editor_destination: Option<String>,
     observation: Option<u64>,
     events: Option<watch::Receiver<u64>>,
 }
@@ -21,7 +22,12 @@ impl Watch {
                 "max_edge":1024, "include_ui":false, "wait_change":false,
             })));
         let observation = frame["observation"].as_u64().filter(|token| *token > 0 && request.is_some());
-        Self { request, observation, events:None, dynamic_title:None, pixels_changed:false, due:Instant::now()+Duration::from_millis(650) }
+        // A cold fallback can have pixels but no native invalidation channel.
+        // Probe once early while planning. Keep the usual watchdog on healthy streams.
+        let cold = observation.is_none() && frame["armed"] == false
+            && frame["observation_state"] == "stream_unavailable";
+        let due = Instant::now() + Duration::from_millis(if cold { 120 } else { 650 });
+        Self { request, observation, events:None, dynamic_title:None, editor_destination:None, pixels_changed:false, due }
     }
 
     // A moving banner can keep invalidating the same plan. Keep checking the
@@ -30,12 +36,23 @@ impl Watch {
         if !title.is_empty() { self.dynamic_title = Some(title.to_owned()); }
     }
 
+    pub(super) fn read_editor(&mut self, destination:&str) {
+        self.editor_destination = Some(destination.to_owned());
+    }
+
     pub(super) fn allows(&self, action:&StreamAction) -> bool {
         // An event can land between receiving a chunk and parsing its lines.
         if let (Some(rx),Some(token)) = (&self.events,self.observation) {
             if *rx.borrow() >= token { return false; }
         }
         if !self.pixels_changed { return true; }
+        if let Some(dest) = &self.editor_destination {
+            return match action {
+                StreamAction::Focus(app) => completion::same_app(app,dest),
+                StreamAction::Note(_) | StreamAction::AskUser(_) | StreamAction::Blocked(_) => true,
+                _ => false,
+            };
+        }
         match action {
             StreamAction::Key(key) => matches!(key.to_ascii_lowercase().as_str(),
                 "cmd+t"|"ctrl+t"|"pagedown"|"pageup"),
@@ -83,10 +100,16 @@ impl Watch {
                     if pushed {
                         self.events = None;
                         tracing::debug!("native scene change during planning");
-                        if self.dynamic_title.is_none() { return Ok(None); }
+                        if self.dynamic_title.is_none() && self.editor_destination.is_none() { return Ok(None); }
                     }
                     // A probe must complete before a write touches the shared IPC channel.
                     match sink.exec(req.clone()).await {
+                        Ok(response) if self.editor_destination.is_some() => {
+                            // Verify the original document on every probe, even
+                            // when the invalidating frame was only transient.
+                            if response["editor_content_stable"] != true { return Ok(None); }
+                            self.pixels_changed |= pushed || response["scene_changed"] != false;
+                        }
                         Ok(response) if self.dynamic_title.is_some() &&
                             response["window_title"].as_str() != self.dynamic_title.as_deref() => return Ok(None),
                         Ok(response) if response["scene_changed"] == false => {}
@@ -129,4 +152,52 @@ async fn native_change_preempts_inference_without_polling() {
     assert!(start.elapsed() < Duration::from_millis(100));
     monitor.disarm();
     assert_eq!(monitor.until(&sink,async {2}).await.unwrap(),Some(2));
+}
+
+#[tokio::test(start_paused=true)]
+async fn cold_unarmed_frame_invalidates_before_slow_plan() {
+    struct Cold;
+    #[async_trait::async_trait]
+    impl DesktopActionSink for Cold {
+        async fn exec(&self, req:Value) -> Result<Value,String> {
+            assert_eq!(req["probe"],true);
+            assert_eq!(req["frame_pid"],7);
+            assert_eq!(req["frame_revision"],3);
+            Ok(json!({"scene_changed":true}))
+        }
+        fn progress(&self,_:String,_:u32,_:u32) {}
+    }
+    let geom = FrameGeometry{frontmost:true,pid:Some(7),window:Some(2),revision:Some(3),..Default::default()};
+    let mut monitor = Watch::new(&json!({"supports_probe":true,"observation":0,
+        "armed":false,"observation_state":"stream_unavailable"}),&geom);
+    let start = Instant::now();
+    let result = monitor.until(&Cold,tokio::time::sleep(Duration::from_millis(300))).await.unwrap();
+    assert!(result.is_none());
+    assert!(start.elapsed() < Duration::from_millis(200));
+}
+
+#[tokio::test(start_paused=true)]
+async fn editor_repaint_can_only_record_and_leave_for_requested_destination() {
+    struct Editor(bool);
+    #[async_trait::async_trait]
+    impl DesktopActionSink for Editor {
+        async fn exec(&self,_:Value)->Result<Value,String>{
+            Ok(json!({"editor_content_stable":self.0,"scene_changed":true}))
+        }
+        fn progress(&self,_:String,_:u32,_:u32){}
+    }
+    for stable in [true,false] {
+        let geom=FrameGeometry{frontmost:true,pid:Some(1),window:Some(2),revision:Some(3),..Default::default()};
+        let mut monitor=Watch::new(&json!({"supports_probe":true}),&geom);
+        monitor.read_editor("Google Chrome");
+        let result=monitor.until(&Editor(stable),tokio::time::sleep(Duration::from_secs(2))).await.unwrap();
+        assert_eq!(result.is_some(),stable);
+        if stable {
+            assert!(monitor.allows(&StreamAction::Note("department=test".into())));
+            assert!(monitor.allows(&StreamAction::Focus("Chrome".into())));
+            assert!(!monitor.allows(&StreamAction::Focus("Safari".into())));
+            assert!(!monitor.allows(&StreamAction::Type("x".into())));
+            assert!(!monitor.allows(&StreamAction::Done("ok".into())));
+        }
+    }
 }

@@ -28,6 +28,13 @@ impl Observer {
         sink: &dyn DesktopActionSink,
         require_empty: bool,
     ) -> Result<String, String> {
+        self.dispatch_guarded(act,active_app,geom,sink,require_empty,None).await
+    }
+
+    pub(super) async fn dispatch_guarded(
+        &self, act:&StreamAction, active_app:&mut Option<String>, geom:&FrameGeometry,
+        sink:&dyn DesktopActionSink, require_empty:bool, button:Option<&str>,
+    ) -> Result<String,String> {
         let target_app = active_app
             .as_deref()
             .filter(|s| !s.is_empty())
@@ -102,6 +109,12 @@ impl Observer {
                     "y": sy,
                     "via": "cursor"
                 });
+                if let Some(label) = button {
+                    req["expected_button"] = json!(label);
+                    if !geom.window_title.is_empty() {
+                        req["expected_window_title"] = json!(geom.window_title);
+                    }
+                }
                 if let Some(app) = target_app {
                     req["app"] = json!(app);
                 }
@@ -230,6 +243,8 @@ impl Observer {
             match self.execute_stream_action(action,app,&initial,sink).await {
                 Ok(_) => {}
                 Err(e) if is_fatal_interrupt(&e) => return Err(e),
+                Err(e) if e.contains("E_FIELD_NOT_EMPTY") => return Ok(DesktopOutcome::new(
+                    DesktopStatus::NeedsInput,format!("已核对 {index}/{count} 个字段。下一字段已有不同内容，未覆盖，后续字段未填写。"))),
                 Err(e) if e.contains("E_WRITE_UNCERTAIN") => return Ok(DesktopOutcome::new(
                     DesktopStatus::NeedsInput,format!("已核对 {index}/{count} 个字段。下一项无法确认写入结果，已暂停，勿重复填写。"))),
                 Err(e) => return Ok(DesktopOutcome::new(DesktopStatus::Blocked,

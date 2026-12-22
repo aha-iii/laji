@@ -20,6 +20,9 @@ pub(super) async fn acquire(
         "timeout_ms": if prev_navigated { 1200 } else { 400 },
         "settle_ms": if prev_navigated { 80 } else { 40 }
     });
+    if cfg!(target_os = "macos") && prev_navigated {
+        frame_req["navigation"] = json!(true);
+    }
     if let Some(target) = region_target {
         frame_req["regional"] = json!(true);
         if !target.is_null() { frame_req["region_target"] = target; }
@@ -128,7 +131,17 @@ pub(super) async fn until_label(
     for delay in [80,160,280,440] {
         let pause=Duration::from_millis(delay);
         if controls::has_unique(&frame,name) || until.saturating_duration_since(std::time::Instant::now()) <= pause {break;}
-        tokio::time::sleep(pause).await;
+        // A native invalidation may arrive during a non-streaming request or
+        // before we subscribe. Always re-read identity and labels after waking.
+        let token = frame["observation"].as_u64().filter(|v| *v > 0);
+        let mut events = token.and_then(|_|sink.scene_events());
+        let wake = async {
+            if let (Some(rx),Some(id)) = (&mut events, token) {
+                if rx.wait_for(|last| *last >= id).await.is_ok() { return; }
+            }
+            std::future::pending::<()>().await
+        };
+        let _ = tokio::time::timeout(pause,wake).await;
         if std::time::Instant::now()>=until {break;}
         let next=sink.exec(initial.bind_revision(json!({"op":"frame","app":pid.to_string(),
             "include_ui":true,"max_edge":1024,"wait_change":false}))).await?;
@@ -142,19 +155,21 @@ pub(super) async fn until_label(
     Ok(frame)
 }
 
-// Only FILL requires positive readback on every platform. Keep the fresh-frame
-// barrier but avoid waiting 400ms for a small edit below the pixel threshold.
-pub(super) fn field_wait(batch: &[StreamAction]) -> Option<u64> {
-    (!batch.is_empty() && batch.iter().all(|a| matches!(a, StreamAction::Fill{..}))).then_some(100)
+// Shorten visual settling only after an explicit native readback. Never
+// shorten a mixed batch with a navigation, click or key command.
+pub(super) fn field_wait(batch: &[StreamAction], verified:bool) -> Option<u64> {
+    (verified && !batch.is_empty() && batch.iter().all(|a| matches!(a,
+        StreamAction::Fill{..}|StreamAction::Type(_)|StreamAction::Append(_)))).then_some(100)
 }
 
 #[test]
 fn only_verified_fields_get_short_change_wait() {
     let field = StreamAction::Fill {name:"label".into(),value:"text".into(),point:Some((1.,2.))};
-    assert_eq!(field_wait(&[]),None);
-    assert_eq!(field_wait(std::slice::from_ref(&field)),Some(100));
-    assert_eq!(field_wait(&[field,StreamAction::Key("enter".into())]),None);
-    assert_eq!(field_wait(&[StreamAction::Type("text".into())]),None);
+    assert_eq!(field_wait(&[],true),None);
+    assert_eq!(field_wait(std::slice::from_ref(&field),true),Some(100));
+    assert_eq!(field_wait(&[field,StreamAction::Key("enter".into())],true),None);
+    assert_eq!(field_wait(&[StreamAction::Type("text".into())],false),None);
+    assert_eq!(field_wait(&[StreamAction::Type("text".into())],true),Some(100));
 }
 
 // One local event-driven wait for a visible, moving native progress indicator.
