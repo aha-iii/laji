@@ -164,7 +164,18 @@ function Copy-DevSidecar {
             }
         }
         if ($i -ge $attempts) {
-            throw "Copy-Item locked: $Dst still in use after $attempts attempts"
+            # 兜底：安全软件（如火绒）可能持有已退出 sidecar 的写句柄，进程表/handle 都查不到。
+            # Windows 允许重命名被占用文件：把旧文件改名腾出路径，再写新文件。
+            $bak = "$Dst.locked-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
+            try {
+                if (Test-Path -LiteralPath $Dst) { Move-Item -LiteralPath $Dst -Destination $bak -Force -ErrorAction Stop }
+                Copy-Item -Path $Src -Destination $Dst -Force -ErrorAction Stop
+                Write-Host "  $Dst locked by an invisible holder; replaced via rename ($bak)" -ForegroundColor DarkYellow
+                return
+            }
+            catch {
+                throw "Copy-Item locked: $Dst still in use after $attempts attempts ($($_.Exception.Message))"
+            }
         }
         Write-Host "  copy locked; stopping all sidecar laji.exe and retrying ($i/$attempts)..." -ForegroundColor DarkYellow
         Stop-DevAgentDaemon -DevBin $DevBin -CrossDir $CrossDir
