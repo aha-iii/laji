@@ -303,6 +303,10 @@ export interface ConversationProps {
 
 interface Props extends ConversationProps {}
 
+/** 锚点气泡的直径与错位步长：同坐标的多条引用按此步长依次下移，避免互相盖住。 */
+const QUOTE_ANCHOR_STEP = 22;
+const QUOTE_ANCHOR_MAX_STACK = 8;
+
 function QuoteAnchorsOverlay() {
   const { t } = useI18n();
   const quotes = useQuotes();
@@ -385,6 +389,24 @@ function QuoteAnchorsOverlay() {
           left: Math.min(clipRect.right - 26, Math.max(clipRect.left + 8, anchorRect.right + 4)),
         });
       });
+
+      // 多条引用落在同一行（或选区右端都被钳到滚动区右缘）时算出的坐标完全相同，
+      // 20px 的圆点会叠成一颗；这里按先后顺序把冲突项下移一个步长，每条都能看到自己的气泡。
+      for (let i = 0; i < next.length; i++) {
+        const anchor = next[i];
+        if (!anchor) continue;
+        for (let step = 0; step < QUOTE_ANCHOR_MAX_STACK; step++) {
+          const collides = next
+            .slice(0, i)
+            .some(
+              (other) =>
+                Math.abs(other.top - anchor.top) < QUOTE_ANCHOR_STEP &&
+                Math.abs(other.left - anchor.left) < QUOTE_ANCHOR_STEP,
+            );
+          if (!collides) break;
+          anchor.top += QUOTE_ANCHOR_STEP;
+        }
+      }
 
       if (cssAny?.highlights && HighlightCtor) {
         if (ranges.length > 0) {
