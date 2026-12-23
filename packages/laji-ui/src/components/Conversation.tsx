@@ -22,7 +22,7 @@ import { isTerminalStatus } from "@laji/client-core/shared/events";
 import { initialProcessCollapsed } from "@laji/client-core/shared/process-collapse";
 import { summarizeArgs, toolDisplayLabel } from "@laji/client-core/shared/args";
 import { formatDateTime, formatDuration, formatRunStart, formatTokens, formatTokensExact, selectionRange, shortId } from "../format";
-import { extractFileCommentsFromPrompt } from "../file-comments";
+import { extractFileCommentsFromPrompt, formatCommentSnippet, parseLineRangeLabel } from "../file-comments";
 import {
   addQuote,
   extractQuoteItemsFromPrompt,
@@ -1557,24 +1557,67 @@ export function RunBlock({
               <div className="composer-comments-anchor">
                 {msgCtxOpen === "comments" ? (
                   <div className="composer-comments-popover" role="dialog" aria-label="文件批注列表">
-                    {msgCommentGroups.map(([filePath, list]) => (
-                      <div key={filePath} className="composer-comments-group">
-                        <div className="composer-comments-file">
-                          <span className="composer-comments-filename" title={filePath}>
-                            {filePath.split(/[\\/]/).pop() || filePath}
-                          </span>
-                          <span className="composer-comments-count">{list.length}</span>
-                        </div>
-                        {list.map((c, idx) => (
-                          <div key={`${filePath}-${idx}`} className="composer-comments-item">
-                            <div className="composer-comments-item-head">
-                              <span className="composer-comments-line">{c.range}</span>
-                            </div>
-                            <div className="composer-comments-text">{c.comment}</div>
+                    {msgCommentGroups.map(([filePath, list]) => {
+                      const base = filePath.split(/[\\/]/).pop() || filePath;
+                      return (
+                        <div key={filePath} className="composer-comments-group">
+                          <div className="composer-comments-file">
+                            <button
+                              type="button"
+                              className="composer-comments-filename-btn"
+                              title={filePath}
+                              onClick={() => {
+                                onOpenFile(filePath, undefined, undefined, "file");
+                                setMsgCtxOpen(null);
+                              }}
+                            >
+                              {base}
+                            </button>
+                            <span className="composer-comments-count">{list.length}</span>
                           </div>
-                        ))}
-                      </div>
-                    ))}
+                          {list.map((c, idx) => {
+                            const { startLine, endLine } = parseLineRangeLabel(c.range);
+                            const locate = () => {
+                              onOpenFile(filePath, startLine, endLine);
+                              setMsgCtxOpen(null);
+                            };
+                            const snippet = c.quote ? formatCommentSnippet(c.quote) : "";
+                            return (
+                              <div key={`${filePath}-${idx}`} className="composer-comments-item">
+                                <div className="composer-comments-item-head">
+                                  <button
+                                    type="button"
+                                    className="composer-comments-line composer-comments-locate"
+                                    title={t("comment.locate")}
+                                    onClick={locate}
+                                  >
+                                    {c.range}
+                                  </button>
+                                </div>
+                                {snippet ? (
+                                  <button
+                                    type="button"
+                                    className="composer-comments-snippet composer-comments-locate"
+                                    title={t("comment.locate")}
+                                    onClick={locate}
+                                  >
+                                    {snippet}
+                                  </button>
+                                ) : null}
+                                <button
+                                  type="button"
+                                  className="composer-comments-text composer-comments-locate"
+                                  title={t("comment.locate")}
+                                  onClick={locate}
+                                >
+                                  {c.comment}
+                                </button>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      );
+                    })}
                   </div>
                 ) : null}
                 <div className="ctx-chip-wrap on composer-comments-chip">

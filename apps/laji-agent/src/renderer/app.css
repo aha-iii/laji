@@ -25068,9 +25068,43 @@ mark.nd-artifact-hl.is-focused {
   white-space: nowrap;
 }
 
+/* 批注里被引的源码片段：蓝竖线只跟着「原文 / 片段」，用户写的批注 / 追问不加。 */
+.composer-comments-snippet {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  color: var(--laji-foreground);
+  line-height: 1.45;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 2px 6px 2px 8px;
+  border-left: 2px solid color-mix(in srgb, var(--nd-accent, #3b82f6) 45%, transparent);
+  border-radius: 0 4px 4px 0;
+}
+
 .composer-comments-text {
   color: var(--laji-foreground);
   line-height: 1.45;
   white-space: pre-wrap;
   word-break: break-word;
+}
+
+/* 可点的行号 / 片段 / 批注文本：按钮只做载体，外观沿用静态文字。 */
+.composer-comments-locate {
+  border: 0;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.composer-comments-snippet.composer-comments-locate {
+  padding: 2px 6px 2px 8px;
+  border-left: 2px solid color-mix(in srgb, var(--nd-accent, #3b82f6) 45%, transparent);
+  transition: background 120ms ease, border-color 120ms ease;
+}
+
+.composer-comments-locate:hover {
+  background: color-mix(in srgb, var(--nd-accent, #3b82f6) 10%, transparent);
 }

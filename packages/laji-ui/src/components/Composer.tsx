@@ -29,6 +29,7 @@ import {
 import { useComposerFolders } from "../composer-folders";
 import {
   clearFileComments,
+  formatCommentSnippet,
   formatFileCommentsPrompt,
   formatLineRange,
   removeFileComment,
@@ -190,7 +191,7 @@ interface Props {
   onRemoveReferenceDir?: (dir: string) => void;
   /** 点引用 chip → 在文件管理器里定位该目录（宿主未接时 chip 是纯展示）。 */
   onRevealReferenceDir?: (dir: string) => void;
-  onOpenAttachment?: (path: string) => void;
+  onOpenAttachment?: (path: string, line?: number, endLine?: number) => void;
   loadAttachmentPreview?: (path: string) => Promise<string | null>;
   onManageSkills?: () => void;
   onUploadSkill?: () => void;
@@ -1533,22 +1534,69 @@ export function Composer({
                           )}
                           <span className="composer-comments-count">{list.length}</span>
                         </div>
-                        {list.map((c) => (
-                          <div key={c.id} className="composer-comments-item">
-                            <div className="composer-comments-item-head">
-                              <span className="composer-comments-line">{formatLineRange(c.startLine, c.endLine)}</span>
-                              <button
-                                type="button"
-                                className="composer-comments-del"
-                                aria-label="删除批注"
-                                onClick={() => removeFileComment(c.id)}
-                              >
-                                ×
-                              </button>
+                        {list.map((c) => {
+                          const locate = onOpenAttachment
+                            ? () => {
+                                onOpenAttachment(c.path, c.startLine, c.endLine);
+                                setCommentsOpen(false);
+                              }
+                            : undefined;
+                          const snippet = formatCommentSnippet(c.snippet);
+                          return (
+                            <div key={c.id} className="composer-comments-item">
+                              <div className="composer-comments-item-head">
+                                {locate ? (
+                                  <button
+                                    type="button"
+                                    className="composer-comments-line composer-comments-locate"
+                                    title={t("comment.locate")}
+                                    onClick={locate}
+                                  >
+                                    {formatLineRange(c.startLine, c.endLine)}
+                                  </button>
+                                ) : (
+                                  <span className="composer-comments-line">
+                                    {formatLineRange(c.startLine, c.endLine)}
+                                  </span>
+                                )}
+                                <button
+                                  type="button"
+                                  className="composer-comments-del"
+                                  aria-label="删除批注"
+                                  onClick={() => removeFileComment(c.id)}
+                                >
+                                  ×
+                                </button>
+                              </div>
+                              {snippet ? (
+                                locate ? (
+                                  <button
+                                    type="button"
+                                    className="composer-comments-snippet composer-comments-locate"
+                                    title={t("comment.locate")}
+                                    onClick={locate}
+                                  >
+                                    {snippet}
+                                  </button>
+                                ) : (
+                                  <div className="composer-comments-snippet">{snippet}</div>
+                                )
+                              ) : null}
+                              {locate ? (
+                                <button
+                                  type="button"
+                                  className="composer-comments-text composer-comments-locate"
+                                  title={t("comment.locate")}
+                                  onClick={locate}
+                                >
+                                  {c.comment}
+                                </button>
+                              ) : (
+                                <div className="composer-comments-text">{c.comment}</div>
+                              )}
                             </div>
-                            <div className="composer-comments-text">{c.comment}</div>
-                          </div>
-                        ))}
+                          );
+                        })}
                       </div>
                     );
                   })}

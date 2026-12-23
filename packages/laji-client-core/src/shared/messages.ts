@@ -635,7 +635,7 @@ const WEBVIEW_SCHEMAS: Record<WebviewToHost["type"], Schema> = {
   openSubagentRun: { runId: "string" },
   closeSubagentRun: {},
   openDiff: { toolName: "string", argumentsJson: "string", preview: "string", callId: "string" },
-  openFile: { path: "string", openMode: "string?" },
+  openFile: { path: "string", line: "number?", endLine: "number?", openMode: "string?" },
   openRunReview: { runId: "string", checkpointId: "string", paths: "array", surface: "string?" },
   restoreCheckpoint: { runId: "string", checkpointId: "string" },
   restartDaemon: {},

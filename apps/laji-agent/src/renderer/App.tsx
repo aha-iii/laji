@@ -1699,7 +1699,7 @@ export function App() {
   );
 
   const openAttachment = useCallback(
-    (path: string) => {
+    (path: string, line?: number, endLine?: number) => {
       if (isImagePath(path)) {
         dispatch({ type: "openFile", path });
         return;
@@ -1710,7 +1710,14 @@ export function App() {
             void invoke("files:openExternal", { path });
             return;
           }
-          post({ type: "openFile", path });
+          post({
+            type: "openFile",
+            path,
+            ...(line !== undefined ? { line } : {}),
+            ...(endLine !== undefined ? { endLine } : {}),
+            // 附件 / 批注的点击一律开普通文件，不要落到差异视图。
+            openMode: "file",
+          });
         },
         () => void invoke("files:openExternal", { path }),
       );

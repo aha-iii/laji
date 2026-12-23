@@ -1417,4 +1417,5 @@ export const zhCN: Partial<Record<MessageKey, string>> = {
   "quote.locate": "点击定位到原文",
   "quote.remove": "删除引用",
   "quote.clearAll": "清空全部引用",
+  "comment.locate": "点击定位到对应文件位置",
 };

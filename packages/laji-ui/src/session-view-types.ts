@@ -51,7 +51,7 @@ export interface SessionViewProps {
     extraPaths?: string[],
   ): Promise<string[]>;
   onPasteAttachError?: (message: string) => void;
-  onOpenAttachment?: (path: string) => void;
+  onOpenAttachment?: (path: string, line?: number, endLine?: number) => void;
   loadAttachmentPreview?: (path: string) => Promise<string | null>;
   onNewSession(): void;
   onOpenSettings(target?: "model"): void;

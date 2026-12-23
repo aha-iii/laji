@@ -11,7 +11,7 @@ import {
 } from "@laji/client-core/shared/prompt";
 
 import { queuePreviewText, type QueuedComposerPayload } from "../composer-queue";
-import { extractFileCommentsFromPrompt, type ParsedPromptComment } from "../file-comments";
+import { extractFileCommentsFromPrompt, formatCommentSnippet, type ParsedPromptComment } from "../file-comments";
 import { blobFromUrl } from "../image-actions";
 import { dataTransferFiles, dataTransferHasFiles, defaultPasteName, htmlDataImageUrls } from "../paste-attach";
 import {
@@ -471,14 +471,18 @@ function QueueContextChips({
                     </span>
                     <span className="composer-comments-count">{list.length}</span>
                   </div>
-                  {list.map((c, idx) => (
-                    <div key={`${filePath}-${idx}`} className="composer-comments-item">
-                      <div className="composer-comments-item-head">
-                        <span className="composer-comments-line">{c.range}</span>
+                  {list.map((c, idx) => {
+                    const snippet = c.quote ? formatCommentSnippet(c.quote) : "";
+                    return (
+                      <div key={`${filePath}-${idx}`} className="composer-comments-item">
+                        <div className="composer-comments-item-head">
+                          <span className="composer-comments-line">{c.range}</span>
+                        </div>
+                        {snippet ? <div className="composer-comments-snippet">{snippet}</div> : null}
+                        <div className="composer-comments-text">{c.comment}</div>
                       </div>
-                      <div className="composer-comments-text">{c.comment}</div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               ))}
             </div>

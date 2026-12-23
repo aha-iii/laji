@@ -91,6 +91,20 @@ export function formatLineRange(startLine: number, endLine: number): string {
   return startLine === endLine ? `L${startLine}` : `L${startLine}-${endLine}`;
 }
 
+/** 批注条目里那行源码片段：压成单行，过长截断。 */
+export function formatCommentSnippet(snippet: string): string {
+  const oneLine = snippet.trim().replace(/\s+/g, " ");
+  return oneLine.length > 120 ? `${oneLine.slice(0, 120)}…` : oneLine;
+}
+
+/** `formatLineRange` 的逆操作：`L17-18` / `L17` → 行号；`片段` 或无法解析时返回空对象。 */
+export function parseLineRangeLabel(range: string): { startLine?: number; endLine?: number } {
+  const m = /^L(\d+)(?:-(\d+))?$/.exec(range.trim());
+  if (!m) return {};
+  const startLine = Number(m[1]);
+  return { startLine, endLine: m[2] ? Number(m[2]) : startLine };
+}
+
 export function formatFileCommentsPrompt(items: readonly FileComment[]): string {
   if (items.length === 0) return "";
   const blocks: string[] = [];

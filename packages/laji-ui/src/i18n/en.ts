@@ -1438,6 +1438,7 @@ export const en = {
   "quote.locate": "Jump to original message",
   "quote.remove": "Remove quote",
   "quote.clearAll": "Clear all quotes",
+  "comment.locate": "Jump to the file location",
 } as const;
 
 export type MessageKey = keyof typeof en;
