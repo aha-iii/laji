@@ -68,10 +68,33 @@ export function shikiLangId(language: string): string | null {
   return SHIKI_LANG[tag] ?? null;
 }
 
-/** Inner HTML of the Shiki `<code>` (line spans only). Caller paints the gray box. */
-export async function highlightCodeInner(code: string, language: string, dark: boolean): Promise<string | null> {
-  const lang = shikiLangId(language);
-  if (!lang) return null;
+/**
+ * Highlight output is pure in (language, theme, code) but every parent commit re-asks for it:
+ * a streamed message re-renders its fences on each delta. Cache the result by content so an
+ * unchanged fence costs a map lookup instead of a full Shiki pass, and collapse concurrent
+ * requests for the same fence onto one job.
+ *
+ * Keys hold the code itself, so the cache is bounded by total characters, oldest evicted first.
+ */
+const HIGHLIGHT_CACHE_MAX_CHARS = 4_000_000;
+const highlightCache = new Map<string, string | null>();
+const highlightInflight = new Map<string, Promise<string | null>>();
+let highlightCacheChars = 0;
+
+function rememberHighlight(key: string, html: string | null): void {
+  if (highlightCache.has(key)) return;
+  highlightCache.set(key, html);
+  highlightCacheChars += key.length + (html?.length ?? 0);
+  while (highlightCacheChars > HIGHLIGHT_CACHE_MAX_CHARS && highlightCache.size > 1) {
+    const oldest = highlightCache.keys().next().value;
+    if (oldest === undefined) break;
+    const dropped = highlightCache.get(oldest) ?? null;
+    highlightCache.delete(oldest);
+    highlightCacheChars -= oldest.length + (dropped?.length ?? 0);
+  }
+}
+
+async function runHighlight(code: string, lang: string, dark: boolean): Promise<string | null> {
   const hl = await highlighter();
   const html = hl.codeToHtml(code, {
     lang,
@@ -82,4 +105,33 @@ export async function highlightCodeInner(code: string, language: string, dark: b
   const end = html.lastIndexOf("</code>");
   if (start < 0 || end < 0) return null;
   return html.slice(start + 1, end);
+}
+
+/** Inner HTML of the Shiki `<code>` (line spans only). Caller paints the gray box. */
+export async function highlightCodeInner(code: string, language: string, dark: boolean): Promise<string | null> {
+  const lang = shikiLangId(language);
+  if (!lang) return null;
+  const key = `${lang}\u0000${dark ? "d" : "l"}\u0000${code}`;
+  if (highlightCache.has(key)) {
+    const hit = highlightCache.get(key) ?? null;
+    // Re-insert so the LRU order reflects the hit, not the creation order.
+    highlightCache.delete(key);
+    highlightCache.set(key, hit);
+    return hit;
+  }
+  const running = highlightInflight.get(key);
+  if (running) return running;
+  const job = runHighlight(code, lang, dark).then(
+    (html) => {
+      highlightInflight.delete(key);
+      rememberHighlight(key, html);
+      return html;
+    },
+    (error) => {
+      highlightInflight.delete(key);
+      throw error;
+    },
+  );
+  highlightInflight.set(key, job);
+  return job;
 }

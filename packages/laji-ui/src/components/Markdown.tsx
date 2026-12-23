@@ -4,6 +4,7 @@ import type { LoadMediaFn, MarkdownViewProps, RenderProfile } from "@laji/markdo
 import { MarkdownLabelsProvider } from "@laji/markdown-render";
 
 import { useT } from "../i18n";
+import { useSteadyStreamText } from "../hooks/useSteadyStreamText";
 import { markdownLabelsFromT } from "../markdown-labels";
 import { useMarkdownRenderer } from "../markdown-provider";
 import { useStreamingSelectionHold } from "../selection-hold";
@@ -21,6 +22,33 @@ interface Props {
 }
 
 function MarkdownBase({
+  text,
+  profile = "interim",
+  streaming = false,
+  loadMedia,
+  onOpenExternal,
+  onOpenFile,
+  onCodeContextMenu,
+}: Props) {
+  // 流式增量按网络到达率来，远高于一次 markdown 重排的合理代价：节流到固定节拍再重排，
+  // 收尾时立刻提交最终文本（见 useSteadyStreamText）。节流器必须坐在 memo 边界外面：
+  // 节拍未到时下游拿到的还是同一个字符串，整棵 markdown 子树就能跳过。
+  const steadyText = useSteadyStreamText(text, streaming);
+  return (
+    <MarkdownReady
+      text={steadyText}
+      profile={profile}
+      streaming={streaming}
+      loadMedia={loadMedia}
+      onOpenExternal={onOpenExternal}
+      onOpenFile={onOpenFile}
+      onCodeContextMenu={onCodeContextMenu}
+    />
+  );
+}
+
+/** 重排边界：文本（节拍后）不变就不重新解析、换 DOM。 */
+const MarkdownReady = memo(function MarkdownReady({
   text,
   profile = "interim",
   streaming = false,
@@ -72,7 +100,7 @@ function MarkdownBase({
       />
     </MarkdownLabelsProvider>
   );
-}
+}, markdownPropsEqual);
 
 /**
  * Memoized markdown boundary.

@@ -63,8 +63,16 @@ const PLAIN_LANG = new Set(["", "text", "txt", "plaintext", "plain"]);
  */
 const CODE_COLLAPSE_LINES = 24;
 
+/**
+ * Streaming deltas arrive far faster than a fence needs re-coloring: while the model writes, the
+ * block text changes every few dozen milliseconds and each change re-runs a full Shiki pass.
+ * Wait for the text to settle instead — the last delta inside this window still highlights, and
+ * the closing delta (streaming → false) highlights at once, so nothing is left uncolored.
+ */
+const STREAM_HIGHLIGHT_SETTLE_MS = 200;
+
 /** Fenced code block. Language row only for real grammars; color from Shiki. */
-export function CodeBlockView({ block, onCodeContextMenu }: RichContentRenderProps<CodeRichBlock>) {
+export function CodeBlockView({ block, onCodeContextMenu, streaming }: RichContentRenderProps<CodeRichBlock>) {
   const language = block.language.trim().split(/\s+/)[0] ?? "";
   const langLower = language.toLowerCase();
   const isDiff = langLower === "diff" || langLower === "patch";
@@ -73,7 +81,7 @@ export function CodeBlockView({ block, onCodeContextMenu }: RichContentRenderPro
   const canHighlight = !diagram && !isDiff && shikiLangId(language) != null;
   const dark = useDarkTheme();
   const labels = useMarkdownLabels();
-  const [colored, setColored] = useState<string | null>(null);
+  const [colored, setColored] = useState<{ text: string; html: string } | null>(null);
   const lines = useMemo(() => block.text.split("\n"), [block.text]);
   const lineCount = lines.length;
   const foldable = lineCount > CODE_COLLAPSE_LINES;
@@ -90,17 +98,31 @@ export function CodeBlockView({ block, onCodeContextMenu }: RichContentRenderPro
       return;
     }
     let cancel = false;
-    highlightCodeInner(displayedText, language, dark).then((html) => {
-      if (!cancel) setColored(html);
-    }).catch(() => {
-      if (!cancel) setColored(null);
-    });
+    const run = () => {
+      highlightCodeInner(displayedText, language, dark).then((html) => {
+        if (cancel || html === null) return;
+        setColored({ text: displayedText, html });
+      }).catch(() => {
+        if (!cancel) setColored(null);
+      });
+    };
+    if (streaming) {
+      const timer = setTimeout(run, STREAM_HIGHLIGHT_SETTLE_MS);
+      return () => {
+        cancel = true;
+        clearTimeout(timer);
+      };
+    }
+    run();
     return () => {
       cancel = true;
     };
-  }, [displayedText, language, dark, canHighlight]);
+  }, [displayedText, language, dark, canHighlight, streaming]);
 
-  const body = isDiff ? renderDiffFenceHtml(displayedText) : (colored ?? escapeHtml(displayedText));
+  // Only paint a highlight that belongs to the text on screen: while the stream is ahead of
+  // Shiki, the previous result must not keep showing the older code.
+  const coloredHtml = colored && colored.text === displayedText ? colored.html : null;
+  const body = isDiff ? renderDiffFenceHtml(displayedText) : (coloredHtml ?? escapeHtml(displayedText));
 
   return (
     <div
@@ -127,7 +149,7 @@ export function CodeBlockView({ block, onCodeContextMenu }: RichContentRenderPro
       ) : null}
       <pre className={`rc-code-body${foldable ? " rc-code-body--fold" : ""}`}>
         <code
-          className={colored ? "shiki-code" : isDiff ? "hljs language-diff" : undefined}
+          className={coloredHtml ? "shiki-code" : isDiff ? "hljs language-diff" : undefined}
           dangerouslySetInnerHTML={{ __html: body }}
         />
       </pre>

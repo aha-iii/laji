@@ -1,4 +1,4 @@
-import { useCallback, useContext, useLayoutEffect, useMemo, useRef } from "react";
+import { memo, useCallback, useContext, useLayoutEffect, useMemo, useRef } from "react";
 import type { MarkdownViewProps } from "@laji/markdown-contract";
 
 import { MarkdownFileLinksContext, markdownFileLinkChecks } from "../../file-links";
@@ -15,7 +15,7 @@ interface Props {
 }
 
 /** Sanitised Markdown HTML chunk with delegated copy-button and file-link handling. */
-export function MarkdownHtml({ html, streaming, onOpenFile }: Props) {
+function MarkdownHtmlBase({ html, streaming, onOpenFile }: Props) {
   const labels = useMarkdownLabels();
   const checkFileLinks = useContext(MarkdownFileLinksContext);
   const openWebLink = useContext(MarkdownWebLinksContext);
@@ -133,6 +133,19 @@ export function MarkdownHtml({ html, streaming, onOpenFile }: Props) {
     <div ref={rootRef} className={className} onClick={onClick} dangerouslySetInnerHTML={markup} />
   );
 }
+
+/**
+ * Chunk boundary: a streamed message only rewrites its tail chunk, so every earlier chunk can
+ * skip `renderMarkdownHtml` (and therefore the DOM replacement) until its own text changes.
+ * `onOpenFile` is compared by presence, not identity — the renderer re-creates it per commit.
+ */
+export const MarkdownHtml = memo(
+  MarkdownHtmlBase,
+  (prev, next) =>
+    prev.html === next.html &&
+    !!prev.streaming === !!next.streaming &&
+    (prev.onOpenFile === undefined) === (next.onOpenFile === undefined),
+);
 
 function resetFileReference(element: HTMLAnchorElement, path: string, title: string): void {
   element.removeAttribute("href");
