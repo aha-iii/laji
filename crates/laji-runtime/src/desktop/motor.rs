@@ -1,6 +1,39 @@
 //! The sole action dispatcher. Planners and scene observers never post input.
 use super::*;
 
+pub(super) fn web_target(target: &str) -> bool {
+    target.get(..7).is_some_and(|p| p.eq_ignore_ascii_case("http://"))
+        || target.get(..8).is_some_and(|p| p.eq_ignore_ascii_case("https://"))
+}
+
+// Only bind a URL to a handler positively identified by the native driver.
+// Legacy drivers return no evidence. Observe the actual foreground in that case.
+fn opened_app(target: &str, reply: &Value) -> Result<Option<String>, String> {
+    if !web_target(target) {
+        return Ok(Some(target.to_owned()));
+    }
+    match reply["target_frontmost"].as_bool() {
+        None => Ok(None),
+        Some(true) if reply["front_pid"].as_i64().is_some_and(|pid| pid > 0)
+            && reply["front_app"].as_str().is_some_and(|app| !app.is_empty()) =>
+            Ok(reply["front_app"].as_str().map(str::to_owned)),
+        _ => Err("E_OPEN_UNCONFIRMED 已请求打开网址，但无法确认目标浏览器已置前，已停止重复打开。".into()),
+    }
+}
+
+#[test]
+fn url_open_requires_verified_handler() {
+    let url = "HTTPS://example.org";
+    let mut reply = json!({"front_app":"chrome","front_pid":12});
+    assert_eq!(opened_app(url,&reply).unwrap(), None);
+    reply["target_frontmost"] = json!(false);
+    assert!(opened_app(url,&reply).is_err());
+    reply["target_frontmost"] = json!(true);
+    assert_eq!(opened_app(url,&reply).unwrap().as_deref(), Some("chrome"));
+    reply["front_pid"] = json!(0);
+    assert!(opened_app(url,&reply).is_err());
+}
+
 pub(super) fn focus(app: &str, anchor: Option<&FrameGeometry>) -> Value {
     let mut req = json!({"op":"write", "action":"focus", "app":app});
     if let Some(rev) = anchor.and_then(|frame| frame.revision) {
@@ -46,6 +79,8 @@ impl Observer {
             act,
             StreamAction::Click { .. }
                 | StreamAction::ClickLabel(_)
+                | StreamAction::Navigate(_)
+                | StreamAction::SwitchTab(_)
                 | StreamAction::Hover { .. }
                 | StreamAction::Drag { .. }
                 | StreamAction::Fill { .. }
@@ -63,14 +98,8 @@ impl Observer {
         }
         match act {
             StreamAction::Open(target) => {
-                sink.exec(geom.bind_revision(json!({"op": "open", "app": target}))).await?;
-                // URL handlers can switch applications. Re-observe the foreground
-                // instead of pinning the capture to the previous app.
-                *active_app = if target.starts_with("http://") || target.starts_with("https://") {
-                    None
-                } else {
-                    Some(target.clone())
-                };
+                let reply = sink.exec(geom.bind_revision(json!({"op": "open", "app": target}))).await?;
+                *active_app = opened_app(target, &reply)?;
                 Ok(format!("OPEN {target}"))
             }
             StreamAction::Focus(app) => {
@@ -175,7 +204,10 @@ impl Observer {
                 Ok(format!("{} {} chars", if append {"APPEND"} else {"TYPE"}, text.chars().count()))
             }
             StreamAction::Key(chord) => {
-                let mut req = json!({"op": "write", "action": "key", "key": chord});
+                let key = if cfg!(windows) && chord=="cmd+n" && completion::is_editor(&geom.app) {
+                    "ctrl+n"
+                } else { chord.as_str() };
+                let mut req = json!({"op": "write", "action": "key", "key": key});
                 if let Some(app) = target_app {
                     req["app"] = json!(app);
                 }

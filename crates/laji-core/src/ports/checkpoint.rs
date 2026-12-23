@@ -518,6 +518,11 @@ pub fn current_run() -> Option<RunContext> {
 /// 桌面驱动底层执行回调：由 `ComputerUseTool` 实现，交给流式桌面执行引擎驱动。
 #[async_trait::async_trait]
 pub trait DesktopActionSink: Send + Sync {
+    /// An explicit, existing tab for the initial focus. Never a cached handle.
+    fn existing_tab(&self) -> Option<&str> { None }
+    /// Explicit request from the outer agent to resume its last verified target.
+    fn resume_session(&self) -> bool { false }
+
     /// Latest native scene invalidation, scoped to a driver-issued observation token.
     /// Legacy drivers and test sinks continue to use periodic probes.
     fn scene_events(&self) -> Option<tokio::sync::watch::Receiver<u64>> { None }
@@ -555,10 +560,27 @@ pub struct DesktopSample {
 }
 
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
+pub struct DesktopResumeTarget {
+    pub app: String,
+    pub existing_tab: String,
+}
+
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
+pub struct DesktopResumeWindow {
+    pub app: String,
+    pub title: String,
+}
+
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
 pub struct DesktopOutcome {
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resume_window: Option<DesktopResumeWindow>,
+    /// Last observed goal-scoped page, for the model to request again if appropriate.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resume_target: Option<DesktopResumeTarget>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub first_action_ack_ms: Option<u64>,
-    /// Successful native calls, in milliseconds. Never record screen or input contents.
+    /// Native timings and bounded error categories, in milliseconds. Never record screen or input contents.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub driver_ms: std::collections::BTreeMap<String, Vec<u64>>,
     #[serde(default)]
@@ -571,7 +593,7 @@ pub struct DesktopOutcome {
 
 impl DesktopOutcome {
     pub fn new(desktop_status: DesktopStatus, summary: impl Into<String>) -> Self {
-        Self { desktop_status, first_action_ack_ms:None, driver_ms:Default::default(), summary: summary.into(), extracted: Default::default(), samples: Vec::new() }
+        Self { desktop_status, resume_window:None, resume_target:None, first_action_ack_ms:None, driver_ms:Default::default(), summary: summary.into(), extracted: Default::default(), samples: Vec::new() }
     }
 
     pub fn interrupted(message: String) -> Self {

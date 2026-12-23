@@ -51,6 +51,7 @@ impl StreamAction {
             out
         }
         match self {
+            Self::Open(url) if super::motor::web_target(url) => format!("请求打开网页 {}", clip(url, 32)),
             Self::Open(app) | Self::Focus(app) => format!("切换应用 {}", clip(app, 24)),
             Self::Navigate(url) => format!("打开网页 {}", clip(url, 32)),
             Self::SwitchTab(q) => format!("切到标签页「{}」", clip(q, 20)),
@@ -135,6 +136,7 @@ pub(super) fn parse_stream_action(raw: &str) -> Option<StreamAction> {
     }
     match cmd.as_str() {
         "OPEN" | "LAUNCH" if !rest.is_empty() => Some(StreamAction::Open(rest.to_string())),
+        "FOCUS" if super::motor::web_target(rest) => Some(StreamAction::Open(rest.to_owned())),
         "FOCUS" if !rest.is_empty() => Some(StreamAction::Focus(rest.to_string())),
         "NAVIGATE" if !rest.is_empty() => Some(StreamAction::Navigate(rest.to_string())),
         "SWITCH_TAB" | "TAB" if !rest.is_empty() => Some(StreamAction::SwitchTab(rest.to_string())),
@@ -171,7 +173,7 @@ pub(super) fn parse_stream_action(raw: &str) -> Option<StreamAction> {
                 kind,
             })
         }
-        "DRAG" if cfg!(target_os="macos") => {
+        "DRAG" if cfg!(any(windows, target_os="macos")) => {
             let coords = strip_comment(rest).split_whitespace().map(|s| {
                 s.parse::<f64>().ok().filter(|n| (0.0..=1000.0).contains(n))
             }).collect::<Option<Vec<_>>>()?;
@@ -311,7 +313,13 @@ fn unescape_type_text(raw: &str) -> String {
 mod tests {
     use super::*;
 
-    #[cfg(target_os="macos")]
+    #[test]
+    fn focus_url_routes_to_native_open() {
+        assert_eq!(parse_stream_action("FOCUS https://www.google.com"),
+            Some(StreamAction::Open("https://www.google.com".into())));
+    }
+
+    #[cfg(any(windows, target_os="macos"))]
     #[test]
     fn drag_requires_two_distinct_finite_normalized_points() {
         assert!(matches!(parse_stream_action("DRAG 0 1000 30 40"), Some(StreamAction::Drag{..})));

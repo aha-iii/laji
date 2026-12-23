@@ -2,6 +2,139 @@ use super::*;
 use crate::mock_model::{MockModelClient, MockStep};
 use std::sync::Mutex;
 
+
+// Validate the seam between independent CU calls, including fresh native identity.
+struct SessionDriver {
+    resume: bool,
+    title: &'static str,
+    calls: Mutex<Vec<Value>>,
+}
+
+impl SessionDriver {
+    fn new(resume: bool, title: &'static str) -> Self {
+        Self { resume, title, calls: Mutex::default() }
+    }
+}
+
+#[async_trait::async_trait]
+impl DesktopActionSink for SessionDriver {
+    fn resume_session(&self) -> bool { self.resume }
+    fn progress(&self, _: String, _: u32, _: u32) {}
+    async fn exec(&self, req: Value) -> Result<Value, String> {
+        self.calls.lock().unwrap().push(req.clone());
+        if req["action"] == "focus" { return Ok(json!({})); }
+        assert_eq!(req["op"], "frame");
+        Ok(json!({"app":"chrome","frontmost":true,"pid":33,"window":44,"frame_revision":17,
+            "window_title":self.title,"logical_w":1000,"logical_h":1000,"jpeg":"eA=="}))
+    }
+}
+
+#[tokio::test]
+async fn continuation_requires_fresh_confirmation_and_does_not_leak_to_new_goals() {
+    let client = Arc::new(MockModelClient::new(["DONE first-progress","DONE next-progress","DONE unrelated"]
+        .into_iter().map(|s| vec![MockStep::Text(s.into())]).collect()));
+    let mut cfg = ModelConfig::direct("test", "default", "");
+    cfg.supports_vision = true;
+    let service = session_observer(client.clone(), &[], &cfg, MediaLimits::default(), None).unwrap();
+    let page = "Report - Google Chrome";
+    let start = SessionDriver::new(false, page);
+    let resumed = SessionDriver::new(true, page);
+    let missing = service.run_task("inspect", None, 3, &resumed).await.unwrap();
+    assert_eq!(missing.desktop_status, DesktopStatus::Blocked);
+    assert!(resumed.calls.lock().unwrap().is_empty());
+    let first = service.run_task("inspect Report", Some("chrome"), 3, &start).await.unwrap();
+    assert_eq!(first.desktop_status, DesktopStatus::Completed);
+    let next = service.run_task("inspect again", None, 3, &resumed).await.unwrap();
+    assert_eq!(next.desktop_status, DesktopStatus::Completed);
+    assert!(next.driver_ms.contains_key("session_revalidated"));
+    assert!(client.seen.lock().unwrap()[1][1].content.contains("first-progress"));
+    assert_eq!(resumed.calls.lock().unwrap()[0]["launch"], false);
+    if cfg!(windows) { assert_eq!(resumed.calls.lock().unwrap()[0]["existing_tab"], "Report"); }
+    let stale = SessionDriver::new(true, "Different - Google Chrome");
+    let rejected = service.run_task("recheck", None, 3, &stale).await.unwrap();
+    assert_eq!(rejected.desktop_status, DesktopStatus::NeedsInput);
+    assert_eq!(client.seen.lock().unwrap().len(), 2);
+    service.run_task("inspect something else", Some("chrome"), 3, &start).await.unwrap();
+    assert!(!client.seen.lock().unwrap()[2][1].content.contains("first-progress"));
+}
+
+#[cfg(windows)]
+#[tokio::test]
+async fn only_last_paired_success_can_restore_a_tab_across_runs() {
+    let call = |id:&str| ChatMessage::assistant_with_tools("",vec![laji_core::ToolCallRecord {
+        id:id.into(), name:"builtin:computer_use".into(), arguments_json:"{}".into(),
+    }]);
+    let result = json!({"desktop_status":"completed","summary":"observed-report",
+        "resume_target":{"app":"chrome","existing_tab":"Report"}}).to_string();
+    let mut messages = vec![call("a"),ChatMessage::tool_result("a",&result)];
+    let client = Arc::new(MockModelClient::new(vec![vec![MockStep::Text("DONE ok".into())]]));
+    let mut cfg = ModelConfig::direct("test", "default", "");
+    cfg.supports_vision = true;
+    let service = session_observer_with_history(&messages,client.clone(),&[],&cfg,MediaLimits::default(),None).unwrap();
+    let driver = SessionDriver::new(true, "Report - Google Chrome");
+    let outcome = service.run_task("inspect", None, 3, &driver).await.unwrap();
+    assert_eq!(outcome.desktop_status,DesktopStatus::Completed);
+    assert_eq!(driver.calls.lock().unwrap()[0]["existing_tab"],"Report");
+    assert!(client.seen.lock().unwrap()[0][1].content.contains("observed-report"));
+    messages.push(call("b"));
+    assert!(session::Checkpoint::from_history(&messages).is_none());
+    messages.push(ChatMessage::tool_result("b",&result.replace("completed","paused")));
+    assert!(session::Checkpoint::from_history(&messages).is_none());
+}
+
+#[tokio::test]
+async fn concurrent_cu_does_not_dispatch_or_close_an_active_session() {
+    let mut cfg = ModelConfig::direct("test", "default", "");
+    cfg.supports_vision = true;
+    let service = observer(Arc::new(MockModelClient::new(vec![])),None,&cfg,MediaLimits::default(),None).unwrap();
+    let _active = service.session.lock().await;
+    let driver = SessionDriver::new(false,"Report");
+    let error = service.run_task("inspect", None, 3, &driver).await.unwrap_err();
+    assert_eq!(error,"E_DESKTOP_BUSY");
+    assert!(driver.calls.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn restored_window_needs_unique_live_title_and_never_reopens() {
+    struct Windows(bool);
+    #[async_trait::async_trait]
+    impl DesktopActionSink for Windows {
+        fn resume_session(&self) -> bool { true }
+        fn progress(&self, _: String, _: u32, _: u32) {}
+        async fn exec(&self, req: Value) -> Result<Value,String> {
+            match req["op"].as_str() {
+                Some("get_app") => {
+                    let window = json!({"title":"Report","handle":44});
+                    let windows = vec![window; if self.0 {2} else {1}];
+                    Ok(json!({"pid":33,"windows":windows}))
+                }
+                Some("write") if !self.0 => {
+                    assert_eq!(req["action"],"focus");
+                    assert_eq!(req["launch"],false);
+                    if cfg!(windows) { assert_eq!(req["window"],44); }
+                    Ok(json!({}))
+                }
+                Some("frame") if !self.0 => Ok(json!({"frontmost":true,"app":"demo","window_title":"Report",
+                    "pid":33,"window":44,"jpeg":"eA==","logical_w":1000,"logical_h":1000})),
+                _ => panic!("unexpected dispatch {req}"),
+            }
+        }
+    }
+    let result = json!({"desktop_status":"completed","summary":"inspected",
+        "resume_window":{"app":"demo","title":"Report"}}).to_string();
+    let messages = [ChatMessage::assistant_with_tools("", vec![laji_core::ToolCallRecord {
+        id:"a".into(),name:"builtin:computer_use".into(),arguments_json:"{}".into()
+    }]), ChatMessage::tool_result("a",&result)];
+    for duplicate in [true,false] {
+        let mut cfg = ModelConfig::direct("test","default","");
+        cfg.supports_vision = true;
+        let client = Arc::new(MockModelClient::new(vec![vec![MockStep::Text("DONE verified".into())]]));
+        let service = session_observer_with_history(&messages,client,&[],&cfg,MediaLimits::default(),None).unwrap();
+        let out = service.run_task("inspect",None,3,&Windows(duplicate)).await.unwrap();
+        assert_eq!(out.desktop_status,if duplicate { DesktopStatus::NeedsInput } else { DesktopStatus::Completed });
+    }
+}
+
 struct Browser {
     changed: bool,
     calls: Mutex<Vec<Value>>,
@@ -16,6 +149,7 @@ impl DesktopActionSink for Browser {
             assert_eq!(request["frame_pid"], 33);
         }
         calls.push(request.clone());
+        if request["op"] == "discover_tabs" { return Ok(json!({"titles":["Report","Private"]})); }
         if request["op"] != "frame" { return Ok(json!({})); }
         Ok(json!({"app":"chrome","frontmost":true,"pid":33,"window":44,"frame_revision":17,
             "logical_w":1000,"logical_h":1000,"jpeg":"eA==","changed":observed && self.changed,
@@ -23,6 +157,42 @@ impl DesktopActionSink for Browser {
     }
     fn progress(&self, _:String, _:u32, _:u32) {}
 }
+#[cfg(windows)]
+#[tokio::test]
+async fn blocked_browser_search_is_bounded_and_read_only() {
+    for (goal, plans) in [("inspect Report",2), ("inspect Unknown",1)] {
+        let (status,calls,count) = run(goal,&["BLOCKED page missing","BLOCKED still missing"],false).await;
+        assert_eq!(status,DesktopStatus::Blocked);
+        assert_eq!(count,plans);
+        assert_eq!(calls.iter().filter(|r| r["op"]=="discover_tabs").count(),1);
+        assert!(calls.iter().all(|r| r["op"]=="frame" || r["op"]=="discover_tabs" || r["action"]=="focus"));
+    }
+}
+
+#[cfg(windows)]
+#[tokio::test]
+async fn named_tab_miss_never_launches_and_records_only_error_code() {
+    struct Missing;
+    #[async_trait::async_trait]
+    impl DesktopActionSink for Missing {
+        fn existing_tab(&self) -> Option<&str> { Some("Report") }
+        async fn exec(&self, req:Value) -> Result<Value,String> {
+            assert_eq!(req["existing_tab"],"Report");
+            assert_eq!(req["action"],"focus");
+            assert_eq!(req["launch"],false);
+            Err("E_TAB_NOT_FOUND private-name".into())
+        }
+        fn progress(&self,_:String,_:u32,_:u32) {}
+    }
+    let mut cfg=ModelConfig::direct("test","default","");
+    cfg.supports_vision=true;
+    let observer=session_observer(Arc::new(MockModelClient::new(vec![])), &[], &cfg, MediaLimits::default(), None).unwrap();
+    let out=observer.run_task("inspect",Some("chrome.exe"),3,&Missing).await.unwrap();
+    assert_eq!(out.desktop_status,DesktopStatus::Blocked);
+    assert_eq!(out.driver_ms["error_focus_missing_tab"].len(),1);
+    assert!(!out.driver_ms.keys().any(|k| k.contains("private")));
+}
+
 async fn run(goal:&str, replies:&[&str], changed:bool) -> (DesktopStatus,Vec<Value>,usize) {
     let client = Arc::new(MockModelClient::new(replies.iter().map(|s|
         vec![MockStep::Text(s.to_string())]).collect()));
@@ -35,6 +205,15 @@ async fn run(goal:&str, replies:&[&str], changed:bool) -> (DesktopStatus,Vec<Val
     let outcome=observer.run_task(goal,Some("chrome"),3,&browser).await.unwrap();
     let count=client.seen.lock().unwrap().len();
     (outcome.desktop_status,browser.calls.into_inner().unwrap(),count)
+}
+
+#[tokio::test]
+async fn unchanged_browser_cannot_loop_between_focus_url_and_open() {
+    let url = "OPEN https://www.google.com";
+    let (status, calls, _) = run("帮我打开 Google", &[url, "FOCUS https://www.google.com", url], false).await;
+    assert_eq!(status, DesktopStatus::NeedsInput);
+    assert_eq!(calls.iter().filter(|r| r["op"]=="open").count(), 2);
+    assert!(!calls.iter().any(|r| r["action"]=="focus" && r["app"]=="https://www.google.com"));
 }
 
 #[tokio::test]
@@ -879,7 +1058,7 @@ async fn document_recovery_requires_explicit_creation_and_observes_before_writin
             }
             if req["action"]=="type" {
                 assert!(restored);
-                assert_eq!(req["frame_window"],12);
+                assert_eq!(req[if cfg!(windows) { "window" } else { "frame_window" }],12);
             }
             Ok(json!({}))
         }
@@ -1056,7 +1235,7 @@ async fn new_document_ack_cannot_authorize_typing_in_original_window() {
     let calls = sink.0.into_inner().unwrap();
     assert_eq!(calls.len(),2);
     assert_eq!(calls[0]["action"],"focus");
-    assert_eq!(calls[1]["key"],"cmd+n");
+    assert_eq!(calls[1]["key"],if cfg!(windows) { "ctrl+n" } else { "cmd+n" });
 }
 
 #[tokio::test]
@@ -1481,12 +1660,13 @@ async fn bounded_navigation_reuses_only_verified_increments() {
 fn return_to_final_app_prevents_replaying_source() {
     let mut visits = completion::Visits::new("在 TextEdit 读取邮箱，切到 Chrome 填写，切回 TextEdit 再核对，最后返回 Chrome 检查");
     assert!(visits.reads_editor("在 TextEdit 读取邮箱，切到 Chrome 填写"));
-    for name in ["文本编辑","Google Chrome","com.apple.TextEdit"] {
+    let editor = if cfg!(windows) { "notepad" } else { "com.apple.TextEdit" };
+    for name in ["文本编辑","Google Chrome",editor] {
         visits.observe(name);
-        assert!(!visits.replay("Google Chrome","com.apple.TextEdit"));
+        assert!(!visits.replay("Google Chrome",editor));
     }
     visits.observe("Chrome");
-    assert!(visits.replay("Google Chrome","com.apple.TextEdit"));
+    assert!(visits.replay("Google Chrome",editor));
     assert!(!visits.replay("Google Chrome","Chrome"));
 }
 
@@ -1713,7 +1893,7 @@ async fn compound_counter_enforces_each_prerequisite_and_verifies_the_final_fram
         assert!(!result.driver_ms.contains_key("local_navigation_verified"));
         let calls = sink.0.lock().unwrap();
         assert_eq!(calls.len(),10);
-        assert!(calls[1..9].iter().all(|a|a["expected_button"]=="下一项" && a["frame_window"]==44));
+        assert!(calls[1..9].iter().all(|a|a["expected_button"]=="下一项" && a[if cfg!(windows) { "window" } else { "frame_window" }]==44));
         assert_eq!(calls[0]["expected_button"],"核对清单");
         assert_eq!(calls[9]["expected_button"],"结束检查");
         assert_eq!(calls[9]["x"].as_f64(),Some(600.0));

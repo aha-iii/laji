@@ -1,6 +1,116 @@
 //! Count a failed click only after observing the result on the next frame.
 use super::*;
 
+/// Acknowledgement is not completion. Consume an anchor only on a later observation.
+#[derive(Default)]
+pub(super) struct Verifier {
+    pub pending: Option<FrameGeometry>,
+    pub progress: Progress,
+    pub navigation: NavigationGuard,
+}
+
+pub(super) enum Decision {
+    Complete,
+    Observe(Option<u64>),
+    Plan,
+}
+
+impl Verifier {
+    pub async fn evaluate(
+        &mut self,
+        observer: &Observer,
+        goal: &str,
+        geom: &FrameGeometry,
+        frame_data: &Value,
+        watch: &mut scheduler::Watch,
+        sink: &dyn DesktopActionSink,
+        record: &mut evidence::Record,
+        history: &mut Vec<String>,
+        round: u32,
+        max_rounds: u32,
+        run_deadline: std::time::Instant,
+    ) -> Result<Decision, String> {
+        if let Some(anchor) = self.pending.take() {
+            match observer
+                .verify_after_write(
+                    goal,
+                    &anchor,
+                    geom,
+                    frame_data,
+                    watch,
+                    sink,
+                    record,
+                    round,
+                    max_rounds,
+                    run_deadline,
+                )
+                .await?
+            {
+                decision::Verdict::Complete => return Ok(Decision::Complete),
+                decision::Verdict::Refresh => {
+                    history.push(
+                        "Window changed during verification. Recheck without repeating the write."
+                            .into(),
+                    );
+                    return Ok(Decision::Observe(None));
+                }
+                decision::Verdict::Wait if round < max_rounds => {
+                    history.push("Verifier sees loading. Wait for a fresh frame; never repeat the previous write.".into());
+                    return Ok(Decision::Observe(Some(240)));
+                }
+                decision::Verdict::Inspect => {
+                    history.push("Verifier detected a possible error or approval dialog. Check the current frame, do not repeat the write or grant consent.".into());
+                }
+                decision::Verdict::Wait | decision::Verdict::Plan => {
+                    history.push("Inspect the latest frame. Do not repeat the last write.".into())
+                }
+            }
+        }
+
+        Ok(Decision::Plan)
+    }
+}
+
+// A navigation may be acknowledged even when no window changes. Bound retries
+// independently of click tracking and preserve the guard across WAIT commands.
+#[derive(Default)]
+pub(super) struct NavigationGuard(Option<(StreamAction, FrameGeometry, u8)>);
+
+impl NavigationGuard {
+    pub(super) fn blocked(&mut self, action: &StreamAction, frame: &FrameGeometry) -> bool {
+        use StreamAction::*;
+        match action {
+            Wait(_) => return false,
+            Open(_) | Focus(_) | Navigate(_) | SwitchTab(_) => {}
+            _ => { self.0 = None; return false; }
+        }
+        let count = match &self.0 {
+            Some((last, before, n)) if last == action && before.pid == frame.pid
+                && before.window == frame.window && before.app == frame.app
+                && before.frontmost == frame.frontmost && before.window_title == frame.window_title =>
+                n.saturating_add(1),
+            _ => 1,
+        };
+        self.0 = Some((action.clone(), frame.clone(), count));
+        count > 2
+    }
+}
+
+#[test]
+fn repeated_navigation_is_bounded_until_destination_changes() {
+    let mut guard = NavigationGuard::default();
+    let mut frame = FrameGeometry { pid:Some(2), window:Some(4), frontmost:true, ..Default::default() };
+    for action in [StreamAction::Open("https://example.org".into()), StreamAction::Focus("chrome".into()),
+        StreamAction::Navigate("https://example.org".into()), StreamAction::SwitchTab("Docs".into())] {
+        assert!(!guard.blocked(&action,&frame));
+        assert!(!guard.blocked(&StreamAction::Wait(100),&frame));
+        assert!(!guard.blocked(&action,&frame));
+        assert!(guard.blocked(&action,&frame));
+        frame.window_title.push('x');
+        assert!(!guard.blocked(&action,&frame));
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 enum TrackedAction {
     Click(f64, f64),

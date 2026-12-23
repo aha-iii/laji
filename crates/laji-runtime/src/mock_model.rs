@@ -205,6 +205,9 @@ mod tests {
                 .lock()
                 .unwrap()
                 .push((arguments_json.to_string(), start, end));
+            if self.name == "builtin:computer_use" && arguments_json.contains("核实语雀标题格式") {
+                return Ok(laji_tools::err_output(r#"{"desktop_status":"blocked","summary":"核实语雀标题格式时只看到新标签页"}"#));
+            }
             Ok(laji_tools::ok_output(format!(
                 "{} done: {arguments_json}",
                 self.name
@@ -726,6 +729,46 @@ args = ["{marker_toml}"]
             "last must be Failed status: {}",
             events[n - 1].payload_json
         );
+    }
+
+    #[tokio::test]
+    async fn cu_entry_blocked_goal_allows_file_and_desktop_recovery() {
+        const CU: &str = "builtin:computer_use";
+        for prompt in ["用 CU 查看语雀标题，读取文件，再写草稿", "继续，用cu来操作", "使用内置 computer_use 查看标题"] {
+            let calls: CallLog = Arc::new(Mutex::new(Vec::new()));
+            let mut tools = ToolRegistry::builtin().without_tool_names(&[CU.to_owned()]);
+            tools.register(Arc::new(SlowTool {
+                name: CU, kind: ToolKind::Execute, delay: Duration::ZERO, log: calls.clone(),
+            }));
+            let call = |id: &str, args| MockStep::ToolCall { id: id.into(), name: CU.into(), args };
+            let h = harness_with(vec![
+                vec![MockStep::Text("已确认上一轮的版本列表".into())],
+                vec![call("shot",serde_json::json!({"op":"screenshot","app":"chrome.exe"}))],
+                vec![call("inspect",serde_json::json!({"goal":"核实语雀标题格式"}))],
+                vec![read_call("file")],
+                vec![call("draft",serde_json::json!({"op":"run","goal":"根据文件写草稿，不发布"}))],
+                vec![MockStep::Text("已完成编排".into())],
+            ], tools, laji_core::RuntimeSection::default());
+            let parent = h.exec.start_run(params(&h,"整理语雀版本列表",ApprovalMode::Auto,None)).await.unwrap();
+            assert_eq!(wait_terminal(&h.store,&parent).await, RunStatus::Completed);
+            let run = h.exec.start_run(params(&h,prompt,ApprovalMode::Auto,Some(&parent))).await.unwrap();
+            assert_eq!(wait_terminal(&h.store,&run).await, RunStatus::Completed);
+            let received = calls.lock().unwrap();
+            let goals: Vec<_> = received.iter().map(|(raw,_,_)| {
+                serde_json::from_str::<serde_json::Value>(raw).unwrap()["goal"].clone()
+            }).collect();
+            assert_eq!(goals, ["核实语雀标题格式", "根据文件写草稿，不发布"]);
+            let seen = h.model.seen_tools.lock().unwrap();
+            let schema = &seen[1].iter().find(|t| t.name==CU).unwrap().parameters_schema;
+            assert_eq!(schema["properties"]["op"]["enum"],serde_json::json!(["run"]));
+            assert!(seen[3].iter().any(|t| t.name=="builtin:read_file"));
+            assert!(seen[4].iter().any(|t| t.name==CU));
+            let history = h.model.seen.lock().unwrap();
+            assert!(history[1].iter().any(|m| m.content.contains("整理语雀版本列表")));
+            assert!(history[3].iter().any(|m| m.tool_call_id.as_deref()==Some("inspect") && m.content.contains("核实语雀标题格式")));
+            assert!(history[4].iter().any(|m| m.tool_call_id.as_deref()==Some("file") && m.content.contains("1|fn main")));
+            assert!(history[5].iter().any(|m| m.tool_call_id.as_deref()==Some("draft")));
+        }
     }
 
     #[tokio::test]

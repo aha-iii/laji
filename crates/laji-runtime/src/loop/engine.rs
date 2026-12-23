@@ -347,7 +347,8 @@ pub(crate) async fn execute_run_impl(
         || (cfg!(windows) && tools.get("mcp:pet-hands:screen").is_some());
     if desktop_enabled {
         let router = router_read(&deps).await;
-        run_ctx.desktop_observer = crate::desktop::session_observer(
+        run_ctx.desktop_observer = crate::desktop::session_observer_with_history(
+            &history,
             deps.model_client.clone(), router.profiles(), &model,
             run_ctx.media_limits, Some(desktop_usage_tx),
         );
@@ -839,6 +840,7 @@ pub(crate) async fn execute_run_impl(
     let mut text_only_next_turn = false;
     let mut tool_loop_system = None;
     let mut user_final_system = None;
+    let mut desktop_state = crate::desktop::entry::DesktopState::default();
     let mut turns = 0u32;
     let mut tool_nudge_sent = false;
     let mut off_repo_nudge_sent = false;
@@ -1273,7 +1275,16 @@ pub(crate) async fn execute_run_impl(
             deps.context.slim_tool_schema,
         );
 
-        if deps.context.text_only_after_terminal_tool && text_only_next_turn {
+        // Apply after stage slimming and every registry rebuild. Internal
+        // desktop actions use ToolActionSink and never see this schema.
+        if desktop_state.suspended {
+            model_tools.retain(|def| def.name != crate::desktop::entry::TOOL);
+        }
+        for def in &mut model_tools {
+            crate::desktop::entry::describe(def);
+        }
+
+        if desktop_state.stalled() || (deps.context.text_only_after_terminal_tool && text_only_next_turn) {
             model_tools.clear();
             call_model.require_tool_call = false;
             text_only_next_turn = false;
@@ -1311,85 +1322,6 @@ pub(crate) async fn execute_run_impl(
             let removed = crate::desktop::compact_old_results(&mut model_messages, &user_prompt);
             if removed > 0 {
                 tracing::debug!(run_id, removed, "shortened previous tool results for desktop request");
-            }
-        }
-
-        // 显式桌面操控指令直通快路径（对标 Freefall 0 秒启动）：
-        // 跳过主会话重型上下文首轮思考，直接进入独立轻量流式桌面执行引擎。
-        if turns == 0
-            && tool_calls_used == 0
-            && desktop_enabled
-            && !verify_interrupted_tools
-            && run_ctx.desktop_observer.is_some()
-            && tools.get("builtin:computer_use").is_some()
-        {
-            if let Some((goal, app)) = crate::desktop::extract_direct_desktop_goal(&user_prompt) {
-                let mut args = serde_json::json!({
-                    "op": "run",
-                    "goal": goal,
-                });
-                if let Some(a) = app {
-                    args["app"] = serde_json::json!(a);
-                }
-                let call_id = format!("cu_direct_{}", uuid::Uuid::new_v4().simple());
-                let args_json = args.to_string();
-                let tc = ModelToolCall {
-                    id: call_id.clone(),
-                    name: "builtin:computer_use".into(),
-                    arguments_json: args_json.clone(),
-                };
-                let rec = ToolCallRecord {
-                    id: call_id,
-                    name: "builtin:computer_use".into(),
-                    arguments_json: args_json,
-                };
-                let mut assistant = ChatMessage::assistant_with_tools(String::new(), vec![rec]);
-                assistant.tool_batch_after_seq = Some(writer.tool_batch_cursor()?);
-                messages.push(assistant);
-                tool_calls_used += 1;
-                turns += 1;
-                crate::watchdog::stage(run_id, "tool");
-                let empty_visible = std::sync::Arc::new(std::collections::HashMap::new());
-                let result = {
-                    let mut exec = ToolExec {
-                        run_id,
-                        workspace: &workspace,
-                        workspace_key: &workspace_key,
-                        workspace_root_str: &workspace_root_str,
-                        session_root: &session_root,
-                        checkpoint_id: &checkpoint_id,
-                        turn: turns,
-                        deadline,
-                        tools: &tools,
-                        deps: &deps,
-                        run_ctx: &run_ctx,
-                        approval_mode,
-                        sandbox_policy,
-                        preset: preset.as_ref(),
-                        side_rx: &mut side_rx,
-                        run_changes: &mut run_changes,
-                        cancel_rx: deps.control.cancel.watch(run_id).await,
-                        terminal_denial: false,
-                        visible_tool_results: &empty_visible,
-                    };
-                    exec.run_serial(&tc, None, writer).await?
-                };
-                while let Ok((cfg, usage)) = desktop_usage_rx.try_recv() {
-                    let cost = router_read(&deps).await.cost_micros(&cfg, &usage);
-                    total_usage.record(run_id, &deps, &cfg, &usage, cost, "desktop_observer");
-                }
-                messages.push(ChatMessage::tool_result(tc.id.clone(), result.output.clone()));
-                // A direct task has already run through approval. A blocked
-                // result must not fall through to the main model and repeat it.
-                let summary = serde_json::from_str::<laji_core::ports::checkpoint::DesktopOutcome>(&result.output)
-                    .map(|out| out.summary).unwrap_or(result.output);
-                writer.emit(Payload::AssistantDelta(AssistantDelta {
-                    text_delta: summary.clone(),
-                    kind: DeltaKind::Text as i32,
-                })).await?;
-                messages.push(ChatMessage::assistant(summary));
-                deps.store.replace_messages(run_id, &messages)?;
-                break;
             }
         }
 
@@ -2037,9 +1969,16 @@ pub(crate) async fn execute_run_impl(
         normalize_tool_call_names(&mut pending_tools, &tool_defs);
 
         // 重复调用熔断：计数在派发前递增，被拦下的那次同样计数——否则模型每轮都能再试一次。
-        let repeat_blocked: Vec<Option<String>> = pending_tools
+        let mut repeat_blocked: Vec<Option<String>> = pending_tools
             .iter()
-            .map(|tc| super::repeat_guard::note_and_check(&mut repeat_counts, tc))
+            .map(|tc| {
+                if tc.name == crate::desktop::entry::TOOL {
+                    if let Some(reason) = crate::desktop::entry::invalid_arguments(&tc.arguments_json) {
+                        return Some(reason);
+                    }
+                }
+                super::repeat_guard::note_and_check(&mut repeat_counts, tc)
+            })
             .collect();
 
         let records: Vec<ToolCallRecord> = pending_tools
@@ -2086,6 +2025,13 @@ pub(crate) async fn execute_run_impl(
             // 取消检查放在循环头：串行链里取消后不再启动下一个工具，立即收敛到终态。
             if deps.control.cancel.is_cancelled(run_id).await {
                 return finish_cancelled(run_id, &deps, writer).await;
+            }
+            // Earlier calls in this batch may have yielded control to the user.
+            if pending_tools[i].name == "builtin:run_terminal" && repeat_blocked[i].is_none() {
+                repeat_blocked[i] = desktop_state.check_terminal(&pending_tools[i].arguments_json);
+            }
+            if desktop_state.suspended && pending_tools[i].name == crate::desktop::entry::TOOL {
+                repeat_blocked[i] = Some("桌面任务已停止或等待用户，请勿重放。".into());
             }
             let parallel_ok =
                 |p: &CallPlan| matches!(p, CallPlan::Parallel | CallPlan::Immediate { .. });
@@ -2167,6 +2113,9 @@ pub(crate) async fn execute_run_impl(
             text_only_next_turn |= deps.context.text_only_after_terminal_tool && terminal_denial;
             // 结果按模型给出的原顺序回灌（并发批次内部完成顺序无关）。
             for (idx, result) in results {
+                if pending_tools[idx].name == crate::desktop::entry::TOOL {
+                    desktop_state.observe(&result.output);
+                }
                 messages.push(ChatMessage::tool_result(
                     pending_tools[idx].id.clone(),
                     result.output,

@@ -97,17 +97,7 @@ pub fn compose(input: CompanionPromptInput<'_>) -> String {
     }
     if builtin {
         out.push_str("# 能动他的桌面\n\n优先使用内置工具，不要用 `run_terminal` 绕。\n\n");
-        #[cfg(windows)]
-        out.push_str("# 内置的手\n\nWindows 默认用 `builtin:computer_use`。用 read 查看窗口，write 操作前台控件，sequence 批量执行可逆步骤。Chrome 和 Edge 打开网址用 write action=navigate。遇到 user_took_over、E_USER_PAUSED 或 E_USER_STOPPED 要停下等他，不要重放。发送、删除或付款前先问他。\n\n");
-        #[cfg(not(windows))]
-        out.push_str(
-            "# 内置的手\n\n这只手叫 `builtin:computer_use`，直接点别的应用的窗口，不依赖插件：\n- 顺序：`status` 看权限（`ax_trusted` 是 false 就让他在 系统设置 → 隐私与安全性 → 辅助功能\n  勾上 Laji，别反复重试）→ `read` 拿带编号的控件 → `write`（`click` / `type` / `key`）。\n- 只有自绘界面（画布、游戏、无障碍树是空壳的 Electron）才用 `click_at` 坐标点。\n- 它干活时菜单栏和屏幕顶上会显示「正在操作 X」。**他一碰鼠标或键盘，这只手会自己停下**，\n  `write` 返回 `user_took_over`。这时候别再点，说一句「你先弄，我等你」；\n  不要自己加 `force` 硬来，他说弄好了再 `resume` 接着做。\n- 他不想让自己的屏幕被动，就把那个应用搬进影子桌面：`shadow action=on app=X`，\
-窗口从他屏幕上消失，预览小窗里还看得见，你在里面按编号点、直接打字，他的鼠标键盘不受影响；\
-干完一定 `shadow action=off app=X` 搬回来。没开无障碍的 Electron 走它的 CDP 通道：`cdp action=read` 拿编号的 DOM 行，\
-`cdp action=click index=N` 点（不碰光标、不管窗口在不在最前）；没开端口就先 `cdp action=enable`\
-重启它一次，记得先跟他说这会关掉那个应用现在的窗口。\n\
-- 删除、发送、付款这类不可逆的点击，先问一句。\n\n",
-        );
+        out.push_str("# 内置的手\n\n用 `builtin:computer_use` 提交当前桌面子任务的完整 goal，可选 app。结合对话补齐上下文和停止条件，由执行器核对画面并完成具体动作。根据返回结果决定下一步，可以使用其他工具，也可以再次委托新的桌面子任务。遇到 user_took_over、E_USER_PAUSED、E_USER_STOPPED 或需要用户输入时停下，勿重放。发送、删除或付款前先问。\n\n");
     }
 
     out.push_str(

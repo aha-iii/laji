@@ -10,6 +10,10 @@ use tokio::sync::{mpsc, watch};
 type UsageSender = mpsc::UnboundedSender<(ModelConfig, laji_core::TokenUsage)>;
 
 mod routing;
+mod session;
+mod resolver;
+use resolver::can_launch_after_focus_error;
+pub(crate) mod entry;
 mod dispatch;
 mod pipeline;
 mod motor;
@@ -31,7 +35,6 @@ mod controls;
 mod completion;
 #[cfg(test)]
 mod session_tests;
-pub(crate) use routing::extract as extract_direct_desktop_goal;
 use laji_core::ports::checkpoint::{DesktopOutcome, DesktopStatus};
 
 /// 桌面截图滑动窗口上限：即使在当前任务内，也只保留最近 2 张桌面截图，
@@ -152,6 +155,8 @@ pub(crate) fn compact_old_results(messages: &mut [ChatMessage], prompt: &str) ->
 }
 
 struct Observer {
+    // One writer per run. Drop the old checkpoint on cancellation or partial work.
+    session: tokio::sync::Mutex<Option<session::Checkpoint>>,
     client: Arc<dyn ModelClient>,
     config: ModelConfig,
     grounder: Option<ModelConfig>,
@@ -162,7 +167,16 @@ struct Observer {
     usage: Option<UsageSender>,
 }
 
-pub(crate) fn session_observer(
+#[cfg(test)]
+fn session_observer(
+    client: Arc<dyn ModelClient>, profiles: &[ModelConfig], primary: &ModelConfig,
+    limits: MediaLimits, usage: Option<UsageSender>,
+) -> Option<Arc<dyn DesktopObserver>> {
+    session_observer_with_history(&[], client, profiles, primary, limits, usage)
+}
+
+pub(crate) fn session_observer_with_history(
+    history: &[ChatMessage],
     client: Arc<dyn ModelClient>, profiles: &[ModelConfig], primary: &ModelConfig,
     limits: MediaLimits, usage: Option<UsageSender>,
 ) -> Option<Arc<dyn DesktopObserver>> {
@@ -183,6 +197,7 @@ pub(crate) fn session_observer(
         Arc::get_mut(&mut service)?.candidates = profiles.iter()
             .filter(|p|dispatch::sibling(p,primary)).cloned().collect();
     }
+    *Arc::get_mut(&mut service)?.session.get_mut() = session::Checkpoint::from_history(history);
     Some(service)
 }
 
@@ -201,7 +216,7 @@ fn observer(
     config.adapter.disable_thinking = true;
     config.max_output_tokens = if evidence::eligible(&config) { 64 } else { 2048 };
     config.temperature = Some(0.0);
-    Some(Arc::new(Observer { client, config, grounder:None, candidates: Vec::new(), planner: primary.clone(), review: recovery::profile(primary, primary), limits, usage }))
+    Some(Arc::new(Observer { session: Default::default(), client, config, grounder:None, candidates: Vec::new(), planner: primary.clone(), review: recovery::profile(primary, primary), limits, usage }))
 }
 
 #[derive(Debug, Clone, Default)]
@@ -263,11 +278,6 @@ impl FrameGeometry {
     }
 }
 
-fn can_launch_after_focus_error(err: &str) -> bool {
-    ["target_not_found", "E_WINDOW_NOT_FOUND", "no matching visible window", "没找到 "]
-        .iter().any(|cause| err.contains(cause))
-}
-
 fn is_fatal_interrupt(err: &str) -> bool {
     err.contains("E_TARGET_MISMATCH") || err.contains("E_AMBIGUOUS_WINDOW") || err.contains("E_SOURCE_CHANGED") || err.contains("E_DRIVER_TIMEOUT")
         || err.contains("E_USER_STOPPED")
@@ -320,13 +330,19 @@ impl DesktopObserver for Observer {
         max_steps: u32,
         sink: &dyn DesktopActionSink,
     ) -> Result<DesktopOutcome, String> {
-        let mut record = evidence::Record::default();
+        let mut checkpoint = self.session.try_lock().map_err(|_| "E_DESKTOP_BUSY".to_owned())?;
+        let mut task_state = match session::DesktopSession::begin(goal, app, sink, checkpoint.take()) {
+            Ok(state) => state,
+            Err(e) if e == "E_NO_DESKTOP_SESSION" => return Ok(DesktopOutcome::new(
+                DesktopStatus::Blocked, "没有可核实的桌面会话。请根据已知目标重新定位，先检查进度，勿重复写入。")),
+            Err(_) => return Ok(DesktopOutcome::new(DesktopStatus::NeedsInput, "桌面目标冲突或无效，未执行操作。")),
+        };
         let config = load_desktop_run_config(max_steps);
         let mut measured = evidence::MeasuredSink::new(sink,config.timeout_secs);
-        measured.bind_source = cfg!(target_os="macos") && completion::Visits::new(goal).reads_editor(goal);
+        measured.bind_source = cfg!(any(windows, target_os="macos")) && completion::Visits::new(goal).reads_editor(goal);
         let calibrate = config.calibrate && !self.candidates.is_empty();
         let output = {
-            let task = self.drive(goal, app, config, &measured, &mut record);
+            let task = self.drive(&mut task_state, config, &measured);
             tokio::pin!(task);
             tokio::select! {
                 biased;
@@ -344,15 +360,16 @@ impl DesktopObserver for Observer {
                 DesktopOutcome::new(DesktopStatus::NeedsInput,"找到多个同名应用实例，无法确认目标。请明确指定目标进程。")
             }
             Err(e) if e.contains("E_SOURCE_CHANGED") => {
-                record.facts.clear();
+                task_state.record.facts.clear();
                 DesktopOutcome::new(DesktopStatus::NeedsInput,"来源文稿已变化或无法复核，已停止。请重新加载并核对。")
             }
             other => other.unwrap_or_else(DesktopOutcome::interrupted),
         };
         result.first_action_ack_ms = measured.first_ack();
         result.driver_ms = measured.timings();
-        result.extracted = record.facts;
-        result.samples = record.samples;
+        *checkpoint = task_state.finish(&mut result, &measured);
+        result.extracted = task_state.record.facts;
+        result.samples = task_state.record.samples;
         Ok(result)
     }
 }
@@ -360,12 +377,17 @@ impl DesktopObserver for Observer {
 impl Observer {
     async fn drive(
         &self,
-        goal: &str,
-        app: Option<&str>,
+        session: &mut session::DesktopSession<'_>,
         run_cfg: policy::DesktopRunConfig,
         sink: &evidence::MeasuredSink<'_>,
-        record: &mut evidence::Record,
     ) -> Result<DesktopOutcome, String> {
+        let goal = session.goal;
+        let record = &mut session.record;
+        let history = &mut session.history;
+        let verifier = &mut session.verifier;
+        let strategy = &mut session.recovery;
+        let target = &session.target;
+        let page_scope = target.page_scope;
         if !run_cfg.enabled {
             return Ok(DesktopOutcome::new(
                 DesktopStatus::Blocked,
@@ -378,66 +400,23 @@ impl Observer {
         let mut finish_grace_granted = false;
         let mut visuals = visual_history::History::default();
         let mut last_round_wrote_text = false;
-        let mut active_app: Option<String> = app.map(str::trim).filter(|s| !s.is_empty())
-            .map(str::to_owned).or_else(|| routing::target(&goal.to_ascii_lowercase()).map(str::to_owned));
-        let mut history: Vec<String> = Vec::new();
+        let mut active_app = target.app.clone();
         let mut total_actions: u32 = 0;
-        let mut prev_acted = false;
+        let mut prev_acted = match target.activate(sink, history, max_rounds).await? {
+            resolver::Activation::Ready(opened) => opened,
+            resolver::Activation::Blocked(outcome) => return Ok(outcome),
+        };
         let mut prev_navigated = false;
         let mut wait_for_change = None;
         let mut expected_label: Option<String> = None;
         let mut stage = planner::Stage::Locate;
-        let mut pending_verification = None;
         let mut locate_next: Option<(FrameGeometry,String)> = None;
         let mut ground_attempted = false;
         let mut checked_once = false;
 
-        let page_scope = controls::review_page(goal);
-        if let Some((name, title)) = page_scope {
-            if title.is_empty() || name.is_empty() ||
-                active_app.as_ref().is_none_or(|a| !controls::matches_app(name, a)) {
-                return Err("E_TARGET_MISMATCH".into());
-            }
-        }
-
-        // 如果指定了目标应用，先在本地直接激活它（未启动则自动打开），省掉一整轮 LLM 往返。
-        if let Some(ref target) = active_app {
-            sink.progress(format!("打开 / 切到 {target}"), 0, max_rounds);
-            let mut focus = motor::focus(target, None);
-            if let Some((_, title)) = page_scope {
-                focus["expected_page"] = json!(title);
-                focus["launch"] = json!(false);
-            }
-            match sink.exec(focus).await {
-                Ok(_) => {
-                    history.push(format!("FOCUS {target} -> ok"));
-                    // No previous frame to compare on initial focus.
-                }
-                Err(e) if is_fatal_interrupt(&e) => return Err(e),
-                Err(_) if page_scope.is_some() => return Err("E_TARGET_MISMATCH".into()),
-                Err(e) if e.contains("E_REOBSERVE") => history.push(e),
-                Err(e) if !can_launch_after_focus_error(&e) => {
-                    return Ok(DesktopOutcome::new(DesktopStatus::Blocked,
-                        format!("目标应用无法聚焦，已停止自动启动（{e}）。")));
-                }
-                Err(_) => match sink.exec(json!({"op": "open", "app": target})).await {
-                    Ok(_) => {
-                        history.push(format!("OPEN {target} -> ok"));
-                        prev_acted = true;
-                    }
-                    Err(e2) if is_fatal_interrupt(&e2) => return Err(e2),
-                    Err(e2) => {
-                        return Ok(DesktopOutcome::new(DesktopStatus::Blocked,
-                            format!("无法打开目标应用 {target}（{e2}）。")));
-                    }
-                },
-            }
-        }
-
         let mut fast_cfg = dispatch::planner_config(&self.planner);
         let mut promoted = false;
         let mut promotion_closed = false;
-        let mut strategy = recovery::Recovery::default();
         let mut recoveries = 0;
         let mut slow_start_retried = false;
         let mut fact_replanned = false;
@@ -460,8 +439,6 @@ impl Observer {
 
         let mut scene_restarts: u32 = 0;
         let mut no_progress_rounds: u32 = 0;
-        let mut last_failed_action: Option<(StreamAction, u32, String)> = None;
-        let mut progress = verification::Progress::default();
         let mut recent_trail: Vec<String> = Vec::new();
         let format_trail = |trail: &[String]| -> String {
             if trail.is_empty() {
@@ -526,12 +503,11 @@ impl Observer {
                 frame_seq = frame_data["frame_timing"]["seq"].as_u64(), capture_ms = capture.elapsed().as_millis() as u64,
                 elapsed_ms = started.elapsed().as_millis() as u64, "desktop frame ready");
             let geom = FrameGeometry::from_value(&frame_data);
-            if let Some((name, title)) = page_scope {
-                let page = geom.window_title.strip_suffix(&format!(" - {}", geom.app))
-                    .unwrap_or(&geom.window_title);
-                if !controls::matches_app(name, &geom.app) || page != title || !geom.frontmost
-                    || geom.pid.unwrap_or_default() <= 0 || geom.window.unwrap_or_default() <= 0 {
-                    return Err("E_TARGET_MISMATCH".into());
+            target.validate(&geom)?;
+            if round == 1 {
+                if let Some(previous) = &session.previous {
+                    history.push(previous.confirm(&geom)?);
+                    sink.mark("session_revalidated");
                 }
             }
             if scene_restarts >= 5 {
@@ -620,7 +596,7 @@ impl Observer {
             }
             awaiting_increment = false;
             let pending_count = clicks.pending_count(ui);
-            if pending_count.is_some() { pending_verification = None; }
+            if pending_count.is_some() { verifier.pending = None; }
             if stalled.as_ref().is_some_and(|(g,s,_)| !g.same_window(&geom)
                 || g.window_title != geom.window_title || s != ui) { stalled = None; }
             if matches!(stage,planner::Stage::SwitchWindow) && !record.facts.is_empty() {
@@ -631,7 +607,7 @@ impl Observer {
                 && matches!(geom.app.to_ascii_lowercase().as_str(), "chrome" | "google chrome" | "safari" | "msedge" | "microsoft edge" | "firefox" | "谷歌浏览器") {
                 active_app = Some(geom.app.clone());
             }
-            match progress.observe(&geom, &frame_data, run_cfg.stuck_click_limit) {
+            match verifier.progress.observe(&geom, &frame_data, run_cfg.stuck_click_limit) {
                 verification::Signal::Stuck => return Ok(DesktopOutcome::new(DesktopStatus::NeedsInput,
                     format!("多次点击后窗口和控件仍未变化，已停止重复操作。{}", format_trail(&recent_trail)))),
                 verification::Signal::TryAnother => {
@@ -649,27 +625,16 @@ impl Observer {
                 }
                 verification::Signal::Continue => {}
             }
-            if let Some(anchor) = pending_verification.take() {
-                match self.verify_after_write(goal, &anchor, &geom, &frame_data, &mut watch,
-                    sink, record, round, max_rounds, run_deadline).await? {
-                    decision::Verdict::Complete => return Ok(DesktopOutcome::new(DesktopStatus::Completed,
-                        "已在操作后的窗口中核对目标状态。")),
-                    decision::Verdict::Refresh => {
-                        prev_acted = false;
-                        history.push("Window changed during verification. Recheck without repeating the write.".into());
-                        continue;
-                    }
-                    decision::Verdict::Wait if round < max_rounds => {
-                        wait_for_change = Some(240);
-                        prev_acted = true;
-                        history.push("Verifier sees loading. Wait for a fresh frame; never repeat the previous write.".into());
-                        continue;
-                    }
-                    decision::Verdict::Inspect => {
-                        history.push("Verifier detected a possible error or approval dialog. Check the current frame, do not repeat the write or grant consent.".into());
-                    }
-                    decision::Verdict::Wait | decision::Verdict::Plan => history.push("Inspect the latest frame. Do not repeat the last write.".into()),
+            match verifier.evaluate(self, goal, &geom, &frame_data, &mut watch, sink,
+                record, history, round, max_rounds, run_deadline).await? {
+                verification::Decision::Complete => return Ok(DesktopOutcome::new(DesktopStatus::Completed,
+                    "已在操作后的窗口中核对目标状态。")),
+                verification::Decision::Observe(wait) => {
+                    prev_acted = wait.is_some();
+                    wait_for_change = wait;
+                    continue;
                 }
+                verification::Decision::Plan => {}
             }
             if round == 1 && std::time::Instant::now() < run_deadline {
                 if let Some((action, count)) = dispatch::browser_action(goal, active_app.as_deref(), &geom)
@@ -806,7 +771,7 @@ impl Observer {
                         requirements.ack(&action,&geom);
                         total_actions += 1;
                         last_batch = vec![action];
-                        progress.dispatched(&geom,&frame_data,&last_batch);
+                        verifier.progress.dispatched(&geom,&frame_data,&last_batch);
                         history.push(format!("R{round}: {desc}. Verify the resulting count before continuing."));
                         prev_acted = true;
                         prev_navigated = false;
@@ -934,7 +899,7 @@ impl Observer {
                 }
             }
             let jpeg = if labels_only { String::new() } else { jpeg };
-            let mut messages = planner::context(goal,&geom,round,max_rounds,ui_summary,channel,record,&history,jpeg,stage);
+            let mut messages = planner::context(goal,&geom,round,max_rounds,ui_summary,channel,record,history,jpeg,stage);
             // Never forward planner imagery across provider boundaries or to a labels-only prompt.
             if review.is_none() && !labels_only && model.max_images_per_request != 1
                 && frame_data["observation"].as_u64().unwrap_or(0) > 0 {
@@ -980,7 +945,7 @@ impl Observer {
             if no_progress_rounds > 0 {
                 messages[0].content.push_str("\nCorrection: reply with exactly ONE valid plain command line. No JSON, narration, markdown, or punctuation prefix. If stuck, ASK_USER with the actual obstacle.");
             }
-            #[cfg(target_os="macos")]
+            #[cfg(any(windows, target_os="macos"))]
             messages[0].content.push_str("\nDRAG <x> <y> <to_x> <to_y> uses normalized 0–1000 coordinates. Only for a requested same-window gesture on a visible canvas or slider. Verify on the next frame. Do not drag files or drop onto destructive targets.");
             if let Some(missing) = requirements.missing().filter(|_| rejected_completion.is_some() || visits.pending().is_none()) {
                 messages[0].content.push_str(&format!("\nOutstanding goal: {missing}。"));
@@ -1286,7 +1251,7 @@ impl Observer {
                                     history.push("This is already the post-action image. Check it directly and report DONE if satisfied. Do not issue standalone VERIFY.".into());
                                 }
                                 if requirements.missing().is_none() && visits.pending().is_none() && executed_in_round > 0 && !checked_once && record.facts.is_empty() && !acknowledged.iter().any(|a|matches!(a,StreamAction::Append(_) | StreamAction::Type(_) | StreamAction::Fill{..})) && geom.pid.is_some() && geom.window.is_some() {
-                                    pending_verification = Some(geom.clone());
+                                    verifier.pending = Some(geom.clone());
                                     checked_once = true;
                                 }
                                 batch_aborted = true;
@@ -1312,6 +1277,15 @@ impl Observer {
                                 break;
                             }
                             StreamAction::Blocked(reason) => {
+                                if target.tab.is_none() && total_actions == 0 && executed_in_round == 0
+                                    && page_scope.is_none() && review.is_none() {
+                                    if let Some(hint) = strategy.recover_target(goal, &geom, sink,
+                                        round, max_rounds, remaining()).await? {
+                                        history.push(hint);
+                                        visuals = visual_history::History::default();
+                                        continue 'rounds;
+                                    }
+                                }
                                 terminal = Some(DesktopOutcome::new(DesktopStatus::Blocked,
                                     format!("操作受阻：{reason}")));
                                 break;
@@ -1397,7 +1371,7 @@ impl Observer {
                                     batch_aborted = true;
                                     break;
                                 }
-                                if let Some((_, _, cause)) = last_failed_action.as_ref().filter(|(prev,n,_)| *n >= 2 && prev.same_or_near(&other)) {
+                                if let Some((_, _, cause)) = strategy.last_failure.as_ref().filter(|(prev,n,_)| *n >= 2 && prev.same_or_near(&other)) {
                                     return Ok(DesktopOutcome::new(DesktopStatus::Blocked,
                                         format!("{} 的{}连续失败两次（{cause}），已阻止再次重试。", active_app.as_deref().unwrap_or(&geom.app), other.label())));
                                 }
@@ -1416,6 +1390,11 @@ impl Observer {
                                     sink.mark("handoff_unexpected_action");
                                     return Ok(DesktopOutcome::new(DesktopStatus::NeedsInput,
                                         "当前操作与待核实的按钮不一致，未执行。"));
+                                }
+                                if verifier.navigation.blocked(&other, &geom) {
+                                    sink.metric("repeat_prevented", 1);
+                                    return Ok(DesktopOutcome::new(DesktopStatus::NeedsInput,
+                                        format!("两次{}后目标窗口和标题仍未变化，已停止重复操作。", other.label())));
                                 }
                                 // Own changes after dispatch must not invalidate this batch.
                                 watch.disarm();
@@ -1439,7 +1418,6 @@ impl Observer {
                                         tracing::info!(round, total_actions,
                                             action_ms = dispatch.elapsed().as_millis() as u64, "desktop action acknowledged");
                                         if !matches!(other,StreamAction::Wait(_)) { stalled = None; }
-                                        last_failed_action = None;
                                         strategy.acknowledged();
                                         clicks.ack(goal,&geom,ui_summary,&other);
                                         requirements.ack(&other,&geom);
@@ -1457,6 +1435,9 @@ impl Observer {
                                         }
                                     }
                                     Err(e) if is_fatal_interrupt(&e) => return Err(e),
+                                    Err(e) if e.contains("E_OPEN_UNCONFIRMED") => {
+                                        return Ok(DesktopOutcome::new(DesktopStatus::NeedsInput, e));
+                                    }
                                     Err(_) if handoff.is_some() => {
                                         sink.mark("handoff_dispatch_failed");
                                         return Ok(DesktopOutcome::new(DesktopStatus::Blocked,
@@ -1485,20 +1466,7 @@ impl Observer {
                                         return Ok(DesktopOutcome::new(DesktopStatus::NeedsInput, "字段已尝试写入但未能回读，已暂停以免重复填写。"));
                                     }
                                     Err(e) => {
-                                        strategy.failed();
-                                        let count = match &last_failed_action {
-                                            Some((prev, n, _)) if prev.same_or_near(&other) => n + 1,
-                                            _ => 1,
-                                        };
-                                        let cause = e.split_whitespace().find(|s| s.starts_with("E_")
-                                            && s.len() <= 48 && s.bytes().all(|b| b.is_ascii_uppercase() || b == b'_'))
-                                            .map(str::to_owned)
-                                            .unwrap_or_else(|| {
-                                                let first = e.lines().next().unwrap_or("").trim();
-                                                let clipped: String = first.chars().take(72).collect();
-                                                if clipped.is_empty() { "驱动拒绝操作".into() } else { clipped }
-                                            });
-                                        last_failed_action = Some((other.clone(), count, cause));
+                                        let count = strategy.rejected(&other, &e);
                                         let hint = if count >= 2 {
                                             " [hint: same action failed repeatedly, do NOT repeat it; try a different control, SWITCH_TAB, OPEN, or ASK_USER]"
                                         } else {
@@ -1581,12 +1549,12 @@ impl Observer {
                 matches!(a, StreamAction::Append(_) | StreamAction::Type(_) | StreamAction::TypeFact(_) | StreamAction::Fill{..})
             });
             let round_has_ack = !acknowledged.is_empty();
-            progress.dispatched(&geom, &frame_data, &acknowledged);
+            verifier.progress.dispatched(&geom, &frame_data, &acknowledged);
             if round_has_ack {
                 if requirements.missing().is_none() && visits.pending().is_none() && !checked_once && self.has_fast_judge() && interrupted.is_none()
                     && acknowledged.iter().all(|a|matches!(a, StreamAction::Fill{..}))
                     && record.facts.is_empty() && !batch_aborted {
-                    pending_verification = Some(geom.clone());
+                    verifier.pending = Some(geom.clone());
                     checked_once = true;
                 }
                 if !batch_aborted && interrupted.is_none() && !did_navigate && wait_for_change.is_none() {
@@ -1974,19 +1942,6 @@ mod tests {
         }
         // 模型只看到 2 条消息（system + 当前 1 帧），不背历史。
         assert_eq!(client.seen.lock().unwrap()[0].len(), 2);
-    }
-
-    #[test]
-    fn direct_desktop_goal_extracts_action_and_skips_questions() {
-        let (goal, app) =
-            extract_direct_desktop_goal("使用内置 computer_use 打开gmail，发送邮件给test@example.com")
-                .unwrap();
-        assert!(goal.contains("gmail"));
-        assert_eq!(app, None);
-
-        assert!(extract_direct_desktop_goal("使用 computer_use 为什么这么慢？").is_none());
-        assert!(extract_direct_desktop_goal("解释 computer_use").is_none());
-        assert!(extract_direct_desktop_goal("使用内置 computer_use").is_none());
     }
 
     #[test]

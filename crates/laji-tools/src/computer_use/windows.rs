@@ -251,6 +251,16 @@ mod tests {
             "op":"frame", "app":pid, "window":handle, "max_edge":640
         })).await.unwrap();
         let revision = frame["frame_revision"].as_i64().unwrap();
+        // Wrong page, stale title and expired document binding must all fail
+        // before activation or UIA invocation, even when the HWND is valid.
+        for (key, expected) in [("expected_page","E_TARGET_MISMATCH"),
+            ("expected_window_title","E_TARGET_MISMATCH"),("source_binding","E_SOURCE_CHANGED")] {
+            let mut guarded = json!({"op":"write","app":pid,"window":handle,
+                "via":"uia","action":"click","name":"LajiTestControl"});
+            guarded[key] = json!("missing-or-expired");
+            let error = tool.call_raw(&guarded).await.unwrap_err();
+            assert!(error.contains(expected), "{key}: {error}");
+        }
         let stale_control = tool.call_raw(&json!({
             "op":"write", "app":pid, "window":handle, "frame_revision":revision+1,
             "via":"uia", "action":"click", "name":"LajiTestControl"

@@ -3378,6 +3378,7 @@ func opOpen(_ args: [String: Any]) throws -> Any {
     let front = NSWorkspace.shared.frontmostApplication
     return [
         "opened": raw,
+        "target_frontmost": !web || (handler != nil && front?.bundleURL == handler),
         "front_app": front?.localizedName ?? "",
         "front_pid": Int(front?.processIdentifier ?? 0),
     ]

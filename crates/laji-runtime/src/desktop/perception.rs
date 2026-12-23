@@ -20,7 +20,7 @@ pub(super) async fn acquire(
         "timeout_ms": if prev_navigated { 1200 } else { 400 },
         "settle_ms": if prev_navigated { 80 } else { 40 }
     });
-    if cfg!(target_os = "macos") && prev_navigated {
+    if prev_navigated {
         frame_req["navigation"] = json!(true);
     }
     if let Some(target) = region_target {
@@ -58,6 +58,9 @@ pub(super) async fn acquire(
         if !retry || (attempt >= 5 && restored.is_none() && !missing) { break; }
         // Allow two observations for a popover closing or a cold launch.
         // Only a native, scoped missing-window report can authorize a reopen.
+        if missing && (sink.resume_session() || sink.existing_tab().is_some()) {
+            return Err("E_TARGET_MISMATCH".into());
+        }
         let restore = missing && attempt >= 2 && restored.is_none();
         if (restore || (!missing && not_frontmost_without_frame && !refocused_once))
             && std::time::Instant::now() < run_deadline

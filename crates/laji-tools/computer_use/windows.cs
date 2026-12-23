@@ -50,6 +50,7 @@ public static partial class LajiDesktop {
     [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
     [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr hwnd, int cmdShow);
     [DllImport("user32.dll")] static extern int GetSystemMetrics(int index);
+    [DllImport("user32.dll")] static extern uint GetQueueStatus(uint flags);
     [DllImport("user32.dll")] static extern bool BringWindowToTop(IntPtr hwnd);
     [DllImport("user32.dll")] static extern bool AttachThreadInput(uint idAttach, uint idAttachTo, bool attach);
     [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
@@ -64,7 +65,7 @@ public static partial class LajiDesktop {
 
     static readonly JavaScriptSerializer json = new JavaScriptSerializer();
     static readonly Dictionary<string, int> keys = new Dictionary<string, int> {
-        {"enter",13},{"return",13},{"escape",27},{"tab",9},{"backspace",8},{"delete",46},{"space",32},
+        {"ctrl+n",78},{"enter",13},{"return",13},{"escape",27},{"tab",9},{"backspace",8},{"delete",46},{"space",32},
         {"pageup",33},{"pagedown",34},{"home",36},{"end",35},{"left",37},
         {"up",38},{"right",39},{"down",40},{"ctrl+l",76},{"ctrl+f",70},
         {"ctrl+a",65},{"ctrl+c",67},{"ctrl+v",86},{"ctrl+s",83},
@@ -85,6 +86,7 @@ public static partial class LajiDesktop {
         public IntPtr hwnd;
         public int pid;
         public string name, title;
+        public string selectedTitle;
         public long handle { get { return hwnd.ToInt64(); } }
         public bool active { get { return hwnd == GetForegroundWindow(); } }
         public Bounds Rect() {
@@ -138,6 +140,7 @@ public static partial class LajiDesktop {
     class Row {
         public AutomationElement element;
         public string label, role;
+        public bool inDocument;
     }
     static string snapshot, ownerRun;
     static IntPtr ownerWindow;
@@ -145,6 +148,8 @@ public static partial class LajiDesktop {
     static List<Row> rows;
     static List<Row> Walk(Window win, int budget, out bool truncated) {
         var result = new List<Row>();
+        var web = new Queue<bool>();
+        web.Enqueue(false);
         var todo = new Queue<AutomationElement>();
         todo.Enqueue(AutomationElement.FromHandle(win.hwnd));
         var walker = TreeWalker.ControlViewWalker;
@@ -156,13 +161,15 @@ public static partial class LajiDesktop {
                 break;
             }
             var node = todo.Dequeue();
+            bool inDocument=web.Dequeue();
             try {
                 var current = node.Current;
                 string role = current.ControlType.ProgrammaticName.Replace("ControlType.", "");
                 string name = current.IsPassword ? "[protected]" : current.Name ?? "";
                 if (name.Length > 300) name = name.Substring(0,300);
                 name = name.Replace('\n',' ').Replace('\r',' ');
-                result.Add(new Row { element=node, label=name, role=role });
+                inDocument |= current.ControlType==ControlType.Document;
+                result.Add(new Row { element=node, label=name, role=role, inDocument=inDocument });
                 budget -= name.Length + role.Length + 12;
                 for (var child = walker.GetFirstChild(node); child != null; child = walker.GetNextSibling(child)) {
                     if (todo.Count + result.Count >= 300 || timer.ElapsedMilliseconds > 1600) {
@@ -170,6 +177,7 @@ public static partial class LajiDesktop {
                         break;
                     }
                     todo.Enqueue(child);
+                    web.Enqueue(inDocument);
                 }
             } catch (ElementNotAvailableException) { truncated = true; }
         }
@@ -181,6 +189,17 @@ public static partial class LajiDesktop {
         int budget = Math.Min(16000, Math.Max(256, Number(request, "max_chars", 9000)));
         snapshotRevision = Volatile.Read(ref ControlFor(Str(request,"run_id")).generation);
         rows = Walk(win, budget, out truncated);
+        bool browser=win.name=="chrome" || win.name=="msedge";
+        int retries=0;
+        if (browser && !truncated && !rows.Any(r=>r.inDocument)) {
+            // Chromium can expose only its toolbar while UIA initializes.
+            CheckRun(Str(request,"run_id"));
+            Thread.Sleep(120);
+            win.Check(false);
+            rows=Walk(win,budget,out truncated);
+            retries++;
+        }
+        int fields=rows.Count(r=>r.inDocument && (r.role=="Edit" || r.role=="ComboBox"));
         CheckRun(Str(request, "run_id"));
         if (snapshotRevision != Volatile.Read(ref ControlFor(Str(request,"run_id")).generation)) throw new Exception("stale_control, inspect again");
         ownerRun = Str(request, "run_id");
@@ -188,6 +207,8 @@ public static partial class LajiDesktop {
         snapshot = Guid.NewGuid().ToString("N");
         var lines = rows.Select((r,i) => "[" + (i+1) + "] " + r.role + " " + r.label);
         return new { app=win.name, window_title=win.title, snapshot, rows=rows.Count,
+            web_ax_retries=retries, web_ax_fields=fields, web_ax_nodes=rows.Count(r=>r.inDocument),
+            web_ax_hint=browser && !rows.Any(r=>r.inDocument) ? "未读取到网页内容，勿将地址栏当作网页输入框。" : "",
             nodes=rows.Count, truncated, text=String.Join("\n", lines), hint="window=" + win.handle };
     }
     // One-use capability for a window image. Never guess whether an untagged
@@ -228,6 +249,10 @@ public static partial class LajiDesktop {
             if (matches.Count == 0) return null;
             row = matches[0];
         }
+        if ((win.name=="chrome" || win.name=="msedge") && !row.inDocument &&
+            (row.role=="Edit" || row.role=="ComboBox") &&
+            (String.IsNullOrWhiteSpace(Str(req,"name")) || Str(req,"name")!=row.label))
+            throw new Exception("E_REOBSERVE 浏览器工具栏输入框需要明确名称");
         var now = row.element.Current;
         if (!now.IsEnabled || now.IsPassword || now.Name != row.label || !Inside(win,row.element,false))
             throw new Exception("protected or stale_control");
@@ -250,7 +275,58 @@ public static partial class LajiDesktop {
     // queued tail, including a very quick pause followed by resume.
     static readonly System.Collections.Concurrent.ConcurrentDictionary<string,byte> stopped =
         new System.Collections.Concurrent.ConcurrentDictionary<string,byte>();
+    // Retain only an in-memory content fingerprint and the original UIA field.
+    // A tab switch, closed window or inaccessible source invalidates the run.
+    sealed class EditorSource {
+        public string token=Guid.NewGuid().ToString("N");
+        public Window owner;
+        public AutomationElement field;
+        public byte[] stamp;
+
+        static byte[] Stamp(string value) {
+            using (var hash=System.Security.Cryptography.SHA256.Create())
+                return hash.ComputeHash(Encoding.Unicode.GetBytes(value));
+        }
+        static string Text(Window window, AutomationElement node) {
+            if (node==null || node.Current.IsPassword || node.Current.IsOffscreen ||
+                !Inside(window,node,false)) return null;
+            object raw;
+            if (node.TryGetCurrentPattern(ValuePattern.Pattern,out raw))
+                return ((ValuePattern)raw).Current.Value;
+            if (node.TryGetCurrentPattern(TextPattern.Pattern,out raw))
+                return ((TextPattern)raw).DocumentRange.GetText(1048577);
+            return null;
+        }
+        public void Validate(string expected) {
+            try {
+                owner.Check(false);
+                var title = new StringBuilder(512);
+                GetWindowText(owner.hwnd,title,title.Capacity);
+                string value=Text(owner,field);
+                if (token==expected && title.ToString()==owner.title && value!=null &&
+                    stamp.SequenceEqual(Stamp(value))) return;
+            } catch (Exception) { }
+            throw new Exception("E_SOURCE_CHANGED 来源文稿已更改或不可读取");
+        }
+        public static object Inspect(Window window, string run, bool bind) {
+            if (window.name!="notepad" || !window.active) return null;
+            try {
+                var field=AutomationElement.FocusedElement;
+                if (field==null || (field.Current.ControlType!=ControlType.Document &&
+                    (field.Current.ControlType!=ControlType.Edit || field.Current.ClassName!="Edit")) ||
+                    Inside(window,field,true)) return null;
+                string text=Text(window,field);
+                if (text==null || text.Length>1048576) return null;
+                if (bind && run!="" && text.Length>0 && ControlFor(run).source==null)
+                    ControlFor(run).source=new EditorSource { owner=window,field=field,stamp=Stamp(text) };
+                return new { characters=text.Length, nonempty_lines=text.Split('\n').Count(l=>!String.IsNullOrWhiteSpace(l)) };
+            } catch (Exception) { return null; }
+        }
+    }
+
     sealed class RunControl {
+        public EditorSource source;
+        public Window pendingBrowser;
         public volatile bool paused;
         public volatile bool needsFrame;
         public volatile int transitionPid;
@@ -771,6 +847,8 @@ public static partial class LajiDesktop {
             // control to the planner. A new observation must precede any write.
             var state=ControlFor(run);
             state.streaming=false;
+            state.source=null;
+            state.pendingBrowser=null;
             latestWindow.Reset();
             if (state.paused || state.needsFrame) {
                 InputWatch.Detach(run);
@@ -1049,11 +1127,29 @@ public static partial class LajiDesktop {
                     throw new Exception("E_REOBSERVE 目标位置被其他窗口遮挡，请重新观察");
             }
         }
-        void ClickAt(int x, int y, string kind) {
+        void VerifyButton(Point point, Map step) {
+            if (!step.ContainsKey("window") || Convert.ToInt64(step["window"]) != win.handle ||
+                Number(step,"frame_pid",-1) != win.pid || !step.ContainsKey("frame_bounds"))
+                throw new Exception("E_REOBSERVE CU_FRAME_BOUNDS 缺少按钮窗口绑定");
+            if (GetAncestor(WindowFromPoint(point),2) != win.hwnd)
+                throw new Exception("E_REOBSERVE CU_POINT_OWNER 落点窗口已变化");
+            string expected = Str(step,"expected_button");
+            var node = AutomationElement.FromPoint(new System.Windows.Point(point.X,point.Y));
+            if (node != null && node.Current.ControlType == ControlType.Text)
+                node = TreeWalker.ControlViewWalker.GetParent(node);
+            if (node == null || !node.Current.IsEnabled || node.Current.ControlType != ControlType.Button ||
+                String.IsNullOrWhiteSpace(expected) || node.Current.Name.Trim() != expected ||
+                !Inside(win,node,false))
+                throw new Exception("E_REOBSERVE CU_BUTTON_IDENTITY 按钮身份无法复核，未点击");
+            VerifyTitle(win,step);
+            CheckPoint(point.X,point.Y);
+        }
+        void ClickAt(int x, int y, string kind, Map step = null) {
             Bounds b = win.Rect();
             if (x < b.left || x >= b.right || y < b.top || y >= b.bottom)
                 throw new Exception("E_REOBSERVE 屏幕坐标越界。用 screenshot 返回的 snapshot 和图内像素坐标重试");
             CheckPoint(x,y);
+            if (step != null && step.ContainsKey("expected_button")) VerifyButton(new Point(x,y),step);
             Bar.Pulse(x, y, kind == "rightclick");
             int vx = GetSystemMetrics(76); // SM_XVIRTUALSCREEN
             int vy = GetSystemMetrics(77); // SM_YVIRTUALSCREEN
@@ -1080,6 +1176,35 @@ public static partial class LajiDesktop {
             }
             Send(input);
             Bar.Highlight(run,x,y);
+        }
+        // Validate every sample before sending a single down/move/up batch.
+        // A pause or a failed ownership check cannot leave the button held.
+        void Drag(Map step) {
+            if (!step.ContainsKey("frame_bounds") || !step.ContainsKey("frame_revision") ||
+                !step.ContainsKey("window") || Str(step,"via")!="cursor" ||
+                !new[]{"x","y","to_x","to_y"}.All(step.ContainsKey))
+                throw new Exception("E_REOBSERVE drag requires a bound foreground window");
+            int x=Number(step,"x",0), y=Number(step,"y",0);
+            int tx=Number(step,"to_x",0), ty=Number(step,"to_y",0);
+            var b=win.Rect();
+            if (x==tx && y==ty) throw new Exception("empty drag");
+            int vx=GetSystemMetrics(76), vy=GetSystemMetrics(77);
+            int width=Math.Max(1,GetSystemMetrics(78)-1), height=Math.Max(1,GetSystemMetrics(79)-1);
+            var input=new List<Input>();
+            for (int i=0;i<=24;i++) {
+                var p=new Point((int)Math.Round(x+(tx-(double)x)*i/24), (int)Math.Round(y+(ty-(double)y)*i/24));
+                if (p.X<b.left || p.X>=b.right || p.Y<b.top || p.Y>=b.bottom ||
+                    p.X<vx || p.X>vx+width || p.Y<vy || p.Y>vy+height ||
+                    GetAncestor(WindowFromPoint(p),2)!=win.hwnd)
+                    throw new Exception("E_REOBSERVE CU_POINT_WINDOW 拖动路径离开目标窗口");
+                int ax=(int)Math.Round((p.X-vx)*65535.0/width);
+                int ay=(int)Math.Round((p.Y-vy)*65535.0/height);
+                input.Add(MouseEvent(ax,ay,0x8000|0x4000|0x0001|0x2000,0));
+                if (i==0) input.Add(MouseEvent(0,0,2,0));
+            }
+            input.Add(MouseEvent(0,0,4,0));
+            if (!b.Equals(win.Rect())) throw new Exception("E_REOBSERVE 拖动窗口已移动");
+            Send(input);
         }
         void MoveTo(int x, int y) {
             Bounds b = win.Rect();
@@ -1196,6 +1321,9 @@ public static partial class LajiDesktop {
                 }
             }
             // Windows Foreground Lock 兜底：AttachThreadInput + BringWindowToTop + SetForegroundWindow。
+            // The JSON reader is an MTA worker. AttachThreadInput requires a
+            // message queue on both threads, even before the first UI capture.
+            GetQueueStatus(0x04ff);
             IntPtr fg = GetForegroundWindow();
             int dummy;
             uint fgTid = fg != IntPtr.Zero ? GetWindowThreadProcessId(fg, out dummy) : 0;
@@ -1317,8 +1445,9 @@ public static partial class LajiDesktop {
                 case "click_at": case "doubleclick": case "rightclick":
                     if (!step.ContainsKey("x") || !step.ContainsKey("y")) throw new Exception("missing x/y");
                     var point = ResolvePoint(Number(step,"x",0), Number(step,"y",0), step);
-                    ClickAt(point.X,point.Y,action);
+                    ClickAt(point.X,point.Y,action,step);
                     break;
+                case "drag": Drag(step); break;
                 case "hover": case "move":
                     var hp = ResolvePoint(Number(step,"x",0), Number(step,"y",0), step);
                     MoveTo(hp.X, hp.Y);
@@ -1645,13 +1774,13 @@ public static partial class LajiDesktop {
     // image path or create an unbounded queue of workers. Only the starting
     // frame can consume this task's result, even when it completes late.
     static int summaryInFlight;
-    static System.Threading.Tasks.Task<string> StartSummary(Window win, Bounds b, Stopwatch budget) {
+    static System.Threading.Tasks.Task<string> StartSummary(Window win, Bounds b, Stopwatch budget, int limit) {
         if (Interlocked.CompareExchange(ref summaryInFlight,1,0)!=0) return null;
         return System.Threading.Tasks.Task.Run<string>(() => {
             try {
-                if (budget.ElapsedMilliseconds>=100) return "";
+                if (budget.ElapsedMilliseconds>=limit) return "";
                 win.Check(false);
-                return CompactGroundedUI(win,b,budget);
+                return CompactGroundedUI(win,b,budget,limit);
             } catch (Exception) {
                 return "";
             } finally {
@@ -1660,14 +1789,14 @@ public static partial class LajiDesktop {
         });
     }
 
-    static string CompactGroundedUI(Window win, Bounds b, Stopwatch sw) {
+    static string CompactGroundedUI(Window win, Bounds b, Stopwatch sw, int limit) {
         double lw = Math.Max(1.0, b.right - b.left), lh = Math.Max(1.0, b.bottom - b.top);
         var lines = new List<string>();
         var todo = new Queue<AutomationElement>();
         todo.Enqueue(AutomationElement.FromHandle(win.hwnd));
         var walker = TreeWalker.ControlViewWalker;
         int chars = 0, visited = 0;
-        while (todo.Count > 0 && lines.Count < 55 && chars < 2200 && visited < 400 && sw.ElapsedMilliseconds < 100) {
+        while (todo.Count > 0 && lines.Count < 55 && chars < 2200 && visited < 400 && sw.ElapsedMilliseconds < limit) {
             var node = todo.Dequeue();
             visited++;
             try {
@@ -1688,7 +1817,7 @@ public static partial class LajiDesktop {
                         }
                     }
                 }
-                for (var c = walker.GetFirstChild(node); c != null && todo.Count < 500 && sw.ElapsedMilliseconds < 100; c = walker.GetNextSibling(c)) {
+                for (var c = walker.GetFirstChild(node); c != null && todo.Count < 500 && sw.ElapsedMilliseconds < limit; c = walker.GetNextSibling(c)) {
                     todo.Enqueue(c);
                 }
             } catch (ElementNotAvailableException) {}
@@ -1751,11 +1880,13 @@ public static partial class LajiDesktop {
                     SampleChanged(baseline, latestSample) };
             }
             Bounds b = initialBounds;
+            var document=EditorSource.Inspect(win,run,Str(req,"bind_read_source")=="True");
             var budget=Stopwatch.StartNew();
+            int limit=Str(req,"navigation")=="True" && (win.name=="chrome" || win.name=="msedge") ? 350 : 100;
             var summary = Str(req, "include_ui").Equals("True", StringComparison.OrdinalIgnoreCase)
-                ? StartSummary(win,b,budget) : null;
+                ? StartSummary(win,b,budget,limit) : null;
             byte[] jpegBytes = EncodeJpeg(latest, 72L);
-            int remaining=(int)Math.Max(0L,100L-budget.ElapsedMilliseconds);
+            int remaining=(int)Math.Max(0L,limit-budget.ElapsedMilliseconds);
             string uiSummary = summary!=null && summary.Wait(remaining) ? summary.Result : "";
             win.Check(false);
             if (!win.Rect().Equals(b)) throw new Exception("E_REOBSERVE 窗口尺寸或位置已变化");
@@ -1775,6 +1906,9 @@ public static partial class LajiDesktop {
                 pid = win.pid,
                 app = win.name,
                 frontmost = win.active,
+                document_structure = document,
+                source_binding = ControlFor(run).source==null ? "" : ControlFor(run).source.token,
+                source_file_bound = false,
                 supports_probe = true,
                 frame_revision = Volatile.Read(ref ControlFor(run).generation),
                 capture = waitChange ? (changed ? "win_change" : "win_timeout") : "win_direct",
@@ -1787,12 +1921,88 @@ public static partial class LajiDesktop {
         }
     }
 
+    [DllImport("shlwapi.dll", CharSet=CharSet.Unicode)]
+    static extern int AssocQueryString(uint flags, uint kind, string association,
+        string verb, StringBuilder value, ref uint length);
+
+    static string UrlHandler(string scheme) {
+        // ASSOCF_IS_PROTOCOL, ASSOCSTR_EXECUTABLE. Resolve the user's choice,
+        // including non-Chromium handlers, without guessing from the active app.
+        uint length = 32768;
+        var path = new StringBuilder((int)length);
+        if (AssocQueryString(0x1000, 2, scheme, "open", path, ref length) != 0) return "";
+        return Path.GetFileNameWithoutExtension(path.ToString()).ToLowerInvariant();
+    }
+
+    static Window HandlerWindow(List<Window> candidates, HashSet<IntPtr> previous) {
+        var front = candidates.FirstOrDefault(w => w.active);
+        if (front != null) return front;
+        var created = candidates.Where(w => !previous.Contains(w.hwnd)).ToList();
+        if (created.Count == 1) return created[0];
+        return candidates.Count == 1 ? candidates[0] : null;
+    }
+
+    static object OpenUrl(string raw, string run) {
+        Uri uri;
+        if (!Uri.TryCreate(raw, UriKind.Absolute, out uri) || raw.Any(Char.IsControl)
+            || uri.UserInfo.Length != 0 || uri.Host.Length == 0)
+            throw new Exception("invalid HTTP(S) URL");
+        string handler = UrlHandler(uri.Scheme);
+        if (String.IsNullOrEmpty(handler) || handler=="openwith") throw new Exception("E_OPEN_UNCONFIRMED 未识别系统默认浏览器，未打开网址。");
+        var previous = new HashSet<IntPtr>(Windows(handler).Select(w => w.hwnd));
+        CheckRun(run);
+        var watch=InputWatch.Acquire();
+        int revision=watch.inputRevision;
+        try {
+            using (Process launched = Process.Start(new ProcessStartInfo(raw) { UseShellExecute = true })) { }
+            var elapsed = Stopwatch.StartNew();
+            bool attempted = false;
+            IntPtr candidate=IntPtr.Zero;
+            long since=0;
+            while (elapsed.ElapsedMilliseconds < 5000) {
+                CheckRun(run);
+                if (revision!=watch.inputRevision) TakeOver(run,"打开网址时用户已接管");
+                var target = HandlerWindow(Windows(handler), previous);
+                if (target==null || !target.active || IsIconic(target.hwnd)) candidate=IntPtr.Zero;
+                if (target != null) {
+                    if (!target.active && !attempted && elapsed.ElapsedMilliseconds >= 500) {
+                        target.Check(false);
+                        CheckRun(run);
+                        if (revision!=watch.inputRevision) TakeOver(run,"切换浏览器时用户已接管");
+                        attempted = true;
+                        Guard.BringToForeground(target.hwnd);
+                    }
+                    if (target.active && !IsIconic(target.hwnd)) {
+                        if (candidate!=target.hwnd) {
+                            candidate=target.hwnd;
+                            since=elapsed.ElapsedMilliseconds;
+                        }
+                        if (elapsed.ElapsedMilliseconds-since < 300) {
+                            Thread.Sleep(50);
+                            continue;
+                        }
+                        CheckRun(run);
+                        target.Check(true);
+                        ControlFor(run).pendingBrowser=target;
+                        return new { opened=raw, target_frontmost=true, front_app=target.name,
+                            front_pid=target.pid, front_window=target.handle };
+                    }
+                }
+                Thread.Sleep(50);
+            }
+        } finally { InputWatch.Detach(null); }
+        CheckRun(run);
+        throw new Exception("E_OPEN_UNCONFIRMED 已请求打开网址，未确认默认浏览器置前。已停止重复打开。");
+    }
+
     static object OpenApp(Map req, string run) {
         CheckRun(run);
         string raw = Str(req, "app");
         if (String.IsNullOrWhiteSpace(raw)) raw = Str(req, "text");
         raw = raw.Trim();
         if (String.IsNullOrWhiteSpace(raw)) throw new Exception("open requires an app name or URL");
+        if (raw.StartsWith("https://", StringComparison.OrdinalIgnoreCase) ||
+            raw.StartsWith("http://", StringComparison.OrdinalIgnoreCase)) return OpenUrl(raw,run);
         if (raw.Equals("google chrome", StringComparison.OrdinalIgnoreCase)) raw = "chrome";
         if (raw.Equals("microsoft edge", StringComparison.OrdinalIgnoreCase) ||
             raw.Equals("edge", StringComparison.OrdinalIgnoreCase)) raw = "msedge";
@@ -1840,24 +2050,118 @@ public static partial class LajiDesktop {
         }
     }
 
+    // Resolve an explicitly named existing browser tab across windows. Never
+    // use page-provided tab widgets, substring matches or the largest HWND.
+    // Only browser chrome is eligible. Page-owned ARIA tabs are not browser tabs.
+    static IEnumerable<KeyValuePair<Window,AutomationElement>> BrowserTabs(List<Window> windows, string run) {
+        var clock=System.Diagnostics.Stopwatch.StartNew();
+        var cond=new PropertyCondition(AutomationElement.ControlTypeProperty,ControlType.TabItem);
+        foreach (var w in windows) {
+            CheckRun(run);
+            if (w.name!="chrome" && w.name!="msedge") throw new Exception("E_TARGET_MISMATCH");
+            var root=AutomationElement.FromHandle(w.hwnd);
+            var items=root.FindAll(TreeScope.Descendants,cond);
+            if (clock.ElapsedMilliseconds>3500) throw new Exception("E_TAB_SCAN 标签页查询超时");
+            foreach (AutomationElement item in items) {
+                CheckRun(run);
+                var node=item;
+                for (int depth=0; depth<64 && node!=null; depth++) {
+                    if (clock.ElapsedMilliseconds>3500) throw new Exception("E_TAB_SCAN 标签页查询超时");
+                    if (node.Current.ControlType==ControlType.Document) break;
+                    if (Automation.Compare(node,root)) {
+                        yield return new KeyValuePair<Window,AutomationElement>(w,item);
+                        break;
+                    }
+                    node=TreeWalker.RawViewWalker.GetParent(node);
+                }
+            }
+        }
+    }
+
+    static Window FindBrowserTab(List<Window> windows, string title, string run, out AutomationElement tab) {
+        tab=null;
+        Window owner=null;
+        if (String.IsNullOrWhiteSpace(title)) throw new Exception("E_TARGET_MISMATCH");
+        foreach (var pair in BrowserTabs(windows,run)) {
+            if (!String.Equals(pair.Value.Current.Name,title,StringComparison.OrdinalIgnoreCase)) continue;
+            if (owner!=null) throw new Exception("E_AMBIGUOUS_WINDOW 多个同名标签页");
+            owner=pair.Key;
+            tab=pair.Value;
+        }
+        if (owner==null) throw new Exception("E_TAB_NOT_FOUND 指定的浏览器标签页不存在或不可读取");
+        return owner;
+    }
+
+    static void VerifyTitle(Window win, Map req) {
+        if (!req.ContainsKey("expected_page") && !req.ContainsKey("expected_window_title")) return;
+        var text = new StringBuilder(1024);
+        int size = GetWindowText(win.hwnd,text,text.Capacity);
+        string title = text.ToString(), page = Str(req,"expected_page");
+        string display = win.name=="chrome" ? "Google Chrome" : win.name=="msedge" ? "Microsoft Edge" : win.name;
+        if (size <= 0 || size == text.Capacity-1 ||
+            (req.ContainsKey("expected_window_title") && title != Str(req,"expected_window_title")) ||
+            (req.ContainsKey("expected_page") && (String.IsNullOrWhiteSpace(page) ||
+                (title != page && title != page+" - "+display))))
+            throw new Exception("E_TARGET_MISMATCH 页面标题已变化");
+    }
+
+    // Process-local acceptance scope. Requests cannot enable, widen or clear it.
+    static readonly string testWindow=Environment.GetEnvironmentVariable("LAJI_CU_TEST_WINDOW");
+    static void BindTestWindow(string op, Map req) {
+        if (testWindow==null) return;
+        var parts=testWindow.Split(new char[]{':'},3);
+        int pid;
+        long handle;
+        const string mismatch="E_TARGET_MISMATCH 隔离验收窗口不匹配";
+        if (parts.Length!=3 || !Int32.TryParse(parts[0],out pid) || pid<=0 ||
+            !Int64.TryParse(parts[1],out handle) || handle<=0 || String.IsNullOrWhiteSpace(parts[2]))
+            throw new Exception(mismatch);
+        string app=Str(req,"app").ToLowerInvariant();
+        if ((req.ContainsKey("app") && app!="chrome" && app!="google chrome" && app!=pid.ToString()) ||
+            new[]{"pid","frame_pid"}.Any(k=>req.ContainsKey(k) && Str(req,k)!=pid.ToString()) ||
+            new[]{"window","frame_window"}.Any(k=>req.ContainsKey(k) && Str(req,k)!=handle.ToString()) ||
+            (req.ContainsKey("expected_window_title") && Str(req,"expected_window_title")!=parts[2]) ||
+            req.ContainsKey("source_binding") || req.ContainsKey("restore_window") ||
+            Str(req,"launch")=="True" || Str(req,"force")=="True") throw new Exception(mismatch);
+        bool click=op=="write" && Str(req,"action")=="click_at" && Str(req,"via")=="cursor"
+            && req.ContainsKey("window") && req.ContainsKey("frame_pid") && req.ContainsKey("frame_bounds")
+            && req.ContainsKey("frame_revision") && req["frame_revision"] is int && Number(req,"frame_revision",-1)>=0
+            && !String.IsNullOrWhiteSpace(Str(req,"expected_button")) && Str(req,"expected_window_title")==parts[2];
+        if (!click && !(op=="write" && Str(req,"action")=="focus") &&
+            op!="frame" && op!="read" && op!="get_app") throw new Exception(mismatch);
+        var live=Windows("chrome").SingleOrDefault(w=>w.pid==pid && w.handle==handle);
+        if (live==null || live.title!=parts[2] || (click && !live.active)) throw new Exception(mismatch);
+        req["window"]=handle;
+        req["app"]=pid.ToString();
+        req["expected_window_title"]=parts[2];
+    }
+
     static object Dispatch(Map req) {
         string op=Str(req,"op"), run=Str(req,"run_id"), app=Str(req,"app");
         if (op=="status") {
             var state=ControlFor(run);
             state.ResumeIfIdle(Environment.TickCount);
-            return new {platform="windows", stopped=stopped.ContainsKey(run), suspended=state.paused, temporary=state.temporary};
+            return new {platform="windows", restricted=testWindow!=null, stopped=stopped.ContainsKey(run), suspended=state.paused, temporary=state.temporary};
         }
         if (op=="finish") {
             Bar.Finish(run,Str(req,"confirm")=="True");
             return new {finished=true};
         }
         CheckRun(run);
+        BindTestWindow(op,req);
+        app=Str(req,"app");
+        var source=ControlFor(run).source;
+        if (source!=null) source.Validate(Str(req,"source_binding"));
+        else if (req.ContainsKey("source_binding")) throw new Exception("E_SOURCE_CHANGED 来源绑定已失效");
         if (req.ContainsKey("frame_revision") &&
             Number(req,"frame_revision",-1)!=Volatile.Read(ref ControlFor(run).generation))
             throw new Exception("E_REOBSERVE 控制状态已改变");
         if (ControlFor(run).needsFrame && (op=="open" || op=="write" || op=="sequence"))
             throw new Exception("E_REOBSERVE 请先重新观察目标窗口");
-        if (op=="open" || op=="launch" || op=="write" || op=="sequence") latestWindow.Reset();
+        if (op=="open" || op=="launch" || op=="write" || op=="sequence") {
+            latestWindow.Reset();
+            ControlFor(run).pendingBrowser=null;
+        }
         if (op=="open" || op=="launch") return OpenApp(req, run);
         if (op=="list_apps") {
             var apps=Windows("").GroupBy(w => w.pid).Select(group => new {
@@ -1868,7 +2172,14 @@ public static partial class LajiDesktop {
         }
         List<Window> found;
         int transitionPid=ControlFor(run).transitionPid;
-        if (transitionPid>0 && (op=="frame" || op=="read" || op=="screenshot")) {
+        var pending=ControlFor(run).pendingBrowser;
+        if (pending!=null && op=="frame") {
+            // Never replace the browser we just activated with the largest
+            // background window or a full-desktop fallback on the first frame.
+            found=Windows(app).Where(w=>w.pid==pending.pid && w.hwnd==pending.hwnd && w.active).ToList();
+            if (found.Count!=1) throw new Exception("E_REOBSERVE 目标浏览器窗口已离开前台");
+            if (pending.selectedTitle!=null) req["expected_window_title"]=pending.selectedTitle;
+        } else if (transitionPid>0 && (op=="frame" || op=="read" || op=="screenshot")) {
             // Never substitute another instance of the same executable or
             // silently fall back to a full desktop image during recovery.
             found=Windows(String.IsNullOrWhiteSpace(app) ? transitionPid.ToString() : app);
@@ -1893,13 +2204,25 @@ public static partial class LajiDesktop {
             throw new Exception("no matching visible window");
         }
         Window win;
+        if (op=="discover_tabs") {
+            if (testWindow!=null || String.IsNullOrWhiteSpace(app)) throw new Exception("E_TARGET_MISMATCH");
+            var titles=BrowserTabs(found,run).Select(pair=>pair.Value.Current.Name)
+                .Where(t=>!String.IsNullOrWhiteSpace(t) && t.Length<=512).Take(129).ToArray();
+            CheckRun(run);
+            if (titles.Length>128) throw new Exception("E_TAB_SCAN 标签数量超过限制");
+            return new {titles};
+        }
         if (op=="get_app") {
             win = found[0];
             if (found.Any(w => w.pid!=win.pid)) throw new Exception("multiple processes, specify PID from list_apps");
             return new {win.name, win.pid, frontmost=found.Any(w=>w.active),
                 window_count=found.Count, windows=found.Select(w=>w.Info()).ToArray()};
         }
-        if (found.Count != 1) {
+        AutomationElement existingTab=null;
+        if (op=="write" && Str(req,"action")=="focus" && req.ContainsKey("existing_tab")) {
+            if (testWindow!=null) throw new Exception("E_TARGET_MISMATCH 隔离验收禁止切换标签页");
+            win=FindBrowserTab(found,Str(req,"existing_tab"),run,out existingTab);
+        } else if (found.Count != 1) {
             if (op=="write" && lastShot!=null && lastShot.token==Str(req,"snapshot") && lastShot.run==run) {
                 win=found.SingleOrDefault(w=>w.hwnd==lastShot.target.hwnd && w.pid==lastShot.target.pid);
                 if (win==null) throw new Exception("E_REOBSERVE 截图窗口已关闭");
@@ -1919,6 +2242,7 @@ public static partial class LajiDesktop {
         }
         win.Check(false);
         CheckRun(run);
+        VerifyTitle(win,req);
         if (req.ContainsKey("frame_bounds")) {
             var expected=(object[])req["frame_bounds"];
             var rect=win.Rect();
@@ -1941,11 +2265,13 @@ public static partial class LajiDesktop {
             object observation;
             try {
                 observation=op=="frame" ? CaptureFrame(win,req,run) : Read(win,req);
+                VerifyTitle(win,req);
             } finally {
                 if (tracking) CheckForeground(run,win.pid,win.hwnd);
             }
             CheckRun(run);
             ControlFor(run).Observed(revision);
+            if (op=="frame") ControlFor(run).pendingBrowser=null;
             return observation;
         }
         string path=Str(req,"output_path");
@@ -1971,11 +2297,50 @@ public static partial class LajiDesktop {
         string action=op=="sequence" ? op : Str(req,"action");
         int completed=0;
         try {
-            if (action=="focus") {
+            // Check the source frame above before switching away from it.
+            bool switchBrowser=action=="switch_tab" && (win.name=="chrome" || win.name=="msedge");
+            if (switchBrowser) {
+                if (testWindow!=null) throw new Exception("E_TARGET_MISMATCH");
+                var origin=win;
+                win=FindBrowserTab(Windows(String.IsNullOrWhiteSpace(app) ? origin.name : app),
+                    Str(req,"text").Length==0 ? Str(req,"name") : Str(req,"text"),run,out existingTab);
+                origin.Check(true);
+                if (req.ContainsKey("frame_revision") &&
+                    Number(req,"frame_revision",-1)!=Volatile.Read(ref ControlFor(run).generation))
+                    throw new Exception("E_REOBSERVE 控制状态已改变");
+                win.Check(false);
+            }
+            if (action=="focus" || switchBrowser) {
                 CheckRun(run);
                 if (!Guard.BringToForeground(win.hwnd))
                     throw new Exception("E_INTERRUPTED Windows 未允许切换前台，请先激活目标窗口");
                 win.Check(true);
+                if (existingTab!=null) {
+                    string title=Str(req,switchBrowser ? "text" : "existing_tab");
+                    if (switchBrowser && title.Length==0) title=Str(req,"name");
+                    object pattern;
+                    CheckRun(run);
+                    if (!Inside(win,existingTab,false) || !String.Equals(existingTab.Current.Name,title,StringComparison.OrdinalIgnoreCase) ||
+                        !existingTab.TryGetCurrentPattern(SelectionItemPattern.Pattern,out pattern))
+                        throw new Exception("E_TARGET_MISMATCH 标签页身份已变化");
+                    var selection=(SelectionItemPattern)pattern;
+                    if (!selection.Current.IsSelected) selection.Select();
+                    for (int i=0; i<24; i++) {
+                        CheckRun(run);
+                        win.Check(true);
+                        var live=new StringBuilder(1024);
+                        GetWindowText(win.hwnd,live,live.Capacity);
+                        if (selection.Current.IsSelected && live.ToString().StartsWith(title+" - ",StringComparison.OrdinalIgnoreCase)) {
+                            win.title=live.ToString();
+                            win.selectedTitle=win.title;
+                            break;
+                        }
+                        if (i==23) throw new Exception("E_TARGET_MISMATCH 标签页切换未确认");
+                        Thread.Sleep(50);
+                    }
+                    ControlFor(run).pendingBrowser=win;
+                }
+                VerifyTitle(win,req);
             } else {
                 if (!background && !win.active) {
                     if (req.ContainsKey("frame_bounds")) CheckForeground(run,win.pid,win.hwnd);

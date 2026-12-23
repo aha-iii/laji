@@ -228,6 +228,7 @@ mod tests {
 // Recording only successful native acknowledgments excludes WAIT, focus, probes
 // and rejected writes. It says nothing about whether a page actually loaded.
 pub(super) struct MeasuredSink<'a> {
+    pub(super) journal: Mutex<super::session::Journal>,
     inner: &'a dyn super::DesktopActionSink,
     approval_deadline: Instant,
     started: Instant,
@@ -245,7 +246,7 @@ impl<'a> MeasuredSink<'a> {
         let approval_deadline = Instant::now() + std::time::Duration::from_secs(budget_secs);
         let epoch_ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
             .unwrap_or_default().as_millis() as u64;
-        Self { inner, approval_deadline, started:Instant::now(), first:OnceLock::new(),
+        Self { journal: Default::default(), inner, approval_deadline, started:Instant::now(), first:OnceLock::new(),
             epoch_ms, bind_source:false, source:OnceLock::new(), round:Default::default(), last_ack:Mutex::default(), timings:Mutex::default() }
     }
     pub(super) fn begin_round(&self, round:u32) {
@@ -277,6 +278,8 @@ impl<'a> MeasuredSink<'a> {
 
 #[async_trait::async_trait]
 impl super::DesktopActionSink for MeasuredSink<'_> {
+    fn resume_session(&self) -> bool { self.inner.resume_session() }
+    fn existing_tab(&self) -> Option<&str> { self.inner.existing_tab() }
     fn scene_events(&self) -> Option<tokio::sync::watch::Receiver<u64>> {
         self.inner.scene_events()
     }
@@ -303,6 +306,8 @@ impl super::DesktopActionSink for MeasuredSink<'_> {
             (Some("write"),Some("key")) => "key",
             (Some("write"),Some("click_at")) => "click",
             (Some("open"),_) => "open",
+            (Some("discover_tabs"),_) => "discover_tabs",
+            (Some("write"),Some("switch_tab")) => "switch_tab",
             _ => "other",
         };
         let begin = Instant::now();
@@ -316,7 +321,18 @@ impl super::DesktopActionSink for MeasuredSink<'_> {
         }
         let frame_budget = (phase == "frame" && request["wait_change"] == true)
             .then(|| request["timeout_ms"].as_u64()).flatten();
+        let invalidates = matches!(request["op"].as_str(), Some("open" | "write" | "sequence"));
+        let action = request["action"].as_str().unwrap_or(phase).to_owned();
+        if invalidates {
+            if let Ok(mut journal) = self.journal.lock() { journal.frame = None; }
+        }
         let result = self.inner.exec(request).await;
+        if let Ok(mut journal) = self.journal.lock() {
+            if phase == "frame" {
+                journal.frame = result.as_ref().ok().map(super::FrameGeometry::from_value);
+            }
+            if invalidates && result.is_ok() { journal.push(action); }
+        }
         if self.bind_source && self.source.get().is_none() {
             if let Ok(frame) = &result {
                 if let Some(token) = frame["source_binding"].as_str().filter(|t| !t.is_empty()) {
@@ -338,6 +354,22 @@ impl super::DesktopActionSink for MeasuredSink<'_> {
                 self.metric("wait_budget_ms", budget);
                 self.metric("waited_ms", waited);
                 self.metric("wait_frame_total_ms", elapsed);
+            }
+        }
+        if let Err(error) = &result {
+            // Both dimensions are fixed vocabulary. Never log titles, text or raw errors.
+            let cause = if error.contains("E_AMBIGUOUS_WINDOW") { "ambiguous" }
+                else if error.contains("E_TAB_NOT_FOUND") { "missing_tab" }
+                else if error.contains("E_TAB_SCAN") { "incomplete_scan" }
+                else if super::can_launch_after_focus_error(error) { "missing_window" }
+                else if error.contains("E_TARGET_MISMATCH") { "mismatch" }
+                else if error.contains("E_DRIVER_TIMEOUT") { "timeout" }
+                else if super::is_fatal_interrupt(error) { "interrupted" }
+                else if error.contains("E_REOBSERVE") { "stale" }
+                else { "other" };
+            self.metric(&format!("error_{phase}_{cause}"), elapsed);
+            if let Ok(mut journal) = self.journal.lock() {
+                journal.push(format!("{phase} failed ({cause})"));
             }
         }
         let phase = match (phase,reply.and_then(|v|v.get("capture")).and_then(|v|v.as_str())) {

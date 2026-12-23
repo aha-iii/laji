@@ -72,7 +72,7 @@ pub(super) fn context(
 #[cfg(windows)]
 const PLATFORM_COMMANDS: &str = "FOCUS <process_name>
 NAVIGATE <https://full-url> (Chrome/Edge)
-SWITCH_TAB <title_keyword> (Chrome/Edge)
+SWITCH_TAB <exact_tab_title> (Chrome/Edge, across windows, no partial match)
 KEY <chord> (e.g. enter, ctrl+a, pagedown)";
 #[cfg(not(windows))]
 const PLATFORM_COMMANDS: &str = "FOCUS <app_name>
@@ -110,6 +110,7 @@ Guidelines:
 - For documents write the complete body in ONE TYPE line, using literal \n inside that line for every newline. Never output a title alone then DONE. Check every requested formatting operation.
 - Batch predictable steps (e.g. CLICK then TYPE) without waiting for another turn. Use NAVIGATE for a URL. Never add an implicit submit.
 - Complete every requested stage before DONE. Never combine DONE with another terminal status.
+- When the requested existing browser tab is not active, try SWITCH_TAB with its known title before declaring it missing. Verify the new frame before editing. Never guess a URL.
 - Act directly on what you see. If a control is not in UI controls (common in web modals or custom UI), use CLICK <x> <y> on the visible target instead of repeating CLICK_LABEL or FILL.
 - If a field is already focused, output TYPE <text> directly instead of clicking it again.
 - Save cross-app facts once with NOTE before leaving the source app, then move on immediately.

@@ -114,6 +114,10 @@ struct Args {
     #[serde(default)]
     app: Option<String>,
     #[serde(default)]
+    existing_tab: Option<String>,
+    #[serde(default)]
+    resume_session: bool,
+    #[serde(default)]
     window: Option<i64>,
     #[serde(default)]
     index: Option<i64>,
@@ -356,11 +360,15 @@ impl ComputerUseTool {
 }
 
 struct ToolActionSink<'a> {
+    existing_tab: Option<&'a str>,
+    resume_session: bool,
     tool: &'a ComputerUseTool,
 }
 
 #[async_trait]
 impl<'a> DesktopActionSink for ToolActionSink<'a> {
+    fn resume_session(&self) -> bool { self.resume_session }
+    fn existing_tab(&self) -> Option<&str> { self.existing_tab }
     fn scene_events(&self) -> Option<tokio::sync::watch::Receiver<u64>> {
         let guard = self.tool.session.try_lock().ok()?;
         Some(guard.as_ref()?.stdout.changes.clone())
@@ -1112,13 +1120,18 @@ impl ComputerUseTool {
                 return Ok(err_output("op=run 需要提供非空的 goal（要完成的桌面任务目标）。"));
             }
             let Some(observer) = laji_core::current_run().and_then(|r| r.desktop_observer) else {
-                return Ok(err_output("当前模型未启用视觉能力，无法使用 op=run；请改用 read / write。"));
+                return Ok(err_output("桌面执行器没有可用的视觉模型，未执行操作。请检查视觉模型配置和图片额度，勿改用单步操作重试。"));
             };
-            let sink = ToolActionSink { tool: self };
+            let sink = ToolActionSink { tool: self, resume_session: args.resume_session, existing_tab: args.existing_tab.as_deref() };
             let max_steps = args.max_steps.map(|n| n.clamp(1, 200)).unwrap_or(0);
             use laji_core::ports::checkpoint::{DesktopOutcome, DesktopStatus};
-            let outcome = observer.run_task(goal, args.app.as_deref(), max_steps, &sink).await
-                .unwrap_or_else(DesktopOutcome::interrupted);
+            let outcome = match observer.run_task(goal, args.app.as_deref(), max_steps, &sink).await {
+                // A concurrent caller must not finish the active writer's native session.
+                Err(e) if e == "E_DESKTOP_BUSY" => return Ok(err_output(json!(
+                    DesktopOutcome::new(DesktopStatus::Blocked, "桌面任务仍在执行，请等待结果。")
+                ).to_string())),
+                other => other.unwrap_or_else(DesktopOutcome::interrupted),
+            };
             let confirm = outcome.desktop_status == DesktopStatus::NeedsInput;
             // Cleanup must not hold a completed result hostage to a busy driver.
             let _ = tokio::time::timeout(Duration::from_secs(2),

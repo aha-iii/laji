@@ -188,7 +188,8 @@ pub(super) fn review_page(goal: &str) -> Option<(&str, &str)> {
 
 pub(super) fn matches_app(name: &str, app: &str) -> bool {
     name.eq_ignore_ascii_case(app) ||
-        (name.eq_ignore_ascii_case("chrome") && app.eq_ignore_ascii_case("google chrome"))
+        (super::completion::is_browser(name) && super::completion::is_browser(app)
+            && super::completion::same_app(name,app))
 }
 
 // Bound to one run and one window. Each accepted click invalidates the
