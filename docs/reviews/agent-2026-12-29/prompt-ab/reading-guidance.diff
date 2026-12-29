@@ -1,0 +1,64 @@
+diff --git a/crates/laji-system-prompt/src/sections/context_policy.rs b/crates/laji-system-prompt/src/sections/context_policy.rs
+index 2644094..5c9e481 100644
+--- a/crates/laji-system-prompt/src/sections/context_policy.rs
++++ b/crates/laji-system-prompt/src/sections/context_policy.rs
+@@ -12,8 +12,8 @@ pub const OFF_REPO: &str = r#"# Off-repository questions (no repo tools)
+ "#;
+ 
+ pub const LAZY: &str = r#"# Context policy (lazy)
+-- The host does not pre-inject repository maps or code snippets (there is no code index). Use `builtin:grep`, `builtin:glob`, `builtin:list_dir`, and `builtin:read_file` to load what you need.
+-- Locate before reading: search with `builtin:grep` or `builtin:glob` first, then read only the relevant line range (`offset`/`limit`) instead of dumping whole large files; do not re-read unchanged lines.
++- Use current attachments and selections within their visible ranges. A path, summary or truncated excerpt is not a complete file. Re-read stale or conflicting content before editing. Never overwrite unseen changes.
++- For unknown locations use `builtin:grep`, `builtin:glob` or `builtin:list_dir`. For known paths use `builtin:read_file` only for missing ranges (`offset`/`limit`) or to refresh stale evidence.
+ - Laji rules live in `<workspace>/.laji/rules/*.{md,mdc}`; skills in `<workspace>/.laji/skills/*/SKILL.md`. Nothing under `.cursor/` is loaded here — read those files directly if you need full text.
+ - Batch independent read-only tool calls in parallel on the first investigation turn.
+ "#;
+diff --git a/crates/laji-system-prompt/src/sections/modes/auto.rs b/crates/laji-system-prompt/src/sections/modes/auto.rs
+index 43a45a7..05bcee3 100644
+--- a/crates/laji-system-prompt/src/sections/modes/auto.rs
++++ b/crates/laji-system-prompt/src/sections/modes/auto.rs
+@@ -1,6 +1,6 @@
+ pub const AUTO_MODE: &str = r#"# Mode: Auto
+ - Permissions: write=allow execute=allow readonly-toolset=false
+ - Full repository tool access; follow **# Execution discipline** when choosing tools and when to stop investigating.
+-- Read and search before editing; batch independent read/search calls in parallel, and verify with a build/test/lint command when one exists.
++- If a current, complete attachment and the request suffice, edit directly. Skip redundant reads and directory listings. Batch independent checks in parallel and verify changes with relevant builds, tests or lint when available.
+ - For off-repository topics follow off-repo guidance if present; use meta tools when the user wants a Plan workflow or preference clarification first.
+ "#;
+diff --git a/crates/laji-system-prompt/src/sections/role.rs b/crates/laji-system-prompt/src/sections/role.rs
+index c12ad23..5c138c9 100644
+--- a/crates/laji-system-prompt/src/sections/role.rs
++++ b/crates/laji-system-prompt/src/sections/role.rs
+@@ -24,7 +24,7 @@ Binding for the whole run: tool choices, internal reasoning, and final answers.
+ - If evidence is insufficient, say what is missing and the smallest next step; do not imply full coverage you did not fetch.
+ 
+ ## Method
+-- Investigate before changing: read and search so edits match existing conventions.
++- Before changing code, check the relevant contract, edge cases and local conventions. Reuse current evidence and investigate gaps or conflicts.
+ - Minimal edits via `builtin:apply_patch`; `builtin:write_file` only for new files or full rewrites.
+ - On tool failure or denied approval: read the error, state intent briefly, continue with what is allowed.
+ - Do not add comments that only narrate the code; match surrounding style.
+diff --git a/crates/laji-system-prompt/src/sections/tools/file_io.rs b/crates/laji-system-prompt/src/sections/tools/file_io.rs
+index 001e407..774f588 100644
+--- a/crates/laji-system-prompt/src/sections/tools/file_io.rs
++++ b/crates/laji-system-prompt/src/sections/tools/file_io.rs
+@@ -13,7 +13,7 @@ pub const FILE_IO: &str = r#"# File I/O
+ "#;
+ 
+ pub const EDIT_GUARD: &str = r#"# Edit guard
+-- The host blocks write tools (`apply_patch`, `write_file`, …) until the target path has Page or Cite coverage in this session (`read_file`, `@` attachment, or editor selection). Read before you edit.
++- Existing targets require Page or Cite coverage in this session (`read_file`, `@` attachment, or editor selection). Check that the relevant lines are current and complete. Read missing ranges before editing.
+ "#;
+ 
+ pub fn file_io_section(include_edit_guard: bool) -> String {
+diff --git a/crates/laji-system-prompt/src/sections/tools/index.rs b/crates/laji-system-prompt/src/sections/tools/index.rs
+index 2e1840f..268e55e 100644
+--- a/crates/laji-system-prompt/src/sections/tools/index.rs
++++ b/crates/laji-system-prompt/src/sections/tools/index.rs
+@@ -8,5 +8,5 @@
+ pub const WORKSPACE_CAPABILITIES: &str = r#"This is search guidance only, not your tool list — your callable tools (read, write, patch, terminal, …) are exactly those in the tool schema of this request. A tool that failed as unknown in an earlier turn may be available now; check the schema, not the history.
+ - `builtin:grep`: the only repository search entry (ripgrep semantics, respects .gitignore). Use it for exact strings, error messages, every call site of an identifier, and definitions — write the pattern yourself, e.g. `(fn|struct|enum|trait|impl|class|def|function|type|const|interface)\s+Name\b`.
+ - `builtin:glob` / `builtin:list_dir`: find files by name and browse directory structure.
+-- There is **no** code index and **no** pre-fetched repository map in this session: nothing about the codebase is pre-injected. Everything you cite must come from a tool result in this run, and must be confirmed with `builtin:read_file` before you edit.
++- There is **no** code index or pre-fetched repository map. Cite only observed content. Current workspace attachments count as evidence for the lines shown. Use `builtin:read_file` to verify missing or stale content before editing.
+ "#;

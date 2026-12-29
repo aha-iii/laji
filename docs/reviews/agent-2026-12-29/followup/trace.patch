@@ -1,0 +1,10 @@
+--- bench.py
++++ bench.py
+@@ -69 +69 @@
+-        "HOME": str(home),
++        "HOME": str(home), "RUST_LOG":"laji_model::prompt_cache=info","LAJI_PROMPT_CACHE_TRACE":"1",
+@@ -117,0 +118,2 @@
++    if "prompt cache trace" in err:
++        print("trace",next(l[l.index("prompt cache trace"):] for l in err.splitlines() if "prompt cache trace" in l)[:360],flush=True)
+@@ -125,0 +128 @@
++        "cache":re.findall(r"\binput_tokens=(\d+) input_estimated=(\w+) cache_read_tokens=(?:Some\((\d+)\)|None)",err),

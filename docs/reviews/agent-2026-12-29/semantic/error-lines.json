@@ -1,0 +1,67 @@
+{
+  "book-store": {
+    "raw": 17,
+    "old": 0,
+    "new": 17
+  },
+  "dot-dsl": {
+    "raw": 5,
+    "old": 1,
+    "new": 5
+  },
+  "forth": {
+    "raw": 1,
+    "old": 0,
+    "new": 1
+  },
+  "grade-school": {
+    "raw": 4,
+    "old": 2,
+    "new": 4
+  },
+  "grep": {
+    "raw": 47,
+    "old": 2,
+    "new": 6
+  },
+  "paasio": {
+    "raw": 2,
+    "old": 0,
+    "new": 2
+  },
+  "pov": {
+    "raw": 6,
+    "old": 0,
+    "new": 3
+  },
+  "proverb": {
+    "raw": 4,
+    "old": 2,
+    "new": 4
+  },
+  "react": {
+    "raw": 7,
+    "old": 1,
+    "new": 7
+  },
+  "rest-api": {
+    "raw": 2,
+    "old": 0,
+    "new": 2
+  },
+  "simple-linked-list": {
+    "raw": 2,
+    "old": 0,
+    "new": 2
+  },
+  "tree-building": {
+    "raw": 5,
+    "old": 0,
+    "new": 5
+  },
+  "zipper": {
+    "raw": 2,
+    "old": 1,
+    "new": 2
+  }
+}

@@ -1,0 +1,66 @@
+{
+  "first": {
+    "before": 15,
+    "after": 16,
+    "gained": [
+      "bottle-song",
+      "bowling",
+      "scale-generator",
+      "transpose",
+      "zebra-puzzle"
+    ],
+    "lost": [
+      "proverb",
+      "simple-linked-list",
+      "wordy",
+      "zipper"
+    ]
+  },
+  "final": {
+    "before": 31,
+    "after": 31,
+    "gained": [
+      "dot-dsl",
+      "react"
+    ],
+    "lost": [
+      "forth",
+      "go-counting"
+    ]
+  },
+  "paired": {
+    "tasks": 33,
+    "excluded": [
+      "paasio"
+    ],
+    "before": {
+      "attempts": 51,
+      "median_seconds": 19.755,
+      "p95_seconds": 77.173,
+      "sum_seconds": 1077.806,
+      "input_tokens": 1922343,
+      "output_tokens": 179486,
+      "tool_count": 130
+    },
+    "after": {
+      "attempts": 50,
+      "median_seconds": 25.115,
+      "p95_seconds": 135.065,
+      "sum_seconds": 1184.884,
+      "input_tokens": 1861865,
+      "output_tokens": 204462,
+      "tool_count": 111
+    },
+    "slower": 19,
+    "median_delta_seconds": 0.673
+  },
+  "cache": {
+    "attempts": 52,
+    "measured_attempts": 52,
+    "requests": 165,
+    "input_tokens": 2011355,
+    "cache_read_tokens": 1726464,
+    "ratio": 0.85836
+  },
+  "nonzero_exit": []
+}

@@ -1,0 +1,1804 @@
+{
+  "affine-cipher": {
+    "laji": {
+      "system": 22875,
+      "user": 7206,
+      "developer": 0,
+      "bytes": 39291,
+      "schema": 9061,
+      "tool_names": [
+        "builtin__apply_patch",
+        "builtin__ask_questions",
+        "builtin__edit_files",
+        "builtin__glob",
+        "builtin__grep",
+        "builtin__list_dir",
+        "builtin__read_file",
+        "builtin__update_todos",
+        "builtin__write_file"
+      ],
+      "starter_first_line": true,
+      "request_options": {
+        "max_tokens": 8192
+      },
+      "read_first": true,
+      "attachment_coverage": false,
+      "explicit_read": false,
+      "verbatim": true,
+      "starter_lines": true
+    },
+    "pi": {
+      "system": 2479,
+      "user": 4715,
+      "developer": 0,
+      "bytes": 11879,
+      "schema": 4546,
+      "tool_names": [
+        "read",
+        "edit",
+        "write",
+        "grep",
+        "find",
+        "ls"
+      ],
+      "starter_first_line": true,
+      "request_options": {
+        "max_completion_tokens": 16384
+      },
+      "read_first": false,
+      "attachment_coverage": false,
+      "explicit_read": false,
+      "verbatim": true,
+      "starter_lines": true
+    }
+  },
+  "beer-song": {
+    "laji": {
+      "system": 22875,
+      "user": 14335,
+      "developer": 0,
+      "bytes": 46420,
+      "schema": 9061,
+      "tool_names": [
+        "builtin__apply_patch",
+        "builtin__ask_questions",
+        "builtin__edit_files",
+        "builtin__glob",
+        "builtin__grep",
+        "builtin__list_dir",
+        "builtin__read_file",
+        "builtin__update_todos",
+        "builtin__write_file"
+      ],
+      "starter_first_line": true,
+      "request_options": {
+        "max_tokens": 8192
+      },
+      "read_first": true,
+      "attachment_coverage": false,
+      "explicit_read": false,
+      "verbatim": true,
+      "starter_lines": true
+    },
+    "pi": {
+      "system": 2479,
+      "user": 12897,
+      "developer": 0,
+      "bytes": 20061,
+      "schema": 4546,
+      "tool_names": [
+        "read",
+        "edit",
+        "write",
+        "grep",
+        "find",
+        "ls"
+      ],
+      "starter_first_line": true,
+      "request_options": {
+        "max_completion_tokens": 16384
+      },
+      "read_first": false,
+      "attachment_coverage": false,
+      "explicit_read": false,
+      "verbatim": true,
+      "starter_lines": true
+    }
+  },
+  "book-store": {
+    "laji": {
+      "system": 22875,
+      "user": 5006,
+      "developer": 0,
+      "bytes": 37091,
+      "schema": 9061,
+      "tool_names": [
+        "builtin__apply_patch",
+        "builtin__ask_questions",
+        "builtin__edit_files",
+        "builtin__glob",
+        "builtin__grep",
+        "builtin__list_dir",
+        "builtin__read_file",
+        "builtin__update_todos",
+        "builtin__write_file"
+      ],
+      "starter_first_line": true,
+      "request_options": {
+        "max_tokens": 8192
+      },
+      "read_first": true,
+      "attachment_coverage": false,
+      "explicit_read": false,
+      "verbatim": true,
+      "starter_lines": true
+    },
+    "pi": {
+      "system": 2479,
+      "user": 2323,
+      "developer": 0,
+      "bytes": 9487,
+      "schema": 4546,
+      "tool_names": [
+        "read",
+        "edit",
+        "write",
+        "grep",
+        "find",
+        "ls"
+      ],
+      "starter_first_line": true,
+      "request_options": {
+        "max_completion_tokens": 16384
+      },
+      "read_first": false,
+      "attachment_coverage": false,
+      "explicit_read": false,
+      "verbatim": true,
+      "starter_lines": true
+    }
+  },
+  "bottle-song": {
+    "laji": {
+      "system": 22875,
+      "user": 4007,
+      "developer": 0,
+      "bytes": 36092,
+      "schema": 9061,
+      "tool_names": [
+        "builtin__apply_patch",
+        "builtin__ask_questions",
+        "builtin__edit_files",
+        "builtin__glob",
+        "builtin__grep",
+        "builtin__list_dir",
+        "builtin__read_file",
+        "builtin__update_todos",
+        "builtin__write_file"
+      ],
+      "starter_first_line": true,
+      "request_options": {
+        "max_tokens": 8192
+      },
+      "read_first": true,
+      "attachment_coverage": false,
+      "explicit_read": false,
+      "verbatim": true,
+      "starter_lines": true
+    },
+    "pi": {
+      "system": 2479,
+      "user": 2569,
+      "developer": 0,
+      "bytes": 9733,
+      "schema": 4546,
+      "tool_names": [
+        "read",
+        "edit",
+        "write",
+        "grep",
+        "find",
+        "ls"
+      ],
+      "starter_first_line": true,
+      "request_options": {
+        "max_completion_tokens": 16384
+      },
+      "read_first": false,
+      "attachment_coverage": false,
+      "explicit_read": false,
+      "verbatim": true,
+      "starter_lines": true
+    }
+  },
+  "bowling": {
+    "laji": {
+      "system": 22875,
+      "user": 6588,
+      "developer": 0,
+      "bytes": 38673,
+      "schema": 9061,
+      "tool_names": [
+        "builtin__apply_patch",
+        "builtin__ask_questions",
+        "builtin__edit_files",
+        "builtin__glob",
+        "builtin__grep",
+        "builtin__list_dir",
+        "builtin__read_file",
+        "builtin__update_todos",
+        "builtin__write_file"
+      ],
+      "starter_first_line": true,
+      "request_options": {
+        "max_tokens": 8192
+      },
+      "read_first": true,
+      "attachment_coverage": false,
+      "explicit_read": false,
+      "verbatim": true,
+      "starter_lines": true
+    },
+    "pi": {
+      "system": 2479,
+      "user": 4097,
+      "developer": 0,
+      "bytes": 11261,
+      "schema": 4546,
+      "tool_names": [
+        "read",
+        "edit",
+        "write",
+        "grep",
+        "find",
+        "ls"
+      ],
+      "starter_first_line": true,
+      "request_options": {
+        "max_completion_tokens": 16384
+      },
+      "read_first": false,
+      "attachment_coverage": false,
+      "explicit_read": false,
+      "verbatim": true,
+      "starter_lines": true
+    }
+  },
+  "connect": {
+    "laji": {
+      "system": 22875,
+      "user": 3239,
+      "developer": 0,
+      "bytes": 35324,
+      "schema": 9061,
+      "tool_names": [
+        "builtin__apply_patch",
+        "builtin__ask_questions",
+        "builtin__edit_files",
+        "builtin__glob",
+        "builtin__grep",
+        "builtin__list_dir",
+        "builtin__read_file",
+        "builtin__update_todos",
+        "builtin__write_file"
+      ],
+      "starter_first_line": true,
+      "request_options": {
+        "max_tokens": 8192
+      },
+      "read_first": true,
+      "attachment_coverage": false,
+      "explicit_read": false,
+      "verbatim": true,
+      "starter_lines": true
+    },
+    "pi": {
+      "system": 2479,
+      "user": 1801,
+      "developer": 0,
+      "bytes": 8965,
+      "schema": 4546,
+      "tool_names": [
+        "read",
+        "edit",
+        "write",
+        "grep",
+        "find",
+        "ls"
+      ],
+      "starter_first_line": true,
+      "request_options": {
+        "max_completion_tokens": 16384
+      },
+      "read_first": false,
+      "attachment_coverage": false,
+      "explicit_read": false,
+      "verbatim": true,
+      "starter_lines": true
+    }
+  },
+  "dominoes": {
+    "laji": {
+      "system": 22875,
+      "user": 2801,
+      "developer": 0,
+      "bytes": 34886,
+      "schema": 9061,
+      "tool_names": [
+        "builtin__apply_patch",
+        "builtin__ask_questions",
+        "builtin__edit_files",
+        "builtin__glob",
+        "builtin__grep",
+        "builtin__list_dir",
+        "builtin__read_file",
+        "builtin__update_todos",
+        "builtin__write_file"
+      ],
+      "starter_first_line": true,
+      "request_options": {
+        "max_tokens": 8192
+      },
+      "read_first": true,
+      "attachment_coverage": false,
+      "explicit_read": false,
+      "verbatim": true,
+      "starter_lines": true
+    },
+    "pi": {
+      "system": 2479,
+      "user": 1363,
+      "developer": 0,
+      "bytes": 8527,
+      "schema": 4546,
+      "tool_names": [
+        "read",
+        "edit",
+        "write",
+        "grep",
+        "find",
+        "ls"
+      ],
+      "starter_first_line": true,
+      "request_options": {
+        "max_completion_tokens": 16384
+      },
+      "read_first": false,
+      "attachment_coverage": false,
+      "explicit_read": false,
+      "verbatim": true,
+      "starter_lines": true
+    }
+  },
+  "dot-dsl": {
+    "laji": {
+      "system": 22875,
+      "user": 6788,
+      "developer": 0,
+      "bytes": 38873,
+      "schema": 9061,
+      "tool_names": [
+        "builtin__apply_patch",
+        "builtin__ask_questions",
+        "builtin__edit_files",
+        "builtin__glob",
+        "builtin__grep",
+        "builtin__list_dir",
+        "builtin__read_file",
+        "builtin__update_todos",
+        "builtin__write_file"
+      ],
+      "starter_first_line": true,
+      "request_options": {
+        "max_tokens": 8192
+      },
+      "read_first": true,
+      "attachment_coverage": false,
+      "explicit_read": false,
+      "verbatim": true,
+      "starter_lines": true
+    },
+    "pi": {
+      "system": 2479,
+      "user": 4297,
+      "developer": 0,
+      "bytes": 11461,
+      "schema": 4546,
+      "tool_names": [
+        "read",
+        "edit",
+        "write",
+        "grep",
+        "find",
+        "ls"
+      ],
+      "starter_first_line": true,
+      "request_options": {
+        "max_completion_tokens": 16384
+      },
+      "read_first": false,
+      "attachment_coverage": false,
+      "explicit_read": false,
+      "verbatim": true,
+      "starter_lines": true
+    }
+  },
+  "food-chain": {
+    "laji": {
+      "system": 22875,
+      "user": 4590,
+      "developer": 0,
+      "bytes": 36675,
+      "schema": 9061,
+      "tool_names": [
+        "builtin__apply_patch",
+        "builtin__ask_questions",
+        "builtin__edit_files",
+        "builtin__glob",
+        "builtin__grep",
+        "builtin__list_dir",
+        "builtin__read_file",
+        "builtin__update_todos",
+        "builtin__write_file"
+      ],
+      "starter_first_line": true,
+      "request_options": {
+        "max_tokens": 8192
+      },
+      "read_first": true,
+      "attachment_coverage": false,
+      "explicit_read": false,
+      "verbatim": true,
+      "starter_lines": true
+    },
+    "pi": {
+      "system": 2479,
+      "user": 3152,
+      "developer": 0,
+      "bytes": 10316,
+      "schema": 4546,
+      "tool_names": [
+        "read",
+        "edit",
+        "write",
+        "grep",
+        "find",
+        "ls"
+      ],
+      "starter_first_line": true,
+      "request_options": {
+        "max_completion_tokens": 16384
+      },
+      "read_first": false,
+      "attachment_coverage": false,
+      "explicit_read": false,
+      "verbatim": true,
+      "starter_lines": true
+    }
+  },
+  "forth": {
+    "laji": {
+      "system": 22875,
+      "user": 6294,
+      "developer": 0,
+      "bytes": 38379,
+      "schema": 9061,
+      "tool_names": [
+        "builtin__apply_patch",
+        "builtin__ask_questions",
+        "builtin__edit_files",
+        "builtin__glob",
+        "builtin__grep",
+        "builtin__list_dir",
+        "builtin__read_file",
+        "builtin__update_todos",
+        "builtin__write_file"
+      ],
+      "starter_first_line": true,
+      "request_options": {
+        "max_tokens": 8192
+      },
+      "read_first": true,
+      "attachment_coverage": false,
+      "explicit_read": false,
+      "verbatim": true,
+      "starter_lines": true
+    },
+    "pi": {
+      "system": 2479,
+      "user": 3803,
+      "developer": 0,
+      "bytes": 10967,
+      "schema": 4546,
+      "tool_names": [
+        "read",
+        "edit",
+        "write",
+        "grep",
+        "find",
+        "ls"
+      ],
+      "starter_first_line": true,
+      "request_options": {
+        "max_completion_tokens": 16384
+      },
+      "read_first": false,
+      "attachment_coverage": false,
+      "explicit_read": false,
+      "verbatim": true,
+      "starter_lines": true
+    }
+  },
+  "go-counting": {
+    "laji": {
+      "system": 22875,
+      "user": 6480,
+      "developer": 0,
+      "bytes": 38565,
+      "schema": 9061,
+      "tool_names": [
+        "builtin__apply_patch",
+        "builtin__ask_questions",
+        "builtin__edit_files",
+        "builtin__glob",
+        "builtin__grep",
+        "builtin__list_dir",
+        "builtin__read_file",
+        "builtin__update_todos",
+        "builtin__write_file"
+      ],
+      "starter_first_line": true,
+      "request_options": {
+        "max_tokens": 8192
+      },
+      "read_first": true,
+      "attachment_coverage": false,
+      "explicit_read": false,
+      "verbatim": true,
+      "starter_lines": true
+    },
+    "pi": {
+      "system": 2479,
+      "user": 3989,
+      "developer": 0,
+      "bytes": 11153,
+      "schema": 4546,
+      "tool_names": [
+        "read",
+        "edit",
+        "write",
+        "grep",
+        "find",
+        "ls"
+      ],
+      "starter_first_line": true,
+      "request_options": {
+        "max_completion_tokens": 16384
+      },
+      "read_first": false,
+      "attachment_coverage": false,
+      "explicit_read": false,
+      "verbatim": true,
+      "starter_lines": true
+    }
+  },
+  "grade-school": {
+    "laji": {
+      "system": 22875,
+      "user": 4822,
+      "developer": 0,
+      "bytes": 36907,
+      "schema": 9061,
+      "tool_names": [
+        "builtin__apply_patch",
+        "builtin__ask_questions",
+        "builtin__edit_files",
+        "builtin__glob",
+        "builtin__grep",
+        "builtin__list_dir",
+        "builtin__read_file",
+        "builtin__update_todos",
+        "builtin__write_file"
+      ],
+      "starter_first_line": true,
+      "request_options": {
+        "max_tokens": 8192
+      },
+      "read_first": true,
+      "attachment_coverage": false,
+      "explicit_read": false,
+      "verbatim": true,
+      "starter_lines": true
+    },
+    "pi": {
+      "system": 2479,
+      "user": 2139,
+      "developer": 0,
+      "bytes": 9303,
+      "schema": 4546,
+      "tool_names": [
+        "read",
+        "edit",
+        "write",
+        "grep",
+        "find",
+        "ls"
+      ],
+      "starter_first_line": true,
+      "request_options": {
+        "max_completion_tokens": 16384
+      },
+      "read_first": false,
+      "attachment_coverage": false,
+      "explicit_read": false,
+      "verbatim": true,
+      "starter_lines": true
+    }
+  },
+  "grep": {
+    "laji": {
+      "system": 22875,
+      "user": 3295,
+      "developer": 0,
+      "bytes": 35380,
+      "schema": 9061,
+      "tool_names": [
+        "builtin__apply_patch",
+        "builtin__ask_questions",
+        "builtin__edit_files",
+        "builtin__glob",
+        "builtin__grep",
+        "builtin__list_dir",
+        "builtin__read_file",
+        "builtin__update_todos",
+        "builtin__write_file"
+      ],
+      "starter_first_line": true,
+      "request_options": {
+        "max_tokens": 8192
+      },
+      "read_first": true,
+      "attachment_coverage": false,
+      "explicit_read": false,
+      "verbatim": true,
+      "starter_lines": true
+    },
+    "pi": {
+      "system": 2479,
+      "user": 1857,
+      "developer": 0,
+      "bytes": 9021,
+      "schema": 4546,
+      "tool_names": [
+        "read",
+        "edit",
+        "write",
+        "grep",
+        "find",
+        "ls"
+      ],
+      "starter_first_line": true,
+      "request_options": {
+        "max_completion_tokens": 16384
+      },
+      "read_first": false,
+      "attachment_coverage": false,
+      "explicit_read": false,
+      "verbatim": true,
+      "starter_lines": true
+    }
+  },
+  "hangman": {
+    "laji": {
+      "system": 22875,
+      "user": 5499,
+      "developer": 0,
+      "bytes": 37584,
+      "schema": 9061,
+      "tool_names": [
+        "builtin__apply_patch",
+        "builtin__ask_questions",
+        "builtin__edit_files",
+        "builtin__glob",
+        "builtin__grep",
+        "builtin__list_dir",
+        "builtin__read_file",
+        "builtin__update_todos",
+        "builtin__write_file"
+      ],
+      "starter_first_line": true,
+      "request_options": {
+        "max_tokens": 8192
+      },
+      "read_first": true,
+      "attachment_coverage": false,
+      "explicit_read": false,
+      "verbatim": true,
+      "starter_lines": true
+    },
+    "pi": {
+      "system": 2479,
+      "user": 3008,
+      "developer": 0,
+      "bytes": 10172,
+      "schema": 4546,
+      "tool_names": [
+        "read",
+        "edit",
+        "write",
+        "grep",
+        "find",
+        "ls"
+      ],
+      "starter_first_line": true,
+      "request_options": {
+        "max_completion_tokens": 16384
+      },
+      "read_first": false,
+      "attachment_coverage": false,
+      "explicit_read": false,
+      "verbatim": true,
+      "starter_lines": true
+    }
+  },
+  "list-ops": {
+    "laji": {
+      "system": 22875,
+      "user": 3634,
+      "developer": 0,
+      "bytes": 35719,
+      "schema": 9061,
+      "tool_names": [
+        "builtin__apply_patch",
+        "builtin__ask_questions",
+        "builtin__edit_files",
+        "builtin__glob",
+        "builtin__grep",
+        "builtin__list_dir",
+        "builtin__read_file",
+        "builtin__update_todos",
+        "builtin__write_file"
+      ],
+      "starter_first_line": true,
+      "request_options": {
+        "max_tokens": 8192
+      },
+      "read_first": true,
+      "attachment_coverage": false,
+      "explicit_read": false,
+      "verbatim": true,
+      "starter_lines": true
+    },
+    "pi": {
+      "system": 2479,
+      "user": 2196,
+      "developer": 0,
+      "bytes": 9360,
+      "schema": 4546,
+      "tool_names": [
+        "read",
+        "edit",
+        "write",
+        "grep",
+        "find",
+        "ls"
+      ],
+      "starter_first_line": true,
+      "request_options": {
+        "max_completion_tokens": 16384
+      },
+      "read_first": false,
+      "attachment_coverage": false,
+      "explicit_read": false,
+      "verbatim": true,
+      "starter_lines": true
+    }
+  },
+  "paasio": {
+    "laji": {
+      "system": 22875,
+      "user": 3602,
+      "developer": 0,
+      "bytes": 35687,
+      "schema": 9061,
+      "tool_names": [
+        "builtin__apply_patch",
+        "builtin__ask_questions",
+        "builtin__edit_files",
+        "builtin__glob",
+        "builtin__grep",
+        "builtin__list_dir",
+        "builtin__read_file",
+        "builtin__update_todos",
+        "builtin__write_file"
+      ],
+      "starter_first_line": true,
+      "request_options": {
+        "max_tokens": 8192
+      },
+      "read_first": true,
+      "attachment_coverage": false,
+      "explicit_read": false,
+      "verbatim": true,
+      "starter_lines": true
+    },
+    "pi": {
+      "system": 2479,
+      "user": 2164,
+      "developer": 0,
+      "bytes": 9328,
+      "schema": 4546,
+      "tool_names": [
+        "read",
+        "edit",
+        "write",
+        "grep",
+        "find",
+        "ls"
+      ],
+      "starter_first_line": true,
+      "request_options": {
+        "max_completion_tokens": 16384
+      },
+      "read_first": false,
+      "attachment_coverage": false,
+      "explicit_read": false,
+      "verbatim": true,
+      "starter_lines": true
+    }
+  },
+  "phone-number": {
+    "laji": {
+      "system": 22875,
+      "user": 6659,
+      "developer": 0,
+      "bytes": 38744,
+      "schema": 9061,
+      "tool_names": [
+        "builtin__apply_patch",
+        "builtin__ask_questions",
+        "builtin__edit_files",
+        "builtin__glob",
+        "builtin__grep",
+        "builtin__list_dir",
+        "builtin__read_file",
+        "builtin__update_todos",
+        "builtin__write_file"
+      ],
+      "starter_first_line": true,
+      "request_options": {
+        "max_tokens": 8192
+      },
+      "read_first": true,
+      "attachment_coverage": false,
+      "explicit_read": false,
+      "verbatim": true,
+      "starter_lines": true
+    },
+    "pi": {
+      "system": 2479,
+      "user": 4168,
+      "developer": 0,
+      "bytes": 11332,
+      "schema": 4546,
+      "tool_names": [
+        "read",
+        "edit",
+        "write",
+        "grep",
+        "find",
+        "ls"
+      ],
+      "starter_first_line": true,
+      "request_options": {
+        "max_completion_tokens": 16384
+      },
+      "read_first": false,
+      "attachment_coverage": false,
+      "explicit_read": false,
+      "verbatim": true,
+      "starter_lines": true
+    }
+  },
+  "pig-latin": {
+    "laji": {
+      "system": 22875,
+      "user": 4420,
+      "developer": 0,
+      "bytes": 36505,
+      "schema": 9061,
+      "tool_names": [
+        "builtin__apply_patch",
+        "builtin__ask_questions",
+        "builtin__edit_files",
+        "builtin__glob",
+        "builtin__grep",
+        "builtin__list_dir",
+        "builtin__read_file",
+        "builtin__update_todos",
+        "builtin__write_file"
+      ],
+      "starter_first_line": true,
+      "request_options": {
+        "max_tokens": 8192
+      },
+      "read_first": true,
+      "attachment_coverage": false,
+      "explicit_read": false,
+      "verbatim": true,
+      "starter_lines": true
+    },
+    "pi": {
+      "system": 2479,
+      "user": 2982,
+      "developer": 0,
+      "bytes": 10146,
+      "schema": 4546,
+      "tool_names": [
+        "read",
+        "edit",
+        "write",
+        "grep",
+        "find",
+        "ls"
+      ],
+      "starter_first_line": true,
+      "request_options": {
+        "max_completion_tokens": 16384
+      },
+      "read_first": false,
+      "attachment_coverage": false,
+      "explicit_read": false,
+      "verbatim": true,
+      "starter_lines": true
+    }
+  },
+  "poker": {
+    "laji": {
+      "system": 22875,
+      "user": 2162,
+      "developer": 0,
+      "bytes": 34247,
+      "schema": 9061,
+      "tool_names": [
+        "builtin__apply_patch",
+        "builtin__ask_questions",
+        "builtin__edit_files",
+        "builtin__glob",
+        "builtin__grep",
+        "builtin__list_dir",
+        "builtin__read_file",
+        "builtin__update_todos",
+        "builtin__write_file"
+      ],
+      "starter_first_line": true,
+      "request_options": {
+        "max_tokens": 8192
+      },
+      "read_first": true,
+      "attachment_coverage": false,
+      "explicit_read": false,
+      "verbatim": true,
+      "starter_lines": true
+    },
+    "pi": {
+      "system": 2479,
+      "user": 724,
+      "developer": 0,
+      "bytes": 7888,
+      "schema": 4546,
+      "tool_names": [
+        "read",
+        "edit",
+        "write",
+        "grep",
+        "find",
+        "ls"
+      ],
+      "starter_first_line": true,
+      "request_options": {
+        "max_completion_tokens": 16384
+      },
+      "read_first": false,
+      "attachment_coverage": false,
+      "explicit_read": false,
+      "verbatim": true,
+      "starter_lines": true
+    }
+  },
+  "pov": {
+    "laji": {
+      "system": 22875,
+      "user": 6251,
+      "developer": 0,
+      "bytes": 38336,
+      "schema": 9061,
+      "tool_names": [
+        "builtin__apply_patch",
+        "builtin__ask_questions",
+        "builtin__edit_files",
+        "builtin__glob",
+        "builtin__grep",
+        "builtin__list_dir",
+        "builtin__read_file",
+        "builtin__update_todos",
+        "builtin__write_file"
+      ],
+      "starter_first_line": true,
+      "request_options": {
+        "max_tokens": 8192
+      },
+      "read_first": true,
+      "attachment_coverage": false,
+      "explicit_read": false,
+      "verbatim": true,
+      "starter_lines": true
+    },
+    "pi": {
+      "system": 2479,
+      "user": 3760,
+      "developer": 0,
+      "bytes": 10924,
+      "schema": 4546,
+      "tool_names": [
+        "read",
+        "edit",
+        "write",
+        "grep",
+        "find",
+        "ls"
+      ],
+      "starter_first_line": true,
+      "request_options": {
+        "max_completion_tokens": 16384
+      },
+      "read_first": false,
+      "attachment_coverage": false,
+      "explicit_read": false,
+      "verbatim": true,
+      "starter_lines": true
+    }
+  },
+  "proverb": {
+    "laji": {
+      "system": 22875,
+      "user": 3410,
+      "developer": 0,
+      "bytes": 35495,
+      "schema": 9061,
+      "tool_names": [
+        "builtin__apply_patch",
+        "builtin__ask_questions",
+        "builtin__edit_files",
+        "builtin__glob",
+        "builtin__grep",
+        "builtin__list_dir",
+        "builtin__read_file",
+        "builtin__update_todos",
+        "builtin__write_file"
+      ],
+      "starter_first_line": true,
+      "request_options": {
+        "max_tokens": 8192
+      },
+      "read_first": true,
+      "attachment_coverage": false,
+      "explicit_read": false,
+      "verbatim": true,
+      "starter_lines": true
+    },
+    "pi": {
+      "system": 2479,
+      "user": 1972,
+      "developer": 0,
+      "bytes": 9136,
+      "schema": 4546,
+      "tool_names": [
+        "read",
+        "edit",
+        "write",
+        "grep",
+        "find",
+        "ls"
+      ],
+      "starter_first_line": true,
+      "request_options": {
+        "max_completion_tokens": 16384
+      },
+      "read_first": false,
+      "attachment_coverage": false,
+      "explicit_read": false,
+      "verbatim": true,
+      "starter_lines": true
+    }
+  },
+  "react": {
+    "laji": {
+      "system": 22875,
+      "user": 2978,
+      "developer": 0,
+      "bytes": 35063,
+      "schema": 9061,
+      "tool_names": [
+        "builtin__apply_patch",
+        "builtin__ask_questions",
+        "builtin__edit_files",
+        "builtin__glob",
+        "builtin__grep",
+        "builtin__list_dir",
+        "builtin__read_file",
+        "builtin__update_todos",
+        "builtin__write_file"
+      ],
+      "starter_first_line": true,
+      "request_options": {
+        "max_tokens": 8192
+      },
+      "read_first": true,
+      "attachment_coverage": false,
+      "explicit_read": false,
+      "verbatim": true,
+      "starter_lines": true
+    },
+    "pi": {
+      "system": 2479,
+      "user": 1540,
+      "developer": 0,
+      "bytes": 8704,
+      "schema": 4546,
+      "tool_names": [
+        "read",
+        "edit",
+        "write",
+        "grep",
+        "find",
+        "ls"
+      ],
+      "starter_first_line": true,
+      "request_options": {
+        "max_completion_tokens": 16384
+      },
+      "read_first": false,
+      "attachment_coverage": false,
+      "explicit_read": false,
+      "verbatim": true,
+      "starter_lines": true
+    }
+  },
+  "rest-api": {
+    "laji": {
+      "system": 22875,
+      "user": 4542,
+      "developer": 0,
+      "bytes": 36627,
+      "schema": 9061,
+      "tool_names": [
+        "builtin__apply_patch",
+        "builtin__ask_questions",
+        "builtin__edit_files",
+        "builtin__glob",
+        "builtin__grep",
+        "builtin__list_dir",
+        "builtin__read_file",
+        "builtin__update_todos",
+        "builtin__write_file"
+      ],
+      "starter_first_line": true,
+      "request_options": {
+        "max_tokens": 8192
+      },
+      "read_first": true,
+      "attachment_coverage": false,
+      "explicit_read": false,
+      "verbatim": true,
+      "starter_lines": true
+    },
+    "pi": {
+      "system": 2479,
+      "user": 3104,
+      "developer": 0,
+      "bytes": 10268,
+      "schema": 4546,
+      "tool_names": [
+        "read",
+        "edit",
+        "write",
+        "grep",
+        "find",
+        "ls"
+      ],
+      "starter_first_line": true,
+      "request_options": {
+        "max_completion_tokens": 16384
+      },
+      "read_first": false,
+      "attachment_coverage": false,
+      "explicit_read": false,
+      "verbatim": true,
+      "starter_lines": true
+    }
+  },
+  "robot-name": {
+    "laji": {
+      "system": 22875,
+      "user": 2637,
+      "developer": 0,
+      "bytes": 34722,
+      "schema": 9061,
+      "tool_names": [
+        "builtin__apply_patch",
+        "builtin__ask_questions",
+        "builtin__edit_files",
+        "builtin__glob",
+        "builtin__grep",
+        "builtin__list_dir",
+        "builtin__read_file",
+        "builtin__update_todos",
+        "builtin__write_file"
+      ],
+      "starter_first_line": true,
+      "request_options": {
+        "max_tokens": 8192
+      },
+      "read_first": true,
+      "attachment_coverage": false,
+      "explicit_read": false,
+      "verbatim": true,
+      "starter_lines": true
+    },
+    "pi": {
+      "system": 2479,
+      "user": 1199,
+      "developer": 0,
+      "bytes": 8363,
+      "schema": 4546,
+      "tool_names": [
+        "read",
+        "edit",
+        "write",
+        "grep",
+        "find",
+        "ls"
+      ],
+      "starter_first_line": true,
+      "request_options": {
+        "max_completion_tokens": 16384
+      },
+      "read_first": false,
+      "attachment_coverage": false,
+      "explicit_read": false,
+      "verbatim": true,
+      "starter_lines": true
+    }
+  },
+  "scale-generator": {
+    "laji": {
+      "system": 22875,
+      "user": 6011,
+      "developer": 0,
+      "bytes": 38096,
+      "schema": 9061,
+      "tool_names": [
+        "builtin__apply_patch",
+        "builtin__ask_questions",
+        "builtin__edit_files",
+        "builtin__glob",
+        "builtin__grep",
+        "builtin__list_dir",
+        "builtin__read_file",
+        "builtin__update_todos",
+        "builtin__write_file"
+      ],
+      "starter_first_line": true,
+      "request_options": {
+        "max_tokens": 8192
+      },
+      "read_first": true,
+      "attachment_coverage": false,
+      "explicit_read": false,
+      "verbatim": true,
+      "starter_lines": true
+    },
+    "pi": {
+      "system": 2479,
+      "user": 4573,
+      "developer": 0,
+      "bytes": 11737,
+      "schema": 4546,
+      "tool_names": [
+        "read",
+        "edit",
+        "write",
+        "grep",
+        "find",
+        "ls"
+      ],
+      "starter_first_line": true,
+      "request_options": {
+        "max_completion_tokens": 16384
+      },
+      "read_first": false,
+      "attachment_coverage": false,
+      "explicit_read": false,
+      "verbatim": true,
+      "starter_lines": true
+    }
+  },
+  "sgf-parsing": {
+    "laji": {
+      "system": 22875,
+      "user": 8956,
+      "developer": 0,
+      "bytes": 41041,
+      "schema": 9061,
+      "tool_names": [
+        "builtin__apply_patch",
+        "builtin__ask_questions",
+        "builtin__edit_files",
+        "builtin__glob",
+        "builtin__grep",
+        "builtin__list_dir",
+        "builtin__read_file",
+        "builtin__update_todos",
+        "builtin__write_file"
+      ],
+      "starter_first_line": true,
+      "request_options": {
+        "max_tokens": 8192
+      },
+      "read_first": true,
+      "attachment_coverage": false,
+      "explicit_read": false,
+      "verbatim": true,
+      "starter_lines": true
+    },
+    "pi": {
+      "system": 2479,
+      "user": 6465,
+      "developer": 0,
+      "bytes": 13629,
+      "schema": 4546,
+      "tool_names": [
+        "read",
+        "edit",
+        "write",
+        "grep",
+        "find",
+        "ls"
+      ],
+      "starter_first_line": true,
+      "request_options": {
+        "max_completion_tokens": 16384
+      },
+      "read_first": false,
+      "attachment_coverage": false,
+      "explicit_read": false,
+      "verbatim": true,
+      "starter_lines": true
+    }
+  },
+  "simple-linked-list": {
+    "laji": {
+      "system": 22875,
+      "user": 12123,
+      "developer": 0,
+      "bytes": 44208,
+      "schema": 9061,
+      "tool_names": [
+        "builtin__apply_patch",
+        "builtin__ask_questions",
+        "builtin__edit_files",
+        "builtin__glob",
+        "builtin__grep",
+        "builtin__list_dir",
+        "builtin__read_file",
+        "builtin__update_todos",
+        "builtin__write_file"
+      ],
+      "starter_first_line": true,
+      "request_options": {
+        "max_tokens": 8192
+      },
+      "read_first": true,
+      "attachment_coverage": false,
+      "explicit_read": false,
+      "verbatim": true,
+      "starter_lines": true
+    },
+    "pi": {
+      "system": 2479,
+      "user": 9632,
+      "developer": 0,
+      "bytes": 16796,
+      "schema": 4546,
+      "tool_names": [
+        "read",
+        "edit",
+        "write",
+        "grep",
+        "find",
+        "ls"
+      ],
+      "starter_first_line": true,
+      "request_options": {
+        "max_completion_tokens": 16384
+      },
+      "read_first": false,
+      "attachment_coverage": false,
+      "explicit_read": false,
+      "verbatim": true,
+      "starter_lines": true
+    }
+  },
+  "transpose": {
+    "laji": {
+      "system": 22875,
+      "user": 2879,
+      "developer": 0,
+      "bytes": 34964,
+      "schema": 9061,
+      "tool_names": [
+        "builtin__apply_patch",
+        "builtin__ask_questions",
+        "builtin__edit_files",
+        "builtin__glob",
+        "builtin__grep",
+        "builtin__list_dir",
+        "builtin__read_file",
+        "builtin__update_todos",
+        "builtin__write_file"
+      ],
+      "starter_first_line": true,
+      "request_options": {
+        "max_tokens": 8192
+      },
+      "read_first": true,
+      "attachment_coverage": false,
+      "explicit_read": false,
+      "verbatim": true,
+      "starter_lines": true
+    },
+    "pi": {
+      "system": 2479,
+      "user": 1441,
+      "developer": 0,
+      "bytes": 8605,
+      "schema": 4546,
+      "tool_names": [
+        "read",
+        "edit",
+        "write",
+        "grep",
+        "find",
+        "ls"
+      ],
+      "starter_first_line": true,
+      "request_options": {
+        "max_completion_tokens": 16384
+      },
+      "read_first": false,
+      "attachment_coverage": false,
+      "explicit_read": false,
+      "verbatim": true,
+      "starter_lines": true
+    }
+  },
+  "tree-building": {
+    "laji": {
+      "system": 22875,
+      "user": 6633,
+      "developer": 0,
+      "bytes": 38718,
+      "schema": 9061,
+      "tool_names": [
+        "builtin__apply_patch",
+        "builtin__ask_questions",
+        "builtin__edit_files",
+        "builtin__glob",
+        "builtin__grep",
+        "builtin__list_dir",
+        "builtin__read_file",
+        "builtin__update_todos",
+        "builtin__write_file"
+      ],
+      "starter_first_line": true,
+      "request_options": {
+        "max_tokens": 8192
+      },
+      "read_first": true,
+      "attachment_coverage": false,
+      "explicit_read": false,
+      "verbatim": true,
+      "starter_lines": true
+    },
+    "pi": {
+      "system": 2479,
+      "user": 4142,
+      "developer": 0,
+      "bytes": 11306,
+      "schema": 4546,
+      "tool_names": [
+        "read",
+        "edit",
+        "write",
+        "grep",
+        "find",
+        "ls"
+      ],
+      "starter_first_line": true,
+      "request_options": {
+        "max_completion_tokens": 16384
+      },
+      "read_first": false,
+      "attachment_coverage": false,
+      "explicit_read": false,
+      "verbatim": true,
+      "starter_lines": true
+    }
+  },
+  "two-bucket": {
+    "laji": {
+      "system": 22875,
+      "user": 6532,
+      "developer": 0,
+      "bytes": 38617,
+      "schema": 9061,
+      "tool_names": [
+        "builtin__apply_patch",
+        "builtin__ask_questions",
+        "builtin__edit_files",
+        "builtin__glob",
+        "builtin__grep",
+        "builtin__list_dir",
+        "builtin__read_file",
+        "builtin__update_todos",
+        "builtin__write_file"
+      ],
+      "starter_first_line": true,
+      "request_options": {
+        "max_tokens": 8192
+      },
+      "read_first": true,
+      "attachment_coverage": false,
+      "explicit_read": false,
+      "verbatim": true,
+      "starter_lines": true
+    },
+    "pi": {
+      "system": 2479,
+      "user": 4041,
+      "developer": 0,
+      "bytes": 11205,
+      "schema": 4546,
+      "tool_names": [
+        "read",
+        "edit",
+        "write",
+        "grep",
+        "find",
+        "ls"
+      ],
+      "starter_first_line": true,
+      "request_options": {
+        "max_completion_tokens": 16384
+      },
+      "read_first": false,
+      "attachment_coverage": false,
+      "explicit_read": false,
+      "verbatim": true,
+      "starter_lines": true
+    }
+  },
+  "variable-length-quantity": {
+    "laji": {
+      "system": 22875,
+      "user": 5645,
+      "developer": 0,
+      "bytes": 37730,
+      "schema": 9061,
+      "tool_names": [
+        "builtin__apply_patch",
+        "builtin__ask_questions",
+        "builtin__edit_files",
+        "builtin__glob",
+        "builtin__grep",
+        "builtin__list_dir",
+        "builtin__read_file",
+        "builtin__update_todos",
+        "builtin__write_file"
+      ],
+      "starter_first_line": true,
+      "request_options": {
+        "max_tokens": 8192
+      },
+      "read_first": true,
+      "attachment_coverage": false,
+      "explicit_read": false,
+      "verbatim": true,
+      "starter_lines": true
+    },
+    "pi": {
+      "system": 2479,
+      "user": 3154,
+      "developer": 0,
+      "bytes": 10318,
+      "schema": 4546,
+      "tool_names": [
+        "read",
+        "edit",
+        "write",
+        "grep",
+        "find",
+        "ls"
+      ],
+      "starter_first_line": true,
+      "request_options": {
+        "max_completion_tokens": 16384
+      },
+      "read_first": false,
+      "attachment_coverage": false,
+      "explicit_read": false,
+      "verbatim": true,
+      "starter_lines": true
+    }
+  },
+  "wordy": {
+    "laji": {
+      "system": 22875,
+      "user": 6753,
+      "developer": 0,
+      "bytes": 38838,
+      "schema": 9061,
+      "tool_names": [
+        "builtin__apply_patch",
+        "builtin__ask_questions",
+        "builtin__edit_files",
+        "builtin__glob",
+        "builtin__grep",
+        "builtin__list_dir",
+        "builtin__read_file",
+        "builtin__update_todos",
+        "builtin__write_file"
+      ],
+      "starter_first_line": true,
+      "request_options": {
+        "max_tokens": 8192
+      },
+      "read_first": true,
+      "attachment_coverage": false,
+      "explicit_read": false,
+      "verbatim": true,
+      "starter_lines": true
+    },
+    "pi": {
+      "system": 2479,
+      "user": 4262,
+      "developer": 0,
+      "bytes": 11426,
+      "schema": 4546,
+      "tool_names": [
+        "read",
+        "edit",
+        "write",
+        "grep",
+        "find",
+        "ls"
+      ],
+      "starter_first_line": true,
+      "request_options": {
+        "max_completion_tokens": 16384
+      },
+      "read_first": false,
+      "attachment_coverage": false,
+      "explicit_read": false,
+      "verbatim": true,
+      "starter_lines": true
+    }
+  },
+  "zebra-puzzle": {
+    "laji": {
+      "system": 22875,
+      "user": 5414,
+      "developer": 0,
+      "bytes": 37499,
+      "schema": 9061,
+      "tool_names": [
+        "builtin__apply_patch",
+        "builtin__ask_questions",
+        "builtin__edit_files",
+        "builtin__glob",
+        "builtin__grep",
+        "builtin__list_dir",
+        "builtin__read_file",
+        "builtin__update_todos",
+        "builtin__write_file"
+      ],
+      "starter_first_line": true,
+      "request_options": {
+        "max_tokens": 8192
+      },
+      "read_first": true,
+      "attachment_coverage": false,
+      "explicit_read": false,
+      "verbatim": true,
+      "starter_lines": true
+    },
+    "pi": {
+      "system": 2479,
+      "user": 2731,
+      "developer": 0,
+      "bytes": 9895,
+      "schema": 4546,
+      "tool_names": [
+        "read",
+        "edit",
+        "write",
+        "grep",
+        "find",
+        "ls"
+      ],
+      "starter_first_line": true,
+      "request_options": {
+        "max_completion_tokens": 16384
+      },
+      "read_first": false,
+      "attachment_coverage": false,
+      "explicit_read": false,
+      "verbatim": true,
+      "starter_lines": true
+    }
+  },
+  "zipper": {
+    "laji": {
+      "system": 22875,
+      "user": 3735,
+      "developer": 0,
+      "bytes": 35820,
+      "schema": 9061,
+      "tool_names": [
+        "builtin__apply_patch",
+        "builtin__ask_questions",
+        "builtin__edit_files",
+        "builtin__glob",
+        "builtin__grep",
+        "builtin__list_dir",
+        "builtin__read_file",
+        "builtin__update_todos",
+        "builtin__write_file"
+      ],
+      "starter_first_line": true,
+      "request_options": {
+        "max_tokens": 8192
+      },
+      "read_first": true,
+      "attachment_coverage": false,
+      "explicit_read": false,
+      "verbatim": true,
+      "starter_lines": true
+    },
+    "pi": {
+      "system": 2479,
+      "user": 2297,
+      "developer": 0,
+      "bytes": 9461,
+      "schema": 4546,
+      "tool_names": [
+        "read",
+        "edit",
+        "write",
+        "grep",
+        "find",
+        "ls"
+      ],
+      "starter_first_line": true,
+      "request_options": {
+        "max_completion_tokens": 16384
+      },
+      "read_first": false,
+      "attachment_coverage": false,
+      "explicit_read": false,
+      "verbatim": true,
+      "starter_lines": true
+    }
+  }
+}

@@ -1,0 +1,2315 @@
+{
+  "baseline": {
+    "affine-cipher": [
+      {
+        "rc": 0,
+        "seconds": 9.688,
+        "input_tokens": 29682,
+        "output_tokens": 994,
+        "tool_count": 3,
+        "tools": [
+          "read_file",
+          "list_dir",
+          "write_file"
+        ],
+        "tests": {
+          "rc": 0,
+          "ok": true,
+          "passed": 16,
+          "failed": 0
+        },
+        "changed": true,
+        "sha256": "ced039298a3a9a7d9a01ca1e37c6e37ea1f9a604647956d1c5316080a6df86f3",
+        "input_cached_pairs": [
+          [
+            9578,
+            4608
+          ],
+          [
+            9790,
+            9472
+          ],
+          [
+            10314,
+            9984
+          ]
+        ],
+        "cached": 24064,
+        "uncached": 5618
+      }
+    ],
+    "bottle-song": [
+      {
+        "rc": 0,
+        "seconds": 9.269,
+        "input_tokens": 27465,
+        "output_tokens": 1056,
+        "tool_count": 2,
+        "tools": [
+          "read_file",
+          "write_file"
+        ],
+        "tests": {
+          "rc": 0,
+          "ok": true,
+          "passed": 7,
+          "failed": 0
+        },
+        "changed": true,
+        "sha256": "e6091bb2a6800faa3f629117dc10fa7f7387d188357c5f42356decd6a975cb85",
+        "input_cached_pairs": [
+          [
+            8628,
+            4608
+          ],
+          [
+            9162,
+            8960
+          ],
+          [
+            9675,
+            8960
+          ]
+        ],
+        "cached": 22528,
+        "uncached": 4937
+      }
+    ],
+    "connect": [
+      {
+        "rc": 0,
+        "seconds": 22.903,
+        "input_tokens": 40794,
+        "output_tokens": 3425,
+        "tool_count": 4,
+        "tools": [
+          "read_file",
+          "list_dir",
+          "write_file",
+          "apply_patch"
+        ],
+        "tests": {
+          "rc": 0,
+          "ok": true,
+          "passed": 10,
+          "failed": 0
+        },
+        "changed": true,
+        "sha256": "76c9c2d131c70382a3304a6e0ba28cab3a1035b5b0256bcf8a2659125f76f036",
+        "input_cached_pairs": [
+          [
+            8524,
+            4608
+          ],
+          [
+            8689,
+            8448
+          ],
+          [
+            11618,
+            11264
+          ],
+          [
+            11963,
+            11776
+          ]
+        ],
+        "cached": 36096,
+        "uncached": 4698
+      }
+    ],
+    "dot-dsl": [
+      {
+        "rc": 0,
+        "seconds": 40.004,
+        "input_tokens": 55431,
+        "output_tokens": 9122,
+        "tool_count": 3,
+        "tools": [
+          "list_dir",
+          "read_file",
+          "apply_patch"
+        ],
+        "tests": {
+          "rc": 1,
+          "ok": false,
+          "passed": 7,
+          "failed": 5
+        },
+        "changed": true,
+        "sha256": "583c9e0119b5244f26a6be45cd4a4b5969b450730c7d77f90459591117a6288f",
+        "input_cached_pairs": [
+          [
+            9346,
+            4608
+          ],
+          [
+            9716,
+            9216
+          ],
+          [
+            17914,
+            17664
+          ],
+          [
+            18455,
+            18176
+          ]
+        ],
+        "cached": 49664,
+        "uncached": 5767
+      },
+      {
+        "rc": 0,
+        "seconds": 24.299,
+        "input_tokens": 43302,
+        "output_tokens": 4783,
+        "tool_count": 1,
+        "tools": [
+          "apply_patch"
+        ],
+        "tests": {
+          "rc": 1,
+          "ok": false,
+          "passed": 10,
+          "failed": 2
+        },
+        "changed": true,
+        "sha256": "183edc4d1bb677003d850c13e5ca8076b569a60168e972ea58f3f41eff062f0e",
+        "input_cached_pairs": [
+          [
+            19332,
+            8960
+          ],
+          [
+            23970,
+            23808
+          ]
+        ],
+        "cached": 32768,
+        "uncached": 10534
+      }
+    ],
+    "grade-school": [
+      {
+        "rc": 0,
+        "seconds": 10.836,
+        "input_tokens": 28268,
+        "output_tokens": 1365,
+        "tool_count": 2,
+        "tools": [
+          "read_file",
+          "apply_patch"
+        ],
+        "tests": {
+          "rc": 1,
+          "ok": false,
+          "passed": 15,
+          "failed": 5
+        },
+        "changed": true,
+        "sha256": "0a94546a92ac038a179ac4ef0fffa646bc78a6f039d3d56a813565478ac67b43",
+        "input_cached_pairs": [
+          [
+            8911,
+            4608
+          ],
+          [
+            9090,
+            8704
+          ],
+          [
+            10267,
+            8960
+          ]
+        ],
+        "cached": 22272,
+        "uncached": 5996
+      },
+      {
+        "rc": 0,
+        "seconds": 4.06,
+        "input_tokens": 22404,
+        "output_tokens": 394,
+        "tool_count": 1,
+        "tools": [
+          "apply_patch"
+        ],
+        "tests": {
+          "rc": 0,
+          "ok": true,
+          "passed": 20,
+          "failed": 0
+        },
+        "changed": true,
+        "sha256": "6a62c41fc3563257f0116b1f17551588e3b1e924cabf47762586e46643061d0d",
+        "input_cached_pairs": [
+          [
+            11025,
+            8704
+          ],
+          [
+            11379,
+            11008
+          ]
+        ],
+        "cached": 19712,
+        "uncached": 2692
+      }
+    ],
+    "list-ops": [
+      {
+        "rc": 0,
+        "seconds": 8.091,
+        "input_tokens": 27570,
+        "output_tokens": 1045,
+        "tool_count": 2,
+        "tools": [
+          "read_file",
+          "write_file"
+        ],
+        "tests": {
+          "rc": 1,
+          "ok": false,
+          "passed": 22,
+          "failed": 2
+        },
+        "changed": true,
+        "sha256": "7756de8b4bca08a395df2186154ae989d0b739040028abae9252c9f2e1487367",
+        "input_cached_pairs": [
+          [
+            8600,
+            4608
+          ],
+          [
+            9303,
+            8960
+          ],
+          [
+            9667,
+            9472
+          ]
+        ],
+        "cached": 23040,
+        "uncached": 4530
+      },
+      {
+        "rc": 0,
+        "seconds": 13.068,
+        "input_tokens": 22510,
+        "output_tokens": 2234,
+        "tool_count": 1,
+        "tools": [
+          "apply_patch"
+        ],
+        "tests": {
+          "rc": 0,
+          "ok": true,
+          "passed": 24,
+          "failed": 0
+        },
+        "changed": true,
+        "sha256": "1b29a2c839ee36887252b91ff6a548384a3a6aa28eb79570fb706c325252cd3a",
+        "input_cached_pairs": [
+          [
+            10175,
+            8448
+          ],
+          [
+            12335,
+            12032
+          ]
+        ],
+        "cached": 20480,
+        "uncached": 2030
+      }
+    ],
+    "react": [
+      {
+        "rc": 0,
+        "seconds": 92.476,
+        "input_tokens": 59503,
+        "output_tokens": 17234,
+        "tool_count": 3,
+        "tools": [
+          "list_dir",
+          "read_file",
+          "write_file"
+        ],
+        "tests": {
+          "rc": 1,
+          "ok": false,
+          "passed": 2,
+          "failed": 12
+        },
+        "changed": true,
+        "sha256": "1ffbde9fd4d27ee1b7cf222667844b3a16ceb62e933ad9f8e5a9831844171d8f",
+        "input_cached_pairs": [
+          [
+            8420,
+            4608
+          ],
+          [
+            8675,
+            8192
+          ],
+          [
+            8719,
+            8448
+          ],
+          [
+            16540,
+            16384
+          ],
+          [
+            17149,
+            16896
+          ]
+        ],
+        "cached": 54528,
+        "uncached": 4975
+      },
+      {
+        "rc": 0,
+        "seconds": 6.696,
+        "input_tokens": 38845,
+        "output_tokens": 597,
+        "tool_count": 1,
+        "tools": [
+          "edit_files"
+        ],
+        "tests": {
+          "rc": 1,
+          "ok": false,
+          "passed": 7,
+          "failed": 7
+        },
+        "changed": true,
+        "sha256": "c4ea0f36819c463eb1da15896e62352bc50b778a402a45a286e538a729c8977e",
+        "input_cached_pairs": [
+          [
+            19251,
+            8192
+          ],
+          [
+            19594,
+            19456
+          ]
+        ],
+        "cached": 27648,
+        "uncached": 11197
+      }
+    ],
+    "zipper": [
+      {
+        "rc": 0,
+        "seconds": 18.489,
+        "input_tokens": 29713,
+        "output_tokens": 3373,
+        "tool_count": 3,
+        "tools": [
+          "list_dir",
+          "read_file",
+          "write_file"
+        ],
+        "tests": {
+          "rc": 0,
+          "ok": true,
+          "passed": 14,
+          "failed": 0
+        },
+        "changed": true,
+        "sha256": "7d36708df6de0881d760933932938723755968075d11b52ba6e8708991738f6e",
+        "input_cached_pairs": [
+          [
+            8668,
+            4608
+          ],
+          [
+            9002,
+            8704
+          ],
+          [
+            12043,
+            11776
+          ]
+        ],
+        "cached": 25088,
+        "uncached": 4625
+      }
+    ]
+  },
+  "reading": {
+    "affine-cipher": [
+      {
+        "rc": 0,
+        "seconds": 19.528,
+        "input_tokens": 22186,
+        "output_tokens": 3196,
+        "tool_count": 1,
+        "tools": [
+          "apply_patch"
+        ],
+        "tests": {
+          "rc": 0,
+          "ok": true,
+          "passed": 16,
+          "failed": 0
+        },
+        "changed": true,
+        "sha256": "ba035f8fde2ad5179d8378a6551ce780538f87f3b7e5a0eeeaeb566bcabc46f1",
+        "input_cached_pairs": [
+          [
+            9580,
+            512
+          ],
+          [
+            12606,
+            10240
+          ]
+        ],
+        "cached": 10752,
+        "uncached": 11434
+      }
+    ],
+    "bottle-song": [
+      {
+        "rc": 0,
+        "seconds": 26.516,
+        "input_tokens": 22707,
+        "output_tokens": 5497,
+        "tool_count": 1,
+        "tools": [
+          "write_file"
+        ],
+        "tests": {
+          "rc": 0,
+          "ok": true,
+          "passed": 7,
+          "failed": 0
+        },
+        "changed": true,
+        "sha256": "edccd724d0db90ebb399da7f673bd23fd7471f6a93ff4e5a99aa961fbd8b63bf",
+        "input_cached_pairs": [
+          [
+            8625,
+            512
+          ],
+          [
+            14082,
+            13824
+          ]
+        ],
+        "cached": 14336,
+        "uncached": 8371
+      }
+    ],
+    "connect": [
+      {
+        "rc": 0,
+        "seconds": 10.954,
+        "input_tokens": 27098,
+        "output_tokens": 1532,
+        "tool_count": 2,
+        "tools": [
+          "read_file",
+          "write_file"
+        ],
+        "tests": {
+          "rc": 0,
+          "ok": true,
+          "passed": 10,
+          "failed": 0
+        },
+        "changed": true,
+        "sha256": "52dd546a220e5f8ead2b50a214afaff6aae7400e22a3c52b81627b419e5e9ecf",
+        "input_cached_pairs": [
+          [
+            8516,
+            4608
+          ],
+          [
+            8665,
+            8448
+          ],
+          [
+            9917,
+            9728
+          ]
+        ],
+        "cached": 22784,
+        "uncached": 4314
+      }
+    ],
+    "dot-dsl": [
+      {
+        "rc": 0,
+        "seconds": 53.359,
+        "input_tokens": 42465,
+        "output_tokens": 12818,
+        "tool_count": 3,
+        "tools": [
+          "list_dir",
+          "glob",
+          "apply_patch"
+        ],
+        "tests": {
+          "rc": 1,
+          "ok": false,
+          "passed": 7,
+          "failed": 5
+        },
+        "changed": true,
+        "sha256": "b813c91a6d571a3a3cb60d72113de39decb6f9e21598409178bd5566bf71d327",
+        "input_cached_pairs": [
+          [
+            9353,
+            4608
+          ],
+          [
+            9564,
+            9216
+          ],
+          [
+            9608,
+            9472
+          ],
+          [
+            13940,
+            13568
+          ]
+        ],
+        "cached": 36864,
+        "uncached": 5601
+      },
+      {
+        "rc": 0,
+        "seconds": 10.447,
+        "input_tokens": 30894,
+        "output_tokens": 1664,
+        "tool_count": 1,
+        "tools": [
+          "apply_patch"
+        ],
+        "tests": {
+          "rc": 1,
+          "ok": false,
+          "passed": 11,
+          "failed": 1
+        },
+        "changed": true,
+        "sha256": "9e37610c53f37ef23ebe4c1fbc3458329e62524e1085b72e5aa670325f73c1d7",
+        "input_cached_pairs": [
+          [
+            14681,
+            8960
+          ],
+          [
+            16213,
+            15872
+          ]
+        ],
+        "cached": 24832,
+        "uncached": 6062
+      }
+    ],
+    "grade-school": [
+      {
+        "rc": 0,
+        "seconds": 46.258,
+        "input_tokens": 36714,
+        "output_tokens": 8838,
+        "tool_count": 2,
+        "tools": [
+          "read_file",
+          "write_file"
+        ],
+        "tests": {
+          "rc": 1,
+          "ok": false,
+          "passed": 15,
+          "failed": 5
+        },
+        "changed": true,
+        "sha256": "543ca03c01b7b46bebf8620e3d64d7d0cf2cf23fa2ef1a424a22e46af6f126f9",
+        "input_cached_pairs": [
+          [
+            8903,
+            4608
+          ],
+          [
+            8947,
+            8704
+          ],
+          [
+            9264,
+            8960
+          ],
+          [
+            9600,
+            9216
+          ]
+        ],
+        "cached": 31488,
+        "uncached": 5226
+      },
+      {
+        "rc": 0,
+        "seconds": 6.775,
+        "input_tokens": 21440,
+        "output_tokens": 743,
+        "tool_count": 1,
+        "tools": [
+          "edit_files"
+        ],
+        "tests": {
+          "rc": 0,
+          "ok": true,
+          "passed": 20,
+          "failed": 0
+        },
+        "changed": true,
+        "sha256": "7361d50dd29f4fd4c8903205f0e25237355c7a3ed1cf136d629ea40744319a0b",
+        "input_cached_pairs": [
+          [
+            10360,
+            8704
+          ],
+          [
+            11080,
+            10752
+          ]
+        ],
+        "cached": 19456,
+        "uncached": 1984
+      }
+    ],
+    "list-ops": [
+      {
+        "rc": 0,
+        "seconds": 11.303,
+        "input_tokens": 18937,
+        "output_tokens": 1801,
+        "tool_count": 1,
+        "tools": [
+          "apply_patch"
+        ],
+        "tests": {
+          "rc": 1,
+          "ok": false,
+          "passed": 22,
+          "failed": 2
+        },
+        "changed": true,
+        "sha256": "44d5753be25f2ff17ef9b7c713c23836771c862218a1f1dd20b263d3e93337f2",
+        "input_cached_pairs": [
+          [
+            8607,
+            4608
+          ],
+          [
+            10330,
+            9984
+          ]
+        ],
+        "cached": 14592,
+        "uncached": 4345
+      },
+      {
+        "rc": 0,
+        "seconds": 7.581,
+        "input_tokens": 22559,
+        "output_tokens": 1004,
+        "tool_count": 1,
+        "tools": [
+          "apply_patch"
+        ],
+        "tests": {
+          "rc": 0,
+          "ok": true,
+          "passed": 24,
+          "failed": 0
+        },
+        "changed": true,
+        "sha256": "3ab931b404331231773f3b95222081f374c123f0c93a07ca28676bf2be61570d",
+        "input_cached_pairs": [
+          [
+            10796,
+            8448
+          ],
+          [
+            11763,
+            11520
+          ]
+        ],
+        "cached": 19968,
+        "uncached": 2591
+      }
+    ],
+    "react": [
+      {
+        "rc": 0,
+        "seconds": 68.228,
+        "input_tokens": 28524,
+        "output_tokens": 11519,
+        "tool_count": 1,
+        "tools": [
+          "write_file"
+        ],
+        "tests": {
+          "rc": 1,
+          "ok": false,
+          "passed": 7,
+          "failed": 7
+        },
+        "changed": true,
+        "sha256": "4f2a03c351ba54428805a7d446d845daa3bcea06a8bfccd0deae4a65536eda51",
+        "input_cached_pairs": [
+          [
+            8417,
+            4608
+          ],
+          [
+            8461,
+            8192
+          ],
+          [
+            11646,
+            11264
+          ]
+        ],
+        "cached": 24064,
+        "uncached": 4460
+      },
+      {
+        "rc": 0,
+        "seconds": 5.021,
+        "input_tokens": 25762,
+        "output_tokens": 425,
+        "tool_count": 1,
+        "tools": [
+          "apply_patch"
+        ],
+        "tests": {
+          "rc": 0,
+          "ok": true,
+          "passed": 14,
+          "failed": 0
+        },
+        "changed": true,
+        "sha256": "445f056e4b2cf8a4f660fdae33e0e2351f0fc81799e46ea73a17d3555d68b1f1",
+        "input_cached_pairs": [
+          [
+            12681,
+            8192
+          ],
+          [
+            13081,
+            12800
+          ]
+        ],
+        "cached": 20992,
+        "uncached": 4770
+      }
+    ],
+    "zipper": [
+      {
+        "rc": 0,
+        "seconds": 29.98,
+        "input_tokens": 30547,
+        "output_tokens": 4395,
+        "tool_count": 3,
+        "tools": [
+          "list_dir",
+          "glob",
+          "apply_patch"
+        ],
+        "tests": {
+          "rc": 0,
+          "ok": true,
+          "passed": 14,
+          "failed": 0
+        },
+        "changed": true,
+        "sha256": "a8dc805fb882c4095588851706637a06dfd4cd25950bb38256f117a6f4bed828",
+        "input_cached_pairs": [
+          [
+            8660,
+            4608
+          ],
+          [
+            8862,
+            8704
+          ],
+          [
+            13025,
+            12800
+          ]
+        ],
+        "cached": 26112,
+        "uncached": 4435
+      }
+    ]
+  },
+  "short": {
+    "affine-cipher": [
+      {
+        "rc": 0,
+        "seconds": 13.6,
+        "input_tokens": 28908,
+        "output_tokens": 2056,
+        "tool_count": 2,
+        "tools": [
+          "read_file",
+          "apply_patch"
+        ],
+        "tests": {
+          "rc": 0,
+          "ok": true,
+          "passed": 16,
+          "failed": 0
+        },
+        "changed": true,
+        "sha256": "777aa5c18590ed263f3e97c8a8aaa0fa2574ab4a96f7137a94ce77771ed14970",
+        "input_cached_pairs": [
+          [
+            8616,
+            512
+          ],
+          [
+            9831,
+            8448
+          ],
+          [
+            10461,
+            10240
+          ]
+        ],
+        "cached": 19200,
+        "uncached": 9708
+      }
+    ],
+    "bottle-song": [
+      {
+        "rc": 0,
+        "seconds": 8.824,
+        "input_tokens": 23870,
+        "output_tokens": 759,
+        "tool_count": 2,
+        "tools": [
+          "read_file",
+          "write_file"
+        ],
+        "tests": {
+          "rc": 0,
+          "ok": true,
+          "passed": 7,
+          "failed": 0
+        },
+        "changed": true,
+        "sha256": "e439baa699aa0f9cf9ee5840abcfe6e069b17f24526a09ad926f333170118d9e",
+        "input_cached_pairs": [
+          [
+            7666,
+            512
+          ],
+          [
+            7781,
+            7424
+          ],
+          [
+            8423,
+            8192
+          ]
+        ],
+        "cached": 16128,
+        "uncached": 7742
+      }
+    ],
+    "connect": [
+      {
+        "rc": 0,
+        "seconds": 11.105,
+        "input_tokens": 24261,
+        "output_tokens": 1531,
+        "tool_count": 2,
+        "tools": [
+          "read_file",
+          "write_file"
+        ],
+        "tests": {
+          "rc": 0,
+          "ok": true,
+          "passed": 10,
+          "failed": 0
+        },
+        "changed": true,
+        "sha256": "f26632b54aae2b43deb67e13d9787c11712c05a5246886bcff85ff328827a0c9",
+        "input_cached_pairs": [
+          [
+            7557,
+            3840
+          ],
+          [
+            7680,
+            7424
+          ],
+          [
+            9024,
+            8704
+          ]
+        ],
+        "cached": 19968,
+        "uncached": 4293
+      }
+    ],
+    "dot-dsl": [
+      {
+        "rc": 0,
+        "seconds": 24.635,
+        "input_tokens": 29982,
+        "output_tokens": 4649,
+        "tool_count": 3,
+        "tools": [
+          "read_file",
+          "glob",
+          "apply_patch"
+        ],
+        "tests": {
+          "rc": 1,
+          "ok": false,
+          "passed": 1,
+          "failed": 11
+        },
+        "changed": true,
+        "sha256": "4446e563f4bfb3bbde077c6c9b1bf8d2e35709266a56df08060b68463323dae1",
+        "input_cached_pairs": [
+          [
+            8384,
+            3840
+          ],
+          [
+            8604,
+            8448
+          ],
+          [
+            12994,
+            12800
+          ]
+        ],
+        "cached": 25088,
+        "uncached": 4894
+      },
+      {
+        "rc": 0,
+        "seconds": 52.613,
+        "input_tokens": 56308,
+        "output_tokens": 10271,
+        "tool_count": 3,
+        "tools": [
+          "read_file",
+          "glob",
+          "apply_patch"
+        ],
+        "tests": {
+          "rc": 1,
+          "ok": false,
+          "passed": 10,
+          "failed": 2
+        },
+        "changed": true,
+        "sha256": "b3d8da593dcb6175f152ae41a960e4220d0495c61458bfe75eed0e70aca8cda5",
+        "input_cached_pairs": [
+          [
+            14136,
+            8192
+          ],
+          [
+            17351,
+            16640
+          ],
+          [
+            24821,
+            24576
+          ]
+        ],
+        "cached": 49408,
+        "uncached": 6900
+      }
+    ],
+    "grade-school": [
+      {
+        "rc": 0,
+        "seconds": 8.706,
+        "input_tokens": 25028,
+        "output_tokens": 933,
+        "tool_count": 3,
+        "tools": [
+          "read_file",
+          "list_dir",
+          "write_file"
+        ],
+        "tests": {
+          "rc": 1,
+          "ok": false,
+          "passed": 15,
+          "failed": 5
+        },
+        "changed": true,
+        "sha256": "b63ea0ea06a30a4f1f116baee77fb05164a30815c733a63ad9661fd12a392b08",
+        "input_cached_pairs": [
+          [
+            7954,
+            3840
+          ],
+          [
+            8200,
+            7936
+          ],
+          [
+            8874,
+            8192
+          ]
+        ],
+        "cached": 19968,
+        "uncached": 5060
+      },
+      {
+        "rc": 0,
+        "seconds": 4.364,
+        "input_tokens": 19702,
+        "output_tokens": 439,
+        "tool_count": 1,
+        "tools": [
+          "apply_patch"
+        ],
+        "tests": {
+          "rc": 0,
+          "ok": true,
+          "passed": 20,
+          "failed": 0
+        },
+        "changed": true,
+        "sha256": "a6b1db7e9154216d12bd86dbd2fd74a60e9720ac7c200cff1db6dcd9eb16731c",
+        "input_cached_pairs": [
+          [
+            9672,
+            7680
+          ],
+          [
+            10030,
+            9728
+          ]
+        ],
+        "cached": 17408,
+        "uncached": 2294
+      }
+    ],
+    "list-ops": [
+      {
+        "rc": 0,
+        "seconds": 16.091,
+        "input_tokens": 27493,
+        "output_tokens": 2550,
+        "tool_count": 2,
+        "tools": [
+          "read_file",
+          "write_file"
+        ],
+        "tests": {
+          "rc": 1,
+          "ok": false,
+          "passed": 22,
+          "failed": 2
+        },
+        "changed": true,
+        "sha256": "fdbe2d12086398ef4314af39632846f635a2d958d2a0069b0cfaa927f8414398",
+        "input_cached_pairs": [
+          [
+            7643,
+            3840
+          ],
+          [
+            9728,
+            9472
+          ],
+          [
+            10122,
+            9728
+          ]
+        ],
+        "cached": 23040,
+        "uncached": 4453
+      },
+      {
+        "rc": 0,
+        "seconds": 14.76,
+        "input_tokens": 23606,
+        "output_tokens": 2176,
+        "tool_count": 1,
+        "tools": [
+          "apply_patch"
+        ],
+        "tests": {
+          "rc": 0,
+          "ok": true,
+          "passed": 24,
+          "failed": 0
+        },
+        "changed": true,
+        "sha256": "b3117365bba6332bd1ace0e5d834b286ce4158a8dd189c2abc8bf8027db1930e",
+        "input_cached_pairs": [
+          [
+            10749,
+            7424
+          ],
+          [
+            12857,
+            12544
+          ]
+        ],
+        "cached": 19968,
+        "uncached": 3638
+      }
+    ],
+    "react": [
+      {
+        "rc": 0,
+        "seconds": 28.114,
+        "input_tokens": 26674,
+        "output_tokens": 4200,
+        "tool_count": 2,
+        "tools": [
+          "read_file",
+          "write_file"
+        ],
+        "tests": {
+          "rc": 1,
+          "ok": false,
+          "passed": 7,
+          "failed": 7
+        },
+        "changed": true,
+        "sha256": "7c1351b5165c5626227ee0d2765248dd6acfb24187b186f2c19f724f2aa79a7d",
+        "input_cached_pairs": [
+          [
+            7453,
+            3840
+          ],
+          [
+            7650,
+            7424
+          ],
+          [
+            11571,
+            11264
+          ]
+        ],
+        "cached": 22528,
+        "uncached": 4146
+      },
+      {
+        "rc": 0,
+        "seconds": 4.762,
+        "input_tokens": 25581,
+        "output_tokens": 286,
+        "tool_count": 1,
+        "tools": [
+          "apply_patch"
+        ],
+        "tests": {
+          "rc": 0,
+          "ok": true,
+          "passed": 14,
+          "failed": 0
+        },
+        "changed": true,
+        "sha256": "9155fe6d12eb543ef2c22c55703c9d3771cb231a58984fa6b171053baae35844",
+        "input_cached_pairs": [
+          [
+            12666,
+            7168
+          ],
+          [
+            12915,
+            12544
+          ]
+        ],
+        "cached": 19712,
+        "uncached": 5869
+      }
+    ],
+    "zipper": [
+      {
+        "rc": 0,
+        "seconds": 11.446,
+        "input_tokens": 24998,
+        "output_tokens": 1515,
+        "tool_count": 3,
+        "tools": [
+          "read_file",
+          "list_dir",
+          "write_file"
+        ],
+        "tests": {
+          "rc": 0,
+          "ok": true,
+          "passed": 14,
+          "failed": 0
+        },
+        "changed": true,
+        "sha256": "0f3e728f659d57c60b0c15ecdd7dd17b59e530fab8b26b7d2853fea316b9d736",
+        "input_cached_pairs": [
+          [
+            7696,
+            3840
+          ],
+          [
+            8054,
+            7680
+          ],
+          [
+            9248,
+            8960
+          ]
+        ],
+        "cached": 20480,
+        "uncached": 4518
+      }
+    ]
+  },
+  "combined": {
+    "affine-cipher": [
+      {
+        "rc": 0,
+        "seconds": 24.646,
+        "input_tokens": 33580,
+        "output_tokens": 4547,
+        "tool_count": 3,
+        "tools": [
+          "read_file",
+          "list_dir",
+          "write_file"
+        ],
+        "tests": {
+          "rc": 0,
+          "ok": true,
+          "passed": 16,
+          "failed": 0
+        },
+        "changed": true,
+        "sha256": "dba7ed8365464f5add191b5cc015a3e2a333ab0b6d03eed06c78619b7d9140eb",
+        "input_cached_pairs": [
+          [
+            8603,
+            512
+          ],
+          [
+            12125,
+            11776
+          ],
+          [
+            12852,
+            12544
+          ]
+        ],
+        "cached": 24832,
+        "uncached": 8748
+      }
+    ],
+    "bottle-song": [
+      {
+        "rc": 0,
+        "seconds": 8.77,
+        "input_tokens": 16205,
+        "output_tokens": 1036,
+        "tool_count": 1,
+        "tools": [
+          "write_file"
+        ],
+        "tests": {
+          "rc": 1,
+          "ok": false,
+          "passed": 0,
+          "failed": 7
+        },
+        "changed": true,
+        "sha256": "fdf0ce2c777df13baca866d946ee13422b2e99953ba477bee3618a5d8f14da42",
+        "input_cached_pairs": [
+          [
+            7653,
+            512
+          ],
+          [
+            8552,
+            8192
+          ]
+        ],
+        "cached": 8704,
+        "uncached": 7501
+      },
+      {
+        "rc": 0,
+        "seconds": 4.439,
+        "input_tokens": 20987,
+        "output_tokens": 276,
+        "tool_count": 1,
+        "tools": [
+          "apply_patch"
+        ],
+        "tests": {
+          "rc": 1,
+          "ok": false,
+          "passed": 4,
+          "failed": 3
+        },
+        "changed": true,
+        "sha256": "b9f5faadc38211dbd9afd80fb6f9c0d949510e146906f9fc106c8f9a41bbf813",
+        "input_cached_pairs": [
+          [
+            10358,
+            7424
+          ],
+          [
+            10629,
+            10496
+          ]
+        ],
+        "cached": 17920,
+        "uncached": 3067
+      }
+    ],
+    "connect": [
+      {
+        "rc": 0,
+        "seconds": 8.973,
+        "input_tokens": 23726,
+        "output_tokens": 1017,
+        "tool_count": 2,
+        "tools": [
+          "read_file",
+          "write_file"
+        ],
+        "tests": {
+          "rc": 1,
+          "ok": false,
+          "passed": 9,
+          "failed": 1
+        },
+        "changed": true,
+        "sha256": "15c86052e2246afad3b074e1657b80b3ff1b2b0cf0959213cce45811aeb32399",
+        "input_cached_pairs": [
+          [
+            7549,
+            3840
+          ],
+          [
+            7680,
+            7424
+          ],
+          [
+            8497,
+            8192
+          ]
+        ],
+        "cached": 19456,
+        "uncached": 4270
+      },
+      {
+        "rc": 0,
+        "seconds": 13.922,
+        "input_tokens": 19682,
+        "output_tokens": 1940,
+        "tool_count": 1,
+        "tools": [
+          "apply_patch"
+        ],
+        "tests": {
+          "rc": 0,
+          "ok": true,
+          "passed": 10,
+          "failed": 0
+        },
+        "changed": true,
+        "sha256": "a199ba2ed46223c1e82921282945a08387160445ac3ffdbbef2face619b51095",
+        "input_cached_pairs": [
+          [
+            8938,
+            7424
+          ],
+          [
+            10744,
+            10496
+          ]
+        ],
+        "cached": 17920,
+        "uncached": 1762
+      }
+    ],
+    "dot-dsl": [
+      {
+        "rc": 0,
+        "seconds": 111.431,
+        "input_tokens": 54195,
+        "output_tokens": 25748,
+        "tool_count": 3,
+        "tools": [
+          "list_dir",
+          "glob",
+          "apply_patch"
+        ],
+        "tests": {
+          "rc": 1,
+          "ok": false,
+          "passed": 5,
+          "failed": 7
+        },
+        "changed": true,
+        "sha256": "4a281e249f92c4fd19062be09af1350012f05a404cfdea10ccb23549b3361f19",
+        "input_cached_pairs": [
+          [
+            8386,
+            3840
+          ],
+          [
+            9347,
+            9216
+          ],
+          [
+            9391,
+            9216
+          ],
+          [
+            9435,
+            9216
+          ],
+          [
+            17636,
+            17408
+          ]
+        ],
+        "cached": 48896,
+        "uncached": 5299
+      },
+      {
+        "rc": 124,
+        "seconds": 180.007,
+        "input_tokens": null,
+        "output_tokens": null,
+        "tool_count": null,
+        "tools": [
+          "read_file",
+          "read_file"
+        ],
+        "tests": {
+          "rc": 1,
+          "ok": false,
+          "passed": 5,
+          "failed": 7
+        },
+        "changed": true,
+        "sha256": "4a281e249f92c4fd19062be09af1350012f05a404cfdea10ccb23549b3361f19",
+        "input_cached_pairs": [
+          [
+            18673,
+            8192
+          ],
+          [
+            18718,
+            18432
+          ],
+          [
+            18762,
+            18432
+          ],
+          [
+            18806,
+            18432
+          ],
+          [
+            19969,
+            19200
+          ]
+        ],
+        "cached": null,
+        "uncached": null
+      }
+    ],
+    "grade-school": [
+      {
+        "rc": 0,
+        "seconds": 49.537,
+        "input_tokens": 25464,
+        "output_tokens": 9868,
+        "tool_count": 1,
+        "tools": [
+          "apply_patch"
+        ],
+        "tests": {
+          "rc": 1,
+          "ok": false,
+          "passed": 10,
+          "failed": 10
+        },
+        "changed": true,
+        "sha256": "7ad27013a58caf906a9cf2206453ce1dc2485429c9814a1f43b0f7ac65a3cba1",
+        "input_cached_pairs": [
+          [
+            7946,
+            3840
+          ],
+          [
+            7990,
+            7680
+          ],
+          [
+            9528,
+            9216
+          ]
+        ],
+        "cached": 20736,
+        "uncached": 4728
+      },
+      {
+        "rc": 0,
+        "seconds": 10.554,
+        "input_tokens": 23821,
+        "output_tokens": 1560,
+        "tool_count": 1,
+        "tools": [
+          "apply_patch"
+        ],
+        "tests": {
+          "rc": 0,
+          "ok": true,
+          "passed": 20,
+          "failed": 0
+        },
+        "changed": true,
+        "sha256": "88d53048d73fb3f44bb173da383d41442153f89ed81fc5eb2be0ba3ed7366853",
+        "input_cached_pairs": [
+          [
+            11182,
+            7680
+          ],
+          [
+            12639,
+            12288
+          ]
+        ],
+        "cached": 19968,
+        "uncached": 3853
+      }
+    ],
+    "list-ops": [
+      {
+        "rc": 0,
+        "seconds": 18.327,
+        "input_tokens": 28813,
+        "output_tokens": 3113,
+        "tool_count": 4,
+        "tools": [
+          "read_file",
+          "list_dir",
+          "glob",
+          "write_file"
+        ],
+        "tests": {
+          "rc": 1,
+          "ok": false,
+          "passed": 22,
+          "failed": 2
+        },
+        "changed": true,
+        "sha256": "7756de8b4bca08a395df2186154ae989d0b739040028abae9252c9f2e1487367",
+        "input_cached_pairs": [
+          [
+            7640,
+            3840
+          ],
+          [
+            10364,
+            9984
+          ],
+          [
+            10809,
+            10496
+          ]
+        ],
+        "cached": 24320,
+        "uncached": 4493
+      },
+      {
+        "rc": 0,
+        "seconds": 18.588,
+        "input_tokens": 39536,
+        "output_tokens": 2924,
+        "tool_count": 2,
+        "tools": [
+          "apply_patch",
+          "read_file"
+        ],
+        "tests": {
+          "rc": 0,
+          "ok": true,
+          "passed": 24,
+          "failed": 0
+        },
+        "changed": true,
+        "sha256": "1b29a2c839ee36887252b91ff6a548384a3a6aa28eb79570fb706c325252cd3a",
+        "input_cached_pairs": [
+          [
+            11316,
+            7424
+          ],
+          [
+            14004,
+            13824
+          ],
+          [
+            14216,
+            14080
+          ]
+        ],
+        "cached": 35328,
+        "uncached": 4208
+      }
+    ],
+    "react": [
+      {
+        "rc": 0,
+        "seconds": 63.265,
+        "input_tokens": 33885,
+        "output_tokens": 11911,
+        "tool_count": 2,
+        "tools": [
+          "read_file",
+          "write_file"
+        ],
+        "tests": {
+          "rc": 1,
+          "ok": false,
+          "passed": 2,
+          "failed": 12
+        },
+        "changed": true,
+        "sha256": "e7e07d2e13aa06ddfd68d1ff57989d37dc4653b6ab38eb3719b41ad4d872c6d2",
+        "input_cached_pairs": [
+          [
+            7455,
+            3840
+          ],
+          [
+            7499,
+            7168
+          ],
+          [
+            7754,
+            7424
+          ],
+          [
+            11177,
+            11008
+          ]
+        ],
+        "cached": 29440,
+        "uncached": 4445
+      },
+      {
+        "rc": 0,
+        "seconds": 97.454,
+        "input_tokens": 88305,
+        "output_tokens": 18583,
+        "tool_count": 2,
+        "tools": [
+          "glob",
+          "write_file"
+        ],
+        "tests": {
+          "rc": 0,
+          "ok": true,
+          "passed": 14,
+          "failed": 0
+        },
+        "changed": true,
+        "sha256": "a2c51ac1a1111f08ee193b5914317659dc6070fea94b21cba3623d15363c926a",
+        "input_cached_pairs": [
+          [
+            13474,
+            7168
+          ],
+          [
+            13519,
+            13312
+          ],
+          [
+            14606,
+            14336
+          ],
+          [
+            22808,
+            22528
+          ],
+          [
+            23898,
+            22784
+          ]
+        ],
+        "cached": 80128,
+        "uncached": 8177
+      }
+    ],
+    "zipper": [
+      {
+        "rc": 0,
+        "seconds": 11.92,
+        "input_tokens": 17233,
+        "output_tokens": 1879,
+        "tool_count": 1,
+        "tools": [
+          "write_file"
+        ],
+        "tests": {
+          "rc": 1,
+          "ok": false,
+          "passed": 2,
+          "failed": 12
+        },
+        "changed": true,
+        "sha256": "33525f8b78fbe11dd9893c57aab9eb4aceb1861596b3b74b1fd3dfe2809c8502",
+        "input_cached_pairs": [
+          [
+            7703,
+            3840
+          ],
+          [
+            9530,
+            9216
+          ]
+        ],
+        "cached": 13056,
+        "uncached": 4177
+      },
+      {
+        "rc": 0,
+        "seconds": 10.321,
+        "input_tokens": 23560,
+        "output_tokens": 1391,
+        "tool_count": 1,
+        "tools": [
+          "write_file"
+        ],
+        "tests": {
+          "rc": 0,
+          "ok": true,
+          "passed": 14,
+          "failed": 0
+        },
+        "changed": true,
+        "sha256": "72b8e69014ee1c35ace0956530334ba2f73be766aaf5553f0e7afdc3a08d5173",
+        "input_cached_pairs": [
+          [
+            11098,
+            7424
+          ],
+          [
+            12462,
+            11008
+          ]
+        ],
+        "cached": 18432,
+        "uncached": 5128
+      }
+    ]
+  },
+  "candidate": {
+    "affine-cipher": [
+      {
+        "rc": 0,
+        "seconds": 18.636,
+        "input_tokens": 32708,
+        "output_tokens": 2578,
+        "tool_count": 2,
+        "tools": [
+          "read_file",
+          "write_file"
+        ],
+        "tests": {
+          "rc": 0,
+          "ok": true,
+          "passed": 16,
+          "failed": 0
+        },
+        "changed": true,
+        "sha256": "1e539ea84b16d5cc8d8955d97abcc63c259755912ddf0faa87267ef402de62da",
+        "input_cached_pairs": [
+          [
+            9585,
+            4608
+          ],
+          [
+            11297,
+            9472
+          ],
+          [
+            11826,
+            11520
+          ]
+        ],
+        "cached": 25600,
+        "uncached": 7108
+      }
+    ],
+    "bottle-song": [
+      {
+        "rc": 0,
+        "seconds": 12.796,
+        "input_tokens": 18984,
+        "output_tokens": 1768,
+        "tool_count": 1,
+        "tools": [
+          "write_file"
+        ],
+        "tests": {
+          "rc": 1,
+          "ok": false,
+          "passed": 0,
+          "failed": 7
+        },
+        "changed": true,
+        "sha256": "e5f12ebdb9c446c4764d1d9cc02f5ffca5522ad3f5f55f340c44145a42563c87",
+        "input_cached_pairs": [
+          [
+            8625,
+            4608
+          ],
+          [
+            10359,
+            9984
+          ]
+        ],
+        "cached": 14592,
+        "uncached": 4392
+      },
+      {
+        "rc": 0,
+        "seconds": 4.725,
+        "input_tokens": 24640,
+        "output_tokens": 576,
+        "tool_count": 1,
+        "tools": [
+          "apply_patch"
+        ],
+        "tests": {
+          "rc": 1,
+          "ok": false,
+          "passed": 4,
+          "failed": 3
+        },
+        "changed": true,
+        "sha256": "77b38e3ac02b800917a2a6721a335166db82e271b4612fa068c73c8af937dda0",
+        "input_cached_pairs": [
+          [
+            12031,
+            8448
+          ],
+          [
+            12609,
+            12288
+          ]
+        ],
+        "cached": 20736,
+        "uncached": 3904
+      }
+    ],
+    "connect": [
+      {
+        "rc": 0,
+        "seconds": 12.125,
+        "input_tokens": 27036,
+        "output_tokens": 1529,
+        "tool_count": 3,
+        "tools": [
+          "read_file",
+          "list_dir",
+          "write_file"
+        ],
+        "tests": {
+          "rc": 1,
+          "ok": false,
+          "passed": 6,
+          "failed": 4
+        },
+        "changed": true,
+        "sha256": "b09a63fdc2c7c3c1fd25662cf881f4fbd9a6a8af812c351d480b3bff2bc8aca6",
+        "input_cached_pairs": [
+          [
+            8521,
+            4608
+          ],
+          [
+            8701,
+            8448
+          ],
+          [
+            9814,
+            9472
+          ]
+        ],
+        "cached": 22528,
+        "uncached": 4508
+      },
+      {
+        "rc": 0,
+        "seconds": 17.285,
+        "input_tokens": 23796,
+        "output_tokens": 2613,
+        "tool_count": 1,
+        "tools": [
+          "apply_patch"
+        ],
+        "tests": {
+          "rc": 0,
+          "ok": true,
+          "passed": 10,
+          "failed": 0
+        },
+        "changed": true,
+        "sha256": "5193a40fb5ba6b61b304b26e72ef45402d4b8a83aa843024ac527a6a6d3a2985",
+        "input_cached_pairs": [
+          [
+            10642,
+            8448
+          ],
+          [
+            13154,
+            12800
+          ]
+        ],
+        "cached": 21248,
+        "uncached": 2548
+      }
+    ],
+    "dot-dsl": [
+      {
+        "rc": 0,
+        "seconds": 23.272,
+        "input_tokens": 45948,
+        "output_tokens": 3961,
+        "tool_count": 4,
+        "tools": [
+          "list_dir",
+          "read_file",
+          "apply_patch",
+          "read_file"
+        ],
+        "tests": {
+          "rc": 1,
+          "ok": false,
+          "passed": 7,
+          "failed": 5
+        },
+        "changed": true,
+        "sha256": "ef08dd8b360bc72fbcff0ce4cd5f22cbd783cea77ccc1f218fe00c94a5df4b0f",
+        "input_cached_pairs": [
+          [
+            9353,
+            4608
+          ],
+          [
+            9789,
+            9216
+          ],
+          [
+            13066,
+            12800
+          ],
+          [
+            13740,
+            13056
+          ]
+        ],
+        "cached": 39680,
+        "uncached": 6268
+      },
+      {
+        "rc": 0,
+        "seconds": 33.9,
+        "input_tokens": 56395,
+        "output_tokens": 6159,
+        "tool_count": 2,
+        "tools": [
+          "apply_patch",
+          "read_file"
+        ],
+        "tests": {
+          "rc": 1,
+          "ok": false,
+          "passed": 11,
+          "failed": 1
+        },
+        "changed": true,
+        "sha256": "6ca1a73f0748dc1c6fde61d00c6f93145c56c7278009e3de0dfaae79054b055e",
+        "input_cached_pairs": [
+          [
+            14657,
+            8960
+          ],
+          [
+            20568,
+            20224
+          ],
+          [
+            21170,
+            20480
+          ]
+        ],
+        "cached": 49664,
+        "uncached": 6731
+      }
+    ],
+    "grade-school": [
+      {
+        "rc": 0,
+        "seconds": 17.875,
+        "input_tokens": 29626,
+        "output_tokens": 2548,
+        "tool_count": 3,
+        "tools": [
+          "read_file",
+          "list_dir",
+          "write_file"
+        ],
+        "tests": {
+          "rc": 1,
+          "ok": false,
+          "passed": 15,
+          "failed": 5
+        },
+        "changed": true,
+        "sha256": "991e187e5bdb5c05959a73698323321e3c0319d462b9da4ba3ea6d4a524b2dcb",
+        "input_cached_pairs": [
+          [
+            8908,
+            4608
+          ],
+          [
+            9255,
+            8704
+          ],
+          [
+            11463,
+            11264
+          ]
+        ],
+        "cached": 24576,
+        "uncached": 5050
+      },
+      {
+        "rc": 0,
+        "seconds": 4.398,
+        "input_tokens": 25412,
+        "output_tokens": 404,
+        "tool_count": 1,
+        "tools": [
+          "apply_patch"
+        ],
+        "tests": {
+          "rc": 0,
+          "ok": true,
+          "passed": 20,
+          "failed": 0
+        },
+        "changed": true,
+        "sha256": "cf4d18a6ca56ff1f33831d066157b0f287623bc367e768ebfb7633a33a08da53",
+        "input_cached_pairs": [
+          [
+            12547,
+            8704
+          ],
+          [
+            12865,
+            12544
+          ]
+        ],
+        "cached": 21248,
+        "uncached": 4164
+      }
+    ],
+    "list-ops": [
+      {
+        "rc": 0,
+        "seconds": 10.368,
+        "input_tokens": 28554,
+        "output_tokens": 1363,
+        "tool_count": 2,
+        "tools": [
+          "write_file",
+          "read_file"
+        ],
+        "tests": {
+          "rc": 1,
+          "ok": false,
+          "passed": 22,
+          "failed": 2
+        },
+        "changed": true,
+        "sha256": "2996700c79aa484b06e704101cb3ad3f384d949cef0c99480b507b53509d3f0c",
+        "input_cached_pairs": [
+          [
+            8607,
+            4608
+          ],
+          [
+            9749,
+            8448
+          ],
+          [
+            10198,
+            9728
+          ]
+        ],
+        "cached": 22784,
+        "uncached": 5770
+      },
+      {
+        "rc": 0,
+        "seconds": 5.397,
+        "input_tokens": 21770,
+        "output_tokens": 477,
+        "tool_count": 1,
+        "tools": [
+          "apply_patch"
+        ],
+        "tests": {
+          "rc": 0,
+          "ok": true,
+          "passed": 24,
+          "failed": 0
+        },
+        "changed": true,
+        "sha256": "5bfec76a29c62dc0e704b976796ffb6e46fb002347d24f80a8edff2603e586a6",
+        "input_cached_pairs": [
+          [
+            10706,
+            8448
+          ],
+          [
+            11064,
+            10496
+          ]
+        ],
+        "cached": 18944,
+        "uncached": 2826
+      }
+    ],
+    "react": [
+      {
+        "rc": 0,
+        "seconds": 77.959,
+        "input_tokens": 48091,
+        "output_tokens": 13547,
+        "tool_count": 3,
+        "tools": [
+          "read_file",
+          "list_dir",
+          "write_file"
+        ],
+        "tests": {
+          "rc": 1,
+          "ok": false,
+          "passed": 7,
+          "failed": 7
+        },
+        "changed": true,
+        "sha256": "e600ef1dcaf894308933427c33270792cc0ef2dd0d956f18e71c46326017f435",
+        "input_cached_pairs": [
+          [
+            8417,
+            4608
+          ],
+          [
+            8600,
+            8192
+          ],
+          [
+            8716,
+            8448
+          ],
+          [
+            8760,
+            8448
+          ],
+          [
+            13598,
+            13312
+          ]
+        ],
+        "cached": 43008,
+        "uncached": 5083
+      },
+      {
+        "rc": 0,
+        "seconds": 5.029,
+        "input_tokens": 29856,
+        "output_tokens": 243,
+        "tool_count": 1,
+        "tools": [
+          "apply_patch"
+        ],
+        "tests": {
+          "rc": 0,
+          "ok": true,
+          "passed": 14,
+          "failed": 0
+        },
+        "changed": true,
+        "sha256": "389dd63319750c8fb37074a8a8091844e66f5ee4246bc2cf6606cb448c06dfbb",
+        "input_cached_pairs": [
+          [
+            14827,
+            8192
+          ],
+          [
+            15029,
+            14592
+          ]
+        ],
+        "cached": 22784,
+        "uncached": 7072
+      }
+    ],
+    "zipper": [
+      {
+        "rc": 0,
+        "seconds": 27.247,
+        "input_tokens": 22340,
+        "output_tokens": 5087,
+        "tool_count": 1,
+        "tools": [
+          "apply_patch"
+        ],
+        "tests": {
+          "rc": 0,
+          "ok": true,
+          "passed": 14,
+          "failed": 0
+        },
+        "changed": true,
+        "sha256": "c4349ec2b9f1948e0664cfff25917d90f52f49949a18b0f5276c881822494f9f",
+        "input_cached_pairs": [
+          [
+            8660,
+            4608
+          ],
+          [
+            13680,
+            13312
+          ]
+        ],
+        "cached": 17920,
+        "uncached": 4420
+      }
+    ]
+  }
+}

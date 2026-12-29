@@ -1,0 +1,1228 @@
+{
+  "book-store": {
+    "old": {
+      "cache": [
+        [
+          "9733",
+          "false",
+          "4608"
+        ],
+        [
+          "11368",
+          "false",
+          "10752"
+        ],
+        [
+          "11412",
+          "false",
+          "11264"
+        ],
+        [
+          "11456",
+          "false",
+          "11264"
+        ],
+        [
+          "11500",
+          "false",
+          "11264"
+        ],
+        [
+          "13370",
+          "false",
+          "13056"
+        ],
+        [
+          "13952",
+          "false",
+          "13312"
+        ]
+      ],
+      "rc": 0,
+      "seconds": 166.868,
+      "input_tokens": 82791,
+      "output_tokens": 27970,
+      "tool_count": 4,
+      "tools": [
+        "list_dir",
+        "read_file",
+        "apply_patch",
+        "read_file"
+      ],
+      "errors": [],
+      "tests": {
+        "rc": 1,
+        "ok": false,
+        "passed": 1,
+        "failed": 19
+      },
+      "changed": true,
+      "sha256": "b0129a59952870d8ef7450d320b82d53010aaa9110b4fa96501d856eb2132b1e",
+      "source": "4acc9b78ad780c07288d017967f96567678052af38074591901db01a243799a2",
+      "log_sha256": "3bd25fa5ca92d7eb654f2ffe5e13c7ec575946b1379167c5212a02a486c121ba",
+      "log_chars": 767
+    },
+    "new": {
+      "cache": [
+        [
+          "9825",
+          "false",
+          "4608"
+        ],
+        [
+          "11256",
+          "false",
+          "9728"
+        ]
+      ],
+      "rc": 0,
+      "seconds": 12.067,
+      "input_tokens": 21081,
+      "output_tokens": 1579,
+      "tool_count": 1,
+      "tools": [
+        "apply_patch"
+      ],
+      "errors": [],
+      "tests": {
+        "rc": 0,
+        "ok": true,
+        "passed": 20,
+        "failed": 0
+      },
+      "changed": true,
+      "sha256": "e0afc2f0e435a095dc0213d6b5a8ef26bce8a58be1b4a4b71d75072cb878d30b",
+      "source": "4acc9b78ad780c07288d017967f96567678052af38074591901db01a243799a2",
+      "log_sha256": "b1a2baad7796061f8730c8e16d74f17db63d8c856b46cd3da82780b04f7da348",
+      "log_chars": 765
+    }
+  },
+  "dot-dsl": {
+    "old": {
+      "cache": [
+        [
+          "9926",
+          "false",
+          "4608"
+        ],
+        [
+          "10200",
+          "false",
+          "9728"
+        ],
+        [
+          "10244",
+          "false",
+          "9984"
+        ],
+        [
+          "16480",
+          "false",
+          "16128"
+        ],
+        [
+          "16524",
+          "false",
+          "16384"
+        ],
+        [
+          "24472",
+          "false",
+          "24320"
+        ],
+        [
+          "24935",
+          "false",
+          "24576"
+        ]
+      ],
+      "rc": 0,
+      "seconds": 162.21,
+      "input_tokens": 112781,
+      "output_tokens": 30983,
+      "tool_count": 6,
+      "tools": [
+        "list_dir",
+        "glob",
+        "list_dir",
+        "grep",
+        "apply_patch",
+        "read_file"
+      ],
+      "errors": [],
+      "tests": {
+        "rc": 1,
+        "ok": false,
+        "passed": 11,
+        "failed": 1
+      },
+      "changed": true,
+      "sha256": "429d5664b328bd6f5bca5b914820f41d698ff21b4afa214be71633cb1cd86e93",
+      "source": "bcf3204eeabcf36a4748c0dbe6e2ddc4effab5539a946628839e673b143b3a31",
+      "log_sha256": "ef3917de35691df450e63a52fb9013542b0e3c29a4fee900adadad83e7e2a0a4",
+      "log_chars": 782
+    },
+    "new": {
+      "cache": [
+        [
+          "9930",
+          "false",
+          "4608"
+        ],
+        [
+          "10738",
+          "false",
+          "9728"
+        ],
+        [
+          "11076",
+          "false",
+          "10752"
+        ],
+        [
+          "11533",
+          "false",
+          "11008"
+        ]
+      ],
+      "rc": 0,
+      "seconds": 9.898,
+      "input_tokens": 43277,
+      "output_tokens": 965,
+      "tool_count": 3,
+      "tools": [
+        "read_file",
+        "apply_patch",
+        "read_file"
+      ],
+      "errors": [],
+      "tests": {
+        "rc": 1,
+        "ok": false,
+        "passed": 10,
+        "failed": 2
+      },
+      "changed": true,
+      "sha256": "897ca6fc9df0d567f549d2633180f934fafcc4e48adb029162f19558c586648b",
+      "source": "bcf3204eeabcf36a4748c0dbe6e2ddc4effab5539a946628839e673b143b3a31",
+      "log_sha256": "1a49f10dadcb6f00dcd78058d33093bd4bbd5d297f25c7bdb36065d04958510a",
+      "log_chars": 788
+    }
+  },
+  "forth": {
+    "old": {
+      "cache": [
+        [
+          "10296",
+          "false",
+          "4608"
+        ],
+        [
+          "11727",
+          "false",
+          "10496"
+        ],
+        [
+          "11946",
+          "false",
+          "11776"
+        ],
+        [
+          "11990",
+          "false",
+          "11776"
+        ],
+        [
+          "20084",
+          "false",
+          "19712"
+        ],
+        [
+          "21536",
+          "false",
+          "20224"
+        ]
+      ],
+      "rc": 0,
+      "seconds": 133.993,
+      "input_tokens": 87579,
+      "output_tokens": 21229,
+      "tool_count": 6,
+      "tools": [
+        "read_file",
+        "read_file",
+        "list_dir",
+        "glob",
+        "apply_patch",
+        "read_file"
+      ],
+      "errors": [],
+      "tests": {
+        "rc": 1,
+        "ok": false,
+        "passed": 0,
+        "failed": 54
+      },
+      "changed": true,
+      "sha256": "3a50bd70014d71cf880fb38718467f01c833ce16a5e4f4042f15a596c2d3a9ce",
+      "source": "68347beec7ef45873b3ac04439f58da39e222bd5d4787fec8383f7f061e4f194",
+      "log_sha256": "26d52f4401d579ead15c8dc39ed259f45f05398fb990bd7520628e43643520da",
+      "log_chars": 768
+    },
+    "new": {
+      "cache": [
+        [
+          "10303",
+          "false",
+          "4608"
+        ],
+        [
+          "12714",
+          "false",
+          "12544"
+        ],
+        [
+          "13986",
+          "false",
+          "13824"
+        ],
+        [
+          "15244",
+          "false",
+          "14336"
+        ]
+      ],
+      "rc": 0,
+      "seconds": 28.962,
+      "input_tokens": 52247,
+      "output_tokens": 4582,
+      "tool_count": 4,
+      "tools": [
+        "list_dir",
+        "grep",
+        "apply_patch",
+        "read_file"
+      ],
+      "errors": [],
+      "tests": {
+        "rc": 1,
+        "ok": false,
+        "passed": 48,
+        "failed": 6
+      },
+      "changed": true,
+      "sha256": "ce76b580cf4bc31af0aaa1246e5342092db66de6f492ce4cf6292b4eb69ae0ba",
+      "source": "68347beec7ef45873b3ac04439f58da39e222bd5d4787fec8383f7f061e4f194",
+      "log_sha256": "8e0fc45bf4875054642c96c5573e9e29fcec0007036c8997ee96da60f54e058f",
+      "log_chars": 789
+    }
+  },
+  "grade-school": {
+    "old": {
+      "cache": [
+        [
+          "9283",
+          "false",
+          "4608"
+        ],
+        [
+          "10304",
+          "false",
+          "9984"
+        ],
+        [
+          "10781",
+          "false",
+          "10496"
+        ]
+      ],
+      "rc": 0,
+      "seconds": 11.658,
+      "input_tokens": 30368,
+      "output_tokens": 1430,
+      "tool_count": 2,
+      "tools": [
+        "read_file",
+        "apply_patch"
+      ],
+      "errors": [],
+      "tests": {
+        "rc": 0,
+        "ok": true,
+        "passed": 20,
+        "failed": 0
+      },
+      "changed": true,
+      "sha256": "0e7cea1d7da7e7185a79e1c2cc1f6b63e8ef7ba03a10904fd45b40b0ee099415",
+      "source": "f0070fff30a2a0a839d6d1ea56aed3788ef7875e97c23569b8bd2a5be49c0f18",
+      "log_sha256": "2c59fc18c583df74b523e1b36cb14d2093bf74e4715cc2afc37148ae72171040",
+      "log_chars": 787
+    },
+    "new": {
+      "cache": [
+        [
+          "9293",
+          "false",
+          "4608"
+        ],
+        [
+          "9607",
+          "false",
+          "9216"
+        ],
+        [
+          "9905",
+          "false",
+          "9728"
+        ]
+      ],
+      "rc": 0,
+      "seconds": 6.242,
+      "input_tokens": 28805,
+      "output_tokens": 475,
+      "tool_count": 2,
+      "tools": [
+        "read_file",
+        "edit_files"
+      ],
+      "errors": [],
+      "tests": {
+        "rc": 0,
+        "ok": true,
+        "passed": 20,
+        "failed": 0
+      },
+      "changed": true,
+      "sha256": "0e7cea1d7da7e7185a79e1c2cc1f6b63e8ef7ba03a10904fd45b40b0ee099415",
+      "source": "f0070fff30a2a0a839d6d1ea56aed3788ef7875e97c23569b8bd2a5be49c0f18",
+      "log_sha256": "c4e4673fd8fec0167b1e0b2b9ef72751b25660399a95f4203dbde7aaa6dc5c43",
+      "log_chars": 776
+    }
+  },
+  "grep": {
+    "old": {
+      "cache": [
+        [
+          "9154",
+          "false",
+          "4608"
+        ],
+        [
+          "9862",
+          "false",
+          "9216"
+        ],
+        [
+          "10062",
+          "false",
+          "9728"
+        ]
+      ],
+      "rc": 0,
+      "seconds": 6.405,
+      "input_tokens": 29078,
+      "output_tokens": 436,
+      "tool_count": 3,
+      "tools": [
+        "read_file",
+        "read_file",
+        "apply_patch"
+      ],
+      "errors": [],
+      "tests": {
+        "rc": 0,
+        "ok": true,
+        "passed": 25,
+        "failed": 0
+      },
+      "changed": true,
+      "sha256": "2c843499fe641eb87c85faf4dc1a20263586bfd4029dc17e0f61df3becd655d3",
+      "source": "e6e75d80033359cfb5bb06f6120957a9fcf9400c66d5f7b2e228c6d1191136c3",
+      "log_sha256": "ceeac0ccf843884bf940988fd45a59eab10beed4b8a6ece478942df4aaba463c",
+      "log_chars": 770
+    },
+    "new": {
+      "cache": [
+        [
+          "9170",
+          "false",
+          "4608"
+        ],
+        [
+          "9757",
+          "false",
+          "8960"
+        ],
+        [
+          "9924",
+          "false",
+          "9728"
+        ]
+      ],
+      "rc": 0,
+      "seconds": 6.174,
+      "input_tokens": 28851,
+      "output_tokens": 300,
+      "tool_count": 2,
+      "tools": [
+        "read_file",
+        "apply_patch"
+      ],
+      "errors": [],
+      "tests": {
+        "rc": 0,
+        "ok": true,
+        "passed": 25,
+        "failed": 0
+      },
+      "changed": true,
+      "sha256": "2c843499fe641eb87c85faf4dc1a20263586bfd4029dc17e0f61df3becd655d3",
+      "source": "e6e75d80033359cfb5bb06f6120957a9fcf9400c66d5f7b2e228c6d1191136c3",
+      "log_sha256": "25625dc342438ae2c7a1ccaf9cfdf83aff289b044c9dee531bad7e3a83fc7739",
+      "log_chars": 788
+    }
+  },
+  "paasio": {
+    "old": {
+      "cache": [
+        [
+          "9459",
+          "false",
+          "4608"
+        ],
+        [
+          "10515",
+          "false",
+          "9472"
+        ],
+        [
+          "10559",
+          "false",
+          "10240"
+        ],
+        [
+          "10603",
+          "false",
+          "10240"
+        ]
+      ],
+      "rc": 124,
+      "seconds": 180.007,
+      "input_tokens": null,
+      "output_tokens": null,
+      "tool_count": null,
+      "tools": [
+        "read_file",
+        "list_dir"
+      ],
+      "errors": [
+        "timeout"
+      ],
+      "tests": {
+        "rc": 1,
+        "ok": false,
+        "passed": 18,
+        "failed": 7
+      },
+      "changed": false,
+      "sha256": "626f15fe1069da40648dc44107fc893d21051e745c8b43a8eb8be4a214bc2704",
+      "source": "626f15fe1069da40648dc44107fc893d21051e745c8b43a8eb8be4a214bc2704",
+      "log_sha256": "c51baade9fae5d9e5307591466d3fbcc78eaddc21354f1a3932e8a76c6c7127f",
+      "log_chars": 761
+    },
+    "new": {
+      "cache": [
+        [
+          "9468",
+          "false",
+          "4608"
+        ],
+        [
+          "9512",
+          "false",
+          "9216"
+        ],
+        [
+          "10555",
+          "false",
+          "9472"
+        ],
+        [
+          "10599",
+          "false",
+          "10240"
+        ],
+        [
+          "10643",
+          "false",
+          "10496"
+        ]
+      ],
+      "rc": 124,
+      "seconds": 180.005,
+      "input_tokens": null,
+      "output_tokens": null,
+      "tool_count": null,
+      "tools": [
+        "read_file",
+        "list_dir"
+      ],
+      "errors": [],
+      "tests": {
+        "rc": 1,
+        "ok": false,
+        "passed": 18,
+        "failed": 7
+      },
+      "changed": false,
+      "sha256": "626f15fe1069da40648dc44107fc893d21051e745c8b43a8eb8be4a214bc2704",
+      "source": "626f15fe1069da40648dc44107fc893d21051e745c8b43a8eb8be4a214bc2704",
+      "log_sha256": "115fea5e82e2c5fe12e324262d044aefe2f36c057f133d860352a213d39f504e",
+      "log_chars": 775
+    }
+  },
+  "pov": {
+    "old": {
+      "cache": [
+        [
+          "9873",
+          "false",
+          "4608"
+        ],
+        [
+          "16100",
+          "false",
+          "15360"
+        ],
+        [
+          "16144",
+          "false",
+          "15872"
+        ],
+        [
+          "16188",
+          "false",
+          "15872"
+        ]
+      ],
+      "rc": 124,
+      "seconds": 180.007,
+      "input_tokens": null,
+      "output_tokens": null,
+      "tool_count": null,
+      "tools": [
+        "read_file",
+        "list_dir"
+      ],
+      "errors": [
+        "not found"
+      ],
+      "tests": {
+        "rc": 1,
+        "ok": false,
+        "passed": 9,
+        "failed": 6
+      },
+      "changed": false,
+      "sha256": "5c6f00f2df802672446af991d25d3160406a978866b59ce6eb05b15dc240b71b",
+      "source": "5c6f00f2df802672446af991d25d3160406a978866b59ce6eb05b15dc240b71b",
+      "log_sha256": "6d0be3931ecfd74d7fa5449eb95a12e43ac691f113ecfb22fc6ea1681e392797",
+      "log_chars": 777
+    },
+    "new": {
+      "cache": [
+        [
+          "9943",
+          "false",
+          "4608"
+        ],
+        [
+          "10713",
+          "false",
+          "9984"
+        ],
+        [
+          "10757",
+          "false",
+          "10496"
+        ],
+        [
+          "14264",
+          "false",
+          "14080"
+        ],
+        [
+          "15021",
+          "false",
+          "14080"
+        ]
+      ],
+      "rc": 0,
+      "seconds": 70.382,
+      "input_tokens": 60698,
+      "output_tokens": 12296,
+      "tool_count": 4,
+      "tools": [
+        "list_dir",
+        "read_file",
+        "apply_patch",
+        "read_file"
+      ],
+      "errors": [],
+      "tests": {
+        "rc": 0,
+        "ok": true,
+        "passed": 15,
+        "failed": 0
+      },
+      "changed": true,
+      "sha256": "debd8a2ca0376d891e5790d75cbfcd8eb2b13d7679fd0a2d22cf40515c369421",
+      "source": "5c6f00f2df802672446af991d25d3160406a978866b59ce6eb05b15dc240b71b",
+      "log_sha256": "af29aec6fa6db35d494f8d02ba25a454a2dc01cb592c72b1c5fd5bb79063b10b",
+      "log_chars": 770
+    }
+  },
+  "proverb": {
+    "old": {
+      "cache": [
+        [
+          "8914",
+          "false",
+          "4608"
+        ],
+        [
+          "9285",
+          "false",
+          "8960"
+        ],
+        [
+          "16894",
+          "false",
+          "16640"
+        ]
+      ],
+      "rc": 0,
+      "seconds": 43.528,
+      "input_tokens": 35093,
+      "output_tokens": 7976,
+      "tool_count": 3,
+      "tools": [
+        "list_dir",
+        "read_file",
+        "write_file"
+      ],
+      "errors": [],
+      "tests": {
+        "rc": 0,
+        "ok": true,
+        "passed": 8,
+        "failed": 0
+      },
+      "changed": true,
+      "sha256": "e240c4526991e5a0b40f35fc2613f5ad90f3cd151ed01475a375a9606d5b3b1f",
+      "source": "4755f861cbef0b7b42df634497d023e748e8dc10dda7d19841d88642792416d0",
+      "log_sha256": "8932891d7cae9917956980f57e75fdf26445e73e6fc5ac3481e51c6994d2e159",
+      "log_chars": 769
+    },
+    "new": {
+      "cache": [
+        [
+          "8917",
+          "false",
+          "4608"
+        ],
+        [
+          "10444",
+          "false",
+          "10240"
+        ],
+        [
+          "10796",
+          "false",
+          "10496"
+        ]
+      ],
+      "rc": 0,
+      "seconds": 12.057,
+      "input_tokens": 30157,
+      "output_tokens": 1804,
+      "tool_count": 2,
+      "tools": [
+        "read_file",
+        "apply_patch"
+      ],
+      "errors": [],
+      "tests": {
+        "rc": 0,
+        "ok": true,
+        "passed": 8,
+        "failed": 0
+      },
+      "changed": true,
+      "sha256": "76a09d37cfb27a08a2810c380e6166a2613a549209e6ebe3200023fea217e40b",
+      "source": "4755f861cbef0b7b42df634497d023e748e8dc10dda7d19841d88642792416d0",
+      "log_sha256": "f08d1412e194237df7239ef2f890068a4ac0ad3e60eae1689f297b58b0ffa341",
+      "log_chars": 767
+    }
+  },
+  "react": {
+    "old": {
+      "cache": [
+        [
+          "9127",
+          "false",
+          "4608"
+        ],
+        [
+          "14697",
+          "false",
+          "13824"
+        ],
+        [
+          "15683",
+          "false",
+          "14592"
+        ],
+        [
+          "16245",
+          "false",
+          "15872"
+        ],
+        [
+          "17360",
+          "false",
+          "16640"
+        ]
+      ],
+      "rc": 0,
+      "seconds": 41.207,
+      "input_tokens": 73112,
+      "output_tokens": 6972,
+      "tool_count": 4,
+      "tools": [
+        "read_file",
+        "edit_files",
+        "apply_patch",
+        "read_file"
+      ],
+      "errors": [],
+      "tests": {
+        "rc": 1,
+        "ok": false,
+        "passed": 2,
+        "failed": 12
+      },
+      "changed": true,
+      "sha256": "03e402f190b3c8d6a99c2d745ebffb81d0cf0c777fc5f73b42d541fdf09b6e5f",
+      "source": "1c9e4946069ee859f23ca75d380c88658de5275b6056b472b1c256601d929371",
+      "log_sha256": "4ac11f981df29137b6ee76f17ee9d0aedbe993530ca412f2aaba2ef6242ccae0",
+      "log_chars": 793
+    },
+    "new": {
+      "cache": [
+        [
+          "9178",
+          "false",
+          "4608"
+        ],
+        [
+          "10140",
+          "false",
+          "9472"
+        ],
+        [
+          "10427",
+          "false",
+          "10240"
+        ]
+      ],
+      "rc": 0,
+      "seconds": 8.562,
+      "input_tokens": 29745,
+      "output_tokens": 731,
+      "tool_count": 2,
+      "tools": [
+        "read_file",
+        "apply_patch"
+      ],
+      "errors": [],
+      "tests": {
+        "rc": 0,
+        "ok": true,
+        "passed": 14,
+        "failed": 0
+      },
+      "changed": true,
+      "sha256": "d59e51f6213f3bc3356d0fa01101ed22027c626f0d38cf27186c9ab05a6589e9",
+      "source": "1c9e4946069ee859f23ca75d380c88658de5275b6056b472b1c256601d929371",
+      "log_sha256": "b00e66d6f4df606999a6ebc99464359b6ac42d221b1134ac060cb3b036e0036f",
+      "log_chars": 759
+    }
+  },
+  "rest-api": {
+    "old": {
+      "cache": [
+        [
+          "9650",
+          "false",
+          "4608"
+        ],
+        [
+          "11192",
+          "false",
+          "10240"
+        ],
+        [
+          "13585",
+          "false",
+          "13312"
+        ]
+      ],
+      "rc": 0,
+      "seconds": 21.017,
+      "input_tokens": 34427,
+      "output_tokens": 3237,
+      "tool_count": 3,
+      "tools": [
+        "list_dir",
+        "read_file",
+        "write_file"
+      ],
+      "errors": [],
+      "tests": {
+        "rc": 0,
+        "ok": true,
+        "passed": 9,
+        "failed": 0
+      },
+      "changed": true,
+      "sha256": "6240d3dca2366e3d6699587ea2e340ad7f612b21a83697eec3247fd9f0ba2623",
+      "source": "16c476a6c0bcd99aff82c100fe4a1e8b42f15b2ce9bd8761b18c3bb29b937469",
+      "log_sha256": "049e3c5d23ecd7e9f829f296d1cc40dc3cdabf61dceffd68561960887a06c209",
+      "log_chars": 789
+    },
+    "new": {
+      "cache": [
+        [
+          "9654",
+          "false",
+          "4608"
+        ],
+        [
+          "10951",
+          "false",
+          "9984"
+        ],
+        [
+          "12284",
+          "false",
+          "12032"
+        ]
+      ],
+      "rc": 0,
+      "seconds": 14.389,
+      "input_tokens": 32889,
+      "output_tokens": 1974,
+      "tool_count": 3,
+      "tools": [
+        "read_file",
+        "list_dir",
+        "write_file"
+      ],
+      "errors": [],
+      "tests": {
+        "rc": 0,
+        "ok": true,
+        "passed": 9,
+        "failed": 0
+      },
+      "changed": true,
+      "sha256": "fc0f91cb98c4a985f3bbb9ab36a9699866443c1efb86d7ba927774db78ce6963",
+      "source": "16c476a6c0bcd99aff82c100fe4a1e8b42f15b2ce9bd8761b18c3bb29b937469",
+      "log_sha256": "3af48b029f2eba147c23bbb24cc1eb8eccc7c9ba4f669a2b083b543fffb46236",
+      "log_chars": 777
+    }
+  },
+  "simple-linked-list": {
+    "old": {
+      "cache": [
+        [
+          "11065",
+          "false",
+          "4608"
+        ],
+        [
+          "16107",
+          "false",
+          "15616"
+        ],
+        [
+          "16151",
+          "false",
+          "15872"
+        ],
+        [
+          "16195",
+          "false",
+          "15872"
+        ],
+        [
+          "23776",
+          "false",
+          "23552"
+        ]
+      ],
+      "rc": 0,
+      "seconds": 150.195,
+      "input_tokens": 83294,
+      "output_tokens": 28781,
+      "tool_count": 3,
+      "tools": [
+        "list_dir",
+        "read_file",
+        "apply_patch"
+      ],
+      "errors": [],
+      "tests": {
+        "rc": 1,
+        "ok": false,
+        "passed": 13,
+        "failed": 7
+      },
+      "changed": true,
+      "sha256": "53dc4cd9c39c2e692ac8d72b062ed0293a2094d020996bd1fdb5db2e02b3f6e2",
+      "source": "9d1c15a3327612eb4813eb456e87f15ad66abb48d2e9549bb91bd7065eb632a8",
+      "log_sha256": "03c2f5435c8874f41761ecd164ed2f26c50ee3c67c15394b625b7a2305b61ae4",
+      "log_chars": 792
+    },
+    "new": {
+      "cache": [
+        [
+          "11057",
+          "false",
+          "4608"
+        ],
+        [
+          "11709",
+          "false",
+          "11264"
+        ],
+        [
+          "11923",
+          "false",
+          "11776"
+        ]
+      ],
+      "rc": 0,
+      "seconds": 8.042,
+      "input_tokens": 34689,
+      "output_tokens": 702,
+      "tool_count": 2,
+      "tools": [
+        "read_file",
+        "apply_patch"
+      ],
+      "errors": [],
+      "tests": {
+        "rc": 0,
+        "ok": true,
+        "passed": 20,
+        "failed": 0
+      },
+      "changed": true,
+      "sha256": "8303c8dd35be16ff8cf0b192cbe133d5c3b6605ca7ddc6a54080474bcb2c645e",
+      "source": "9d1c15a3327612eb4813eb456e87f15ad66abb48d2e9549bb91bd7065eb632a8",
+      "log_sha256": "b496a987c270f01273875dc62918995b561bd9469c659c7dd5f15e01372019c8",
+      "log_chars": 762
+    }
+  },
+  "tree-building": {
+    "old": {
+      "cache": [
+        [
+          "9495",
+          "false",
+          "4608"
+        ],
+        [
+          "10619",
+          "false",
+          "9984"
+        ],
+        [
+          "10663",
+          "false",
+          "10496"
+        ],
+        [
+          "10707",
+          "false",
+          "10496"
+        ],
+        [
+          "10751",
+          "false",
+          "10496"
+        ]
+      ],
+      "rc": 124,
+      "seconds": 180.007,
+      "input_tokens": null,
+      "output_tokens": null,
+      "tool_count": null,
+      "tools": [
+        "read_file",
+        "list_dir"
+      ],
+      "errors": [],
+      "tests": {
+        "rc": 1,
+        "ok": false,
+        "passed": 7,
+        "failed": 6
+      },
+      "changed": false,
+      "sha256": "73f4b5ffc3ab85ebea9b76b154030c4d283f93264113c27d3862b99bf584ff34",
+      "source": "73f4b5ffc3ab85ebea9b76b154030c4d283f93264113c27d3862b99bf584ff34",
+      "log_sha256": "d03ef6cc59c4d4344d16fbe73b057fe4616fdab6808e80bded5cb0b3df5ae9aa",
+      "log_chars": 792
+    },
+    "new": {
+      "cache": [
+        [
+          "9509",
+          "false",
+          "4608"
+        ],
+        [
+          "12696",
+          "false",
+          "12544"
+        ],
+        [
+          "13095",
+          "false",
+          "12544"
+        ]
+      ],
+      "rc": 0,
+      "seconds": 25.218,
+      "input_tokens": 35300,
+      "output_tokens": 3651,
+      "tool_count": 2,
+      "tools": [
+        "apply_patch",
+        "read_file"
+      ],
+      "errors": [],
+      "tests": {
+        "rc": 0,
+        "ok": true,
+        "passed": 13,
+        "failed": 0
+      },
+      "changed": true,
+      "sha256": "beb314813740e6b67d1ec83d80f06515623a6a6c3b5d43408754d21c63c8d15e",
+      "source": "73f4b5ffc3ab85ebea9b76b154030c4d283f93264113c27d3862b99bf584ff34",
+      "log_sha256": "bdfda712a631f66ea8c3f75938a582cd4bf9f132bddd107cd41b5611ad00a29e",
+      "log_chars": 771
+    }
+  },
+  "zipper": {
+    "old": {
+      "cache": [
+        [
+          "9340",
+          "false",
+          "4608"
+        ],
+        [
+          "10164",
+          "false",
+          "9472"
+        ],
+        [
+          "13384",
+          "false",
+          "13056"
+        ],
+        [
+          "16376",
+          "false",
+          "16128"
+        ]
+      ],
+      "rc": 0,
+      "seconds": 40.348,
+      "input_tokens": 49264,
+      "output_tokens": 6471,
+      "tool_count": 5,
+      "tools": [
+        "list_dir",
+        "read_file",
+        "list_dir",
+        "glob",
+        "write_file"
+      ],
+      "errors": [],
+      "tests": {
+        "rc": 0,
+        "ok": true,
+        "passed": 14,
+        "failed": 0
+      },
+      "changed": true,
+      "sha256": "6f62a43ad2754ce1d2a284f768e26d2ca1fd670c1fcc948f2abd4d4a40beced6",
+      "source": "4e2e2b1021fa607451ec27dbba587b93ce159d8369e45243b5461486aefd0ab6",
+      "log_sha256": "2ff8a5be2e9dbb3ef82a77f9ecf8083884035c29054a53c656a121091bc5086b",
+      "log_chars": 788
+    },
+    "new": {
+      "cache": [
+        [
+          "9370",
+          "false",
+          "4608"
+        ],
+        [
+          "10289",
+          "false",
+          "9472"
+        ],
+        [
+          "11436",
+          "false",
+          "11264"
+        ],
+        [
+          "11736",
+          "false",
+          "11520"
+        ]
+      ],
+      "rc": 0,
+      "seconds": 14.546,
+      "input_tokens": 42831,
+      "output_tokens": 1883,
+      "tool_count": 4,
+      "tools": [
+        "list_dir",
+        "read_file",
+        "write_file",
+        "apply_patch"
+      ],
+      "errors": [],
+      "tests": {
+        "rc": 0,
+        "ok": true,
+        "passed": 14,
+        "failed": 0
+      },
+      "changed": true,
+      "sha256": "4f1449e75c35a448cabdeeb42f241ee25ebf880fcaa4c7eb70d1acee7b3230b6",
+      "source": "4e2e2b1021fa607451ec27dbba587b93ce159d8369e45243b5461486aefd0ab6",
+      "log_sha256": "d707d7ba2a5eba0813770a5526b6e7a6a6b0ba47b470787a03d1e5c89375c3b8",
+      "log_chars": 794
+    }
+  }
+}

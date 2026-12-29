@@ -1,0 +1,157 @@
+[
+  {
+    "plan": [
+      "apply_patch"
+    ],
+    "rc": 0,
+    "calls": [
+      "apply_patch"
+    ],
+    "changed_correctly": true,
+    "bytes": [
+      33726,
+      34056
+    ]
+  },
+  {
+    "plan": [
+      "read_file",
+      "apply_patch"
+    ],
+    "rc": 0,
+    "calls": [
+      "read_file",
+      "apply_patch"
+    ],
+    "changed_correctly": true,
+    "bytes": [
+      33726,
+      33972,
+      34302
+    ]
+  },
+  {
+    "plan": [
+      "apply_patch"
+    ],
+    "rc": 0,
+    "calls": [
+      "apply_patch"
+    ],
+    "changed_correctly": true,
+    "bytes": [
+      33726,
+      34056
+    ]
+  },
+  {
+    "plan": [
+      "read_file",
+      "apply_patch"
+    ],
+    "rc": 0,
+    "calls": [
+      "read_file",
+      "apply_patch"
+    ],
+    "changed_correctly": true,
+    "bytes": [
+      33726,
+      33972,
+      34302
+    ]
+  },
+  {
+    "plan": [
+      "apply_patch"
+    ],
+    "rc": 0,
+    "calls": [
+      "apply_patch"
+    ],
+    "changed_correctly": true,
+    "bytes": [
+      33726,
+      34056
+    ]
+  },
+  {
+    "plan": [
+      "read_file",
+      "apply_patch"
+    ],
+    "rc": 0,
+    "calls": [
+      "read_file",
+      "apply_patch"
+    ],
+    "changed_correctly": true,
+    "bytes": [
+      33726,
+      33972,
+      34302
+    ]
+  },
+  {
+    "plan": [
+      "apply_patch"
+    ],
+    "rc": 0,
+    "calls": [
+      "apply_patch"
+    ],
+    "changed_correctly": true,
+    "bytes": [
+      33726,
+      34056
+    ]
+  },
+  {
+    "plan": [
+      "read_file",
+      "apply_patch"
+    ],
+    "rc": 0,
+    "calls": [
+      "read_file",
+      "apply_patch"
+    ],
+    "changed_correctly": true,
+    "bytes": [
+      33726,
+      33972,
+      34302
+    ]
+  },
+  {
+    "plan": [
+      "apply_patch"
+    ],
+    "rc": 0,
+    "calls": [
+      "apply_patch"
+    ],
+    "changed_correctly": true,
+    "bytes": [
+      33726,
+      34056
+    ]
+  },
+  {
+    "plan": [
+      "read_file",
+      "apply_patch"
+    ],
+    "rc": 0,
+    "calls": [
+      "read_file",
+      "apply_patch"
+    ],
+    "changed_correctly": true,
+    "bytes": [
+      33726,
+      33972,
+      34302
+    ]
+  }
+]

@@ -1,0 +1,96 @@
+{
+  "head": {
+    "cache": [
+      [
+        "14174",
+        "false",
+        "4608"
+      ],
+      [
+        "17936",
+        "false",
+        "17664"
+      ],
+      [
+        "19197",
+        "false",
+        "17920"
+      ]
+    ],
+    "rc": 0,
+    "seconds": 29.351,
+    "input_tokens": 51307,
+    "output_tokens": 4583,
+    "tool_count": 2,
+    "tools": [
+      "apply_patch",
+      "read_file"
+    ],
+    "errors": [],
+    "tests": {
+      "rc": 1,
+      "ok": false,
+      "passed": 53,
+      "failed": 1
+    },
+    "changed": true,
+    "sha256": "ba0a9ff75dc71e5e0bb7e4ce3652987b4b88355e5f9f0b0a0ad5d5641477e5a6",
+    "source": "d9ef719d2554cbe825c34092fe6b46071f7ea60ba54191a3768bacd28bcf1fa6",
+    "log_sha256": "0cb426fb9a76757f1401d43b0bdea2b622d59a60efed29d4c9011527d9ed67cf",
+    "log_chars": 14000
+  },
+  "new": {
+    "cache": [
+      [
+        "10409",
+        "false",
+        "4608"
+      ],
+      [
+        "14779",
+        "false",
+        "13312"
+      ],
+      [
+        "14973",
+        "false",
+        "14592"
+      ],
+      [
+        "15017",
+        "false",
+        "14848"
+      ],
+      [
+        "15061",
+        "false",
+        "14848"
+      ]
+    ],
+    "rc": 124,
+    "seconds": 180.007,
+    "input_tokens": null,
+    "output_tokens": null,
+    "tool_count": null,
+    "tools": [
+      "read_file",
+      "read_file",
+      "glob",
+      "list_dir"
+    ],
+    "errors": [
+      "not found"
+    ],
+    "tests": {
+      "rc": 1,
+      "ok": false,
+      "passed": 49,
+      "failed": 5
+    },
+    "changed": false,
+    "sha256": "d9ef719d2554cbe825c34092fe6b46071f7ea60ba54191a3768bacd28bcf1fa6",
+    "source": "d9ef719d2554cbe825c34092fe6b46071f7ea60ba54191a3768bacd28bcf1fa6",
+    "log_sha256": "d7e8552e18513996bc19ccb27490bbf2f4d44c5bcfbe7937637761cc576c0b48",
+    "log_chars": 778
+  }
+}

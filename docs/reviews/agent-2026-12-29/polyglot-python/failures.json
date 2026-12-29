@@ -1,0 +1,736 @@
+{
+  "laji": {
+    "book-store": [
+      {
+        "attempt": 1,
+        "failure_ids": [
+          "book_store_test.py::BookStoreTest::test_check_that_groups_of_four_are_created_properly_even_when_there_are_more_groups_of_three_than_groups_of_five",
+          "book_store_test.py::BookStoreTest::test_five_different_books",
+          "book_store_test.py::BookStoreTest::test_four_different_books",
+          "book_store_test.py::BookStoreTest::test_four_groups_of_four_are_cheaper_than_two_groups_each_of_five_and_three",
+          "book_store_test.py::BookStoreTest::test_group_of_four_plus_group_of_two_is_cheaper_than_two_groups_of_three",
+          "book_store_test.py::BookStoreTest::test_one_group_of_one_and_four_is_cheaper_than_one_group_of_two_and_three",
+          "book_store_test.py::BookStoreTest::test_one_group_of_one_and_two_plus_three_groups_of_four_is_cheaper_than_one_group_of_each_size",
+          "book_store_test.py::BookStoreTest::test_only_a_single_book",
+          "book_store_test.py::BookStoreTest::test_shuffled_book_order",
+          "book_store_test.py::BookStoreTest::test_three_copies_of_first_book_and_two_each_of_remaining",
+          "book_store_test.py::BookStoreTest::test_three_different_books",
+          "book_store_test.py::BookStoreTest::test_three_each_of_first_two_books_and_two_each_of_remaining_books",
+          "book_store_test.py::BookStoreTest::test_two_copies_of_each_book",
+          "book_store_test.py::BookStoreTest::test_two_different_books",
+          "book_store_test.py::BookStoreTest::test_two_each_of_first_four_books_and_one_copy_each_of_rest",
+          "book_store_test.py::BookStoreTest::test_two_groups_of_four_and_a_group_of_five",
+          "book_store_test.py::BookStoreTest::test_two_groups_of_four_is_cheaper_than_group_of_five_plus_group_of_three",
+          "book_store_test.py::BookStoreTest::test_two_groups_of_four_is_cheaper_than_groups_of_five_and_three",
+          "book_store_test.py::BookStoreTest::test_two_of_the_same_book"
+        ],
+        "characters": 6784,
+        "sent_back": 6784,
+        "cli_rc": 0
+      }
+    ],
+    "bottle-song": [
+      {
+        "attempt": 1,
+        "failure_ids": [
+          "bottle_song_test.py::BottleSongTest::test_all_verses",
+          "bottle_song_test.py::BottleSongTest::test_first_generic_verse",
+          "bottle_song_test.py::BottleSongTest::test_first_two_verses",
+          "bottle_song_test.py::BottleSongTest::test_last_generic_verse",
+          "bottle_song_test.py::BottleSongTest::test_last_three_verses",
+          "bottle_song_test.py::BottleSongTest::test_verse_with_2_bottles"
+        ],
+        "characters": 5781,
+        "sent_back": 5781,
+        "cli_rc": 0
+      }
+    ],
+    "bowling": [
+      {
+        "attempt": 1,
+        "failure_ids": [
+          "bowling_test.py::BowlingTest::test_an_incomplete_game_cannot_be_scored",
+          "bowling_test.py::BowlingTest::test_an_unstarted_game_cannot_be_scored",
+          "bowling_test.py::BowlingTest::test_bonus_roll_for_a_spare_in_the_last_frame_must_be_rolled_before_score_can_be_calculated",
+          "bowling_test.py::BowlingTest::test_bonus_rolls_for_a_strike_in_the_last_frame_must_be_rolled_before_score_can_be_calculated",
+          "bowling_test.py::BowlingTest::test_both_bonus_rolls_for_a_strike_in_the_last_frame_must_be_rolled_before_score_can_be_calculated"
+        ],
+        "characters": 2503,
+        "sent_back": 2503,
+        "cli_rc": 0
+      }
+    ],
+    "dot-dsl": [
+      {
+        "attempt": 1,
+        "failure_ids": [
+          "dot_dsl_test.py::DotDslTest::test_empty_graph",
+          "dot_dsl_test.py::DotDslTest::test_graph_with_attributes",
+          "dot_dsl_test.py::DotDslTest::test_graph_with_one_attribute",
+          "dot_dsl_test.py::DotDslTest::test_graph_with_one_edge",
+          "dot_dsl_test.py::DotDslTest::test_graph_with_one_node",
+          "dot_dsl_test.py::DotDslTest::test_graph_with_one_node_with_keywords",
+          "dot_dsl_test.py::DotDslTest::test_malformed_EDGE",
+          "dot_dsl_test.py::DotDslTest::test_malformed_attr",
+          "dot_dsl_test.py::DotDslTest::test_malformed_graph_item",
+          "dot_dsl_test.py::DotDslTest::test_malformed_node",
+          "dot_dsl_test.py::DotDslTest::test_unknown_item"
+        ],
+        "characters": 4210,
+        "sent_back": 4210,
+        "cli_rc": 0
+      },
+      {
+        "attempt": 2,
+        "failure_ids": [
+          "dot_dsl_test.py::DotDslTest::test_unknown_item"
+        ],
+        "characters": 603,
+        "sent_back": 0,
+        "cli_rc": 0
+      }
+    ],
+    "forth": [
+      {
+        "attempt": 1,
+        "failure_ids": [
+          "forth_test.py::ForthTest::test_parsing_and_numbers_pushes_negative_numbers_onto_the_stack",
+          "forth_test.py::ForthTest::test_user_defined_words_cannot_redefine_negative_numbers",
+          "forth_test.py::ForthTest::test_user_defined_words_cannot_redefine_non_negative_numbers",
+          "forth_test.py::ForthTest::test_user_defined_words_errors_if_executing_a_non_existent_word"
+        ],
+        "characters": 2167,
+        "sent_back": 2167,
+        "cli_rc": 0
+      }
+    ],
+    "go-counting": [
+      {
+        "attempt": 1,
+        "failure_ids": [
+          "go_counting_test.py"
+        ],
+        "characters": 937,
+        "sent_back": 937,
+        "cli_rc": 0
+      }
+    ],
+    "grade-school": [
+      {
+        "attempt": 1,
+        "failure_ids": [
+          "grade_school_test.py::GradeSchoolTest::test_add_a_student",
+          "grade_school_test.py::GradeSchoolTest::test_adding_multiple_students_in_the_same_grade_in_the_roster",
+          "grade_school_test.py::GradeSchoolTest::test_adding_students_in_multiple_grades",
+          "grade_school_test.py::GradeSchoolTest::test_cannot_add_same_student_to_multiple_grades_in_the_roster",
+          "grade_school_test.py::GradeSchoolTest::test_cannot_add_student_to_same_grade_in_the_roster_more_than_once"
+        ],
+        "characters": 2036,
+        "sent_back": 2036,
+        "cli_rc": 0
+      }
+    ],
+    "grep": [
+      {
+        "attempt": 1,
+        "failure_ids": [
+          "grep_test.py::GrepTest::test_multiple_files_one_match_match_entire_lines_flag",
+          "grep_test.py::GrepTest::test_multiple_files_one_match_multiple_flags",
+          "grep_test.py::GrepTest::test_multiple_files_one_match_no_flags",
+          "grep_test.py::GrepTest::test_multiple_files_one_match_print_file_names_flag",
+          "grep_test.py::GrepTest::test_multiple_files_several_matches_case_insensitive_flag",
+          "grep_test.py::GrepTest::test_multiple_files_several_matches_file_flag_takes_precedence_over_line_number_flag",
+          "grep_test.py::GrepTest::test_multiple_files_several_matches_inverted_and_match_entire_lines_flags",
+          "grep_test.py::GrepTest::test_multiple_files_several_matches_inverted_flag",
+          "grep_test.py::GrepTest::test_multiple_files_several_matches_no_flags",
+          "grep_test.py::GrepTest::test_multiple_files_several_matches_print_line_numbers_flag",
+          "grep_test.py::GrepTest::test_one_file_one_match_case_insensitive_flag",
+          "grep_test.py::GrepTest::test_one_file_one_match_file_flag_takes_precedence_over_line_flag",
+          "grep_test.py::GrepTest::test_one_file_one_match_match_entire_lines_flag",
+          "grep_test.py::GrepTest::test_one_file_one_match_multiple_flags",
+          "grep_test.py::GrepTest::test_one_file_one_match_no_flags",
+          "grep_test.py::GrepTest::test_one_file_one_match_print_file_names_flag",
+          "grep_test.py::GrepTest::test_one_file_one_match_print_line_numbers_flag",
+          "grep_test.py::GrepTest::test_one_file_several_matches_case_insensitive_flag",
+          "grep_test.py::GrepTest::test_one_file_several_matches_inverted_and_match_entire_lines_flags",
+          "grep_test.py::GrepTest::test_one_file_several_matches_inverted_flag",
+          "grep_test.py::GrepTest::test_one_file_several_matches_match_entire_lines_flag",
+          "grep_test.py::GrepTest::test_one_file_several_matches_no_flags",
+          "grep_test.py::GrepTest::test_one_file_several_matches_print_line_numbers_flag"
+        ],
+        "characters": 13583,
+        "sent_back": 13583,
+        "cli_rc": 0
+      }
+    ],
+    "hangman": [
+      {
+        "attempt": 1,
+        "failure_ids": [
+          "hangman_test.py::HangmanTests::test_after_10_failures_the_game_is_over",
+          "hangman_test.py::HangmanTests::test_feeding_a_correct_letter_twice_counts_as_a_failure",
+          "hangman_test.py::HangmanTests::test_winning_on_last_guess_still_counts_as_a_win"
+        ],
+        "characters": 1341,
+        "sent_back": 1341,
+        "cli_rc": 0
+      }
+    ],
+    "list-ops": [
+      {
+        "attempt": 1,
+        "failure_ids": [
+          "list_ops_test.py::ListOpsTest::test_foldr_direction_dependent_function_applied_to_non_empty_list",
+          "list_ops_test.py::ListOpsTest::test_foldr_foldr_add_string"
+        ],
+        "characters": 966,
+        "sent_back": 966,
+        "cli_rc": 0
+      }
+    ],
+    "paasio": [
+      {
+        "attempt": 1,
+        "failure_ids": [
+          "paasio_test.py::PaasioTest::test_meteredfile_context_manager",
+          "paasio_test.py::PaasioTest::test_meteredfile_context_manager_exception_raise",
+          "paasio_test.py::PaasioTest::test_meteredfile_context_manager_exception_suppress",
+          "paasio_test.py::PaasioTest::test_meteredfile_iteration",
+          "paasio_test.py::PaasioTest::test_meteredfile_read_multiple",
+          "paasio_test.py::PaasioTest::test_meteredfile_read_multiple_chunk",
+          "paasio_test.py::PaasioTest::test_meteredfile_read_once",
+          "paasio_test.py::PaasioTest::test_meteredfile_read_under_size",
+          "paasio_test.py::PaasioTest::test_meteredfile_stats_read_only",
+          "paasio_test.py::PaasioTest::test_meteredfile_write_multiple",
+          "paasio_test.py::PaasioTest::test_meteredfile_write_once",
+          "paasio_test.py::PaasioTest::test_meteredfile_write_under_size",
+          "paasio_test.py::PaasioTest::test_meteredsocket_context_manager",
+          "paasio_test.py::PaasioTest::test_meteredsocket_context_manager_exception_raise",
+          "paasio_test.py::PaasioTest::test_meteredsocket_context_manager_exception_suppress"
+        ],
+        "characters": 5506,
+        "sent_back": 5506,
+        "cli_rc": 0
+      },
+      {
+        "attempt": 2,
+        "failure_ids": [
+          "paasio_test.py::PaasioTest::test_meteredfile_context_manager",
+          "paasio_test.py::PaasioTest::test_meteredfile_context_manager_exception_raise",
+          "paasio_test.py::PaasioTest::test_meteredfile_context_manager_exception_suppress",
+          "paasio_test.py::PaasioTest::test_meteredfile_iteration",
+          "paasio_test.py::PaasioTest::test_meteredfile_read_multiple",
+          "paasio_test.py::PaasioTest::test_meteredfile_read_multiple_chunk",
+          "paasio_test.py::PaasioTest::test_meteredfile_read_once",
+          "paasio_test.py::PaasioTest::test_meteredfile_read_under_size",
+          "paasio_test.py::PaasioTest::test_meteredfile_stats_read_only",
+          "paasio_test.py::PaasioTest::test_meteredfile_write_multiple",
+          "paasio_test.py::PaasioTest::test_meteredfile_write_once",
+          "paasio_test.py::PaasioTest::test_meteredfile_write_under_size",
+          "paasio_test.py::PaasioTest::test_meteredsocket_context_manager",
+          "paasio_test.py::PaasioTest::test_meteredsocket_context_manager_exception_raise",
+          "paasio_test.py::PaasioTest::test_meteredsocket_context_manager_exception_suppress"
+        ],
+        "characters": 5506,
+        "sent_back": 0,
+        "cli_rc": 124
+      }
+    ],
+    "phone-number": [
+      {
+        "attempt": 1,
+        "failure_ids": [
+          "phone_number_test.py::PhoneNumberTest::test_area_code",
+          "phone_number_test.py::PhoneNumberTest::test_pretty_print",
+          "phone_number_test.py::PhoneNumberTest::test_pretty_print_with_full_us_phone_number"
+        ],
+        "characters": 1400,
+        "sent_back": 1400,
+        "cli_rc": 0
+      }
+    ],
+    "pov": [
+      {
+        "attempt": 1,
+        "failure_ids": [
+          "pov_test.py::PovTest::test_errors_if_source_does_not_exist"
+        ],
+        "characters": 691,
+        "sent_back": 691,
+        "cli_rc": 0
+      }
+    ],
+    "react": [
+      {
+        "attempt": 1,
+        "failure_ids": [
+          "react_test.py::ReactTest::test_callback_cells_only_fire_on_change",
+          "react_test.py::ReactTest::test_callbacks_can_be_added_and_removed",
+          "react_test.py::ReactTest::test_callbacks_can_fire_from_multiple_cells",
+          "react_test.py::ReactTest::test_callbacks_do_not_report_already_reported_values",
+          "react_test.py::ReactTest::test_callbacks_should_not_be_called_if_dependencies_change_but_output_value_doesn_t_change",
+          "react_test.py::ReactTest::test_callbacks_should_only_be_called_once_even_if_multiple_dependencies_change",
+          "react_test.py::ReactTest::test_compute_cells_calculate_initial_value",
+          "react_test.py::ReactTest::test_compute_cells_can_depend_on_other_compute_cells",
+          "react_test.py::ReactTest::test_compute_cells_fire_callbacks",
+          "react_test.py::ReactTest::test_compute_cells_take_inputs_in_the_right_order",
+          "react_test.py::ReactTest::test_compute_cells_update_value_when_dependencies_are_changed",
+          "react_test.py::ReactTest::test_removing_a_callback_multiple_times_doesn_t_interfere_with_other_callbacks"
+        ],
+        "characters": 8749,
+        "sent_back": 8749,
+        "cli_rc": 0
+      },
+      {
+        "attempt": 2,
+        "failure_ids": [
+          "react_test.py::ReactTest::test_callback_cells_only_fire_on_change",
+          "react_test.py::ReactTest::test_callbacks_can_be_added_and_removed",
+          "react_test.py::ReactTest::test_callbacks_can_fire_from_multiple_cells",
+          "react_test.py::ReactTest::test_callbacks_do_not_report_already_reported_values",
+          "react_test.py::ReactTest::test_callbacks_should_only_be_called_once_even_if_multiple_dependencies_change",
+          "react_test.py::ReactTest::test_compute_cells_fire_callbacks",
+          "react_test.py::ReactTest::test_removing_a_callback_multiple_times_doesn_t_interfere_with_other_callbacks"
+        ],
+        "characters": 2786,
+        "sent_back": 0,
+        "cli_rc": 0
+      }
+    ],
+    "rest-api": [
+      {
+        "attempt": 1,
+        "failure_ids": [
+          "rest_api_test.py::RestApiTest::test_add_user",
+          "rest_api_test.py::RestApiTest::test_borrower_has_negative_balance",
+          "rest_api_test.py::RestApiTest::test_both_users_have_0_balance",
+          "rest_api_test.py::RestApiTest::test_get_single_user",
+          "rest_api_test.py::RestApiTest::test_lender_has_negative_balance",
+          "rest_api_test.py::RestApiTest::test_lender_owes_borrower",
+          "rest_api_test.py::RestApiTest::test_lender_owes_borrower_less_than_new_loan",
+          "rest_api_test.py::RestApiTest::test_lender_owes_borrower_same_as_new_loan",
+          "rest_api_test.py::RestApiTest::test_no_users"
+        ],
+        "characters": 4756,
+        "sent_back": 4756,
+        "cli_rc": 0
+      }
+    ],
+    "scale-generator": [
+      {
+        "attempt": 1,
+        "failure_ids": [
+          "scale_generator_test.py::ScaleGeneratorTest::test_enigmatic",
+          "scale_generator_test.py::ScaleGeneratorTest::test_harmonic_minor",
+          "scale_generator_test.py::ScaleGeneratorTest::test_hexatonic",
+          "scale_generator_test.py::ScaleGeneratorTest::test_octatonic",
+          "scale_generator_test.py::ScaleGeneratorTest::test_pentatonic"
+        ],
+        "characters": 3396,
+        "sent_back": 3396,
+        "cli_rc": 0
+      }
+    ],
+    "transpose": [
+      {
+        "attempt": 1,
+        "failure_ids": [
+          "transpose_test.py::TransposeTest::test_first_line_longer_than_second_line",
+          "transpose_test.py::TransposeTest::test_jagged_triangle",
+          "transpose_test.py::TransposeTest::test_mixed_line_length"
+        ],
+        "characters": 2118,
+        "sent_back": 2118,
+        "cli_rc": 0
+      }
+    ],
+    "tree-building": [
+      {
+        "attempt": 1,
+        "failure_ids": [
+          "tree_building_test.py::TreeBuildingTest::test_cycle_directly",
+          "tree_building_test.py::TreeBuildingTest::test_cycle_indirectly",
+          "tree_building_test.py::TreeBuildingTest::test_higher_id_parent_of_lower_id",
+          "tree_building_test.py::TreeBuildingTest::test_no_root_node",
+          "tree_building_test.py::TreeBuildingTest::test_non_continuous",
+          "tree_building_test.py::TreeBuildingTest::test_root_node_has_parent"
+        ],
+        "characters": 3519,
+        "sent_back": 3519,
+        "cli_rc": 0
+      }
+    ],
+    "zebra-puzzle": [
+      {
+        "attempt": 1,
+        "failure_ids": [
+          "zebra_puzzle_test.py::ZebraPuzzleTest::test_resident_who_owns_zebra"
+        ],
+        "characters": 613,
+        "sent_back": 613,
+        "cli_rc": 0
+      }
+    ]
+  },
+  "pi": {
+    "beer-song": [
+      {
+        "attempt": 1,
+        "failure_ids": [
+          "beer_song_test.py::BeerSongTest::test_all_verses",
+          "beer_song_test.py::BeerSongTest::test_first_generic_verse",
+          "beer_song_test.py::BeerSongTest::test_first_two_verses",
+          "beer_song_test.py::BeerSongTest::test_last_generic_verse",
+          "beer_song_test.py::BeerSongTest::test_last_three_verses",
+          "beer_song_test.py::BeerSongTest::test_verse_with_0_bottles",
+          "beer_song_test.py::BeerSongTest::test_verse_with_1_bottle",
+          "beer_song_test.py::BeerSongTest::test_verse_with_2_bottles"
+        ],
+        "characters": 3463,
+        "sent_back": 3463,
+        "cli_rc": 0
+      },
+      {
+        "attempt": 2,
+        "failure_ids": [
+          "beer_song_test.py::BeerSongTest::test_all_verses",
+          "beer_song_test.py::BeerSongTest::test_first_generic_verse",
+          "beer_song_test.py::BeerSongTest::test_first_two_verses",
+          "beer_song_test.py::BeerSongTest::test_last_generic_verse",
+          "beer_song_test.py::BeerSongTest::test_last_three_verses",
+          "beer_song_test.py::BeerSongTest::test_verse_with_0_bottles",
+          "beer_song_test.py::BeerSongTest::test_verse_with_1_bottle",
+          "beer_song_test.py::BeerSongTest::test_verse_with_2_bottles"
+        ],
+        "characters": 8724,
+        "sent_back": 0,
+        "cli_rc": 0
+      }
+    ],
+    "book-store": [
+      {
+        "attempt": 1,
+        "failure_ids": [
+          "book_store_test.py::BookStoreTest::test_check_that_groups_of_four_are_created_properly_even_when_there_are_more_groups_of_three_than_groups_of_five",
+          "book_store_test.py::BookStoreTest::test_five_different_books",
+          "book_store_test.py::BookStoreTest::test_four_different_books",
+          "book_store_test.py::BookStoreTest::test_four_groups_of_four_are_cheaper_than_two_groups_each_of_five_and_three",
+          "book_store_test.py::BookStoreTest::test_group_of_four_plus_group_of_two_is_cheaper_than_two_groups_of_three",
+          "book_store_test.py::BookStoreTest::test_one_group_of_one_and_four_is_cheaper_than_one_group_of_two_and_three",
+          "book_store_test.py::BookStoreTest::test_one_group_of_one_and_two_plus_three_groups_of_four_is_cheaper_than_one_group_of_each_size",
+          "book_store_test.py::BookStoreTest::test_only_a_single_book",
+          "book_store_test.py::BookStoreTest::test_shuffled_book_order",
+          "book_store_test.py::BookStoreTest::test_three_copies_of_first_book_and_two_each_of_remaining",
+          "book_store_test.py::BookStoreTest::test_three_different_books",
+          "book_store_test.py::BookStoreTest::test_three_each_of_first_two_books_and_two_each_of_remaining_books",
+          "book_store_test.py::BookStoreTest::test_two_copies_of_each_book",
+          "book_store_test.py::BookStoreTest::test_two_different_books",
+          "book_store_test.py::BookStoreTest::test_two_each_of_first_four_books_and_one_copy_each_of_rest",
+          "book_store_test.py::BookStoreTest::test_two_groups_of_four_and_a_group_of_five",
+          "book_store_test.py::BookStoreTest::test_two_groups_of_four_is_cheaper_than_group_of_five_plus_group_of_three",
+          "book_store_test.py::BookStoreTest::test_two_groups_of_four_is_cheaper_than_groups_of_five_and_three",
+          "book_store_test.py::BookStoreTest::test_two_of_the_same_book"
+        ],
+        "characters": 6784,
+        "sent_back": 6784,
+        "cli_rc": 0
+      }
+    ],
+    "dot-dsl": [
+      {
+        "attempt": 1,
+        "failure_ids": [
+          "dot_dsl_test.py::DotDslTest::test_empty_graph",
+          "dot_dsl_test.py::DotDslTest::test_graph_with_attributes",
+          "dot_dsl_test.py::DotDslTest::test_graph_with_one_attribute",
+          "dot_dsl_test.py::DotDslTest::test_graph_with_one_edge",
+          "dot_dsl_test.py::DotDslTest::test_graph_with_one_node",
+          "dot_dsl_test.py::DotDslTest::test_graph_with_one_node_with_keywords",
+          "dot_dsl_test.py::DotDslTest::test_malformed_EDGE",
+          "dot_dsl_test.py::DotDslTest::test_malformed_attr",
+          "dot_dsl_test.py::DotDslTest::test_malformed_graph_item",
+          "dot_dsl_test.py::DotDslTest::test_malformed_node",
+          "dot_dsl_test.py::DotDslTest::test_unknown_item"
+        ],
+        "characters": 4054,
+        "sent_back": 4054,
+        "cli_rc": 0
+      },
+      {
+        "attempt": 2,
+        "failure_ids": [
+          "dot_dsl_test.py::DotDslTest::test_graph_with_attributes",
+          "dot_dsl_test.py::DotDslTest::test_graph_with_one_attribute"
+        ],
+        "characters": 956,
+        "sent_back": 0,
+        "cli_rc": 0
+      }
+    ],
+    "food-chain": [
+      {
+        "attempt": 1,
+        "failure_ids": [
+          "food_chain_test.py::FoodChainTest::test_fly",
+          "food_chain_test.py::FoodChainTest::test_full_song",
+          "food_chain_test.py::FoodChainTest::test_multiple_verses"
+        ],
+        "characters": 2433,
+        "sent_back": 2433,
+        "cli_rc": 0
+      }
+    ],
+    "forth": [
+      {
+        "attempt": 1,
+        "failure_ids": [
+          "forth_test.py::ForthTest::test_user_defined_words_can_define_word_that_uses_word_with_the_same_name",
+          "forth_test.py::ForthTest::test_user_defined_words_can_use_different_words_with_the_same_name",
+          "forth_test.py::ForthTest::test_user_defined_words_cannot_redefine_negative_numbers",
+          "forth_test.py::ForthTest::test_user_defined_words_cannot_redefine_non_negative_numbers"
+        ],
+        "characters": 2194,
+        "sent_back": 2194,
+        "cli_rc": 0
+      },
+      {
+        "attempt": 2,
+        "failure_ids": [
+          "forth_test.py::ForthTest::test_user_defined_words_cannot_redefine_negative_numbers",
+          "forth_test.py::ForthTest::test_user_defined_words_cannot_redefine_non_negative_numbers"
+        ],
+        "characters": 1165,
+        "sent_back": 0,
+        "cli_rc": 0
+      }
+    ],
+    "go-counting": [
+      {
+        "attempt": 1,
+        "failure_ids": [
+          "go_counting_test.py"
+        ],
+        "characters": 937,
+        "sent_back": 937,
+        "cli_rc": 0
+      }
+    ],
+    "grade-school": [
+      {
+        "attempt": 1,
+        "failure_ids": [
+          "grade_school_test.py::GradeSchoolTest::test_add_a_student",
+          "grade_school_test.py::GradeSchoolTest::test_adding_multiple_students_in_the_same_grade_in_the_roster",
+          "grade_school_test.py::GradeSchoolTest::test_adding_students_in_multiple_grades",
+          "grade_school_test.py::GradeSchoolTest::test_cannot_add_same_student_to_multiple_grades_in_the_roster",
+          "grade_school_test.py::GradeSchoolTest::test_cannot_add_student_to_same_grade_in_the_roster_more_than_once",
+          "grade_school_test.py::GradeSchoolTest::test_student_not_added_to_multiple_grades",
+          "grade_school_test.py::GradeSchoolTest::test_student_not_added_to_multiple_grades_in_the_roster",
+          "grade_school_test.py::GradeSchoolTest::test_student_not_added_to_other_grade_for_multiple_grades",
+          "grade_school_test.py::GradeSchoolTest::test_student_not_added_to_same_grade_in_the_roster_more_than_once",
+          "grade_school_test.py::GradeSchoolTest::test_student_not_added_to_same_grade_more_than_once"
+        ],
+        "characters": 5047,
+        "sent_back": 5047,
+        "cli_rc": 0
+      }
+    ],
+    "hangman": [
+      {
+        "attempt": 1,
+        "failure_ids": [
+          "hangman_test.py::HangmanTests::test_after_10_failures_the_game_is_over",
+          "hangman_test.py::HangmanTests::test_feeding_a_correct_letter_twice_counts_as_a_failure",
+          "hangman_test.py::HangmanTests::test_winning_on_last_guess_still_counts_as_a_win"
+        ],
+        "characters": 1327,
+        "sent_back": 1327,
+        "cli_rc": 0
+      }
+    ],
+    "paasio": [
+      {
+        "attempt": 1,
+        "failure_ids": [
+          "paasio_test.py::PaasioTest::test_meteredfile_context_manager",
+          "paasio_test.py::PaasioTest::test_meteredfile_context_manager_exception_raise",
+          "paasio_test.py::PaasioTest::test_meteredfile_context_manager_exception_suppress",
+          "paasio_test.py::PaasioTest::test_meteredfile_read_multiple",
+          "paasio_test.py::PaasioTest::test_meteredfile_read_multiple_chunk",
+          "paasio_test.py::PaasioTest::test_meteredfile_read_once",
+          "paasio_test.py::PaasioTest::test_meteredfile_read_under_size",
+          "paasio_test.py::PaasioTest::test_meteredfile_stats_read_only",
+          "paasio_test.py::PaasioTest::test_meteredfile_write_multiple",
+          "paasio_test.py::PaasioTest::test_meteredfile_write_once",
+          "paasio_test.py::PaasioTest::test_meteredfile_write_under_size",
+          "paasio_test.py::PaasioTest::test_meteredsocket_context_manager",
+          "paasio_test.py::PaasioTest::test_meteredsocket_context_manager_exception_raise",
+          "paasio_test.py::PaasioTest::test_meteredsocket_context_manager_exception_suppress"
+        ],
+        "characters": 5213,
+        "sent_back": 5213,
+        "cli_rc": 0
+      },
+      {
+        "attempt": 2,
+        "failure_ids": [
+          "paasio_test.py::PaasioTest::test_meteredfile_context_manager",
+          "paasio_test.py::PaasioTest::test_meteredfile_context_manager_exception_raise",
+          "paasio_test.py::PaasioTest::test_meteredfile_context_manager_exception_suppress",
+          "paasio_test.py::PaasioTest::test_meteredfile_read_multiple",
+          "paasio_test.py::PaasioTest::test_meteredfile_read_multiple_chunk",
+          "paasio_test.py::PaasioTest::test_meteredfile_read_once",
+          "paasio_test.py::PaasioTest::test_meteredfile_read_under_size",
+          "paasio_test.py::PaasioTest::test_meteredfile_stats_read_only",
+          "paasio_test.py::PaasioTest::test_meteredfile_write_multiple",
+          "paasio_test.py::PaasioTest::test_meteredfile_write_once",
+          "paasio_test.py::PaasioTest::test_meteredfile_write_under_size",
+          "paasio_test.py::PaasioTest::test_meteredsocket_context_manager",
+          "paasio_test.py::PaasioTest::test_meteredsocket_context_manager_exception_raise",
+          "paasio_test.py::PaasioTest::test_meteredsocket_context_manager_exception_suppress"
+        ],
+        "characters": 5213,
+        "sent_back": 0,
+        "cli_rc": 0
+      }
+    ],
+    "phone-number": [
+      {
+        "attempt": 1,
+        "failure_ids": [
+          "phone_number_test.py::PhoneNumberTest::test_area_code",
+          "phone_number_test.py::PhoneNumberTest::test_pretty_print",
+          "phone_number_test.py::PhoneNumberTest::test_pretty_print_with_full_us_phone_number"
+        ],
+        "characters": 1424,
+        "sent_back": 1424,
+        "cli_rc": 0
+      }
+    ],
+    "poker": [
+      {
+        "attempt": 1,
+        "failure_ids": [
+          "poker_test.py::PokerTest::test_a_tie_has_multiple_winners",
+          "poker_test.py::PokerTest::test_aces_can_end_a_straight_10_j_q_k_a",
+          "poker_test.py::PokerTest::test_aces_can_end_a_straight_flush_10_j_q_k_a",
+          "poker_test.py::PokerTest::test_aces_cannot_be_in_the_middle_of_a_straight_flush_q_k_a_2_3",
+          "poker_test.py::PokerTest::test_highest_card_out_of_all_hands_wins",
+          "poker_test.py::PokerTest::test_straight_flush_beats_four_of_a_kind"
+        ],
+        "characters": 3761,
+        "sent_back": 3761,
+        "cli_rc": 0
+      }
+    ],
+    "pov": [
+      {
+        "attempt": 1,
+        "failure_ids": [
+          "pov_test.py::PovTest::test_errors_if_destination_does_not_exist",
+          "pov_test.py::PovTest::test_errors_if_source_does_not_exist",
+          "pov_test.py::PovTest::test_errors_if_target_does_not_exist_in_a_large_tree",
+          "pov_test.py::PovTest::test_errors_if_target_does_not_exist_in_a_singleton_tree"
+        ],
+        "characters": 1959,
+        "sent_back": 1959,
+        "cli_rc": 0
+      },
+      {
+        "attempt": 2,
+        "failure_ids": [
+          "pov_test.py::PovTest::test_errors_if_source_does_not_exist"
+        ],
+        "characters": 691,
+        "sent_back": 0,
+        "cli_rc": 0
+      }
+    ],
+    "proverb": [
+      {
+        "attempt": 1,
+        "failure_ids": [
+          "proverb_test.py::ProverbTest::test_an_optional_qualifier_can_be_added",
+          "proverb_test.py::ProverbTest::test_an_optional_qualifier_in_the_final_consequences",
+          "proverb_test.py::ProverbTest::test_four_pieces_modernized",
+          "proverb_test.py::ProverbTest::test_full_proverb",
+          "proverb_test.py::ProverbTest::test_one_piece",
+          "proverb_test.py::ProverbTest::test_three_pieces",
+          "proverb_test.py::ProverbTest::test_two_pieces",
+          "proverb_test.py::ProverbTest::test_zero_pieces"
+        ],
+        "characters": 3129,
+        "sent_back": 3129,
+        "cli_rc": 0
+      }
+    ],
+    "react": [
+      {
+        "attempt": 1,
+        "failure_ids": [
+          "react_test.py::ReactTest::test_callback_cells_only_fire_on_change",
+          "react_test.py::ReactTest::test_callbacks_can_be_added_and_removed",
+          "react_test.py::ReactTest::test_callbacks_can_fire_from_multiple_cells",
+          "react_test.py::ReactTest::test_callbacks_do_not_report_already_reported_values",
+          "react_test.py::ReactTest::test_callbacks_should_not_be_called_if_dependencies_change_but_output_value_doesn_t_change",
+          "react_test.py::ReactTest::test_callbacks_should_only_be_called_once_even_if_multiple_dependencies_change",
+          "react_test.py::ReactTest::test_compute_cells_calculate_initial_value",
+          "react_test.py::ReactTest::test_compute_cells_can_depend_on_other_compute_cells",
+          "react_test.py::ReactTest::test_compute_cells_fire_callbacks",
+          "react_test.py::ReactTest::test_compute_cells_take_inputs_in_the_right_order",
+          "react_test.py::ReactTest::test_compute_cells_update_value_when_dependencies_are_changed",
+          "react_test.py::ReactTest::test_removing_a_callback_multiple_times_doesn_t_interfere_with_other_callbacks"
+        ],
+        "characters": 7657,
+        "sent_back": 7657,
+        "cli_rc": 0
+      }
+    ],
+    "rest-api": [
+      {
+        "attempt": 1,
+        "failure_ids": [
+          "rest_api_test.py::RestApiTest::test_add_user",
+          "rest_api_test.py::RestApiTest::test_borrower_has_negative_balance",
+          "rest_api_test.py::RestApiTest::test_both_users_have_0_balance",
+          "rest_api_test.py::RestApiTest::test_get_single_user",
+          "rest_api_test.py::RestApiTest::test_lender_has_negative_balance",
+          "rest_api_test.py::RestApiTest::test_lender_owes_borrower",
+          "rest_api_test.py::RestApiTest::test_lender_owes_borrower_less_than_new_loan",
+          "rest_api_test.py::RestApiTest::test_lender_owes_borrower_same_as_new_loan",
+          "rest_api_test.py::RestApiTest::test_no_users"
+        ],
+        "characters": 5577,
+        "sent_back": 5577,
+        "cli_rc": 0
+      }
+    ],
+    "tree-building": [
+      {
+        "attempt": 1,
+        "failure_ids": [
+          "tree_building_test.py::TreeBuildingTest::test_cycle_directly",
+          "tree_building_test.py::TreeBuildingTest::test_cycle_indirectly",
+          "tree_building_test.py::TreeBuildingTest::test_higher_id_parent_of_lower_id",
+          "tree_building_test.py::TreeBuildingTest::test_no_root_node",
+          "tree_building_test.py::TreeBuildingTest::test_non_continuous",
+          "tree_building_test.py::TreeBuildingTest::test_root_node_has_parent"
+        ],
+        "characters": 3371,
+        "sent_back": 3371,
+        "cli_rc": 0
+      }
+    ],
+    "wordy": [
+      {
+        "attempt": 1,
+        "failure_ids": [
+          "wordy_test.py::WordyTest::test_reject_problem_with_no_operands_or_operators"
+        ],
+        "characters": 667,
+        "sent_back": 667,
+        "cli_rc": 0
+      }
+    ]
+  }
+}

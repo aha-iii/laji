@@ -1,0 +1,1983 @@
+{
+  "legacy": {
+    "before": {
+      "pooled": {
+        "queries": 13,
+        "first": 9,
+        "hits": 12,
+        "mrr": 0.8077,
+        "ranks": [
+          null,
+          1,
+          1,
+          1,
+          2,
+          1,
+          1,
+          2,
+          1,
+          2,
+          1,
+          1,
+          1
+        ]
+      },
+      "control": {
+        "queries": 20,
+        "first": 17,
+        "hits": 19,
+        "mrr": 0.9,
+        "ranks": [
+          null,
+          1,
+          1,
+          1,
+          2,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          2
+        ]
+      },
+      "unrelated": {
+        "queries": 24,
+        "first": 0,
+        "hits": 0,
+        "mrr": 0.0,
+        "ranks": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ]
+      },
+      "extra": {
+        "queries": 16,
+        "first": 16,
+        "hits": 16,
+        "mrr": 1.0,
+        "ranks": [
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1
+        ]
+      },
+      "extra_negative": {
+        "queries": 16,
+        "first": 0,
+        "hits": 0,
+        "mrr": 0.0,
+        "ranks": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ]
+      },
+      "transfer": {
+        "queries": 12,
+        "first": 11,
+        "hits": 12,
+        "mrr": 0.9583,
+        "ranks": [
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          2,
+          1,
+          1,
+          1,
+          1,
+          1
+        ]
+      },
+      "transfer_negative": {
+        "queries": 12,
+        "first": 3,
+        "hits": 3,
+        "mrr": 0.25,
+        "ranks": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          1,
+          null,
+          null,
+          1,
+          1,
+          null
+        ]
+      }
+    },
+    "after": {
+      "pooled": {
+        "queries": 13,
+        "first": 9,
+        "hits": 12,
+        "mrr": 0.8077,
+        "ranks": [
+          null,
+          1,
+          1,
+          1,
+          2,
+          1,
+          1,
+          2,
+          1,
+          2,
+          1,
+          1,
+          1
+        ]
+      },
+      "control": {
+        "queries": 20,
+        "first": 18,
+        "hits": 19,
+        "mrr": 0.925,
+        "ranks": [
+          null,
+          1,
+          1,
+          1,
+          2,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1
+        ]
+      },
+      "unrelated": {
+        "queries": 24,
+        "first": 0,
+        "hits": 0,
+        "mrr": 0.0,
+        "ranks": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ]
+      },
+      "extra": {
+        "queries": 16,
+        "first": 16,
+        "hits": 16,
+        "mrr": 1.0,
+        "ranks": [
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1
+        ]
+      },
+      "extra_negative": {
+        "queries": 16,
+        "first": 0,
+        "hits": 0,
+        "mrr": 0.0,
+        "ranks": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ]
+      },
+      "transfer": {
+        "queries": 12,
+        "first": 11,
+        "hits": 12,
+        "mrr": 0.9583,
+        "ranks": [
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          2,
+          1,
+          1,
+          1,
+          1,
+          1
+        ]
+      },
+      "transfer_negative": {
+        "queries": 12,
+        "first": 0,
+        "hits": 0,
+        "mrr": 0.0,
+        "ranks": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ]
+      }
+    }
+  },
+  "pairs": {
+    "before": {
+      "metrics": {
+        "related": 34,
+        "first": 34,
+        "top3": 34,
+        "contrast": 21,
+        "wrong_context": 18,
+        "unrelated": 18,
+        "false_alarms": 15
+      },
+      "results": {
+        "topics": [
+          {
+            "q": "npm",
+            "hits": [
+              1,
+              0
+            ],
+            "rank": 1,
+            "contrast": true,
+            "distractors": [
+              0
+            ]
+          },
+          {
+            "q": "pnpm",
+            "hits": [
+              0,
+              1
+            ],
+            "rank": 1,
+            "contrast": true,
+            "distractors": [
+              1
+            ]
+          },
+          {
+            "q": "Rust",
+            "hits": [
+              2,
+              5
+            ],
+            "rank": 1,
+            "contrast": true,
+            "distractors": [
+              5
+            ]
+          },
+          {
+            "q": "postgres 运行在哪里",
+            "hits": [
+              3
+            ],
+            "rank": 1,
+            "contrast": false,
+            "distractors": []
+          },
+          {
+            "q": "gRPC 从哪个模块发起",
+            "hits": [
+              4
+            ],
+            "rank": 1,
+            "contrast": false,
+            "distractors": []
+          },
+          {
+            "q": "WSL",
+            "hits": [
+              6
+            ],
+            "rank": 1,
+            "contrast": false,
+            "distractors": []
+          },
+          {
+            "q": "trustpilot 账号",
+            "hits": [
+              5
+            ],
+            "rank": 1,
+            "contrast": true,
+            "distractors": []
+          },
+          {
+            "q": "npm ci",
+            "hits": [
+              1,
+              0
+            ],
+            "rank": 1,
+            "contrast": true,
+            "distractors": [
+              0
+            ]
+          },
+          {
+            "q": "trust",
+            "hits": [],
+            "false_alarm": false
+          },
+          {
+            "q": "rustic",
+            "hits": [],
+            "false_alarm": false
+          },
+          {
+            "q": "pm",
+            "hits": [
+              1,
+              0
+            ],
+            "false_alarm": true
+          },
+          {
+            "q": "post",
+            "hits": [
+              3
+            ],
+            "false_alarm": true
+          },
+          {
+            "q": "memoryless",
+            "hits": [],
+            "false_alarm": false
+          }
+        ],
+        "paths": [
+          {
+            "q": "src/auth.rs",
+            "hits": [
+              3,
+              4,
+              0,
+              2,
+              1
+            ],
+            "rank": 1,
+            "contrast": true,
+            "distractors": [
+              0,
+              2,
+              4
+            ]
+          },
+          {
+            "q": "src/auth_test.rs",
+            "hits": [
+              4,
+              3,
+              0,
+              2,
+              1
+            ],
+            "rank": 1,
+            "contrast": true,
+            "distractors": [
+              3
+            ]
+          },
+          {
+            "q": "src/worker/mod.rs",
+            "hits": [
+              0,
+              2,
+              3,
+              4,
+              1
+            ],
+            "rank": 1,
+            "contrast": true,
+            "distractors": [
+              2,
+              3
+            ]
+          },
+          {
+            "q": "检查 `src/api/mod.rs:42-47`",
+            "hits": [
+              2,
+              0,
+              3,
+              4,
+              1
+            ],
+            "rank": 1,
+            "contrast": true,
+            "distractors": [
+              0,
+              3
+            ]
+          },
+          {
+            "q": "./web/config.ts",
+            "hits": [
+              5,
+              6,
+              0,
+              1,
+              7
+            ],
+            "rank": 1,
+            "contrast": true,
+            "distractors": [
+              1,
+              6
+            ]
+          },
+          {
+            "q": "mobile\\config.ts",
+            "hits": [
+              6,
+              5,
+              0,
+              1,
+              7
+            ],
+            "rank": 1,
+            "contrast": true,
+            "distractors": [
+              5
+            ]
+          },
+          {
+            "q": "deploy.sh",
+            "hits": [
+              7
+            ],
+            "rank": 1,
+            "contrast": false,
+            "distractors": []
+          },
+          {
+            "q": "auth.rs",
+            "hits": [
+              3,
+              4,
+              0,
+              2,
+              1
+            ],
+            "rank": 1,
+            "contrast": true,
+            "distractors": [
+              4
+            ]
+          },
+          {
+            "q": "src/random.rs",
+            "hits": [
+              3,
+              0,
+              4,
+              2,
+              1
+            ],
+            "false_alarm": true
+          },
+          {
+            "q": "tests/new.rs",
+            "hits": [
+              3,
+              0,
+              4,
+              2,
+              1
+            ],
+            "false_alarm": true
+          },
+          {
+            "q": "scratch/config.ts",
+            "hits": [
+              6,
+              5,
+              0,
+              1,
+              7
+            ],
+            "false_alarm": true
+          },
+          {
+            "q": "docs/worker.md",
+            "hits": [
+              0,
+              1
+            ],
+            "false_alarm": true
+          }
+        ],
+        "focus": [
+          {
+            "q": "架构评审怎么安排",
+            "hits": [
+              1
+            ],
+            "rank": 1,
+            "contrast": false,
+            "distractors": []
+          },
+          {
+            "q": "发布窗口变更流程",
+            "hits": [
+              2,
+              3
+            ],
+            "rank": 1,
+            "contrast": false,
+            "distractors": []
+          },
+          {
+            "q": "谁负责备份",
+            "hits": [
+              3
+            ],
+            "rank": 1,
+            "contrast": false,
+            "distractors": []
+          },
+          {
+            "q": "如何进行归档",
+            "hits": [
+              4
+            ],
+            "rank": 1,
+            "contrast": false,
+            "distractors": []
+          },
+          {
+            "q": "清理支持哪些操作",
+            "hits": [
+              5
+            ],
+            "rank": 1,
+            "contrast": false,
+            "distractors": []
+          },
+          {
+            "q": "用户数据加密方式",
+            "hits": [
+              6,
+              3,
+              4
+            ],
+            "rank": 1,
+            "contrast": false,
+            "distractors": []
+          },
+          {
+            "q": "退款如何处理",
+            "hits": [
+              7
+            ],
+            "rank": 1,
+            "contrast": false,
+            "distractors": []
+          },
+          {
+            "q": "人工复核由哪个系统完成",
+            "hits": [
+              8,
+              7
+            ],
+            "rank": 1,
+            "contrast": false,
+            "distractors": []
+          },
+          {
+            "q": "出差怎么安排",
+            "hits": [
+              1
+            ],
+            "false_alarm": true
+          },
+          {
+            "q": "教室灯光要求多少",
+            "hits": [
+              0
+            ],
+            "false_alarm": true
+          },
+          {
+            "q": "地址可以变更吗",
+            "hits": [
+              2
+            ],
+            "false_alarm": true
+          },
+          {
+            "q": "餐厅怎么通知顾客",
+            "hits": [
+              7
+            ],
+            "false_alarm": true
+          },
+          {
+            "q": "航班是否需要审批",
+            "hits": [
+              2
+            ],
+            "false_alarm": true
+          },
+          {
+            "q": "课程支持线上吗",
+            "hits": [
+              5
+            ],
+            "false_alarm": true
+          }
+        ],
+        "mixed": [
+          {
+            "q": "如何跑 integration tests",
+            "hits": [
+              0
+            ],
+            "rank": 1,
+            "contrast": true,
+            "distractors": []
+          },
+          {
+            "q": "单测怎么跑",
+            "hits": [
+              1
+            ],
+            "rank": 1,
+            "contrast": true,
+            "distractors": []
+          },
+          {
+            "q": "pip install",
+            "hits": [
+              2,
+              3
+            ],
+            "rank": 1,
+            "contrast": true,
+            "distractors": [
+              3
+            ]
+          },
+          {
+            "q": "pnpm install",
+            "hits": [
+              3,
+              2
+            ],
+            "rank": 1,
+            "contrast": true,
+            "distractors": [
+              2
+            ]
+          },
+          {
+            "q": "Python 怎么装第三方库",
+            "hits": [
+              2,
+              3
+            ],
+            "rank": 1,
+            "contrast": true,
+            "distractors": [
+              3
+            ]
+          },
+          {
+            "q": "生产环境日志有哪些限制",
+            "hits": [
+              4,
+              5
+            ],
+            "rank": 1,
+            "contrast": true,
+            "distractors": [
+              5
+            ]
+          },
+          {
+            "q": "开发环境日志包括什么",
+            "hits": [
+              5,
+              4,
+              1
+            ],
+            "rank": 1,
+            "contrast": true,
+            "distractors": [
+              4
+            ]
+          },
+          {
+            "q": "支付超时时长",
+            "hits": [
+              6,
+              7
+            ],
+            "rank": 1,
+            "contrast": true,
+            "distractors": [
+              7
+            ]
+          },
+          {
+            "q": "文件上传超时多久",
+            "hits": [
+              7,
+              6
+            ],
+            "rank": 1,
+            "contrast": true,
+            "distractors": [
+              6
+            ]
+          },
+          {
+            "q": "退款怎么批",
+            "hits": [
+              8
+            ],
+            "rank": 1,
+            "contrast": false,
+            "distractors": []
+          },
+          {
+            "q": "工位如何申请",
+            "hits": [
+              9
+            ],
+            "false_alarm": true
+          },
+          {
+            "q": "航班延误如何支付赔偿",
+            "hits": [
+              6
+            ],
+            "false_alarm": true
+          },
+          {
+            "q": "办理签证需要提供什么文件",
+            "hits": [
+              7
+            ],
+            "false_alarm": true
+          }
+        ]
+      },
+      "median_recall_us": 1090.0
+    },
+    "after": {
+      "metrics": {
+        "related": 34,
+        "first": 34,
+        "top3": 34,
+        "contrast": 21,
+        "wrong_context": 0,
+        "unrelated": 18,
+        "false_alarms": 1
+      },
+      "results": {
+        "topics": [
+          {
+            "q": "npm",
+            "hits": [
+              1
+            ],
+            "rank": 1,
+            "contrast": true,
+            "distractors": []
+          },
+          {
+            "q": "pnpm",
+            "hits": [
+              0
+            ],
+            "rank": 1,
+            "contrast": true,
+            "distractors": []
+          },
+          {
+            "q": "Rust",
+            "hits": [
+              2
+            ],
+            "rank": 1,
+            "contrast": true,
+            "distractors": []
+          },
+          {
+            "q": "postgres 运行在哪里",
+            "hits": [
+              3
+            ],
+            "rank": 1,
+            "contrast": false,
+            "distractors": []
+          },
+          {
+            "q": "gRPC 从哪个模块发起",
+            "hits": [
+              4
+            ],
+            "rank": 1,
+            "contrast": false,
+            "distractors": []
+          },
+          {
+            "q": "WSL",
+            "hits": [
+              6
+            ],
+            "rank": 1,
+            "contrast": false,
+            "distractors": []
+          },
+          {
+            "q": "trustpilot 账号",
+            "hits": [
+              5
+            ],
+            "rank": 1,
+            "contrast": true,
+            "distractors": []
+          },
+          {
+            "q": "npm ci",
+            "hits": [
+              1
+            ],
+            "rank": 1,
+            "contrast": true,
+            "distractors": []
+          },
+          {
+            "q": "trust",
+            "hits": [],
+            "false_alarm": false
+          },
+          {
+            "q": "rustic",
+            "hits": [],
+            "false_alarm": false
+          },
+          {
+            "q": "pm",
+            "hits": [],
+            "false_alarm": false
+          },
+          {
+            "q": "post",
+            "hits": [],
+            "false_alarm": false
+          },
+          {
+            "q": "memoryless",
+            "hits": [],
+            "false_alarm": false
+          }
+        ],
+        "paths": [
+          {
+            "q": "src/auth.rs",
+            "hits": [
+              3
+            ],
+            "rank": 1,
+            "contrast": true,
+            "distractors": []
+          },
+          {
+            "q": "src/auth_test.rs",
+            "hits": [
+              4
+            ],
+            "rank": 1,
+            "contrast": true,
+            "distractors": []
+          },
+          {
+            "q": "src/worker/mod.rs",
+            "hits": [
+              0,
+              1
+            ],
+            "rank": 1,
+            "contrast": true,
+            "distractors": []
+          },
+          {
+            "q": "检查 `src/api/mod.rs:42-47`",
+            "hits": [
+              2
+            ],
+            "rank": 1,
+            "contrast": true,
+            "distractors": []
+          },
+          {
+            "q": "./web/config.ts",
+            "hits": [
+              5
+            ],
+            "rank": 1,
+            "contrast": true,
+            "distractors": []
+          },
+          {
+            "q": "mobile\\config.ts",
+            "hits": [
+              6
+            ],
+            "rank": 1,
+            "contrast": true,
+            "distractors": []
+          },
+          {
+            "q": "deploy.sh",
+            "hits": [
+              7
+            ],
+            "rank": 1,
+            "contrast": false,
+            "distractors": []
+          },
+          {
+            "q": "auth.rs",
+            "hits": [
+              3
+            ],
+            "rank": 1,
+            "contrast": true,
+            "distractors": []
+          },
+          {
+            "q": "src/random.rs",
+            "hits": [],
+            "false_alarm": false
+          },
+          {
+            "q": "tests/new.rs",
+            "hits": [],
+            "false_alarm": false
+          },
+          {
+            "q": "scratch/config.ts",
+            "hits": [],
+            "false_alarm": false
+          },
+          {
+            "q": "docs/worker.md",
+            "hits": [],
+            "false_alarm": false
+          }
+        ],
+        "focus": [
+          {
+            "q": "架构评审怎么安排",
+            "hits": [
+              1
+            ],
+            "rank": 1,
+            "contrast": false,
+            "distractors": []
+          },
+          {
+            "q": "发布窗口变更流程",
+            "hits": [
+              2,
+              3
+            ],
+            "rank": 1,
+            "contrast": false,
+            "distractors": []
+          },
+          {
+            "q": "谁负责备份",
+            "hits": [
+              3
+            ],
+            "rank": 1,
+            "contrast": false,
+            "distractors": []
+          },
+          {
+            "q": "如何进行归档",
+            "hits": [
+              4
+            ],
+            "rank": 1,
+            "contrast": false,
+            "distractors": []
+          },
+          {
+            "q": "清理支持哪些操作",
+            "hits": [
+              5
+            ],
+            "rank": 1,
+            "contrast": false,
+            "distractors": []
+          },
+          {
+            "q": "用户数据加密方式",
+            "hits": [
+              6
+            ],
+            "rank": 1,
+            "contrast": false,
+            "distractors": []
+          },
+          {
+            "q": "退款如何处理",
+            "hits": [
+              7
+            ],
+            "rank": 1,
+            "contrast": false,
+            "distractors": []
+          },
+          {
+            "q": "人工复核由哪个系统完成",
+            "hits": [
+              8
+            ],
+            "rank": 1,
+            "contrast": false,
+            "distractors": []
+          },
+          {
+            "q": "出差怎么安排",
+            "hits": [],
+            "false_alarm": false
+          },
+          {
+            "q": "教室灯光要求多少",
+            "hits": [],
+            "false_alarm": false
+          },
+          {
+            "q": "地址可以变更吗",
+            "hits": [],
+            "false_alarm": false
+          },
+          {
+            "q": "餐厅怎么通知顾客",
+            "hits": [],
+            "false_alarm": false
+          },
+          {
+            "q": "航班是否需要审批",
+            "hits": [
+              2
+            ],
+            "false_alarm": true
+          },
+          {
+            "q": "课程支持线上吗",
+            "hits": [],
+            "false_alarm": false
+          }
+        ],
+        "mixed": [
+          {
+            "q": "如何跑 integration tests",
+            "hits": [
+              0
+            ],
+            "rank": 1,
+            "contrast": true,
+            "distractors": []
+          },
+          {
+            "q": "单测怎么跑",
+            "hits": [
+              1
+            ],
+            "rank": 1,
+            "contrast": true,
+            "distractors": []
+          },
+          {
+            "q": "pip install",
+            "hits": [
+              2
+            ],
+            "rank": 1,
+            "contrast": true,
+            "distractors": []
+          },
+          {
+            "q": "pnpm install",
+            "hits": [
+              3
+            ],
+            "rank": 1,
+            "contrast": true,
+            "distractors": []
+          },
+          {
+            "q": "Python 怎么装第三方库",
+            "hits": [
+              2
+            ],
+            "rank": 1,
+            "contrast": true,
+            "distractors": []
+          },
+          {
+            "q": "生产环境日志有哪些限制",
+            "hits": [
+              4
+            ],
+            "rank": 1,
+            "contrast": true,
+            "distractors": []
+          },
+          {
+            "q": "开发环境日志包括什么",
+            "hits": [
+              5
+            ],
+            "rank": 1,
+            "contrast": true,
+            "distractors": []
+          },
+          {
+            "q": "支付超时时长",
+            "hits": [
+              6
+            ],
+            "rank": 1,
+            "contrast": true,
+            "distractors": []
+          },
+          {
+            "q": "文件上传超时多久",
+            "hits": [
+              7
+            ],
+            "rank": 1,
+            "contrast": true,
+            "distractors": []
+          },
+          {
+            "q": "退款怎么批",
+            "hits": [
+              8
+            ],
+            "rank": 1,
+            "contrast": false,
+            "distractors": []
+          },
+          {
+            "q": "工位如何申请",
+            "hits": [],
+            "false_alarm": false
+          },
+          {
+            "q": "航班延误如何支付赔偿",
+            "hits": [],
+            "false_alarm": false
+          },
+          {
+            "q": "办理签证需要提供什么文件",
+            "hits": [],
+            "false_alarm": false
+          }
+        ]
+      },
+      "median_recall_us": 873.0
+    }
+  },
+  "validation": {
+    "before": {
+      "metrics": {
+        "related": 20,
+        "first": 20,
+        "top3": 20,
+        "contrast": 8,
+        "wrong_context": 4,
+        "unrelated": 16,
+        "false_alarms": 11
+      },
+      "results": {
+        "maintenance": [
+          {
+            "q": "Postgres 备份放在哪里",
+            "hits": [
+              0,
+              2
+            ],
+            "rank": 1,
+            "contrast": true,
+            "distractors": []
+          },
+          {
+            "q": "数据库备份保留多久",
+            "hits": [
+              0,
+              15,
+              1
+            ],
+            "rank": 1,
+            "contrast": true,
+            "distractors": [
+              1
+            ]
+          },
+          {
+            "q": "应用日志该保存多少天",
+            "hits": [
+              1
+            ],
+            "rank": 1,
+            "contrast": true,
+            "distractors": []
+          },
+          {
+            "q": "迁移审批由谁负责",
+            "hits": [
+              2
+            ],
+            "rank": 1,
+            "contrast": false,
+            "distractors": []
+          },
+          {
+            "q": "下载文件的重试次数",
+            "hits": [
+              3
+            ],
+            "rank": 1,
+            "contrast": true,
+            "distractors": []
+          },
+          {
+            "q": "批量导入的超时是多少秒",
+            "hits": [
+              4,
+              3
+            ],
+            "rank": 1,
+            "contrast": true,
+            "distractors": [
+              3
+            ]
+          },
+          {
+            "q": "集成测试使用哪套环境",
+            "hits": [
+              5,
+              14,
+              15
+            ],
+            "rank": 1,
+            "contrast": false,
+            "distractors": []
+          },
+          {
+            "q": "证书什么时候更新",
+            "hits": [
+              6
+            ],
+            "rank": 1,
+            "contrast": false,
+            "distractors": []
+          },
+          {
+            "q": "谁上传构建产物",
+            "hits": [
+              7
+            ],
+            "rank": 1,
+            "contrast": false,
+            "distractors": []
+          },
+          {
+            "q": "Apple 签名有效期",
+            "hits": [
+              8
+            ],
+            "rank": 1,
+            "contrast": true,
+            "distractors": []
+          },
+          {
+            "q": "上次提到的代码评审应该分配给谁",
+            "hits": [
+              9
+            ],
+            "rank": 1,
+            "contrast": false,
+            "distractors": []
+          },
+          {
+            "q": "客服系统从哪进入",
+            "hits": [
+              10
+            ],
+            "rank": 1,
+            "contrast": false,
+            "distractors": []
+          },
+          {
+            "q": "支付卡展示哪些位置",
+            "hits": [
+              11
+            ],
+            "rank": 1,
+            "contrast": false,
+            "distractors": []
+          },
+          {
+            "q": "历史订单如何归档",
+            "hits": [
+              12,
+              2
+            ],
+            "rank": 1,
+            "contrast": false,
+            "distractors": []
+          },
+          {
+            "q": "设备接入文档",
+            "hits": [
+              13
+            ],
+            "rank": 1,
+            "contrast": false,
+            "distractors": []
+          },
+          {
+            "q": "检查 web/client.ts:22",
+            "hits": [
+              14,
+              15,
+              10
+            ],
+            "rank": 1,
+            "contrast": true,
+            "distractors": [
+              15
+            ]
+          },
+          {
+            "q": "mobile/client.ts",
+            "hits": [
+              15,
+              14,
+              10
+            ],
+            "rank": 1,
+            "contrast": true,
+            "distractors": [
+              14
+            ]
+          },
+          {
+            "q": "Where does the HTTP gateway run?",
+            "hits": [
+              16
+            ],
+            "rank": 1,
+            "contrast": false,
+            "distractors": []
+          },
+          {
+            "q": "Where are feature flags stored?",
+            "hits": [
+              17
+            ],
+            "rank": 1,
+            "contrast": false,
+            "distractors": []
+          },
+          {
+            "q": "flags/backend.json 的用途",
+            "hits": [
+              17
+            ],
+            "rank": 1,
+            "contrast": false,
+            "distractors": []
+          },
+          {
+            "q": "什么时候做年度体检",
+            "hits": [],
+            "false_alarm": false
+          },
+          {
+            "q": "办公室饮水机设备坏了联系谁",
+            "hits": [
+              13
+            ],
+            "false_alarm": true
+          },
+          {
+            "q": "是否需要审批差旅单",
+            "hits": [
+              2
+            ],
+            "false_alarm": true
+          },
+          {
+            "q": "国外签证有效期多久",
+            "hits": [
+              8
+            ],
+            "false_alarm": true
+          },
+          {
+            "q": "酒店订单如何变更",
+            "hits": [
+              12
+            ],
+            "false_alarm": true
+          },
+          {
+            "q": "桌面端 client.cpp 支持哪种字体",
+            "hits": [
+              14,
+              15
+            ],
+            "false_alarm": true
+          },
+          {
+            "q": "会费保留几年",
+            "hits": [
+              0,
+              1
+            ],
+            "false_alarm": true
+          },
+          {
+            "q": "巡检报告上传到哪",
+            "hits": [
+              7
+            ],
+            "false_alarm": true
+          },
+          {
+            "q": "员工证件照展示什么背景",
+            "hits": [
+              11
+            ],
+            "false_alarm": true
+          },
+          {
+            "q": "如何办理出入证",
+            "hits": [],
+            "false_alarm": false
+          },
+          {
+            "q": "docs/finance.md",
+            "hits": [
+              13
+            ],
+            "false_alarm": true
+          },
+          {
+            "q": "客服培训课表时间",
+            "hits": [
+              10
+            ],
+            "false_alarm": true
+          },
+          {
+            "q": "postgresqlish",
+            "hits": [],
+            "false_alarm": false
+          },
+          {
+            "q": "car go fast",
+            "hits": [],
+            "false_alarm": false
+          },
+          {
+            "q": "time zone for a flight",
+            "hits": [
+              16
+            ],
+            "false_alarm": true
+          },
+          {
+            "q": "how to switch browser tabs",
+            "hits": [],
+            "false_alarm": false
+          }
+        ]
+      },
+      "median_recall_us": 1186.0
+    },
+    "after": {
+      "metrics": {
+        "related": 20,
+        "first": 20,
+        "top3": 20,
+        "contrast": 8,
+        "wrong_context": 0,
+        "unrelated": 16,
+        "false_alarms": 4
+      },
+      "results": {
+        "maintenance": [
+          {
+            "q": "Postgres 备份放在哪里",
+            "hits": [
+              0,
+              2
+            ],
+            "rank": 1,
+            "contrast": true,
+            "distractors": []
+          },
+          {
+            "q": "数据库备份保留多久",
+            "hits": [
+              0,
+              15
+            ],
+            "rank": 1,
+            "contrast": true,
+            "distractors": []
+          },
+          {
+            "q": "应用日志该保存多少天",
+            "hits": [
+              1
+            ],
+            "rank": 1,
+            "contrast": true,
+            "distractors": []
+          },
+          {
+            "q": "迁移审批由谁负责",
+            "hits": [
+              2
+            ],
+            "rank": 1,
+            "contrast": false,
+            "distractors": []
+          },
+          {
+            "q": "下载文件的重试次数",
+            "hits": [
+              3
+            ],
+            "rank": 1,
+            "contrast": true,
+            "distractors": []
+          },
+          {
+            "q": "批量导入的超时是多少秒",
+            "hits": [
+              4
+            ],
+            "rank": 1,
+            "contrast": true,
+            "distractors": []
+          },
+          {
+            "q": "集成测试使用哪套环境",
+            "hits": [
+              5
+            ],
+            "rank": 1,
+            "contrast": false,
+            "distractors": []
+          },
+          {
+            "q": "证书什么时候更新",
+            "hits": [
+              6
+            ],
+            "rank": 1,
+            "contrast": false,
+            "distractors": []
+          },
+          {
+            "q": "谁上传构建产物",
+            "hits": [
+              7
+            ],
+            "rank": 1,
+            "contrast": false,
+            "distractors": []
+          },
+          {
+            "q": "Apple 签名有效期",
+            "hits": [
+              8
+            ],
+            "rank": 1,
+            "contrast": true,
+            "distractors": []
+          },
+          {
+            "q": "上次提到的代码评审应该分配给谁",
+            "hits": [
+              9
+            ],
+            "rank": 1,
+            "contrast": false,
+            "distractors": []
+          },
+          {
+            "q": "客服系统从哪进入",
+            "hits": [
+              10
+            ],
+            "rank": 1,
+            "contrast": false,
+            "distractors": []
+          },
+          {
+            "q": "支付卡展示哪些位置",
+            "hits": [
+              11
+            ],
+            "rank": 1,
+            "contrast": false,
+            "distractors": []
+          },
+          {
+            "q": "历史订单如何归档",
+            "hits": [
+              12,
+              2
+            ],
+            "rank": 1,
+            "contrast": false,
+            "distractors": []
+          },
+          {
+            "q": "设备接入文档",
+            "hits": [
+              13
+            ],
+            "rank": 1,
+            "contrast": false,
+            "distractors": []
+          },
+          {
+            "q": "检查 web/client.ts:22",
+            "hits": [
+              14
+            ],
+            "rank": 1,
+            "contrast": true,
+            "distractors": []
+          },
+          {
+            "q": "mobile/client.ts",
+            "hits": [
+              15
+            ],
+            "rank": 1,
+            "contrast": true,
+            "distractors": []
+          },
+          {
+            "q": "Where does the HTTP gateway run?",
+            "hits": [
+              16
+            ],
+            "rank": 1,
+            "contrast": false,
+            "distractors": []
+          },
+          {
+            "q": "Where are feature flags stored?",
+            "hits": [
+              17
+            ],
+            "rank": 1,
+            "contrast": false,
+            "distractors": []
+          },
+          {
+            "q": "flags/backend.json 的用途",
+            "hits": [
+              17
+            ],
+            "rank": 1,
+            "contrast": false,
+            "distractors": []
+          },
+          {
+            "q": "什么时候做年度体检",
+            "hits": [],
+            "false_alarm": false
+          },
+          {
+            "q": "办公室饮水机设备坏了联系谁",
+            "hits": [],
+            "false_alarm": false
+          },
+          {
+            "q": "是否需要审批差旅单",
+            "hits": [
+              2
+            ],
+            "false_alarm": true
+          },
+          {
+            "q": "国外签证有效期多久",
+            "hits": [
+              8
+            ],
+            "false_alarm": true
+          },
+          {
+            "q": "酒店订单如何变更",
+            "hits": [],
+            "false_alarm": false
+          },
+          {
+            "q": "桌面端 client.cpp 支持哪种字体",
+            "hits": [],
+            "false_alarm": false
+          },
+          {
+            "q": "会费保留几年",
+            "hits": [],
+            "false_alarm": false
+          },
+          {
+            "q": "巡检报告上传到哪",
+            "hits": [],
+            "false_alarm": false
+          },
+          {
+            "q": "员工证件照展示什么背景",
+            "hits": [],
+            "false_alarm": false
+          },
+          {
+            "q": "如何办理出入证",
+            "hits": [],
+            "false_alarm": false
+          },
+          {
+            "q": "docs/finance.md",
+            "hits": [],
+            "false_alarm": false
+          },
+          {
+            "q": "客服培训课表时间",
+            "hits": [
+              10
+            ],
+            "false_alarm": true
+          },
+          {
+            "q": "postgresqlish",
+            "hits": [],
+            "false_alarm": false
+          },
+          {
+            "q": "car go fast",
+            "hits": [],
+            "false_alarm": false
+          },
+          {
+            "q": "time zone for a flight",
+            "hits": [
+              16
+            ],
+            "false_alarm": true
+          },
+          {
+            "q": "how to switch browser tabs",
+            "hits": [],
+            "false_alarm": false
+          }
+        ]
+      },
+      "median_recall_us": 1152.5
+    }
+  },
+  "scale": {
+    "before": {
+      "100": {
+        "exact_lists": 1,
+        "elapsed_us": [
+          10566,
+          10805,
+          10842,
+          11037,
+          10346,
+          2864
+        ],
+        "median_ms": 10.6855,
+        "emitted": 40
+      },
+      "1000": {
+        "exact_lists": 1,
+        "elapsed_us": [
+          84447,
+          85060,
+          86297,
+          85177,
+          85850,
+          23863
+        ],
+        "median_ms": 85.1185,
+        "emitted": 40
+      }
+    },
+    "after": {
+      "100": {
+        "exact_lists": 6,
+        "elapsed_us": [
+          1832,
+          2106,
+          1865,
+          1404,
+          1371,
+          2311
+        ],
+        "median_ms": 1.8485,
+        "emitted": 3
+      },
+      "1000": {
+        "exact_lists": 6,
+        "elapsed_us": [
+          11245,
+          11940,
+          10971,
+          9428,
+          9680,
+          17686
+        ],
+        "median_ms": 11.108,
+        "emitted": 3
+      }
+    }
+  }
+}

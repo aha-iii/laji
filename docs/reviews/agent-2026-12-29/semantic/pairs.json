@@ -1,0 +1,83 @@
+[
+  {
+    "name": "topics",
+    "entries": [
+      "前端的包管理器固定 pnpm，锁文件必须同步更新",
+      "脚本项目的包管理器固定 npm，统一 npm ci",
+      "Rust 代码审查使用 clippy",
+      "旧平台用 Docker 启动 Postgres",
+      "桌面端日志通过 gRPC 传输",
+      "客服软件 trustpilot 使用独立账号",
+      "开发机用 WSL 跑构建",
+      "缓存中的用户信息必须加密"
+    ],
+    "checks": [
+      ["npm", 1, [0]], ["pnpm", 0, [1]], ["Rust", 2, [5]],
+      ["postgres 运行在哪里", 3, []], ["gRPC 从哪个模块发起", 4, []],
+      ["WSL", 6, []], ["trustpilot 账号", 5, [2]], ["npm ci", 1, [0]],
+      ["trust"], ["rustic"], ["pm"], ["post"], ["memoryless"]
+    ]
+  },
+  {
+    "name": "paths",
+    "entries": [
+      "src/worker/mod.rs 加载 config/worker.toml",
+      "config/worker.toml 里限制调度器的并发数",
+      "src/api/mod.rs 只负责注册路由",
+      "src/auth.rs 校验签名",
+      "src/auth_test.rs 覆盖过期分支",
+      "web/config.ts 读取客户端配置",
+      "mobile/config.ts 是离线配置",
+      "scripts/deploy.sh 会校验版本"
+    ],
+    "checks": [
+      ["src/auth.rs", 3, [0,2,4]], ["src/auth_test.rs", 4, [3]], ["src/worker/mod.rs", 0, [2,3]],
+      ["检查 `src/api/mod.rs:42-47`", 2, [0,3]], ["./web/config.ts", 5, [1,6]],
+      ["mobile\\config.ts", 6, [5]], ["deploy.sh", 7, []], ["auth.rs", 3, [4]],
+      ["src/random.rs"], ["tests/new.rs"], ["scratch/config.ts"], ["docs/worker.md"]
+    ]
+  },
+  {
+    "name": "focus",
+    "entries": [
+      "服务端要求启用双向 TLS",
+      "架构评审安排在周四下午",
+      "变更发布窗口需要审批",
+      "发布前要同步备份数据库",
+      "每晚运行归档任务并回收冷数据",
+      "清理脚本支持回滚",
+      "客户端更新前对旧数据执行加密",
+      "退款单完成后通知财务",
+      "管理后台通过人工复核放行"
+    ],
+    "checks": [
+      ["架构评审怎么安排", 1, []], ["发布窗口变更流程", 2, []],
+      ["谁负责备份", 3, []], ["如何进行归档", 4, []], ["清理支持哪些操作", 5, []],
+      ["用户数据加密方式", 6, []], ["退款如何处理", 7, []], ["人工复核由哪个系统完成", 8, []],
+      ["出差怎么安排"], ["教室灯光要求多少"], ["地址可以变更吗"],
+      ["餐厅怎么通知顾客"], ["航班是否需要审批"], ["课程支持线上吗"]
+    ]
+  },
+  {
+    "name": "mixed",
+    "entries": [
+      "CI 的集成测试用 Docker Compose，运行慢",
+      "单元测试依赖本地 Maven 环境",
+      "Python 安装依赖使用 pip install -r requirements.txt",
+      "Node 安装依赖使用 pnpm install --frozen-lockfile",
+      "Android 生产环境的日志只保留 crash",
+      "开发环境的请求日志包含 trace id",
+      "支付的超时设置为 4 秒",
+      "上传文件的超时设置为 90 秒",
+      "退款使用另一套审批服务",
+      "申请访问权限使用公司邮箱"
+    ],
+    "checks": [
+      ["如何跑 integration tests", 0, [1]], ["单测怎么跑", 1, [0]],
+      ["pip install", 2, [3]], ["pnpm install", 3, [2]], ["Python 怎么装第三方库", 2, [3]],
+      ["生产环境日志有哪些限制", 4, [5]], ["开发环境日志包括什么", 5, [4]],
+      ["支付超时时长", 6, [7]], ["文件上传超时多久", 7, [6]],
+      ["退款怎么批", 8, []], ["工位如何申请"], ["航班延误如何支付赔偿"], ["办理签证需要提供什么文件"]
+    ]
+  }
+]

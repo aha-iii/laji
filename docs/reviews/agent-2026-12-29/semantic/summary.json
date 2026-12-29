@@ -1,0 +1,213 @@
+{
+  "full": {
+    "first": {
+      "before": 16,
+      "after": 16,
+      "gained": [
+        "proverb",
+        "simple-linked-list",
+        "zipper"
+      ],
+      "lost": [
+        "bowling",
+        "transpose",
+        "variable-length-quantity"
+      ]
+    },
+    "final": {
+      "before": 31,
+      "after": 33,
+      "gained": [
+        "go-counting",
+        "paasio"
+      ],
+      "lost": []
+    },
+    "complete_pairs": {
+      "count": 34,
+      "excluded": [],
+      "passed_before": 31,
+      "passed_after": 33,
+      "before": {
+        "attempts": 52,
+        "median_seconds": 25.522,
+        "p95_seconds": 135.065,
+        "sum_seconds": 1310.559,
+        "input_tokens": 2011355,
+        "output_tokens": 227956,
+        "tool_count": 117,
+        "cache": {
+          "attempts": 52,
+          "measured_attempts": 52,
+          "requests": 165,
+          "input_tokens": 2011355,
+          "cache_read_tokens": 1726464,
+          "ratio": 0.85836
+        }
+      },
+      "after": {
+        "attempts": 52,
+        "median_seconds": 23.419,
+        "p95_seconds": 121.091,
+        "sum_seconds": 1268.805,
+        "input_tokens": 1901910,
+        "output_tokens": 202494,
+        "tool_count": 119,
+        "cache": {
+          "attempts": 52,
+          "measured_attempts": 52,
+          "requests": 161,
+          "input_tokens": 1901910,
+          "cache_read_tokens": 1608192,
+          "ratio": 0.84557
+        }
+      }
+    },
+    "exact_two_sided_mcnemar": 0.5,
+    "before": {
+      "cache": {
+        "attempts": 52,
+        "measured_attempts": 52,
+        "requests": 165,
+        "input_tokens": 2011355,
+        "cache_read_tokens": 1726464,
+        "ratio": 0.85836
+      },
+      "nonzero": [],
+      "passed_cases": 577,
+      "tests": 584,
+      "seconds": 1310.559
+    },
+    "after": {
+      "cache": {
+        "attempts": 52,
+        "measured_attempts": 52,
+        "requests": 161,
+        "input_tokens": 1901910,
+        "cache_read_tokens": 1608192,
+        "ratio": 0.84557
+      },
+      "nonzero": [],
+      "passed_cases": 583,
+      "tests": 584,
+      "seconds": 1268.805
+    }
+  },
+  "logs": {
+    "first": {
+      "before": 5,
+      "after": 10,
+      "gained": [
+        "book-store",
+        "pov",
+        "react",
+        "simple-linked-list",
+        "tree-building"
+      ],
+      "lost": []
+    },
+    "final": {
+      "before": 5,
+      "after": 10,
+      "gained": [
+        "book-store",
+        "pov",
+        "react",
+        "simple-linked-list",
+        "tree-building"
+      ],
+      "lost": []
+    },
+    "complete_pairs": {
+      "count": 10,
+      "excluded": [
+        "paasio",
+        "pov",
+        "tree-building"
+      ],
+      "passed_before": 5,
+      "passed_after": 8,
+      "before": {
+        "attempts": 10,
+        "median_seconds": 42.367,
+        "p95_seconds": 166.868,
+        "sum_seconds": 777.429,
+        "input_tokens": 617787,
+        "output_tokens": 135485,
+        "tool_count": 39,
+        "cache": {
+          "attempts": 10,
+          "measured_attempts": 10,
+          "requests": 46,
+          "input_tokens": 617787,
+          "cache_read_tokens": 551168,
+          "ratio": 0.89217
+        }
+      },
+      "after": {
+        "attempts": 10,
+        "median_seconds": 10.977,
+        "p95_seconds": 28.962,
+        "sum_seconds": 120.939,
+        "input_tokens": 344572,
+        "output_tokens": 14995,
+        "tool_count": 25,
+        "cache": {
+          "attempts": 10,
+          "measured_attempts": 10,
+          "requests": 32,
+          "input_tokens": 344572,
+          "cache_read_tokens": 283392,
+          "ratio": 0.82245
+        }
+      }
+    },
+    "exact_two_sided_mcnemar": 0.0625,
+    "before": {
+      "cache": {
+        "attempts": 13,
+        "measured_attempts": 10,
+        "requests": 46,
+        "input_tokens": 617787,
+        "cache_read_tokens": 551168,
+        "ratio": 0.89217
+      },
+      "nonzero": [
+        "paasio",
+        "pov",
+        "tree-building"
+      ],
+      "passed_cases": 137,
+      "tests": 249,
+      "seconds": 1317.45
+    },
+    "after": {
+      "cache": {
+        "attempts": 13,
+        "measured_attempts": 12,
+        "requests": 40,
+        "input_tokens": 440570,
+        "cache_read_tokens": 366336,
+        "ratio": 0.8315
+      },
+      "nonzero": [
+        "paasio"
+      ],
+      "passed_cases": 234,
+      "tests": 249,
+      "seconds": 396.544
+    }
+  },
+  "forth": {
+    "head": {
+      "rc": 0,
+      "passed": 53,
+      "log_chars": 14000
+    },
+    "new": {
+      "rc": 124,
+      "passed": 49,
+      "log_chars": 778
+    }
+  }
+}

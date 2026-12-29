@@ -1,0 +1,273 @@
+{
+  "laji": {
+    "n": 34,
+    "first": 15,
+    "final": 31,
+    "recovered": 16,
+    "attempts": 53,
+    "retried": 19,
+    "first_read": 34,
+    "first_tool": {
+      "read_file": 30,
+      "list_dir": 4
+    },
+    "tool_calls": {
+      "read_file": 47,
+      "apply_patch": 30,
+      "write_file": 28,
+      "list_dir": 24,
+      "grep": 2,
+      "glob": 2,
+      "edit_files": 1
+    },
+    "nonzero": [
+      [
+        "paasio",
+        2,
+        124
+      ]
+    ],
+    "errors": [],
+    "failed": [
+      "dot-dsl",
+      "paasio",
+      "react"
+    ],
+    "first_seconds": {
+      "n": 34,
+      "total": 866.862,
+      "median": 15.255,
+      "p95": 67.807
+    },
+    "seconds": {
+      "n": 34,
+      "total": 1271.333,
+      "median": 21.23,
+      "p95": 122.339
+    },
+    "input_tokens": {
+      "n": 33,
+      "total": 1922343,
+      "median": 54267,
+      "p95": 142013
+    },
+    "output_tokens": {
+      "n": 33,
+      "total": 179486,
+      "median": 3326,
+      "p95": 15405
+    },
+    "calls_logged": {
+      "n": 34,
+      "total": 134,
+      "median": 3.0,
+      "p95": 8
+    }
+  },
+  "pi": {
+    "n": 34,
+    "first": 17,
+    "final": 29,
+    "recovered": 12,
+    "attempts": 51,
+    "retried": 17,
+    "first_read": 2,
+    "first_tool": {
+      "edit": 25,
+      "write": 6,
+      "ls": 1,
+      "read": 1,
+      "": 1
+    },
+    "tool_calls": {
+      "edit": 42,
+      "write": 7,
+      "ls": 3,
+      "read": 2
+    },
+    "nonzero": [],
+    "errors": [],
+    "failed": [
+      "beer-song",
+      "dot-dsl",
+      "forth",
+      "paasio",
+      "pov"
+    ],
+    "first_seconds": {
+      "n": 34,
+      "total": 875.696,
+      "median": 19.876,
+      "p95": 78.916
+    },
+    "seconds": {
+      "n": 34,
+      "total": 1164.952,
+      "median": 24.755,
+      "p95": 119.772
+    },
+    "input_tokens": {
+      "n": 34,
+      "total": 621370,
+      "median": 15896.5,
+      "p95": 46334
+    },
+    "output_tokens": {
+      "n": 34,
+      "total": 196192,
+      "median": 3987.0,
+      "p95": 22487
+    },
+    "calls_logged": {
+      "n": 34,
+      "total": 54,
+      "median": 1.0,
+      "p95": 3
+    }
+  },
+  "first_pass": {
+    "both": [
+      "affine-cipher",
+      "connect",
+      "dominoes",
+      "pig-latin",
+      "robot-name",
+      "sgf-parsing",
+      "simple-linked-list",
+      "two-bucket",
+      "variable-length-quantity",
+      "zipper"
+    ],
+    "laji": [
+      "beer-song",
+      "food-chain",
+      "poker",
+      "proverb",
+      "wordy"
+    ],
+    "pi": [
+      "bottle-song",
+      "bowling",
+      "grep",
+      "list-ops",
+      "scale-generator",
+      "transpose",
+      "zebra-puzzle"
+    ],
+    "neither": [
+      "book-store",
+      "dot-dsl",
+      "forth",
+      "go-counting",
+      "grade-school",
+      "hangman",
+      "paasio",
+      "phone-number",
+      "pov",
+      "react",
+      "rest-api",
+      "tree-building"
+    ],
+    "exact_p": 0.77441
+  },
+  "final_pass": {
+    "both": [
+      "affine-cipher",
+      "book-store",
+      "bottle-song",
+      "bowling",
+      "connect",
+      "dominoes",
+      "food-chain",
+      "go-counting",
+      "grade-school",
+      "grep",
+      "hangman",
+      "list-ops",
+      "phone-number",
+      "pig-latin",
+      "poker",
+      "proverb",
+      "rest-api",
+      "robot-name",
+      "scale-generator",
+      "sgf-parsing",
+      "simple-linked-list",
+      "transpose",
+      "tree-building",
+      "two-bucket",
+      "variable-length-quantity",
+      "wordy",
+      "zebra-puzzle",
+      "zipper"
+    ],
+    "laji": [
+      "beer-song",
+      "forth",
+      "pov"
+    ],
+    "pi": [
+      "react"
+    ],
+    "neither": [
+      "dot-dsl",
+      "paasio"
+    ],
+    "exact_p": 0.625
+  },
+  "complete_pairs": {
+    "laji": {
+      "seconds": {
+        "n": 33,
+        "total": 1077.806,
+        "median": 19.755,
+        "p95": 77.173
+      },
+      "input_tokens": {
+        "n": 33,
+        "total": 1922343,
+        "median": 54267,
+        "p95": 142013
+      },
+      "output_tokens": {
+        "n": 33,
+        "total": 179486,
+        "median": 3326,
+        "p95": 15405
+      },
+      "calls_logged": {
+        "n": 33,
+        "total": 130,
+        "median": 3,
+        "p95": 8
+      }
+    },
+    "pi": {
+      "seconds": {
+        "n": 33,
+        "total": 1000.233,
+        "median": 24.592,
+        "p95": 74.106
+      },
+      "input_tokens": {
+        "n": 33,
+        "total": 583149,
+        "median": 15741,
+        "p95": 46334
+      },
+      "output_tokens": {
+        "n": 33,
+        "total": 165111,
+        "median": 3925,
+        "p95": 16265
+      },
+      "calls_logged": {
+        "n": 33,
+        "total": 53,
+        "median": 1,
+        "p95": 3
+      }
+    }
+  },
+  "laji_faster": 18
+}

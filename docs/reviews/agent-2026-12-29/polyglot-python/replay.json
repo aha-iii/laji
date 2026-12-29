@@ -1,0 +1,1078 @@
+{
+  "laji": {
+    "affine-cipher": [
+      {
+        "match": true,
+        "tests": {
+          "failed": 0,
+          "ok": true,
+          "passed": 16,
+          "rc": 0
+        }
+      }
+    ],
+    "beer-song": [
+      {
+        "match": true,
+        "tests": {
+          "failed": 0,
+          "ok": true,
+          "passed": 8,
+          "rc": 0
+        }
+      }
+    ],
+    "book-store": [
+      {
+        "match": true,
+        "tests": {
+          "failed": 19,
+          "ok": false,
+          "passed": 1,
+          "rc": 1
+        }
+      },
+      {
+        "match": true,
+        "tests": {
+          "failed": 0,
+          "ok": true,
+          "passed": 20,
+          "rc": 0
+        }
+      }
+    ],
+    "bottle-song": [
+      {
+        "match": true,
+        "tests": {
+          "failed": 6,
+          "ok": false,
+          "passed": 1,
+          "rc": 1
+        }
+      },
+      {
+        "match": true,
+        "tests": {
+          "failed": 0,
+          "ok": true,
+          "passed": 7,
+          "rc": 0
+        }
+      }
+    ],
+    "bowling": [
+      {
+        "match": true,
+        "tests": {
+          "failed": 5,
+          "ok": false,
+          "passed": 26,
+          "rc": 1
+        }
+      },
+      {
+        "match": true,
+        "tests": {
+          "failed": 0,
+          "ok": true,
+          "passed": 31,
+          "rc": 0
+        }
+      }
+    ],
+    "connect": [
+      {
+        "match": true,
+        "tests": {
+          "failed": 0,
+          "ok": true,
+          "passed": 10,
+          "rc": 0
+        }
+      }
+    ],
+    "dominoes": [
+      {
+        "match": true,
+        "tests": {
+          "failed": 0,
+          "ok": true,
+          "passed": 13,
+          "rc": 0
+        }
+      }
+    ],
+    "dot-dsl": [
+      {
+        "match": true,
+        "tests": {
+          "failed": 11,
+          "ok": false,
+          "passed": 1,
+          "rc": 1
+        }
+      },
+      {
+        "match": true,
+        "tests": {
+          "failed": 1,
+          "ok": false,
+          "passed": 11,
+          "rc": 1
+        }
+      }
+    ],
+    "food-chain": [
+      {
+        "match": true,
+        "tests": {
+          "failed": 0,
+          "ok": true,
+          "passed": 10,
+          "rc": 0
+        }
+      }
+    ],
+    "forth": [
+      {
+        "match": true,
+        "tests": {
+          "failed": 4,
+          "ok": false,
+          "passed": 50,
+          "rc": 1
+        }
+      },
+      {
+        "match": true,
+        "tests": {
+          "failed": 0,
+          "ok": true,
+          "passed": 54,
+          "rc": 0
+        }
+      }
+    ],
+    "go-counting": [
+      {
+        "match": true,
+        "tests": {
+          "failed": 0,
+          "ok": false,
+          "passed": 0,
+          "rc": 2
+        }
+      },
+      {
+        "match": true,
+        "tests": {
+          "failed": 0,
+          "ok": true,
+          "passed": 11,
+          "rc": 0
+        }
+      }
+    ],
+    "grade-school": [
+      {
+        "match": true,
+        "tests": {
+          "failed": 5,
+          "ok": false,
+          "passed": 15,
+          "rc": 1
+        }
+      },
+      {
+        "match": true,
+        "tests": {
+          "failed": 0,
+          "ok": true,
+          "passed": 20,
+          "rc": 0
+        }
+      }
+    ],
+    "grep": [
+      {
+        "match": true,
+        "tests": {
+          "failed": 23,
+          "ok": false,
+          "passed": 2,
+          "rc": 1
+        }
+      },
+      {
+        "match": true,
+        "tests": {
+          "failed": 0,
+          "ok": true,
+          "passed": 25,
+          "rc": 0
+        }
+      }
+    ],
+    "hangman": [
+      {
+        "match": true,
+        "tests": {
+          "failed": 3,
+          "ok": false,
+          "passed": 4,
+          "rc": 1
+        }
+      },
+      {
+        "match": true,
+        "tests": {
+          "failed": 0,
+          "ok": true,
+          "passed": 7,
+          "rc": 0
+        }
+      }
+    ],
+    "list-ops": [
+      {
+        "match": true,
+        "tests": {
+          "failed": 2,
+          "ok": false,
+          "passed": 22,
+          "rc": 1
+        }
+      },
+      {
+        "match": true,
+        "tests": {
+          "failed": 0,
+          "ok": true,
+          "passed": 24,
+          "rc": 0
+        }
+      }
+    ],
+    "paasio": [
+      {
+        "match": true,
+        "tests": {
+          "failed": 15,
+          "ok": false,
+          "passed": 10,
+          "rc": 1
+        }
+      },
+      {
+        "match": true,
+        "tests": {
+          "failed": 15,
+          "ok": false,
+          "passed": 10,
+          "rc": 1
+        }
+      }
+    ],
+    "phone-number": [
+      {
+        "match": true,
+        "tests": {
+          "failed": 3,
+          "ok": false,
+          "passed": 18,
+          "rc": 1
+        }
+      },
+      {
+        "match": true,
+        "tests": {
+          "failed": 0,
+          "ok": true,
+          "passed": 21,
+          "rc": 0
+        }
+      }
+    ],
+    "pig-latin": [
+      {
+        "match": true,
+        "tests": {
+          "failed": 0,
+          "ok": true,
+          "passed": 22,
+          "rc": 0
+        }
+      }
+    ],
+    "poker": [
+      {
+        "match": true,
+        "tests": {
+          "failed": 0,
+          "ok": true,
+          "passed": 37,
+          "rc": 0
+        }
+      }
+    ],
+    "pov": [
+      {
+        "match": true,
+        "tests": {
+          "failed": 1,
+          "ok": false,
+          "passed": 14,
+          "rc": 1
+        }
+      },
+      {
+        "match": true,
+        "tests": {
+          "failed": 0,
+          "ok": true,
+          "passed": 15,
+          "rc": 0
+        }
+      }
+    ],
+    "proverb": [
+      {
+        "match": true,
+        "tests": {
+          "failed": 0,
+          "ok": true,
+          "passed": 8,
+          "rc": 0
+        }
+      }
+    ],
+    "react": [
+      {
+        "match": true,
+        "tests": {
+          "failed": 12,
+          "ok": false,
+          "passed": 2,
+          "rc": 1
+        }
+      },
+      {
+        "match": true,
+        "tests": {
+          "failed": 7,
+          "ok": false,
+          "passed": 7,
+          "rc": 1
+        }
+      }
+    ],
+    "rest-api": [
+      {
+        "match": true,
+        "tests": {
+          "failed": 9,
+          "ok": false,
+          "passed": 0,
+          "rc": 1
+        }
+      },
+      {
+        "match": true,
+        "tests": {
+          "failed": 0,
+          "ok": true,
+          "passed": 9,
+          "rc": 0
+        }
+      }
+    ],
+    "robot-name": [
+      {
+        "match": true,
+        "tests": {
+          "failed": 0,
+          "ok": true,
+          "passed": 4,
+          "rc": 0
+        }
+      }
+    ],
+    "scale-generator": [
+      {
+        "match": true,
+        "tests": {
+          "failed": 5,
+          "ok": false,
+          "passed": 12,
+          "rc": 1
+        }
+      },
+      {
+        "match": true,
+        "tests": {
+          "failed": 0,
+          "ok": true,
+          "passed": 17,
+          "rc": 0
+        }
+      }
+    ],
+    "sgf-parsing": [
+      {
+        "match": true,
+        "tests": {
+          "failed": 0,
+          "ok": true,
+          "passed": 23,
+          "rc": 0
+        }
+      }
+    ],
+    "simple-linked-list": [
+      {
+        "match": true,
+        "tests": {
+          "failed": 0,
+          "ok": true,
+          "passed": 20,
+          "rc": 0
+        }
+      }
+    ],
+    "transpose": [
+      {
+        "match": true,
+        "tests": {
+          "failed": 3,
+          "ok": false,
+          "passed": 9,
+          "rc": 1
+        }
+      },
+      {
+        "match": true,
+        "tests": {
+          "failed": 0,
+          "ok": true,
+          "passed": 12,
+          "rc": 0
+        }
+      }
+    ],
+    "tree-building": [
+      {
+        "match": true,
+        "tests": {
+          "failed": 6,
+          "ok": false,
+          "passed": 7,
+          "rc": 1
+        }
+      },
+      {
+        "match": true,
+        "tests": {
+          "failed": 0,
+          "ok": true,
+          "passed": 13,
+          "rc": 0
+        }
+      }
+    ],
+    "two-bucket": [
+      {
+        "match": true,
+        "tests": {
+          "failed": 0,
+          "ok": true,
+          "passed": 9,
+          "rc": 0
+        }
+      }
+    ],
+    "variable-length-quantity": [
+      {
+        "match": true,
+        "tests": {
+          "failed": 0,
+          "ok": true,
+          "passed": 26,
+          "rc": 0
+        }
+      }
+    ],
+    "wordy": [
+      {
+        "match": true,
+        "tests": {
+          "failed": 0,
+          "ok": true,
+          "passed": 25,
+          "rc": 0
+        }
+      }
+    ],
+    "zebra-puzzle": [
+      {
+        "match": true,
+        "tests": {
+          "failed": 1,
+          "ok": false,
+          "passed": 1,
+          "rc": 1
+        }
+      },
+      {
+        "match": true,
+        "tests": {
+          "failed": 0,
+          "ok": true,
+          "passed": 2,
+          "rc": 0
+        }
+      }
+    ],
+    "zipper": [
+      {
+        "match": true,
+        "tests": {
+          "failed": 0,
+          "ok": true,
+          "passed": 14,
+          "rc": 0
+        }
+      }
+    ]
+  },
+  "pi": {
+    "affine-cipher": [
+      {
+        "match": true,
+        "tests": {
+          "failed": 0,
+          "ok": true,
+          "passed": 16,
+          "rc": 0
+        }
+      }
+    ],
+    "beer-song": [
+      {
+        "match": true,
+        "tests": {
+          "failed": 8,
+          "ok": false,
+          "passed": 0,
+          "rc": 1
+        }
+      },
+      {
+        "match": true,
+        "tests": {
+          "failed": 8,
+          "ok": false,
+          "passed": 0,
+          "rc": 1
+        }
+      }
+    ],
+    "book-store": [
+      {
+        "match": true,
+        "tests": {
+          "failed": 19,
+          "ok": false,
+          "passed": 1,
+          "rc": 1
+        }
+      },
+      {
+        "match": true,
+        "tests": {
+          "failed": 0,
+          "ok": true,
+          "passed": 20,
+          "rc": 0
+        }
+      }
+    ],
+    "bottle-song": [
+      {
+        "match": true,
+        "tests": {
+          "failed": 0,
+          "ok": true,
+          "passed": 7,
+          "rc": 0
+        }
+      }
+    ],
+    "bowling": [
+      {
+        "match": true,
+        "tests": {
+          "failed": 0,
+          "ok": true,
+          "passed": 31,
+          "rc": 0
+        }
+      }
+    ],
+    "connect": [
+      {
+        "match": true,
+        "tests": {
+          "failed": 0,
+          "ok": true,
+          "passed": 10,
+          "rc": 0
+        }
+      }
+    ],
+    "dominoes": [
+      {
+        "match": true,
+        "tests": {
+          "failed": 0,
+          "ok": true,
+          "passed": 13,
+          "rc": 0
+        }
+      }
+    ],
+    "dot-dsl": [
+      {
+        "match": true,
+        "tests": {
+          "failed": 11,
+          "ok": false,
+          "passed": 1,
+          "rc": 1
+        }
+      },
+      {
+        "match": true,
+        "tests": {
+          "failed": 2,
+          "ok": false,
+          "passed": 10,
+          "rc": 1
+        }
+      }
+    ],
+    "food-chain": [
+      {
+        "match": true,
+        "tests": {
+          "failed": 3,
+          "ok": false,
+          "passed": 7,
+          "rc": 1
+        }
+      },
+      {
+        "match": true,
+        "tests": {
+          "failed": 0,
+          "ok": true,
+          "passed": 10,
+          "rc": 0
+        }
+      }
+    ],
+    "forth": [
+      {
+        "match": true,
+        "tests": {
+          "failed": 4,
+          "ok": false,
+          "passed": 50,
+          "rc": 1
+        }
+      },
+      {
+        "match": true,
+        "tests": {
+          "failed": 2,
+          "ok": false,
+          "passed": 52,
+          "rc": 1
+        }
+      }
+    ],
+    "go-counting": [
+      {
+        "match": true,
+        "tests": {
+          "failed": 0,
+          "ok": false,
+          "passed": 0,
+          "rc": 2
+        }
+      },
+      {
+        "match": true,
+        "tests": {
+          "failed": 0,
+          "ok": true,
+          "passed": 11,
+          "rc": 0
+        }
+      }
+    ],
+    "grade-school": [
+      {
+        "match": true,
+        "tests": {
+          "failed": 10,
+          "ok": false,
+          "passed": 10,
+          "rc": 1
+        }
+      },
+      {
+        "match": true,
+        "tests": {
+          "failed": 0,
+          "ok": true,
+          "passed": 20,
+          "rc": 0
+        }
+      }
+    ],
+    "grep": [
+      {
+        "match": true,
+        "tests": {
+          "failed": 0,
+          "ok": true,
+          "passed": 25,
+          "rc": 0
+        }
+      }
+    ],
+    "hangman": [
+      {
+        "match": true,
+        "tests": {
+          "failed": 3,
+          "ok": false,
+          "passed": 4,
+          "rc": 1
+        }
+      },
+      {
+        "match": true,
+        "tests": {
+          "failed": 0,
+          "ok": true,
+          "passed": 7,
+          "rc": 0
+        }
+      }
+    ],
+    "list-ops": [
+      {
+        "match": true,
+        "tests": {
+          "failed": 0,
+          "ok": true,
+          "passed": 24,
+          "rc": 0
+        }
+      }
+    ],
+    "paasio": [
+      {
+        "match": true,
+        "tests": {
+          "failed": 14,
+          "ok": false,
+          "passed": 11,
+          "rc": 1
+        }
+      },
+      {
+        "match": true,
+        "tests": {
+          "failed": 14,
+          "ok": false,
+          "passed": 11,
+          "rc": 1
+        }
+      }
+    ],
+    "phone-number": [
+      {
+        "match": true,
+        "tests": {
+          "failed": 3,
+          "ok": false,
+          "passed": 18,
+          "rc": 1
+        }
+      },
+      {
+        "match": true,
+        "tests": {
+          "failed": 0,
+          "ok": true,
+          "passed": 21,
+          "rc": 0
+        }
+      }
+    ],
+    "pig-latin": [
+      {
+        "match": true,
+        "tests": {
+          "failed": 0,
+          "ok": true,
+          "passed": 22,
+          "rc": 0
+        }
+      }
+    ],
+    "poker": [
+      {
+        "match": true,
+        "tests": {
+          "failed": 6,
+          "ok": false,
+          "passed": 31,
+          "rc": 1
+        }
+      },
+      {
+        "match": true,
+        "tests": {
+          "failed": 0,
+          "ok": true,
+          "passed": 37,
+          "rc": 0
+        }
+      }
+    ],
+    "pov": [
+      {
+        "match": true,
+        "tests": {
+          "failed": 4,
+          "ok": false,
+          "passed": 11,
+          "rc": 1
+        }
+      },
+      {
+        "match": true,
+        "tests": {
+          "failed": 1,
+          "ok": false,
+          "passed": 14,
+          "rc": 1
+        }
+      }
+    ],
+    "proverb": [
+      {
+        "match": true,
+        "tests": {
+          "failed": 8,
+          "ok": false,
+          "passed": 0,
+          "rc": 1
+        }
+      },
+      {
+        "match": true,
+        "tests": {
+          "failed": 0,
+          "ok": true,
+          "passed": 8,
+          "rc": 0
+        }
+      }
+    ],
+    "react": [
+      {
+        "match": true,
+        "tests": {
+          "failed": 12,
+          "ok": false,
+          "passed": 2,
+          "rc": 1
+        }
+      },
+      {
+        "match": true,
+        "tests": {
+          "failed": 0,
+          "ok": true,
+          "passed": 14,
+          "rc": 0
+        }
+      }
+    ],
+    "rest-api": [
+      {
+        "match": true,
+        "tests": {
+          "failed": 9,
+          "ok": false,
+          "passed": 0,
+          "rc": 1
+        }
+      },
+      {
+        "match": true,
+        "tests": {
+          "failed": 0,
+          "ok": true,
+          "passed": 9,
+          "rc": 0
+        }
+      }
+    ],
+    "robot-name": [
+      {
+        "match": true,
+        "tests": {
+          "failed": 0,
+          "ok": true,
+          "passed": 4,
+          "rc": 0
+        }
+      }
+    ],
+    "scale-generator": [
+      {
+        "match": true,
+        "tests": {
+          "failed": 0,
+          "ok": true,
+          "passed": 17,
+          "rc": 0
+        }
+      }
+    ],
+    "sgf-parsing": [
+      {
+        "match": true,
+        "tests": {
+          "failed": 0,
+          "ok": true,
+          "passed": 23,
+          "rc": 0
+        }
+      }
+    ],
+    "simple-linked-list": [
+      {
+        "match": true,
+        "tests": {
+          "failed": 0,
+          "ok": true,
+          "passed": 20,
+          "rc": 0
+        }
+      }
+    ],
+    "transpose": [
+      {
+        "match": true,
+        "tests": {
+          "failed": 0,
+          "ok": true,
+          "passed": 12,
+          "rc": 0
+        }
+      }
+    ],
+    "tree-building": [
+      {
+        "match": true,
+        "tests": {
+          "failed": 6,
+          "ok": false,
+          "passed": 7,
+          "rc": 1
+        }
+      },
+      {
+        "match": true,
+        "tests": {
+          "failed": 0,
+          "ok": true,
+          "passed": 13,
+          "rc": 0
+        }
+      }
+    ],
+    "two-bucket": [
+      {
+        "match": true,
+        "tests": {
+          "failed": 0,
+          "ok": true,
+          "passed": 9,
+          "rc": 0
+        }
+      }
+    ],
+    "variable-length-quantity": [
+      {
+        "match": true,
+        "tests": {
+          "failed": 0,
+          "ok": true,
+          "passed": 26,
+          "rc": 0
+        }
+      }
+    ],
+    "wordy": [
+      {
+        "match": true,
+        "tests": {
+          "failed": 1,
+          "ok": false,
+          "passed": 24,
+          "rc": 1
+        }
+      },
+      {
+        "match": true,
+        "tests": {
+          "failed": 0,
+          "ok": true,
+          "passed": 25,
+          "rc": 0
+        }
+      }
+    ],
+    "zebra-puzzle": [
+      {
+        "match": true,
+        "tests": {
+          "failed": 0,
+          "ok": true,
+          "passed": 2,
+          "rc": 0
+        }
+      }
+    ],
+    "zipper": [
+      {
+        "match": true,
+        "tests": {
+          "failed": 0,
+          "ok": true,
+          "passed": 14,
+          "rc": 0
+        }
+      }
+    ]
+  }
+}

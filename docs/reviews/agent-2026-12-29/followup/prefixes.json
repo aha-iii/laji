@@ -1,0 +1,18 @@
+{
+  "before": {
+    "requests": 34,
+    "system_count": 1,
+    "tools_count": 1,
+    "system_bytes": 22660,
+    "schema_bytes": 9061,
+    "normalized_hash": "16312c4e78c85d25cfe0a49b29f3104ab7efebd40c0b97c4c43572e28d935476"
+  },
+  "kept": {
+    "requests": 34,
+    "system_count": 1,
+    "tools_count": 1,
+    "system_bytes": 22660,
+    "schema_bytes": 9061,
+    "normalized_hash": "16312c4e78c85d25cfe0a49b29f3104ab7efebd40c0b97c4c43572e28d935476"
+  }
+}

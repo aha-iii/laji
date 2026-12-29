@@ -1,0 +1,304 @@
+{
+  "binary_sha256": "cd238fc66d7e726d6b7a053220f20516474dd94e2fb4438ce2a515ca4a8be69c",
+  "model": "deepseek-v4.1-flash",
+  "arms": {
+    "base": {
+      "forth": {
+        "rc": 0,
+        "seconds": 12.341,
+        "sha256": "8297214b27b4b0e0590053282232c0091a3afde15a1acb2c98b589a18edfa436",
+        "tests": {
+          "rc": 1,
+          "ok": false,
+          "passed": 49,
+          "failed": 5
+        },
+        "tools": [
+          "apply_patch",
+          "read_file"
+        ],
+        "changed": true,
+        "initial_sha256": "68347beec7ef45873b3ac04439f58da39e222bd5d4787fec8383f7f061e4f194",
+        "feedback_chars": 14000
+      },
+      "go-counting": {
+        "rc": 0,
+        "seconds": 12.067,
+        "sha256": "43e92ee823f962130898700fe923d3230b4ab519febf8c27ec7788717297efe8",
+        "tests": {
+          "rc": 1,
+          "ok": false,
+          "passed": 10,
+          "failed": 1
+        },
+        "tools": [
+          "read_file",
+          "list_dir",
+          "apply_patch",
+          "read_file"
+        ],
+        "changed": true,
+        "initial_sha256": "677c2b153c72ede6e61804a77237286865b8320f3be32a37a754f26f1f781797",
+        "feedback_chars": 937
+      },
+      "grade-school": {
+        "rc": 0,
+        "seconds": 8.044,
+        "sha256": "0e7cea1d7da7e7185a79e1c2cc1f6b63e8ef7ba03a10904fd45b40b0ee099415",
+        "tests": {
+          "rc": 0,
+          "ok": true,
+          "passed": 20,
+          "failed": 0
+        },
+        "tools": [
+          "read_file",
+          "apply_patch",
+          "apply_patch"
+        ],
+        "changed": true,
+        "initial_sha256": "f0070fff30a2a0a839d6d1ea56aed3788ef7875e97c23569b8bd2a5be49c0f18",
+        "feedback_chars": 2036
+      },
+      "paasio": {
+        "rc": 0,
+        "seconds": 30.407,
+        "sha256": "8368ee6a4cb9de9942fb48dc19d13c10de525784af82d885b79fba30d036a24c",
+        "tests": {
+          "rc": 1,
+          "ok": false,
+          "passed": 24,
+          "failed": 1
+        },
+        "tools": [
+          "read_file",
+          "list_dir",
+          "apply_patch",
+          "read_file"
+        ],
+        "changed": true,
+        "initial_sha256": "626f15fe1069da40648dc44107fc893d21051e745c8b43a8eb8be4a214bc2704",
+        "feedback_chars": 2524
+      },
+      "proverb": {
+        "rc": 0,
+        "seconds": 8.522,
+        "sha256": "3079c27afec31daedde4900e6dc60d3100aa4cfe8f84f50d419e2721c7df1905",
+        "tests": {
+          "rc": 0,
+          "ok": true,
+          "passed": 8,
+          "failed": 0
+        },
+        "tools": [
+          "read_file",
+          "apply_patch",
+          "read_file"
+        ],
+        "changed": true,
+        "initial_sha256": "4755f861cbef0b7b42df634497d023e748e8dc10dda7d19841d88642792416d0",
+        "feedback_chars": 3107
+      },
+      "wordy": {
+        "rc": 0,
+        "seconds": 20.343,
+        "sha256": "16c8e85e4979f4fd2d82fc6128669bea2e88ae4dcbef51a808cbbe23afcb0cf1",
+        "tests": {
+          "rc": 1,
+          "ok": false,
+          "passed": 24,
+          "failed": 1
+        },
+        "tools": [
+          "glob",
+          "read_file",
+          "apply_patch",
+          "apply_patch",
+          "read_file"
+        ],
+        "changed": true,
+        "initial_sha256": "aa49180d96b93c8c846c809b8d154495b4590e2638b082d1d368307ac06eacb2",
+        "feedback_chars": 643
+      }
+    },
+    "new_feedback": {
+      "forth": {
+        "rc": 0,
+        "seconds": 26.434,
+        "sha256": "ef4e4bfd1c8f7fc296dc01e96299127e033ce91ee84f719bfd7383f42cb5ac4f",
+        "tests": {
+          "rc": 0,
+          "ok": true,
+          "passed": 54,
+          "failed": 0
+        },
+        "tools": [
+          "read_file",
+          "apply_patch"
+        ],
+        "changed": true,
+        "initial_sha256": "39f0706f27f9cda3e32b54ab54c7ff6a5788fda70abfad2efbadb5f0543638bc",
+        "feedback_chars": 2945
+      },
+      "go-counting": {
+        "rc": 0,
+        "seconds": 8.464,
+        "sha256": "2494478afa57c407eb4f6dae2c8576f1fd66e8941b7e58660e5cb54698b04e6d",
+        "tests": {
+          "rc": 0,
+          "ok": true,
+          "passed": 11,
+          "failed": 0
+        },
+        "tools": [
+          "read_file",
+          "apply_patch"
+        ],
+        "changed": true,
+        "initial_sha256": "cb2891ac3c4d4638060ca59b667e5d26cba2898993e627a71708360d36c396ea",
+        "feedback_chars": 723
+      },
+      "paasio": {
+        "rc": 124,
+        "seconds": 180.006,
+        "sha256": "a208f5c5ae72839f872e5133a71b7e7b02735075528cef4b4108bf51cd23d218",
+        "tests": {
+          "rc": 1,
+          "ok": false,
+          "passed": 24,
+          "failed": 1
+        },
+        "tools": [
+          "list_dir",
+          "read_file"
+        ],
+        "changed": false,
+        "initial_sha256": "a208f5c5ae72839f872e5133a71b7e7b02735075528cef4b4108bf51cd23d218",
+        "feedback_chars": 660
+      }
+    },
+    "review": {
+      "forth": {
+        "rc": 0,
+        "seconds": 23.859,
+        "sha256": "b652f66d7996e89d08538983aed18fc2c03528e522f0cb5b75c39058617a5c55",
+        "tests": {
+          "rc": 1,
+          "ok": false,
+          "passed": 49,
+          "failed": 5
+        },
+        "tools": [
+          "read_file",
+          "list_dir",
+          "apply_patch",
+          "read_file"
+        ],
+        "changed": true,
+        "initial_sha256": "68347beec7ef45873b3ac04439f58da39e222bd5d4787fec8383f7f061e4f194",
+        "feedback_chars": 14000
+      },
+      "go-counting": {
+        "rc": 0,
+        "seconds": 7.944,
+        "sha256": "cb2891ac3c4d4638060ca59b667e5d26cba2898993e627a71708360d36c396ea",
+        "tests": {
+          "rc": 1,
+          "ok": false,
+          "passed": 10,
+          "failed": 1
+        },
+        "tools": [
+          "read_file",
+          "apply_patch"
+        ],
+        "changed": true,
+        "initial_sha256": "677c2b153c72ede6e61804a77237286865b8320f3be32a37a754f26f1f781797",
+        "feedback_chars": 937
+      },
+      "grade-school": {
+        "rc": 0,
+        "seconds": 10.954,
+        "sha256": "0045ef7ec8c989ac30cfb4d5e1df75afa77c6785d08ea4bc45a0a1442519631d",
+        "tests": {
+          "rc": 0,
+          "ok": true,
+          "passed": 20,
+          "failed": 0
+        },
+        "tools": [
+          "read_file",
+          "list_dir",
+          "apply_patch",
+          "read_file"
+        ],
+        "changed": true,
+        "initial_sha256": "f0070fff30a2a0a839d6d1ea56aed3788ef7875e97c23569b8bd2a5be49c0f18",
+        "feedback_chars": 2036
+      },
+      "paasio": {
+        "rc": 124,
+        "seconds": 180.006,
+        "sha256": "626f15fe1069da40648dc44107fc893d21051e745c8b43a8eb8be4a214bc2704",
+        "tests": {
+          "rc": 1,
+          "ok": false,
+          "passed": 18,
+          "failed": 7
+        },
+        "tools": [
+          "read_file",
+          "list_dir"
+        ],
+        "changed": false,
+        "initial_sha256": "626f15fe1069da40648dc44107fc893d21051e745c8b43a8eb8be4a214bc2704",
+        "feedback_chars": 2524
+      },
+      "proverb": {
+        "rc": 0,
+        "seconds": 10.158,
+        "sha256": "aabbb2bb29baffee171e6c1e623565d4f95dd1032f7e5337614338b96b8fd279",
+        "tests": {
+          "rc": 0,
+          "ok": true,
+          "passed": 8,
+          "failed": 0
+        },
+        "tools": [
+          "read_file",
+          "write_file"
+        ],
+        "changed": true,
+        "initial_sha256": "4755f861cbef0b7b42df634497d023e748e8dc10dda7d19841d88642792416d0",
+        "feedback_chars": 3107
+      },
+      "wordy": {
+        "rc": 0,
+        "seconds": 29.675,
+        "sha256": "4c1d53f3276ffb25a25e248f940cb858acd1c1968d9a8f60ea74e64223bebea9",
+        "tests": {
+          "rc": 0,
+          "ok": true,
+          "passed": 25,
+          "failed": 0
+        },
+        "tools": [
+          "read_file",
+          "apply_patch",
+          "read_file"
+        ],
+        "changed": true,
+        "initial_sha256": "aa49180d96b93c8c846c809b8d154495b4590e2638b082d1d368307ac06eacb2",
+        "feedback_chars": 643
+      }
+    }
+  },
+  "regraded": 15,
+  "manual_check": {
+    "task": "paasio",
+    "before": "line = self.readline()",
+    "after": "line = super().readline()",
+    "passed": 25,
+    "failed": 0
+  }
+}

@@ -1,0 +1,46 @@
+[
+  {
+    "name":"maintenance",
+    "entries":[
+      "Postgres 备份保留十四天，存入欧洲区冷存储",
+      "应用日志保留七天，告警发到值班群",
+      "Postgres 迁移需要管理员审批，不能回滚历史脚本",
+      "文件下载有 60 秒超时，重试两次",
+      "批量导入任务的超时为 300 秒",
+      "内部服务用 Docker Compose 进行集成测试",
+      "移动端证书更新要在周二做",
+      "构建产物由 Jenkins 上传",
+      "Apple 开发者签名的有效期是一年",
+      "代码评审分配给第二位维护者",
+      "客服系统入口在 support/entry.ts",
+      "支付卡号展示最后四位",
+      "旧订单归档由 nightly job 执行",
+      "设备接入步骤详见 docs/device.md",
+      "web/client.ts 使用浏览器请求拦截器",
+      "mobile/client.ts 使用本地离线数据库",
+      "HTTP gateway runs in the Singapore zone",
+      "feature flags live in flags/backend.json"
+    ],
+    "checks":[
+      ["Postgres 备份放在哪里",0,[1]],["数据库备份保留多久",0,[1]],
+      ["应用日志该保存多少天",1,[0]],["迁移审批由谁负责",2,[]],
+      ["下载文件的重试次数",3,[4]],["批量导入的超时是多少秒",4,[3]],
+      ["集成测试使用哪套环境",5,[]],["证书什么时候更新",6,[]],
+      ["谁上传构建产物",7,[]],["Apple 签名有效期",8,[6]],
+      ["上次提到的代码评审应该分配给谁",9,[]],
+      ["客服系统从哪进入",10,[]],["支付卡展示哪些位置",11,[]],
+      ["历史订单如何归档",12,[]],["设备接入文档",13,[]],
+      ["检查 web/client.ts:22",14,[15]],["mobile/client.ts",15,[14]],
+      ["Where does the HTTP gateway run?",16,[]],["Where are feature flags stored?",17,[]],
+      ["flags/backend.json 的用途",17,[]],
+      ["什么时候做年度体检"], ["办公室饮水机设备坏了联系谁"],
+      ["是否需要审批差旅单"], ["国外签证有效期多久"],
+      ["酒店订单如何变更"], ["桌面端 client.cpp 支持哪种字体"],
+      ["会费保留几年"], ["巡检报告上传到哪"],
+      ["员工证件照展示什么背景"], ["如何办理出入证"],
+      ["docs/finance.md"], ["客服培训课表时间"],
+      ["postgresqlish"], ["car go fast"], ["time zone for a flight"],
+      ["how to switch browser tabs"]
+    ]
+  }
+]

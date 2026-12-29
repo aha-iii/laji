@@ -1,0 +1,1124 @@
+[
+  {
+    "task": "affine-cipher",
+    "plan": [
+      "apply_patch"
+    ],
+    "rc": 0,
+    "calls": [
+      "apply_patch"
+    ],
+    "changed_correctly": true,
+    "bytes": [
+      39291,
+      40923
+    ]
+  },
+  {
+    "task": "affine-cipher",
+    "plan": [
+      "read_file",
+      "apply_patch"
+    ],
+    "rc": 0,
+    "calls": [
+      "read_file",
+      "apply_patch"
+    ],
+    "changed_correctly": true,
+    "bytes": [
+      39291,
+      39614,
+      41246
+    ]
+  },
+  {
+    "task": "beer-song",
+    "plan": [
+      "apply_patch"
+    ],
+    "rc": 0,
+    "calls": [
+      "apply_patch"
+    ],
+    "changed_correctly": true,
+    "bytes": [
+      46420,
+      47785
+    ]
+  },
+  {
+    "task": "beer-song",
+    "plan": [
+      "read_file",
+      "apply_patch"
+    ],
+    "rc": 0,
+    "calls": [
+      "read_file",
+      "apply_patch"
+    ],
+    "changed_correctly": true,
+    "bytes": [
+      46420,
+      46680,
+      48045
+    ]
+  },
+  {
+    "task": "book-store",
+    "plan": [
+      "apply_patch"
+    ],
+    "rc": 0,
+    "calls": [
+      "apply_patch"
+    ],
+    "changed_correctly": true,
+    "bytes": [
+      37091,
+      38358
+    ]
+  },
+  {
+    "task": "book-store",
+    "plan": [
+      "read_file",
+      "apply_patch"
+    ],
+    "rc": 0,
+    "calls": [
+      "read_file",
+      "apply_patch"
+    ],
+    "changed_correctly": true,
+    "bytes": [
+      37091,
+      37344,
+      38611
+    ]
+  },
+  {
+    "task": "bottle-song",
+    "plan": [
+      "apply_patch"
+    ],
+    "rc": 0,
+    "calls": [
+      "apply_patch"
+    ],
+    "changed_correctly": true,
+    "bytes": [
+      36092,
+      37386
+    ]
+  },
+  {
+    "task": "bottle-song",
+    "plan": [
+      "read_file",
+      "apply_patch"
+    ],
+    "rc": 0,
+    "calls": [
+      "read_file",
+      "apply_patch"
+    ],
+    "changed_correctly": true,
+    "bytes": [
+      36092,
+      36354,
+      37648
+    ]
+  },
+  {
+    "task": "bowling",
+    "plan": [
+      "apply_patch"
+    ],
+    "rc": 0,
+    "calls": [
+      "apply_patch"
+    ],
+    "changed_correctly": true,
+    "bytes": [
+      38673,
+      42509
+    ]
+  },
+  {
+    "task": "bowling",
+    "plan": [
+      "read_file",
+      "apply_patch"
+    ],
+    "rc": 0,
+    "calls": [
+      "read_file",
+      "apply_patch"
+    ],
+    "changed_correctly": true,
+    "bytes": [
+      38673,
+      39047,
+      42883
+    ]
+  },
+  {
+    "task": "connect",
+    "plan": [
+      "apply_patch"
+    ],
+    "rc": 0,
+    "calls": [
+      "apply_patch"
+    ],
+    "changed_correctly": true,
+    "bytes": [
+      35324,
+      37898
+    ]
+  },
+  {
+    "task": "connect",
+    "plan": [
+      "read_file",
+      "apply_patch"
+    ],
+    "rc": 0,
+    "calls": [
+      "read_file",
+      "apply_patch"
+    ],
+    "changed_correctly": true,
+    "bytes": [
+      35324,
+      35665,
+      38239
+    ]
+  },
+  {
+    "task": "dominoes",
+    "plan": [
+      "apply_patch"
+    ],
+    "rc": 0,
+    "calls": [
+      "apply_patch"
+    ],
+    "changed_correctly": true,
+    "bytes": [
+      34886,
+      36285
+    ]
+  },
+  {
+    "task": "dominoes",
+    "plan": [
+      "read_file",
+      "apply_patch"
+    ],
+    "rc": 0,
+    "calls": [
+      "read_file",
+      "apply_patch"
+    ],
+    "changed_correctly": true,
+    "bytes": [
+      34886,
+      35143,
+      36542
+    ]
+  },
+  {
+    "task": "dot-dsl",
+    "plan": [
+      "apply_patch"
+    ],
+    "rc": 0,
+    "calls": [
+      "apply_patch"
+    ],
+    "changed_correctly": true,
+    "bytes": [
+      38873,
+      41649
+    ]
+  },
+  {
+    "task": "dot-dsl",
+    "plan": [
+      "read_file",
+      "apply_patch"
+    ],
+    "rc": 0,
+    "calls": [
+      "read_file",
+      "apply_patch"
+    ],
+    "changed_correctly": true,
+    "bytes": [
+      38873,
+      39766,
+      42542
+    ]
+  },
+  {
+    "task": "food-chain",
+    "plan": [
+      "apply_patch"
+    ],
+    "rc": 0,
+    "calls": [
+      "apply_patch"
+    ],
+    "changed_correctly": true,
+    "bytes": [
+      36675,
+      38653
+    ]
+  },
+  {
+    "task": "food-chain",
+    "plan": [
+      "read_file",
+      "apply_patch"
+    ],
+    "rc": 0,
+    "calls": [
+      "read_file",
+      "apply_patch"
+    ],
+    "changed_correctly": true,
+    "bytes": [
+      36675,
+      36945,
+      38923
+    ]
+  },
+  {
+    "task": "forth",
+    "plan": [
+      "apply_patch"
+    ],
+    "rc": 0,
+    "calls": [
+      "apply_patch"
+    ],
+    "changed_correctly": true,
+    "bytes": [
+      38379,
+      42376
+    ]
+  },
+  {
+    "task": "forth",
+    "plan": [
+      "read_file",
+      "apply_patch"
+    ],
+    "rc": 0,
+    "calls": [
+      "read_file",
+      "apply_patch"
+    ],
+    "changed_correctly": true,
+    "bytes": [
+      38379,
+      38695,
+      42692
+    ]
+  },
+  {
+    "task": "go-counting",
+    "plan": [
+      "apply_patch"
+    ],
+    "rc": 0,
+    "calls": [
+      "apply_patch"
+    ],
+    "changed_correctly": true,
+    "bytes": [
+      38565,
+      43279
+    ]
+  },
+  {
+    "task": "go-counting",
+    "plan": [
+      "read_file",
+      "apply_patch"
+    ],
+    "rc": 0,
+    "calls": [
+      "read_file",
+      "apply_patch"
+    ],
+    "changed_correctly": true,
+    "bytes": [
+      38565,
+      40021,
+      44735
+    ]
+  },
+  {
+    "task": "grade-school",
+    "plan": [
+      "apply_patch"
+    ],
+    "rc": 0,
+    "calls": [
+      "apply_patch"
+    ],
+    "changed_correctly": true,
+    "bytes": [
+      36907,
+      38238
+    ]
+  },
+  {
+    "task": "grade-school",
+    "plan": [
+      "read_file",
+      "apply_patch"
+    ],
+    "rc": 0,
+    "calls": [
+      "read_file",
+      "apply_patch"
+    ],
+    "changed_correctly": true,
+    "bytes": [
+      36907,
+      37404,
+      38735
+    ]
+  },
+  {
+    "task": "grep",
+    "plan": [
+      "apply_patch"
+    ],
+    "rc": 0,
+    "calls": [
+      "apply_patch"
+    ],
+    "changed_correctly": true,
+    "bytes": [
+      35380,
+      37200
+    ]
+  },
+  {
+    "task": "grep",
+    "plan": [
+      "read_file",
+      "apply_patch"
+    ],
+    "rc": 0,
+    "calls": [
+      "read_file",
+      "apply_patch"
+    ],
+    "changed_correctly": true,
+    "bytes": [
+      35380,
+      35641,
+      37461
+    ]
+  },
+  {
+    "task": "hangman",
+    "plan": [
+      "apply_patch"
+    ],
+    "rc": 0,
+    "calls": [
+      "apply_patch"
+    ],
+    "changed_correctly": true,
+    "bytes": [
+      37584,
+      39507
+    ]
+  },
+  {
+    "task": "hangman",
+    "plan": [
+      "read_file",
+      "apply_patch"
+    ],
+    "rc": 0,
+    "calls": [
+      "read_file",
+      "apply_patch"
+    ],
+    "changed_correctly": true,
+    "bytes": [
+      37584,
+      38243,
+      40166
+    ]
+  },
+  {
+    "task": "list-ops",
+    "plan": [
+      "apply_patch"
+    ],
+    "rc": 0,
+    "calls": [
+      "apply_patch"
+    ],
+    "changed_correctly": true,
+    "bytes": [
+      35719,
+      37521
+    ]
+  },
+  {
+    "task": "list-ops",
+    "plan": [
+      "read_file",
+      "apply_patch"
+    ],
+    "rc": 0,
+    "calls": [
+      "read_file",
+      "apply_patch"
+    ],
+    "changed_correctly": true,
+    "bytes": [
+      35719,
+      36340,
+      38142
+    ]
+  },
+  {
+    "task": "paasio",
+    "plan": [
+      "apply_patch"
+    ],
+    "rc": 0,
+    "calls": [
+      "apply_patch"
+    ],
+    "changed_correctly": true,
+    "bytes": [
+      35687,
+      40064
+    ]
+  },
+  {
+    "task": "paasio",
+    "plan": [
+      "read_file",
+      "apply_patch"
+    ],
+    "rc": 0,
+    "calls": [
+      "read_file",
+      "apply_patch"
+    ],
+    "changed_correctly": true,
+    "bytes": [
+      35687,
+      37372,
+      41749
+    ]
+  },
+  {
+    "task": "phone-number",
+    "plan": [
+      "apply_patch"
+    ],
+    "rc": 0,
+    "calls": [
+      "apply_patch"
+    ],
+    "changed_correctly": true,
+    "bytes": [
+      38744,
+      40449
+    ]
+  },
+  {
+    "task": "phone-number",
+    "plan": [
+      "read_file",
+      "apply_patch"
+    ],
+    "rc": 0,
+    "calls": [
+      "read_file",
+      "apply_patch"
+    ],
+    "changed_correctly": true,
+    "bytes": [
+      38744,
+      39038,
+      40743
+    ]
+  },
+  {
+    "task": "pig-latin",
+    "plan": [
+      "apply_patch"
+    ],
+    "rc": 0,
+    "calls": [
+      "apply_patch"
+    ],
+    "changed_correctly": true,
+    "bytes": [
+      36505,
+      37664
+    ]
+  },
+  {
+    "task": "pig-latin",
+    "plan": [
+      "read_file",
+      "apply_patch"
+    ],
+    "rc": 0,
+    "calls": [
+      "read_file",
+      "apply_patch"
+    ],
+    "changed_correctly": true,
+    "bytes": [
+      36505,
+      36759,
+      37918
+    ]
+  },
+  {
+    "task": "poker",
+    "plan": [
+      "apply_patch"
+    ],
+    "rc": 0,
+    "calls": [
+      "apply_patch"
+    ],
+    "changed_correctly": true,
+    "bytes": [
+      34247,
+      37041
+    ]
+  },
+  {
+    "task": "poker",
+    "plan": [
+      "read_file",
+      "apply_patch"
+    ],
+    "rc": 0,
+    "calls": [
+      "read_file",
+      "apply_patch"
+    ],
+    "changed_correctly": true,
+    "bytes": [
+      34247,
+      34499,
+      37293
+    ]
+  },
+  {
+    "task": "pov",
+    "plan": [
+      "apply_patch"
+    ],
+    "rc": 0,
+    "calls": [
+      "apply_patch"
+    ],
+    "changed_correctly": true,
+    "bytes": [
+      38336,
+      41412
+    ]
+  },
+  {
+    "task": "pov",
+    "plan": [
+      "read_file",
+      "apply_patch"
+    ],
+    "rc": 0,
+    "calls": [
+      "read_file",
+      "apply_patch"
+    ],
+    "changed_correctly": true,
+    "bytes": [
+      38336,
+      39261,
+      42337
+    ]
+  },
+  {
+    "task": "proverb",
+    "plan": [
+      "apply_patch"
+    ],
+    "rc": 0,
+    "calls": [
+      "apply_patch"
+    ],
+    "changed_correctly": true,
+    "bytes": [
+      35495,
+      36181
+    ]
+  },
+  {
+    "task": "proverb",
+    "plan": [
+      "read_file",
+      "apply_patch"
+    ],
+    "rc": 0,
+    "calls": [
+      "read_file",
+      "apply_patch"
+    ],
+    "changed_correctly": true,
+    "bytes": [
+      35495,
+      35741,
+      36427
+    ]
+  },
+  {
+    "task": "react",
+    "plan": [
+      "apply_patch"
+    ],
+    "rc": 0,
+    "calls": [
+      "apply_patch"
+    ],
+    "changed_correctly": true,
+    "bytes": [
+      35063,
+      38087
+    ]
+  },
+  {
+    "task": "react",
+    "plan": [
+      "read_file",
+      "apply_patch"
+    ],
+    "rc": 0,
+    "calls": [
+      "read_file",
+      "apply_patch"
+    ],
+    "changed_correctly": true,
+    "bytes": [
+      35063,
+      35619,
+      38643
+    ]
+  },
+  {
+    "task": "rest-api",
+    "plan": [
+      "apply_patch"
+    ],
+    "rc": 0,
+    "calls": [
+      "apply_patch"
+    ],
+    "changed_correctly": true,
+    "bytes": [
+      36627,
+      40384
+    ]
+  },
+  {
+    "task": "rest-api",
+    "plan": [
+      "read_file",
+      "apply_patch"
+    ],
+    "rc": 0,
+    "calls": [
+      "read_file",
+      "apply_patch"
+    ],
+    "changed_correctly": true,
+    "bytes": [
+      36627,
+      37043,
+      40800
+    ]
+  },
+  {
+    "task": "robot-name",
+    "plan": [
+      "apply_patch"
+    ],
+    "rc": 0,
+    "calls": [
+      "apply_patch"
+    ],
+    "changed_correctly": true,
+    "bytes": [
+      34722,
+      35807
+    ]
+  },
+  {
+    "task": "robot-name",
+    "plan": [
+      "read_file",
+      "apply_patch"
+    ],
+    "rc": 0,
+    "calls": [
+      "read_file",
+      "apply_patch"
+    ],
+    "changed_correctly": true,
+    "bytes": [
+      34722,
+      35000,
+      36085
+    ]
+  },
+  {
+    "task": "scale-generator",
+    "plan": [
+      "apply_patch"
+    ],
+    "rc": 0,
+    "calls": [
+      "apply_patch"
+    ],
+    "changed_correctly": true,
+    "bytes": [
+      38096,
+      40883
+    ]
+  },
+  {
+    "task": "scale-generator",
+    "plan": [
+      "read_file",
+      "apply_patch"
+    ],
+    "rc": 0,
+    "calls": [
+      "read_file",
+      "apply_patch"
+    ],
+    "changed_correctly": true,
+    "bytes": [
+      38096,
+      38492,
+      41279
+    ]
+  },
+  {
+    "task": "sgf-parsing",
+    "plan": [
+      "apply_patch"
+    ],
+    "rc": 0,
+    "calls": [
+      "apply_patch"
+    ],
+    "changed_correctly": true,
+    "bytes": [
+      41041,
+      46383
+    ]
+  },
+  {
+    "task": "sgf-parsing",
+    "plan": [
+      "read_file",
+      "apply_patch"
+    ],
+    "rc": 0,
+    "calls": [
+      "read_file",
+      "apply_patch"
+    ],
+    "changed_correctly": true,
+    "bytes": [
+      41041,
+      42269,
+      47611
+    ]
+  },
+  {
+    "task": "simple-linked-list",
+    "plan": [
+      "apply_patch"
+    ],
+    "rc": 0,
+    "calls": [
+      "apply_patch"
+    ],
+    "changed_correctly": true,
+    "bytes": [
+      44208,
+      46652
+    ]
+  },
+  {
+    "task": "simple-linked-list",
+    "plan": [
+      "read_file",
+      "apply_patch"
+    ],
+    "rc": 0,
+    "calls": [
+      "read_file",
+      "apply_patch"
+    ],
+    "changed_correctly": true,
+    "bytes": [
+      44208,
+      45034,
+      47478
+    ]
+  },
+  {
+    "task": "transpose",
+    "plan": [
+      "apply_patch"
+    ],
+    "rc": 0,
+    "calls": [
+      "apply_patch"
+    ],
+    "changed_correctly": true,
+    "bytes": [
+      34964,
+      35672
+    ]
+  },
+  {
+    "task": "transpose",
+    "plan": [
+      "read_file",
+      "apply_patch"
+    ],
+    "rc": 0,
+    "calls": [
+      "read_file",
+      "apply_patch"
+    ],
+    "changed_correctly": true,
+    "bytes": [
+      34964,
+      35218,
+      35926
+    ]
+  },
+  {
+    "task": "tree-building",
+    "plan": [
+      "apply_patch"
+    ],
+    "rc": 0,
+    "calls": [
+      "apply_patch"
+    ],
+    "changed_correctly": true,
+    "bytes": [
+      38718,
+      42222
+    ]
+  },
+  {
+    "task": "tree-building",
+    "plan": [
+      "read_file",
+      "apply_patch"
+    ],
+    "rc": 0,
+    "calls": [
+      "read_file",
+      "apply_patch"
+    ],
+    "changed_correctly": true,
+    "bytes": [
+      38718,
+      40728,
+      44232
+    ]
+  },
+  {
+    "task": "two-bucket",
+    "plan": [
+      "apply_patch"
+    ],
+    "rc": 0,
+    "calls": [
+      "apply_patch"
+    ],
+    "changed_correctly": true,
+    "bytes": [
+      38617,
+      41408
+    ]
+  },
+  {
+    "task": "two-bucket",
+    "plan": [
+      "read_file",
+      "apply_patch"
+    ],
+    "rc": 0,
+    "calls": [
+      "read_file",
+      "apply_patch"
+    ],
+    "changed_correctly": true,
+    "bytes": [
+      38617,
+      38908,
+      41699
+    ]
+  },
+  {
+    "task": "variable-length-quantity",
+    "plan": [
+      "apply_patch"
+    ],
+    "rc": 0,
+    "calls": [
+      "apply_patch"
+    ],
+    "changed_correctly": true,
+    "bytes": [
+      37730,
+      38920
+    ]
+  },
+  {
+    "task": "variable-length-quantity",
+    "plan": [
+      "read_file",
+      "apply_patch"
+    ],
+    "rc": 0,
+    "calls": [
+      "read_file",
+      "apply_patch"
+    ],
+    "changed_correctly": true,
+    "bytes": [
+      37730,
+      38042,
+      39232
+    ]
+  },
+  {
+    "task": "wordy",
+    "plan": [
+      "apply_patch"
+    ],
+    "rc": 0,
+    "calls": [
+      "apply_patch"
+    ],
+    "changed_correctly": true,
+    "bytes": [
+      38838,
+      41896
+    ]
+  },
+  {
+    "task": "wordy",
+    "plan": [
+      "read_file",
+      "apply_patch"
+    ],
+    "rc": 0,
+    "calls": [
+      "read_file",
+      "apply_patch"
+    ],
+    "changed_correctly": true,
+    "bytes": [
+      38838,
+      39089,
+      42147
+    ]
+  },
+  {
+    "task": "zebra-puzzle",
+    "plan": [
+      "apply_patch"
+    ],
+    "rc": 0,
+    "calls": [
+      "apply_patch"
+    ],
+    "changed_correctly": true,
+    "bytes": [
+      37499,
+      39794
+    ]
+  },
+  {
+    "task": "zebra-puzzle",
+    "plan": [
+      "read_file",
+      "apply_patch"
+    ],
+    "rc": 0,
+    "calls": [
+      "read_file",
+      "apply_patch"
+    ],
+    "changed_correctly": true,
+    "bytes": [
+      37499,
+      37796,
+      40091
+    ]
+  },
+  {
+    "task": "zipper",
+    "plan": [
+      "apply_patch"
+    ],
+    "rc": 0,
+    "calls": [
+      "apply_patch"
+    ],
+    "changed_correctly": true,
+    "bytes": [
+      35820,
+      38602
+    ]
+  },
+  {
+    "task": "zipper",
+    "plan": [
+      "read_file",
+      "apply_patch"
+    ],
+    "rc": 0,
+    "calls": [
+      "read_file",
+      "apply_patch"
+    ],
+    "changed_correctly": true,
+    "bytes": [
+      35820,
+      36497,
+      39279
+    ]
+  }
+]

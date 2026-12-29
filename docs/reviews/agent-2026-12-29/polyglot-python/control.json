@@ -1,0 +1,206 @@
+{
+  "affine-cipher": {
+    "reference": true,
+    "starter": false,
+    "tests": 16,
+    "starter_passed": 0
+  },
+  "beer-song": {
+    "reference": true,
+    "starter": false,
+    "tests": 8,
+    "starter_passed": 0
+  },
+  "book-store": {
+    "reference": true,
+    "starter": false,
+    "tests": 20,
+    "starter_passed": 0
+  },
+  "bottle-song": {
+    "reference": true,
+    "starter": false,
+    "tests": 7,
+    "starter_passed": 0
+  },
+  "bowling": {
+    "reference": true,
+    "starter": false,
+    "tests": 31,
+    "starter_passed": 0
+  },
+  "connect": {
+    "reference": true,
+    "starter": false,
+    "tests": 10,
+    "starter_passed": 0
+  },
+  "dominoes": {
+    "reference": true,
+    "starter": false,
+    "tests": 13,
+    "starter_passed": 6
+  },
+  "dot-dsl": {
+    "reference": true,
+    "starter": false,
+    "tests": 12,
+    "starter_passed": 0
+  },
+  "food-chain": {
+    "reference": true,
+    "starter": false,
+    "tests": 10,
+    "starter_passed": 0
+  },
+  "forth": {
+    "reference": true,
+    "starter": false,
+    "tests": 54,
+    "starter_passed": 0
+  },
+  "go-counting": {
+    "reference": true,
+    "starter": false,
+    "tests": 11,
+    "starter_passed": 0
+  },
+  "grade-school": {
+    "reference": true,
+    "starter": false,
+    "tests": 20,
+    "starter_passed": 0
+  },
+  "grep": {
+    "reference": true,
+    "starter": false,
+    "tests": 25,
+    "starter_passed": 0
+  },
+  "hangman": {
+    "reference": true,
+    "starter": false,
+    "tests": 7,
+    "starter_passed": 0
+  },
+  "list-ops": {
+    "reference": true,
+    "starter": false,
+    "tests": 24,
+    "starter_passed": 0
+  },
+  "paasio": {
+    "reference": true,
+    "starter": false,
+    "tests": 25,
+    "starter_passed": 0
+  },
+  "phone-number": {
+    "reference": true,
+    "starter": false,
+    "tests": 21,
+    "starter_passed": 0
+  },
+  "pig-latin": {
+    "reference": true,
+    "starter": false,
+    "tests": 22,
+    "starter_passed": 0
+  },
+  "poker": {
+    "reference": true,
+    "starter": false,
+    "tests": 37,
+    "starter_passed": 0
+  },
+  "pov": {
+    "reference": true,
+    "starter": false,
+    "tests": 15,
+    "starter_passed": 0
+  },
+  "proverb": {
+    "reference": true,
+    "starter": false,
+    "tests": 8,
+    "starter_passed": 0
+  },
+  "react": {
+    "reference": true,
+    "starter": false,
+    "tests": 14,
+    "starter_passed": 2
+  },
+  "rest-api": {
+    "reference": true,
+    "starter": false,
+    "tests": 9,
+    "starter_passed": 0
+  },
+  "robot-name": {
+    "reference": true,
+    "starter": false,
+    "tests": 4,
+    "starter_passed": 0
+  },
+  "scale-generator": {
+    "reference": true,
+    "starter": false,
+    "tests": 17,
+    "starter_passed": 0
+  },
+  "sgf-parsing": {
+    "reference": true,
+    "starter": false,
+    "tests": 23,
+    "starter_passed": 0
+  },
+  "simple-linked-list": {
+    "reference": true,
+    "starter": false,
+    "tests": 20,
+    "starter_passed": 0
+  },
+  "transpose": {
+    "reference": true,
+    "starter": false,
+    "tests": 12,
+    "starter_passed": 0
+  },
+  "tree-building": {
+    "reference": true,
+    "starter": false,
+    "tests": 13,
+    "starter_passed": 7
+  },
+  "two-bucket": {
+    "reference": true,
+    "starter": false,
+    "tests": 9,
+    "starter_passed": 0
+  },
+  "variable-length-quantity": {
+    "reference": true,
+    "starter": false,
+    "tests": 26,
+    "starter_passed": 0
+  },
+  "wordy": {
+    "reference": true,
+    "starter": false,
+    "tests": 25,
+    "starter_passed": 0
+  },
+  "zebra-puzzle": {
+    "reference": true,
+    "starter": false,
+    "tests": 2,
+    "starter_passed": 0
+  },
+  "zipper": {
+    "reference": true,
+    "starter": false,
+    "tests": 14,
+    "starter_passed": 0
+  }
+}
