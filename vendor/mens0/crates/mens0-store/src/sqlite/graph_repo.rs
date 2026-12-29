@@ -1,8 +1,8 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
 
 use mens0_contract::{EntityKind, MemoryError, MemoryResult};
-use mens0_core::{entities_from_text, entity_matches_query, EntityLabel};
+use mens0_core::{entities_from_text, EntityLabel, EntityQuery};
 use rusqlite::{params, Connection};
 use uuid::Uuid;
 
@@ -57,35 +57,68 @@ impl GraphRepo<'_> {
         if max_hops == 0 {
             return Ok(vec![]);
         }
+        let query = EntityQuery::new(query);
+        if query.is_empty() {
+            return Ok(vec![]);
+        }
         let conn = self
             .conn
             .lock()
             .map_err(|_| MemoryError("lock poison".into()))?;
-        let seeds = seed_entity_ids(&conn, workspace_id, query)?;
-        if seeds.is_empty() {
-            return Ok(vec![]);
+        // Co-occurrence edges are historical. Only walk a connection when
+        // an active fact still contains both entities. A revoked fact or an
+        // obsolete substring match must not connect otherwise unrelated data.
+        let entities = workspace_entities(&conn, workspace_id)?;
+        let mut frontier: HashSet<&str> = entities
+            .iter()
+            .filter(|(label, _)| query.matches(label))
+            .map(|(_, id)| id.as_str())
+            .collect();
+        let mut visited = frontier.clone();
+        let mut semantic_ids = HashSet::new();
+        if frontier.is_empty() {
+            return Ok(Vec::new());
         }
-        let mut visited: HashSet<String> = seeds.iter().cloned().collect();
-        let mut frontier = seeds;
-        for _ in 0..max_hops {
-            let mut next = Vec::new();
-            for eid in &frontier {
-                for nb in neighbor_ids(&conn, workspace_id, eid)? {
-                    if visited.insert(nb.clone()) {
-                        next.push(nb);
-                    }
+
+        // One indexed lookup per layer, including direct hits at depth zero.
+        let mut stmt = conn
+            .prepare(
+                "SELECT DISTINCT s.id, s.content
+             FROM semantic_entity_links AS link
+             JOIN semantic_entries AS s ON s.id = link.semantic_id
+             WHERE link.entity_id IN (SELECT value FROM json_each(?1))
+               AND s.workspace_id = ?2 AND s.revoked = 0",
+            )
+            .map_err(|e| MemoryError(e.to_string()))?;
+        for depth in 0..=max_hops {
+            let ids = serde_json::to_string(&frontier).map_err(|e| MemoryError(e.to_string()))?;
+            let rows = stmt
+                .query_map(params![ids, workspace_id], |row| {
+                    Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+                })
+                .map_err(|e| MemoryError(e.to_string()))?;
+            let mut next = HashSet::new();
+            for row in rows {
+                let (id, content) = row.map_err(|e| MemoryError(e.to_string()))?;
+                if semantic_ids.contains(&id) {
+                    continue;
+                }
+                let labels = entities_from_text(&content);
+                let live = labels
+                    .iter()
+                    .filter_map(|entity| entities.get(&entity.label).map(String::as_str));
+                if !live.clone().any(|eid| frontier.contains(eid)) {
+                    continue;
+                }
+                semantic_ids.insert(id);
+                if depth < max_hops {
+                    next.extend(live.filter(|eid| visited.insert(*eid)));
                 }
             }
             if next.is_empty() {
                 break;
             }
             frontier = next;
-        }
-        let mut semantic_ids = HashSet::new();
-        for eid in visited {
-            for sid in semantic_ids_for_entity(&conn, &eid)? {
-                semantic_ids.insert(sid);
-            }
         }
         Ok(semantic_ids.into_iter().collect())
     }
@@ -147,62 +180,16 @@ fn link_edge(
     Ok(())
 }
 
-fn seed_entity_ids(
+fn workspace_entities(
     conn: &Connection,
     workspace_id: &str,
-    query: &str,
-) -> MemoryResult<Vec<String>> {
+) -> MemoryResult<HashMap<String, String>> {
     let mut stmt = conn
-        .prepare("SELECT id, label FROM memory_entities WHERE workspace_id = ?1")
+        .prepare("SELECT label, id FROM memory_entities WHERE workspace_id = ?1")
         .map_err(|e| MemoryError(e.to_string()))?;
     let rows = stmt
-        .query_map(params![workspace_id], |row| {
-            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
-        })
+        .query_map([workspace_id], |row| Ok((row.get(0)?, row.get(1)?)))
         .map_err(|e| MemoryError(e.to_string()))?;
-    let mut out = Vec::new();
-    for row in rows {
-        let (id, label) = row.map_err(|e| MemoryError(e.to_string()))?;
-        if entity_matches_query(&label, query) {
-            out.push(id);
-        }
-    }
-    Ok(out)
-}
-
-fn neighbor_ids(
-    conn: &Connection,
-    workspace_id: &str,
-    entity_id: &str,
-) -> MemoryResult<Vec<String>> {
-    let mut stmt = conn
-        .prepare(
-            "SELECT to_entity_id FROM memory_edges WHERE workspace_id = ?1 AND from_entity_id = ?2
-             UNION SELECT from_entity_id FROM memory_edges WHERE workspace_id = ?1 AND to_entity_id = ?2",
-        )
-        .map_err(|e| MemoryError(e.to_string()))?;
-    let rows = stmt
-        .query_map(params![workspace_id, entity_id], |row| {
-            row.get::<_, String>(0)
-        })
-        .map_err(|e| MemoryError(e.to_string()))?;
-    let mut out = Vec::new();
-    for row in rows {
-        out.push(row.map_err(|e| MemoryError(e.to_string()))?);
-    }
-    Ok(out)
-}
-
-fn semantic_ids_for_entity(conn: &Connection, entity_id: &str) -> MemoryResult<Vec<String>> {
-    let mut stmt = conn
-        .prepare("SELECT semantic_id FROM semantic_entity_links WHERE entity_id = ?1")
-        .map_err(|e| MemoryError(e.to_string()))?;
-    let rows = stmt
-        .query_map(params![entity_id], |row| row.get::<_, String>(0))
-        .map_err(|e| MemoryError(e.to_string()))?;
-    let mut out = Vec::new();
-    for row in rows {
-        out.push(row.map_err(|e| MemoryError(e.to_string()))?);
-    }
-    Ok(out)
+    rows.collect::<Result<_, _>>()
+        .map_err(|e| MemoryError(e.to_string()))
 }

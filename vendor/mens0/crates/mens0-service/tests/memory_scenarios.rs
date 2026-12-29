@@ -383,3 +383,78 @@ fn historical_episode_snapshots_do_not_consume_the_recall_limit() {
     let newest = engine.repo.list_episodes_active("ws", 2).unwrap().remove(0);
     assert_eq!(newest.title, "newer terminal snapshot");
 }
+
+#[test]
+fn graph_and_lexical_recall_agree_on_paths_and_package_names() {
+    let (_dir, engine) = temp_engine();
+    let ws = "/probe";
+    let entries = [
+        "pnpm uses frozen lockfiles",
+        "npm runs ci",
+        "src/billing/mod.rs owns invoices",
+        "src/log/mod.rs sets verbosity",
+    ];
+    for entry in entries {
+        let mens0_contract::WriteOutcome::Appended { id } = engine
+            .repo
+            .insert_semantic(ws, entry, MemorySource::UserSaid, 0.6)
+            .unwrap()
+        else {
+            panic!("could not set up graph fixture");
+        };
+        engine.repo.index_semantic_graph(ws, &id, entry).unwrap();
+    }
+    for hops in [0, 2] {
+        let mut config = engine.config.clone();
+        config.graph_recall_hops = hops;
+        let engine = MemoryEngine::new(engine.repo.clone(), config);
+        for (query, expected) in [
+            ("pnpm", vec![0]),
+            ("npm", vec![1]),
+            ("src/billing/mod.rs:2-8", vec![2]),
+            (r".\src\log\mod.rs", vec![3]),
+            ("src/new/mod.rs", vec![]),
+            ("mod.rs", vec![2, 3]),
+        ] {
+            let plan = engine.recall(&cue(ws, query)).unwrap();
+            let mut ids: Vec<_> = plan
+                .semantic
+                .iter()
+                .map(|e| entries.iter().position(|x| x == &e.content).unwrap())
+                .collect();
+            ids.sort_unstable();
+            assert_eq!(ids, expected, "{query}, hops={hops}");
+        }
+    }
+}
+
+#[test]
+fn graph_ignores_stale_entity_links_and_revoked_connectors() {
+    let (_dir, engine) = temp_engine();
+    let ws = "/legacy";
+    let insert = |text: &str, indexed: &str| {
+        let mens0_contract::WriteOutcome::Appended { id } = engine
+            .repo
+            .insert_semantic(ws, text, MemorySource::UserSaid, 0.6)
+            .unwrap()
+        else {
+            panic!("could not set up graph fixture");
+        };
+        engine.repo.index_semantic_graph(ws, &id, indexed).unwrap();
+        id
+    };
+    let pnpm = insert("pnpm install", "npm pnpm install");
+    let npm = insert("npm ci", "npm ci");
+    let ids = |q: &str| engine.repo.graph_expand_semantic_ids(ws, q, 2).unwrap();
+    assert_eq!(ids("pnpm"), [pnpm]);
+    assert_eq!(ids("npm"), [npm]);
+    let connector = insert("src/job.rs config/job.toml", "src/job.rs config/job.toml");
+    let target = insert(
+        "config/job.toml records jobs",
+        "config/job.toml records jobs",
+    );
+    assert!(ids("src/job.rs").contains(&target));
+    assert!(engine.repo.revoke_semantic(&connector).unwrap());
+    assert!(ids("src/job.rs").is_empty());
+    assert_eq!(ids("config/job.toml"), [target]);
+}

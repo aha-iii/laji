@@ -28,7 +28,7 @@ pub use embed::{cosine, sparse_embed};
 pub use encode::{evaluate_retain, EncodePolicy};
 pub use extract::{extract_facts_from_turns, turns_contain_remember_tool};
 pub use graph_index::{entities_from_text, EntityLabel};
-pub use graph_recall::{entity_matches_query, merge_graph_semantic_ids, seed_entities_from_query};
+pub use graph_recall::{entity_matches_query, merge_graph_semantic_ids, seed_entities_from_query, EntityQuery};
 pub use hash::content_hash;
 pub use recall::{plan_recall, plan_recall_with_graph, rank_by_embedding, RecallPolicy};
 pub use recall_terms::episode_search;
