@@ -157,6 +157,7 @@ export interface SessionHost {
    */
   postTo(editorId: number | undefined, msg: HostToWebview): void;
   pushDesktop(ev: DesktopEvent): void;
+  applySuggestedTitle?(workspace: string, sessionRootRunId: string, title: string): void;
   /**
    * 桌面层切工作区：store 的 `currentWorkspace` 与渲染层一起换。
    * 缺省时只能退到会话内部切，侧栏空间树与标题栏会停在原目录。
@@ -725,6 +726,9 @@ export class DesktopSessionController {
    * 只取标题不取正文：联动是旁路，不该把对话内容带出窗口。
    */
   currentTaskLabel(): string {
+    const id = this.activeSessionRootRunId;
+    const custom = id && this.workspaceRoot ? this.memory.session(this.workspaceRoot)?.taskTitles?.[id] : null;
+    if (custom) return custom;
     const title = this.sessionView.title?.trim() ?? "";
     return title || this.workspaceName;
   }
@@ -1707,6 +1711,21 @@ export class DesktopSessionController {
       `run ${runId} created (mode=${mode}, model=${model.id || "daemon default"}, parent=${parentRunId ?? "-"}, files=${explicitPaths.length}, selection=${selectionMeta ? "yes" : "no"})`,
     );
     this.startStream(client, runId, 0);
+    // 仅在新会话创建成功后请求一次。回调捕获原工作区和根 id，切换会话不影响归属。
+    if (
+      this.host.applySuggestedTitle && !parentRunId && !parallel && !scheduleJobId &&
+      !req.fork_from_run_id && req.mode !== "RUN_MODE_INLINE" && (parsed.text.trim() || hasMedia)
+    ) {
+      const locale = this.settings.locale;
+      const fallback = parsed.text.trim() ? "" : (locale.startsWith("zh") ? "图片会话" : "Image conversation");
+      void client.suggestSessionTitle(runId, hasMedia, locale)
+        .catch(() => "")
+        .then((title) => {
+          const label = title.trim() || fallback;
+          if (label) this.host.applySuggestedTitle?.(root, runId, label);
+        })
+        .catch(() => this.log.warn(`could not save session title for ${runId}`));
+    }
     return true;
   }
 

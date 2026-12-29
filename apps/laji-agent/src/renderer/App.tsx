@@ -1065,9 +1065,9 @@ export function App() {
   }, []);
 
   const sessionRuns = useMemo(() => {
-    const sessions = sessionTaskRuns(state.runs ?? []);
+    const sessions = sessionTaskRuns(state.runs ?? [], state.workspace?.taskTitlesByPath, t("chat.newSession"));
     return runsVisibleInWorkspaceSidebar(sessions).filter((run) => !hiddenRunIds.has(run.runId));
-  }, [hiddenRunIds, state.runs]);
+  }, [hiddenRunIds, state.runs, state.workspace?.taskTitlesByPath, t]);
 
   // 工作台（皮肤）绑定的工作区一变，这里要重算：它们的会话不进主 Agent 侧栏。
   const studioBindings = useSyncExternalStore(subscribeBinding, studioBoundPaths, studioBoundPaths);

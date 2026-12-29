@@ -537,6 +537,12 @@ interface SubagentStarted {
   kind?: string;
 }
 
+interface SuggestSessionTitleRequest {
+  session_root_run_id?: string;
+  include_media?: boolean;
+  ui_locale?: string;
+}
+
 interface SupersedeMemoryRequest {
   workspace?: string;
   id?: string;
@@ -684,6 +690,7 @@ export interface AgentSessionRequests {
   GetCheckpointFile: GetCheckpointFileRequest;
   GetUsage: GetUsageRequest;
   Complete: CompleteRequest;
+  SuggestSessionTitle: SuggestSessionTitleRequest;
   GetCompactionArchive: GetCompactionArchiveRequest;
   DeleteSession: DeleteSessionRequest;
   ForkSession: ForkSessionRequest;

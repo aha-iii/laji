@@ -142,6 +142,7 @@ interface DaemonService extends grpc.Client {
 }
 
 interface SessionService extends grpc.Client {
+  SuggestSessionTitle?(req: AgentSessionRequests["SuggestSessionTitle"], opts: grpc.CallOptions, cb: UnaryCallback<{ title: string }>): grpc.ClientUnaryCall;
   Complete?(req: AgentSessionRequests["Complete"], opts: grpc.CallOptions, cb: UnaryCallback<CompleteResponseProto>): grpc.ClientUnaryCall;
   CreateRun(req: AgentSessionRequests["CreateRun"], opts: grpc.CallOptions, cb: UnaryCallback<CreateRunResponseProto>): grpc.ClientUnaryCall;
   StreamRun(req: AgentSessionRequests["StreamRun"], opts?: grpc.CallOptions): grpc.ClientReadableStream<RunEventProto>;
@@ -670,6 +671,16 @@ export class DaemonClient {
       req.tool_picks = toolPicks;
     }
     return unary((cb) => rpc.call(this.session, req, deadline(UNARY_DEADLINE_MS), cb));
+  }
+
+  suggestSessionTitle(sessionRootRunId: string, includeMedia = false, uiLocale = ""): Promise<string> {
+    const rpc = this.session.SuggestSessionTitle;
+    if (typeof rpc !== "function") return Promise.resolve("");
+    return unary<{ title: string }>((cb) =>
+      rpc.call(this.session, {
+        session_root_run_id: sessionRootRunId, include_media: includeMedia, ui_locale: uiLocale,
+      }, deadline(includeMedia ? 40_000 : 20_000), cb),
+    ).then((r) => r.title ?? "");
   }
 
   complete(req: CompleteRequestProto): Promise<CompleteResponseProto> {

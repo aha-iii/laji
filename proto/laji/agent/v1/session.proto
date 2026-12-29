@@ -468,6 +468,18 @@ message CompleteResponse {
   string text = 1;
 }
 
+// 只读首轮问题，用该轮模型生成标题建议，不向会话追加消息。
+message SuggestSessionTitleRequest {
+  string session_root_run_id = 1;
+  // 有媒体时等首轮上下文就绪，仅读取本轮已接收的图片。
+  bool include_media = 2;
+  string ui_locale = 3;
+}
+
+message SuggestSessionTitleResponse {
+  string title = 1;
+}
+
 message GetCompactionArchiveRequest {
   // 与 ContextCompacted.compaction_id 一致。
   string compaction_id = 1;
@@ -606,6 +618,7 @@ service AgentSession {
   rpc GetUsage(GetUsageRequest) returns (GetUsageResponse);
   // Tab 补全；未配置补全模型时返回空 text。
   rpc Complete(CompleteRequest) returns (CompleteResponse);
+  rpc SuggestSessionTitle(SuggestSessionTitleRequest) returns (SuggestSessionTitleResponse);
   // 读取一次对话压缩的可恢复归档；NOT_FOUND 当 compaction_id 不存在。
   rpc GetCompactionArchive(GetCompactionArchiveRequest) returns (GetCompactionArchiveResponse);
   // 永久删除 sidebar 会话及其 parent_run_id 子树；NOT_FOUND 当 session_root_run_id 不存在。

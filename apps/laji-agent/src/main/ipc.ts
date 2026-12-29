@@ -737,6 +737,34 @@ export class IpcHub {
     w.focus();
   }
 
+  applySuggestedTitle(workspace: string, id: string, title: string): void {
+    const { store } = this.deps;
+    const root = resolveWorkspaceSessionPath(store.recentWorkspaces, workspace);
+    // 模型返回前用户可能已改名、删除会话或移除工作区。检查和写入之间不让出主线程。
+    const current = store.session(root);
+    if (!current || current.taskTitles?.[id] || !title.trim()) return;
+    if (store.dismissedTaskKeys.includes(sessionTaskKey({ workspaceRoot: root, runId: id }))) return;
+    this.saveTaskTitle(root, id, title);
+  }
+
+  private saveTaskTitle(root: string, id: string, title: string): WorkspaceState {
+    const { store } = this.deps;
+    const current = store.session(root) ?? {
+      mode: null,
+      toolSurface: null,
+      modelId: null,
+      parentRunId: null,
+      selectedSessionRootRunId: null,
+    };
+    const next = setTaskTitle(current, id, title);
+    store.setSession(root, { taskTitles: next.taskTitles });
+    writeDesktopTaskTitle(root, id, title);
+    const state = this.workspaceState();
+    this.pushDesktop({ type: "workspace", state });
+    this.deps.editorWindows.broadcastWorkspace();
+    return state;
+  }
+
   workspaceState(): WorkspaceState {
     let current = this.deps.store.currentWorkspace;
     if (!current) {
@@ -1402,19 +1430,7 @@ export class IpcHub {
         if (typeof title !== "string") throw new Error("title required");
         const trimmed = title.trim();
         if (trimmed === "") throw new Error("title required");
-        const current = d.store.session(p) ?? {
-          mode: null,
-          toolSurface: null,
-          modelId: null,
-          parentRunId: null,
-          selectedSessionRootRunId: null,
-        };
-        const next = setTaskTitle(current, sessionRootRunId, trimmed);
-        d.store.setSession(p, { taskTitles: next.taskTitles });
-        writeDesktopTaskTitle(p, sessionRootRunId, trimmed);
-        const state = this.workspaceState();
-        this.pushDesktop({ type: "workspace", state });
-        return state;
+        return this.saveTaskTitle(p, sessionRootRunId, trimmed);
       },
       "session:setTaskPinned": ({ path: rawPath, sessionRootRunId, pinned }) => {
         if (typeof rawPath !== "string" || rawPath.trim() === "") throw new Error("path required");

@@ -23,6 +23,7 @@ const DESKTOP_UI_STYLE = "laji" as const;
 
 export interface AgentWorkspacePaneProps {
   workspacePath: string;
+  taskTitles?: Record<string, string>;
   workspaceName: string;
   settings: DesktopSettings;
   bootstrap: AgentSessionBootstrap;
@@ -37,6 +38,7 @@ export function AgentWorkspacePane(props: AgentWorkspacePaneProps) {
   const t = useT();
   const session = useAgentSession({
     workspacePath: props.workspacePath,
+    taskTitles: props.taskTitles,
     bootstrap: props.bootstrap,
     onError: props.onError,
   });

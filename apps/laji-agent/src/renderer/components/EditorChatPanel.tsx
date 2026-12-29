@@ -6,6 +6,7 @@ import { AgentWorkspacePane } from "./AgentWorkspacePane";
 
 interface Props {
   workspacePath: string | null;
+  taskTitles?: Record<string, string>;
   workspaceName: string | null;
   settings: DesktopSettings;
   onOpenFile(path: string, line?: number, endLine?: number): void;
@@ -20,6 +21,7 @@ export function EditorChatPanel(props: Props) {
   return (
     <AgentWorkspacePane
       workspacePath={props.workspacePath}
+      taskTitles={props.taskTitles}
       workspaceName={props.workspaceName ?? props.workspacePath}
       settings={props.settings}
       bootstrap="sync"

@@ -60,24 +60,7 @@ impl RunUsage {
         self.cost_usd_micros += cost;
         self.model_calls += 1;
         self.cached |= usage.cached;
-        let rec = UsageRecord {
-            run_id: run_id.to_string(),
-            profile: model.profile.clone(),
-            provider: model.provider.clone(),
-            model_id: model.model_id.clone(),
-            input_tokens: usage.input_tokens,
-            output_tokens: usage.output_tokens,
-            cache_read_tokens: usage.cache_read_tokens,
-            cache_read_reported: Some(usage.cache_read_reported || usage.cache_read_tokens > 0),
-            input_estimated: Some(usage.estimated),
-            call_kind: Some(call_kind.into()),
-            cost_usd_micros: cost,
-            cached: usage.cached,
-            ts_ms: std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map(|d| d.as_millis() as i64)
-                .unwrap_or(0),
-        };
+        let rec = UsageRecord::for_model_call(run_id, model, usage, cost, call_kind);
         if let Err(e) = deps.store.record_usage(&rec) {
             warn!(run_id, error = %e, "cannot record model usage");
         }

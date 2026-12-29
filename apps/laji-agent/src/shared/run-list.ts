@@ -172,7 +172,12 @@ function activityMs(r: RunListEntry): number {
 }
 
 /** One sidebar row per chat session; title and `runId` come from the first turn. */
-export function sessionTaskRuns(runs: readonly RunListEntry[]): RunListEntry[] {
+export function sessionTaskRuns(
+  runs: readonly RunListEntry[],
+  taskTitlesByPath: Readonly<Record<string, Readonly<Record<string, string>>>> = {},
+  emptyTitle = "",
+): RunListEntry[] {
+  const titles = new Map(Object.entries(taskTitlesByPath).map(([root, map]) => [workspaceKey(root), map]));
   const drafts = runs.filter((r) => r.isDraft);
   const persisted = runs.filter((r) => !r.isDraft);
   const roots = rootRuns(persisted);
@@ -217,7 +222,9 @@ export function sessionTaskRuns(runs: readonly RunListEntry[]): RunListEntry[] {
       ...anchor,
       runId: sessionRootId,
       prompt: titleRow.prompt,
-      title: runTitle(titleRow.prompt),
+      // App、侧栏、空间树会重复聚合。保留已解析的标题，原始 prompt 仍用于搜索和对话。
+      title: titles.get(workspaceKey(anchor.workspaceRoot))?.[sessionRootId]?.trim()
+        || titleRow.title || runTitle(titleRow.prompt) || emptyTitle,
       // 行的身份与标题来自首轮，但排序看最新一轮（见 `activityMs`）。
       createdAtMs: rootRow?.createdAtMs ?? anchor.createdAtMs,
       latestActivityAtMs: activityMs(latest),
@@ -455,5 +462,5 @@ export function sidebarTaskTitle(
     if (custom?.trim()) return custom.trim();
     break;
   }
-  return run.prompt.trim() || run.title;
+  return run.title || runTitle(run.prompt);
 }

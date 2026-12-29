@@ -133,6 +133,7 @@ export function EditorApp() {
   const chatPanel = workspace ? (
     <EditorChatPanel
       workspacePath={workspace.path}
+      taskTitles={state.workspace?.session?.taskTitles}
       workspaceName={spaceLabel(i18n.t, workspace)}
       settings={resolvedSettings}
       onOpenFile={(path, line, endLine) => dispatch({ type: "openFile", path, line, endLine })}

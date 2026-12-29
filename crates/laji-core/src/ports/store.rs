@@ -4,7 +4,7 @@ use crate::domain::message::ChatMessage;
 use crate::domain::run::{RunRecord, RunStatus, StoredRunEvent, TodoItem};
 use crate::error::AgentResult;
 use crate::ports::checkpoint::FileBaseline;
-use crate::ports::model::ModelConfig;
+use crate::ports::model::{ModelConfig, TokenUsage};
 use crate::ports::policy::{ApprovalMode, SandboxPolicy};
 
 /// 一次模型调用的用量（`usage` 表一行）。由 Loop 在收到 `ModelChunk::Done` 后写入；
@@ -25,7 +25,7 @@ pub struct UsageRecord {
     pub cache_read_reported: Option<bool>,
     #[serde(default)]
     pub input_estimated: Option<bool>,
-    /// `agent`, `query_refinement`, or `compaction`. Older rows have no value.
+    /// `agent`, `query_refinement`, `compaction`, or `session_title`. Older rows have no value.
     #[serde(default)]
     pub call_kind: Option<String>,
     /// 微美元（1 USD = 1_000_000）；型号无价格时 0。
@@ -34,6 +34,35 @@ pub struct UsageRecord {
     pub cached: bool,
     /// Unix ms。
     pub ts_ms: i64,
+}
+
+impl UsageRecord {
+    pub fn for_model_call(
+        run_id: &str,
+        model: &ModelConfig,
+        usage: &TokenUsage,
+        cost: u64,
+        call_kind: &str,
+    ) -> Self {
+        Self {
+            run_id: run_id.to_string(),
+            profile: model.profile.clone(),
+            provider: model.provider.clone(),
+            model_id: model.model_id.clone(),
+            input_tokens: usage.input_tokens,
+            output_tokens: usage.output_tokens,
+            cache_read_tokens: usage.cache_read_tokens,
+            cache_read_reported: Some(usage.cache_read_reported || usage.cache_read_tokens > 0),
+            input_estimated: Some(usage.estimated),
+            call_kind: Some(call_kind.into()),
+            cost_usd_micros: cost,
+            cached: usage.cached,
+            ts_ms: std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_millis() as i64)
+                .unwrap_or(0),
+        }
+    }
 }
 
 /// `GetUsage` 的分组维度；与 protobuf `UsageGroupBy` 数值对齐。

@@ -118,6 +118,7 @@ function harness(
   const listedRuns: RunSummaryProto[] = [];
 
   const client = {
+    suggestSessionTitle: vi.fn(async () => ""),
     createRun: vi.fn(async (req: CreateRunRequestProto) => {
       requests.push(req);
       const res = over.createRun
@@ -184,6 +185,7 @@ function harness(
     restart: async () => undefined,
   };
   const host: SessionHost = {
+    applySuggestedTitle: vi.fn(),
     post: (m) => posted.push(m),
     // 定向投递：测试里只有一个「窗口」，两种投递落到同一个记录表，帧序列与广播时一致。
     postTo: (_editorId, m) => posted.push(m),
@@ -222,7 +224,7 @@ function harness(
     error: (message: string) => logs.push({ level: "error", message }),
   };
   const controller = new DesktopSessionController(daemon, memory, host, log, settings);
-  return { controller, posted, desktop, notifications, sessions, requests, approvals, client, streams, checkpointFileCalls, usage, logs, listedRuns };
+  return { controller, host, posted, desktop, notifications, sessions, requests, approvals, client, streams, checkpointFileCalls, usage, logs, listedRuns };
 }
 
 function sonnetHarness() {
@@ -689,6 +691,51 @@ describe("independent tasks", () => {
     expect(h.streams).toHaveLength(2);
   });
 
+  it("标题生成不阻塞发送，切换工作区后仍归原会话", async () => {
+    const h = harness();
+    let finish!: (title: string) => void;
+    vi.mocked(h.client.suggestSessionTitle).mockReturnValue(new Promise((resolve) => { finish = resolve; }));
+    h.controller.setWorkspace("/w/one", "one");
+    expect(await h.controller.send("能否把登录的报错改得清楚一点", "ask", "auto", {
+      attachActiveFile: false, attachSelection: false,
+    })).toBe(true);
+    expect(h.streams).toHaveLength(1);
+    expect(h.client.suggestSessionTitle).toHaveBeenCalledWith("run-1", false, "zh-CN");
+    expect(h.host.applySuggestedTitle).not.toHaveBeenCalled();
+    h.controller.setWorkspace("/w/two", "two");
+    finish("  优化登录错误提示  ");
+    await vi.waitFor(() => expect(h.host.applySuggestedTitle).toHaveBeenCalledWith("/w/one", "run-1", "优化登录错误提示"));
+  });
+
+  it.each([
+    ["", "登录页错误提示", "登录页错误提示"],
+    ["请分析这张截图", "排查登录失败", "排查登录失败"],
+    ["", "", "图片会话"],
+  ])("首轮带图时按画面命名或使用兜底标题 %s → %s", async (prompt, suggestion, title) => {
+    const h = harness();
+    vi.mocked(h.client.suggestSessionTitle).mockResolvedValue(suggestion);
+    h.controller.setWorkspace("/w/one", "one");
+    expect(await h.controller.send(prompt, "ask", "auto", {
+      attachActiveFile: false, attachSelection: false, mediaPaths: ["shot.png"],
+    })).toBe(true);
+    expect(h.requests[0]?.user_prompt).toBe(prompt);
+    expect(h.requests[0]?.hints?.media?.[0]?.path).toBe("shot.png");
+    expect(h.client.suggestSessionTitle).toHaveBeenCalledWith("run-1", true, "zh-CN");
+    await vi.waitFor(() => expect(h.host.applySuggestedTitle).toHaveBeenCalledWith("/w/one", "run-1", title));
+  });
+
+  it("标题请求失败不影响主会话，也不弹错误提示", async () => {
+    const h = harness();
+    vi.mocked(h.client.suggestSessionTitle).mockRejectedValue(new Error("UNIMPLEMENTED"));
+    h.controller.setWorkspace("/w/one", "one");
+    expect(await h.controller.send("查一下登录失败的原因", "ask", "auto", {
+      attachActiveFile: false, attachSelection: false,
+    })).toBe(true);
+    expect(h.client.suggestSessionTitle).toHaveBeenCalledTimes(1);
+    expect(h.host.applySuggestedTitle).not.toHaveBeenCalled();
+    expect(h.posted.filter((m) => m.type === "notice" && m.level === "error")).toEqual([]);
+  });
+
   it("chains follow-up CreateRun to the last finished turn", async () => {
     let n = 0;
     const h = harness({
@@ -710,6 +757,8 @@ describe("independent tasks", () => {
     await h.controller.send("1+1=?", "auto", "", { attachActiveFile: false, attachSelection: false });
 
     expect(h.requests).toHaveLength(1);
+    expect(h.client.suggestSessionTitle).toHaveBeenCalledTimes(1);
+    expect(h.client.suggestSessionTitle).toHaveBeenCalledWith("run-1", false, "zh-CN");
     expect(h.requests[0]?.parent_run_id).toBe("run-1");
   });
 

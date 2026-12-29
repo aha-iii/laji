@@ -19,6 +19,7 @@ import {
   sameWorkspace,
   sessionTaskKey,
   sessionTaskRuns,
+  sidebarTaskTitle,
   sidebarSpaceStaysVisible,
   toRunListEntry,
 } from "../src/shared/run-list";
@@ -131,6 +132,28 @@ describe("sessionTaskRuns", () => {
     modelId: null,
     subagent: false,
     workspaceRoot: "/w/a",
+  });
+
+  it("keeps the saved title through regrouping without changing searchable prompts", () => {
+    const rows = sessionTaskRuns(
+      [entry("r1", "登录失败，请帮我分析一下", 1000), entry("r2", "怎么修复", 2000, "r1")],
+      { "/w/a/": { r1: "排查登录失败", r2: "追问" }, "/w/b": { r1: "其他项目" } },
+    );
+    const [row] = sessionTaskRuns(rows);
+    expect(row).toMatchObject({
+      title: "排查登录失败",
+      prompt: "登录失败，请帮我分析一下",
+      turnPrompts: ["登录失败，请帮我分析一下", "怎么修复"],
+    });
+    expect(sidebarTaskTitle(row!, {})).toBe("排查登录失败");
+    expect(sidebarTaskTitle(row!, { "/w/a": { r1: "手动改名" } })).toBe("手动改名");
+  });
+
+  it("shows a placeholder while the first image is being summarized", () => {
+    const runs = [entry("img", "", 1000)];
+    expect(sessionTaskRuns(runs, {}, "新会话")[0]?.title).toBe("新会话");
+    expect(sessionTaskRuns(runs, { "/w/a": { img: "登录失败截图" } }, "新会话")[0])
+      .toMatchObject({ title: "登录失败截图", prompt: "" });
   });
 
   it("collapses a multi-turn chain into one sidebar row", () => {

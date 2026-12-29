@@ -27,6 +27,7 @@ export type AgentSessionBootstrap = /** Agent main window — owns the ready han
 
 export interface UseAgentSessionOptions {
   workspacePath: string | null;
+  taskTitles?: Record<string, string>;
   bootstrap: AgentSessionBootstrap;
   onError(message: string): void;
   onInfo?(message: string): void;
@@ -232,7 +233,14 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     void refreshComposerExperts();
   }, [workspacePath, chat.connection?.status, refreshComposerSkills, refreshComposerConnectors, refreshComposerExperts]);
 
-  const sessionRuns = useMemo(() => sessionTaskRuns(runs ?? []), [runs]);
+  const sessionRuns = useMemo(
+    () => sessionTaskRuns(
+      runs ?? [],
+      workspacePath && opts.taskTitles ? { [workspacePath]: opts.taskTitles } : {},
+      t("chat.newSession"),
+    ),
+    [runs, workspacePath, opts.taskTitles, t],
+  );
   const workspaceRuns = useMemo(() => {
     if (!workspacePath) return [];
     const filtered = sessionRuns.filter((r) => sameWorkspace(r.workspaceRoot, workspacePath));
