@@ -85,6 +85,7 @@ export interface SetiTheme {
   byExtension: Record<string, string>;
   /** Lowercase basename → icon name. */
   byName: Record<string, string>;
+  missing: string[];
 }
 
 export const SETI_DARK: SetiTheme = ${JSON.stringify(dark, null, 0)};

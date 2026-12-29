@@ -52,7 +52,7 @@ export function useRunTailSpace(
     let tail: HTMLElement | null = null;
     if (root !== null) {
       const rows = root.querySelectorAll<HTMLElement>("[data-run-id]");
-      tail = rows.length > 0 ? rows[rows.length - 1] : null;
+      tail = rows[rows.length - 1] ?? null;
     }
     const previous = applied.current;
     // 补白换了主人（新的一轮出现 / 滚动区重建）：先撤掉旧的，否则下面量到的是自己写进去的高度。

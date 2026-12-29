@@ -379,7 +379,7 @@ function QuoteAnchorsOverlay() {
         if (!range) return;
         ranges.push(range);
         const rects = range.getClientRects();
-        const anchorRect = rects.length > 0 ? rects[rects.length - 1] : range.getBoundingClientRect();
+        const anchorRect = rects[rects.length - 1] ?? range.getBoundingClientRect();
         if (anchorRect.width === 0 && anchorRect.height === 0) return;
         if (anchorRect.bottom < clipRect.top || anchorRect.top > clipRect.bottom) return;
         next.push({
@@ -2406,7 +2406,7 @@ function RunFooter({
   const answerText = (() => {
     for (let i = run.items.length - 1; i >= 0; i -= 1) {
       const item = run.items[i];
-      if (item.kind === "assistant" && item.text.trim() !== "") return item.text;
+      if (item?.kind === "assistant" && item.text.trim() !== "") return item.text;
     }
     return "";
   })();

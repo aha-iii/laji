@@ -53,6 +53,7 @@ const HEARTBEAT_MS = 15_000;
 type CSSPropertiesWithVars = CSSProperties & Record<`--${string}`, string>;
 
 interface PetInst {
+  idleSince: number;
   key: string;
   artId: string;
   x: number;

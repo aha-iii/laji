@@ -661,7 +661,7 @@ export interface PluginProbeResult {
   /** 桥接包暴露的工具数（>0 = 装上以后模型工具箱会多出这么多只）。 */
   bridge?: number;
   /** Present when `ok` is false and the cause is permanent (not a network error). */
-  kind?: "dsh-runtime" | "bot-runtime" | "no-skills";
+  kind?: PluginMarketEntry["unavailableKind"];
   reason?: string;
 }
 
@@ -1808,6 +1808,14 @@ export interface DesktopInvokeMap {
       needsRestart: boolean;
     };
   };
+  /**
+   * Start a native drag of the running Laji.app bundle so the user can drop it straight
+   * into 隐私与安全性 的列表，而不用去 Finder 里翻路径。开发态没有 bundle，`started` 为 false。
+   */
+  "desktop:permissionsDrag": {
+    params: Record<string, never>;
+    result: { started: boolean; target: string | null };
+  };
   "desktop:cuApprovalsList": {
     params: Record<string, never>;
     result: Array<{ key: string; decision: "always" | "denied" }>;
@@ -1823,6 +1831,57 @@ export interface DesktopInvokeMap {
   "desktop:cuApprovalsClear": {
     params: Record<string, never>;
     result: Array<{ key: string; decision: "always" | "denied" }>;
+  };
+  "desktop:cuModelsLoad": {
+    params: Record<string, never>;
+    result: {
+      version: 1;
+      path: string;
+      planner: string;
+      decide: string;
+      ground: string;
+      models: Array<{
+        id: string;
+        name: string;
+        provider: string;
+        model_id: string;
+        base_url: string;
+        api_key: string;
+        supports_vision: boolean;
+      }>;
+    };
+  };
+  "desktop:cuModelsSave": {
+    params: {
+      planner: string;
+      decide: string;
+      ground: string;
+      models: Array<{
+        id: string;
+        name: string;
+        provider: string;
+        model_id: string;
+        base_url: string;
+        api_key: string;
+        supports_vision: boolean;
+      }>;
+    };
+    result: {
+      version: 1;
+      path: string;
+      planner: string;
+      decide: string;
+      ground: string;
+      models: Array<{
+        id: string;
+        name: string;
+        provider: string;
+        model_id: string;
+        base_url: string;
+        api_key: string;
+        supports_vision: boolean;
+      }>;
+    };
   };
   /** Trigger native macOS permission registration + open the exact System Settings pane. */
   "desktop:permissionsRequest": {
@@ -2727,10 +2786,18 @@ const SCHEMAS: Record<InvokeMethod, Schema> = {
   "security:catalog": {},
   "security:openConfig": {},
   "desktop:permissionsStatus": {},
+  "desktop:permissionsDrag": {},
   "desktop:cuApprovalsList": {},
   "desktop:cuApprovalsRemove": { key: "string" },
   "desktop:cuApprovalsSet": { key: "string", decision: "string" },
   "desktop:cuApprovalsClear": {},
+  "desktop:cuModelsLoad": {},
+  "desktop:cuModelsSave": {
+    planner: "string",
+    decide: "string",
+    ground: "string",
+    models: "array",
+  },
   "desktop:permissionsRequest": { kind: "string" },
   "desktop:permissionsRelaunch": {},
   "security:relax": { minutes: "number" },

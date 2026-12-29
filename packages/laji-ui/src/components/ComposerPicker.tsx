@@ -100,13 +100,13 @@ const DEFAULT_EFFORT_BUDGET = 1024;
  */
 type EffortLevelKey = "fast" | "std" | "high" | "deep" | "max";
 
-const EFFORT_LEVELS: Array<{ budget: number; key: EffortLevelKey }> = [
+const EFFORT_LEVELS = [
   { budget: 1024, key: "fast" },
   { budget: 4096, key: "std" },
   { budget: 8192, key: "high" },
   { budget: 16384, key: "deep" },
   { budget: 32768, key: "max" },
-];
+] as const satisfies readonly { budget: number; key: EffortLevelKey }[];
 
 const EFFORT_LABEL_KEYS = {
   fast: "composer.model.effort.fast",
@@ -128,13 +128,13 @@ const EFFORT_DESC_KEYS = {
 const EFFORT_STOPS = [8, 29, 50, 71, 92] as const;
 
 /** Fill gradient per level: cool blue at the cheap end, violet at the expensive end. */
-const EFFORT_GRADIENTS: ReadonlyArray<readonly [string, string]> = [
+const EFFORT_GRADIENTS = [
   ["#3b6bf5", "#5b8bff"],
   ["#4f6ef2", "#6f8bff"],
   ["#6d54f0", "#8b5cf6"],
   ["#7c3aed", "#a855f7"],
   ["#9333ea", "#e879f9"],
-];
+] as const;
 
 /** Ignition palette: the top stop turns red only once boost is fired. */
 const BURN_GRADIENT = ["#ef4444", "#fb923c"] as const;
@@ -243,8 +243,8 @@ function EffortSlider({
           step={1}
           value={index}
           aria-label={t("composer.model.info.reasoning")}
-          aria-valuetext={t(EFFORT_LABEL_KEYS[EFFORT_LEVELS[index].key])}
-          onChange={(e) => onChange(EFFORT_LEVELS[Number(e.target.value)].budget)}
+          aria-valuetext={t(EFFORT_LABEL_KEYS[(EFFORT_LEVELS[index] ?? EFFORT_LEVELS[0]).key])}
+          onChange={(e) => onChange((EFFORT_LEVELS[Number(e.target.value)] ?? EFFORT_LEVELS[0]).budget)}
           onPointerDown={() => setDragging(true)}
           onPointerUp={() => setDragging(false)}
           onPointerCancel={() => setDragging(false)}
@@ -269,7 +269,7 @@ function contextWindowTokens(contextWindow: string | undefined): number {
   const m = /^(\d+(?:\.\d+)?)\s*(K|M)$/i.exec(contextWindow?.trim() ?? "");
   if (!m) return 0;
   const n = Number(m[1]);
-  return Math.round(m[2].toUpperCase() === "M" ? n * 1024 * 1024 : n * 1024);
+  return Math.round(m[2]?.toUpperCase() === "M" ? n * 1024 * 1024 : n * 1024);
 }
 
 export function ComposerPicker({
@@ -350,7 +350,7 @@ export function ComposerPicker({
   const showGlobalRow = modelPicker && Boolean(onGlobalEffortChange);
   /** Open state starts on the compact card (model + slider) and swaps to the list on a name click. */
   const compactPanel = showGlobalRow;
-  const maxEffortBudget = EFFORT_LEVELS[EFFORT_LEVELS.length - 1].budget;
+  const maxEffortBudget = Math.max(...EFFORT_LEVELS.map((level) => level.budget));
   /** The pill shows up only once the handle sits on the last stop. */
   const atTopEffort = effectiveGlobalEffort >= maxEffortBudget;
   const burning = boostStage === 2 && atTopEffort;

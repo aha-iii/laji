@@ -64,7 +64,7 @@ export function isPluginHostedExe(exe: string): boolean {
 }
 
 /** `darwin-arm64` / `win32-x64`：产物目录、资产名和清单里都用这一种写法。 */
-export function platformTag(os = process.platform, arch = process.arch): string {
+export function platformTag(os: string = process.platform, arch: string = process.arch): string {
   return `${os}-${arch}`;
 }
 

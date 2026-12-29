@@ -63,7 +63,7 @@ export function currentPluginPlatform(): PluginPlatformKey | null {
  * 都算数。目录是人手写的，因为一个大小写或别名就「按系统挑包」失效太难查。
  */
 function canonicalKey(raw: string): PluginPlatformKey | null {
-  const parts = raw.trim().toLowerCase().split(/[-_/\s]+/).filter((p) => p !== "");
+  const parts = raw.trim().toLowerCase().replace(/x86_64$/, "x64").split(/[-_/\s]+/).filter((p) => p !== "");
   if (parts.length !== 2) return null;
   const os = normOs(parts[0] ?? "");
   const cpu = normArch(parts[1] ?? "");

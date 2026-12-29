@@ -411,7 +411,7 @@ export function createMainWindow(opts: WindowOptions): BrowserWindow {
   });
   if (opts.devServerUrl) {
     win.webContents.on("console-message", (event) => {
-      opts.log.info(`[renderer] ${event.message} (${event.sourceId}:${event.line})`);
+      opts.log.info(`[renderer] ${event.message} (${event.sourceId}:${event.lineNumber})`);
     });
     win.webContents.once("did-finish-load", () => {
       if (process.env.NERVE_DEV_DEVTOOLS === "1") {
@@ -441,10 +441,12 @@ export function createMainWindow(opts: WindowOptions): BrowserWindow {
   win.on("unresponsive", () => {
     opts.log.error("renderer window unresponsive");
   });
-  win.webContents.on("child-process-gone", (_event, details) => {
+  const logChildExit = (_event: Electron.Event, details: Electron.Details) => {
     if (details.type === "GPU") return;
     opts.log.error(`child process gone: ${details.type} ${details.reason}`);
-  });
+  };
+  app.on("child-process-gone", logChildExit);
+  win.once("closed", () => app.removeListener("child-process-gone", logChildExit));
 
   win.webContents.on("did-finish-load", () => {
     devLoadFinished = true;

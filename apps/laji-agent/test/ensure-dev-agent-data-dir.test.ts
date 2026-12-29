@@ -31,6 +31,7 @@ describe("ensureDevAgentDataDir", () => {
       "C:\\Users\\u\\AppData\\Local\\laji-dev\\apps\\laji-agent",
       false,
       { info: (m) => logs.push(m), warn: () => {}, error: () => {} },
+      "win32",
     );
     expect(process.env.LAJI_DATA_DIR).toBe("C:\\Users\\u\\AppData\\Local\\laji");
     expect(process.env.LAJI_CONFIG_DIR).toBe("C:\\Users\\u\\AppData\\Local\\laji");

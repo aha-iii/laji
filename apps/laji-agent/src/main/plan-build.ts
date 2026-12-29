@@ -57,7 +57,7 @@ export async function writePlanMarkdown(
     text = `---\nstatus: ${status}\n---\n\n`;
   }
   const m = /^(---\r?\n[\s\S]*?\r?\n---)\r?\n?([\s\S]*)$/.exec(text);
-  const front = m ? m[1].replace(/^status:.*$/m, `status: ${status}`) + "\n\n" : `---\nstatus: ${status}\n---\n\n`;
+  const front = m?.[1] ? m[1].replace(/^status:.*$/m, `status: ${status}`) + "\n\n" : `---\nstatus: ${status}\n---\n\n`;
   await writeFile(abs, `${front}${body.trim()}\n`, "utf8");
   return true;
 }

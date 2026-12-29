@@ -29,7 +29,7 @@ export interface SessionViewProps {
   /** 外部预填（deep link）：只写输入框，不自动发送。 */
   prefill?: { id: number; text: string } | null;
   picking: boolean;
-  onSend(text: string, mode: UiMode, modelId: string, options: SendOptions): void;
+  onSend(text: string, mode: UiMode, modelId: string, options: SendOptions): void | boolean | Promise<boolean>;
   onModeChange(mode: UiMode): void;
   onSandboxScopeChange(scope: UiSandboxScope): void;
   /** Composer 记忆档位（可选；未接线则不显示记忆控件）。 */

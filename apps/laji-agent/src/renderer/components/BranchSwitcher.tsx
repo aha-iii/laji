@@ -616,7 +616,7 @@ export function BranchSwitcher({ workspaceKey, onNotify, onError, onOpenCommit }
   useEffect(() => {
     if (branchMenu === null && tagMenu === null) return;
     const el = rootRef.current?.querySelector<HTMLElement>(".nd-branch-menu");
-    if (el === null) return;
+    if (!el) return;
     const r = el.getBoundingClientRect();
     const margin = 8;
     const dx = r.right > window.innerWidth - margin ? window.innerWidth - margin - r.right : 0;

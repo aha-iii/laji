@@ -1180,8 +1180,12 @@ async function planCheckout(
 /** `git checkout <branch>` — local refs switch; remote-tracking refs check out
  *  like IDEA (switch to the same-named local branch, or create a tracking one). */
 export async function gitCheckoutBranch(repoRoot: string, branch: string, signal?: AbortSignal): Promise<GitMutationResult> {
-  const safe = assertSafeRef(branch);
-  const plan = await planCheckout(repoRoot, safe, false);
+  let plan: Awaited<ReturnType<typeof planCheckout>>;
+  try {
+    plan = await planCheckout(repoRoot, assertSafeRef(branch), false);
+  } catch (err) {
+    return { ok: false, error: gitErrorMessage(err) };
+  }
   const res = await gitRun(repoRoot, () => plan.args, signal);
   return res.ok ? { ...res, checkedOut: plan.checkedOut, created: plan.created } : res;
 }
@@ -1894,40 +1898,40 @@ export async function gitSquashCommit(
   // A POSIX sh script (not node — the packaged app's execPath is Electron, and not
   // `sed -i`, whose suffix argument differs between BSD and GNU) keeps this portable
   // across Git-for-Windows' sh and plain POSIX shells.
-  const { writeFile, mkdir: mkd } = await import("node:fs/promises");
+  const { writeFile, mkdtemp, rm } = await import("node:fs/promises");
   const { join } = await import("node:path");
-  const editorDir = join(tmpdir(), "laji-git");
-  await mkd(editorDir, { recursive: true });
-  const seqScript = join(editorDir, "squash-todo-editor.sh");
-  await writeFile(
-    seqScript,
-    [
-      "#!/bin/sh",
-      "sed " +
-        fixups.map((s) => `-e "s/^pick ${s}/fixup ${s}/"`).join(" ") +
-        ' "$1" > "$1.tmp" && mv "$1.tmp" "$1"',
-      "",
-    ].join("\n"),
-    "utf8",
-  );
-  let rebase;
+  const editorDir = await mkdtemp(join(tmpdir(), "laji-git-"));
   try {
-    rebase = await execFileAsync(GIT_BIN, ["-C", repoRoot, "rebase", "-i", "--autostash", base], {
+    const seqScript = join(editorDir, "squash-todo-editor.sh");
+    await writeFile(
+      seqScript,
+      [
+        "#!/bin/sh",
+        "sed " +
+          fixups.map((s) => `-e "s/^pick ${s}/fixup ${s}/"`).join(" ") +
+          ' "$1" > "$1.tmp" && mv "$1.tmp" "$1"',
+        "",
+      ].join("\n"),
+      "utf8",
+    );
+    await execFileAsync(GIT_BIN, ["-C", repoRoot, "rebase", "-i", "--autostash", base], {
       encoding: "utf8",
       maxBuffer: 4 * 1024 * 1024,
       signal,
       env: {
         ...process.env,
         GIT_TERMINAL_PROMPT: "0",
-        GIT_SEQUENCE_EDITOR: `"${seqScript}"`,
+        LAJI_SEQUENCE_SCRIPT: seqScript,
+        GIT_SEQUENCE_EDITOR: 'sh "$LAJI_SEQUENCE_SCRIPT"',
       },
     });
   } catch (err) {
     if (isAbortError(err)) return { ok: false, cancelled: true, error: "cancelled" };
     await abortRebase(repoRoot);
     return { ok: false, error: gitErrorMessage(err) };
+  } finally {
+    await rm(editorDir, { recursive: true, force: true }).catch(() => undefined);
   }
-  void rebase;
   const amend = await gitRun(repoRoot, () => ["commit", "--amend", "-m", msg]);
   if (!amend.ok) return amend;
   // Persist the undo point in the repo's .git dir: the right-click "Undo Squash"
@@ -2014,30 +2018,27 @@ export async function gitRewordCommit(
 
   // Same POSIX sh approach as the squash todo editor: portable across
   // Git-for-Windows' sh and plain POSIX shells, and it needs no `sed -i`.
-  const { writeFile, mkdir: mkd } = await import("node:fs/promises");
+  const { writeFile, mkdtemp, rm } = await import("node:fs/promises");
   const { join } = await import("node:path");
-  const editorDir = join(tmpdir(), "laji-git");
-  await mkd(editorDir, { recursive: true });
-  // The todo list prints each commit with `core.abbrev` characters; matching that
-  // length keeps the rewrite exact even when the user configured a longer abbreviation.
-  let short = h.slice(0, 7);
+  const editorDir = await mkdtemp(join(tmpdir(), "laji-git-"));
   try {
-    const { stdout } = await execFileAsync(GIT_BIN, ["-C", repoRoot, "rev-parse", "--short", h], { encoding: "utf8" });
-    if (stdout.trim() !== "") short = stdout.trim();
-  } catch {
-    /* keep the 7-char fallback */
-  }
-  const seqScript = join(editorDir, "reword-todo-editor.sh");
-  await writeFile(
-    seqScript,
-    ["#!/bin/sh", `sed -e "s/^pick ${short}/reword ${short}/" "$1" > "$1.tmp" && mv "$1.tmp" "$1"`, ""].join("\n"),
-    "utf8",
-  );
-  const msgFile = join(editorDir, "reword-message.txt");
-  await writeFile(msgFile, `${msg}\n`, "utf8");
-  const msgScript = join(editorDir, "reword-message-editor.sh");
-  await writeFile(msgScript, ["#!/bin/sh", `cat "${msgFile}" > "$1"`, ""].join("\n"), "utf8");
-  try {
+    // The todo list prints each commit with `core.abbrev` characters; matching that
+    // length keeps the rewrite exact even when the user configured a longer abbreviation.
+    let short = h.slice(0, 7);
+    try {
+      const { stdout } = await execFileAsync(GIT_BIN, ["-C", repoRoot, "rev-parse", "--short", h], { encoding: "utf8" });
+      if (stdout.trim() !== "") short = stdout.trim();
+    } catch {
+      /* keep the 7-char fallback */
+    }
+    const seqScript = join(editorDir, "reword-todo-editor.sh");
+    await writeFile(
+      seqScript,
+      ["#!/bin/sh", `sed -e "s/^pick ${short}/reword ${short}/" "$1" > "$1.tmp" && mv "$1.tmp" "$1"`, ""].join("\n"),
+      "utf8",
+    );
+    const msgFile = join(editorDir, "reword-message.txt");
+    await writeFile(msgFile, `${msg}\n`, "utf8");
     // `--rebase-merges`: history above the edited commit keeps its merge commits
     // instead of being flattened by a plain replay.
     await execFileAsync(GIT_BIN, ["-C", repoRoot, "rebase", "-i", "--autostash", "--rebase-merges", parent], {
@@ -2047,14 +2048,18 @@ export async function gitRewordCommit(
       env: {
         ...process.env,
         GIT_TERMINAL_PROMPT: "0",
-        GIT_SEQUENCE_EDITOR: `"${seqScript}"`,
-        GIT_EDITOR: `"${msgScript}"`,
+        LAJI_SEQUENCE_SCRIPT: seqScript,
+        GIT_SEQUENCE_EDITOR: 'sh "$LAJI_SEQUENCE_SCRIPT"',
+        LAJI_MESSAGE_FILE: msgFile,
+        GIT_EDITOR: 'sh -c \'cat "$LAJI_MESSAGE_FILE" > "$1"\' --',
       },
     });
   } catch (err) {
     if (isAbortError(err)) return { ok: false, cancelled: true, error: "cancelled" };
     await abortRebase(repoRoot);
     return { ok: false, error: gitErrorMessage(err) };
+  } finally {
+    await rm(editorDir, { recursive: true, force: true }).catch(() => undefined);
   }
   return { ok: true };
 }

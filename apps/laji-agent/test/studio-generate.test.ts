@@ -143,7 +143,7 @@ describe("studioGenerate（工作台自己出片）", () => {
     expect(seen).toHaveLength(0);
   });
 
-  it("视频/音频当参考就在本地拦下，不去打一段读不懂的 400", async () => {
+  it("视频当图片参考就在本地拦下，不去打一段读不懂的 400", async () => {
     const ws = await workspace();
     await mkdir(path.join(ws, "素材"), { recursive: true });
     await writeFile(path.join(ws, "素材", "motion.mp4"), Buffer.from([0, 1]));
@@ -259,6 +259,7 @@ describe("studioGenerate（工作台自己出片）", () => {
   }, 20_000);
 
   it("超长到拆段也救不回来时当场拒，不发请求白等二十分钟", async () => {
+    setAvailableGb(200);
     const ws = await workspace();
     const seen: Seen[] = [];
     const out = await studioGenerate(

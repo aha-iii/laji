@@ -3,7 +3,7 @@
 // handlers are a typed table so adding a method to `DesktopInvokeMap` without an
 // implementation is a compile error.
 
-import { app, dialog, ipcMain, shell } from "electron";
+import { app, dialog, ipcMain, shell, webContents } from "electron";
 import type { BrowserWindow, IpcMainEvent, IpcMainInvokeEvent, WebContents } from "electron";
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -12,10 +12,13 @@ import {
   clearCuApprovals,
   getDesktopPermissionsStatus,
   listCuApprovals,
+  permissionDragTarget,
   relaunchForDesktopPermissions,
   removeCuApproval,
   requestDesktopPermission,
   setCuApproval,
+  startPermissionDrag,
+  warmPermissionDragIcon,
 } from "./desktop-permissions";
 import { openPathInBrowser } from "./open-in-browser";
 import { ChatWebPreview } from "./chat-web-preview";
@@ -596,6 +599,8 @@ export class IpcHub {
     // the Git for Windows launcher and costs twice the process creation (see
     // git-binary.ts), so a regression here shows up as "panels are slow again".
     this.deps.log.info(`[git] binary: ${gitBinary()}`);
+    // 权限清单里的「拖我进系统设置」要的就是包的图标，提前取好，拖拽时才不用等 Promise。
+    void warmPermissionDragIcon();
     ipcMain.handle(IPC_CHANNELS.invoke, (event, raw: unknown) => {
       if (this.trusted(event.sender)) return this.dispatchInvoke(raw);
       if (this.editorTrusted?.(event.sender)) return opts!.editorInvoke(event, raw);
@@ -2238,6 +2243,13 @@ export class IpcHub {
         return null;
       },
       "editor:list": async () => ({ workspaces: this.listOpenEditorWorkspaces() }),
+      "agent:focus": ({ workspace }) => {
+        if (workspace && !this.openWorkspace(workspace)) {
+          throw new Error("cancel the current run before switching workspaces");
+        }
+        this.focusAgentWindow();
+        return null;
+      },
       "window:focusAgent": async () => {
         this.focusAgentWindow();
         return null;
@@ -2934,6 +2946,11 @@ export class IpcHub {
         return err === "";
       },
       "desktop:permissionsStatus": () => getDesktopPermissionsStatus(),
+      "desktop:permissionsDrag": () => {
+        // `startDrag` 要求在手势里同步触发：这里不 await 任何东西。
+        const started = startPermissionDrag(webContents.getFocusedWebContents());
+        return { started, target: permissionDragTarget() };
+      },
       "desktop:permissionsRequest": async ({ kind }) => {
         const normalized = kind === "screen" ? "screen" : "accessibility";
         return requestDesktopPermission(normalized);
@@ -2944,6 +2961,66 @@ export class IpcHub {
       "desktop:cuApprovalsSet": ({ key, decision }) =>
         setCuApproval(String(key ?? ""), decision === "denied" ? "denied" : "always"),
       "desktop:cuApprovalsClear": () => clearCuApprovals(),
+      "desktop:cuModelsLoad": () => {
+        const filePath = path.join(path.dirname(daemonConfigPath()), "cu-models.json");
+        try {
+          const raw = fs.readFileSync(filePath, "utf8");
+          const parsed = JSON.parse(raw) as Record<string, unknown>;
+          const models = Array.isArray(parsed.models)
+            ? parsed.models
+                .filter((m): m is Record<string, unknown> => m !== null && typeof m === "object")
+                .map((m) => ({
+                  id: String(m.id ?? "").trim(),
+                  name: String(m.name ?? "").trim(),
+                  provider: String(m.provider ?? "openai_compatible").trim() || "openai_compatible",
+                  model_id: String(m.model_id ?? "").trim(),
+                  base_url: String(m.base_url ?? "").trim(),
+                  api_key: String(m.api_key ?? ""),
+                  supports_vision: m.supports_vision !== false,
+                }))
+                .filter((m) => m.id !== "" && m.model_id !== "")
+            : [];
+          return {
+            version: 1 as const,
+            path: filePath,
+            planner: typeof parsed.planner === "string" ? parsed.planner.trim() : "",
+            decide: typeof parsed.decide === "string" ? parsed.decide.trim() : "",
+            ground: typeof parsed.ground === "string" ? parsed.ground.trim() : "",
+            models,
+          };
+        } catch {
+          return { version: 1 as const, path: filePath, planner: "", decide: "", ground: "", models: [] };
+        }
+      },
+      "desktop:cuModelsSave": ({ planner, decide, ground, models }) => {
+        const filePath = path.join(path.dirname(daemonConfigPath()), "cu-models.json");
+        const cleanModels = Array.isArray(models)
+          ? models
+              .filter((m) => m !== null && typeof m === "object")
+              .map((m) => ({
+                id: String(m.id ?? "").trim(),
+                name: String(m.name ?? "").trim(),
+                provider: String(m.provider ?? "openai_compatible").trim() || "openai_compatible",
+                model_id: String(m.model_id ?? "").trim(),
+                base_url: String(m.base_url ?? "").trim(),
+                api_key: String(m.api_key ?? ""),
+                supports_vision: m.supports_vision !== false,
+              }))
+              .filter((m) => m.id !== "" && m.model_id !== "")
+          : [];
+        const doc = {
+          version: 1 as const,
+          planner: String(planner ?? "").trim(),
+          decide: String(decide ?? "").trim(),
+          ground: String(ground ?? "").trim(),
+          models: cleanModels,
+        };
+        fs.mkdirSync(path.dirname(filePath), { recursive: true });
+        const tmp = `${filePath}.${process.pid}.tmp`;
+        fs.writeFileSync(tmp, `${JSON.stringify(doc, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
+        fs.renameSync(tmp, filePath);
+        return { ...doc, path: filePath };
+      },
       "security:relax": async ({ minutes }) => {
         const client = await d.daemon.ensureClient();
         const res = await client.setSecurityRelax(minutes);

@@ -81,7 +81,7 @@ describe("StateStore", () => {
     expect(store.recentWorkspaces[0]?.path).toBe(wb);
     expect(store.session(wb)).toEqual({
       mode: "auto",
-      toolSurface: "chat",
+      toolSurface: "code",
       modelId: null,
       parentRunId: null,
       selectedSessionRootRunId: null,

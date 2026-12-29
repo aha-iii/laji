@@ -37,7 +37,7 @@ export function syncModelProfilesBlock(
 
   // Strip every managed block first so a missing END marker or duplicate BEGIN cannot corrupt config.toml.
   let stripped = stripOrphanManagedFragments(current);
-  const legacyMarkers = [
+  const legacyMarkers: [string, string][] = [
     [BEGIN, END],
     ["# >>> cortex-model-profiles (managed by Cortex Desktop)", "# <<< cortex-model-profiles"],
     ["# >>> cortex-model-profiles (managed by Laji Desktop)", "# <<< cortex-model-profiles"],

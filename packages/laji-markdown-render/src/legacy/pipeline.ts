@@ -182,7 +182,7 @@ const marked = new Marked({
       if (first && first.type === "paragraph" && typeof first.raw === "string") {
         const m = RE_ALERT_MARKER.exec(first.raw.trimStart());
         if (m) {
-          const kind = m[1].toLowerCase() as AlertKind;
+          const kind = m[1]!.toLowerCase() as AlertKind;
           const meta = ALERT_META[kind];
           const strippedFirstRaw = first.raw.trimStart().slice(m[0].length);
           const restTokens = tokens.slice(1);
@@ -255,7 +255,7 @@ export function stripYamlFrontmatter(text: string): string {
   const match = text.match(/^\uFEFF?---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/);
   if (!match) return text;
   // Require at least one YAML key: value line so an opening thematic break (`---`) isn't mistaken for frontmatter.
-  if (!/^[A-Za-z0-9_.-]+\s*:/m.test(match[1])) return text;
+  if (!/^[A-Za-z0-9_.-]+\s*:/m.test(match[1] ?? "")) return text;
   return text.slice(match[0].length);
 }
 

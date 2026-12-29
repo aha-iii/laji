@@ -33,6 +33,7 @@ export function nerveClientAliases() {
   return [
     { find: /^@laji\/ui\/(.*)$/, replacement: `${agentUi}/$1` },
     { find: /^@nerve\/agent-ui\/(.*)$/, replacement: `${agentUi}/$1` },
+    { find: /^@laji\/workbench\/(.*)$/, replacement: `${workbench}/$1` },
     { find: /^@nerve\/workbench\/(.*)$/, replacement: `${workbench}/$1` },
     { find: /^@nerve-ext\/webview\/(.*)$/, replacement: `${agentUi}/$1` },
     { find: /^@laji\/client-core\/(.*)$/, replacement: `${clientCore}/$1` },

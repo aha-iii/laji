@@ -17,11 +17,11 @@ function approval(toolName: string): ApprovalInfo {
 }
 
 describe("buildApprovalHarnessModel", () => {
-  it("shows the MCP tool short name, not the wire id", () => {
+  it("shows the MCP server and tool separately and keeps the full name in the tooltip", () => {
     const model = buildApprovalHarnessModel(approval("mcp:pet-hands:look"), t as never);
     expect(model.cat).toBe("mcp");
-    expect(model.verb).toBe("look");
-    expect(model.name).toBe("");
+    expect(model.verb).toBe("pet-hands");
+    expect(model.name).toBe("look");
     expect(model.metaTitle).toBe("mcp:pet-hands:look");
   });
 });

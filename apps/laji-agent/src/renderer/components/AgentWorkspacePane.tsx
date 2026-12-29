@@ -121,6 +121,7 @@ export function AgentWorkspacePane(props: AgentWorkspacePaneProps) {
       {...chatUiFromSettings(props.settings)}
       onSend={session.send}
       onModeChange={session.setMode}
+      onToolSurfaceChange={session.setToolSurface}
       onSandboxScopeChange={session.setSandboxScope}
       memoryPolicy={session.chat.memoryPolicy}
       onMemoryPolicyChange={session.setMemoryPolicy}
@@ -263,7 +264,7 @@ export function AgentWorkspacePane(props: AgentWorkspacePaneProps) {
         </div>
         {session.filePickerOpen && (
           <FilePicker
-            workspaceKey={props.workspacePath}
+            key={props.workspacePath}
             onPick={session.applyPick}
             onClose={() => session.setFilePickerOpen(false)}
           />

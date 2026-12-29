@@ -57,7 +57,7 @@ export function desktopOutcomeLabel(
 ): string | undefined {
   for (let i = items.length - 1; i >= 0; --i) {
     const item = items[i];
-    if (item.kind !== "tool") continue;
+    if (item?.kind !== "tool") continue;
     if (item.toolName.replaceAll("__", ":") !== "builtin:computer_use") return undefined;
     try {
       const args = JSON.parse(item.argumentsJson);

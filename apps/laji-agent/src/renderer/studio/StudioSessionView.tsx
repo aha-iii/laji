@@ -938,7 +938,7 @@ export function StudioSessionView(props: SessionViewProps) {
     }
     return "";
   };
-  const dramaProjects: (V8HomeProject & { episodes: AssetEpisode[]; running: boolean })[] = dramasOf(ui).map((d) => {
+  const dramaProjects: (V8HomeProject & { thumbKind: "image" | "video"; episodes: AssetEpisode[]; running: boolean })[] = dramasOf(ui).map((d) => {
     const eps = episodesOf(d);
     const cards = eps.flatMap((ep) => shotsOf(DRAMA_SPEC_ID, episodePage(d, ep), ui));
     const done = cards.filter(hasFilm).length;
@@ -2839,7 +2839,6 @@ export function StudioSessionView(props: SessionViewProps) {
               })
             }
             onShotAdd={(seed) => addShot(spec.id, page.id, seed)}
-            onShotInsert={(id, side) => insertShot(spec.id, page.id, id, side)}
             onShotRemove={(id) => removeShot(spec.id, page.id, id)}
             onShotMove={(id, delta) => moveShot(spec.id, page.id, id, delta)}
             onShotUpdate={(id, patch) => updateShot(spec.id, page.id, id, patch)}

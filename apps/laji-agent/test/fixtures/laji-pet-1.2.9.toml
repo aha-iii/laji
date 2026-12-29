@@ -1,0 +1,38 @@
+# laji.plugin.toml from https://github.com/13140983173/laji/releases/download/laji-pet-v1.2.9/laji-pet-1.2.9-win-x64.zip
+# The published 1.2.9 package identifies itself as 1.2.8 in this manifest.
+[plugin]
+id = "com.nerve.laji-pet"
+name = "小小桌宠"
+version = "1.2.8"
+min_laji = "0.1.0"
+description = "桌面常驻的桌宠形象：随对话进展切换动作和气泡，正在处理、等待确认、报错、空闲都能一眼看到。"
+
+[permissions]
+network = []
+
+[[contributions.apps]]
+id = "laji-pet"
+name = "Laji 桌宠"
+command = "${env:LAJI_PET_EXE}"
+autostart = true
+
+[[contributions.apps]]
+id = "laji-pet-src"
+name = "Laji 桌宠（源码）"
+command = "${env:LAJI_PET_PYTHON}"
+args = ["-m", "pet"]
+workdir = "${plugin}/src"
+autostart = true
+
+[[contributions.workbench]]
+id = "manager"
+title = "桌宠管家"
+entry = "lib/client.js"
+
+[[contributions.apps]]
+id = "pet-manager-host"
+name = "桌宠管家本机服务"
+command = "${node}"
+args = ["lib/host.mjs"]
+workdir = "${plugin}"
+autostart = true

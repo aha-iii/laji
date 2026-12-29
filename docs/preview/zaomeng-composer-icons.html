@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>模式球 · 一颗球展开</title>
+<style>
+:root{
+  --bg:#07080f; --line:rgba(255,255,255,.09);
+  --txt:#e9ecf6; --txt2:rgba(233,236,246,.62); --txt3:rgba(233,236,246,.36);
+}
+*{box-sizing:border-box;-webkit-font-smoothing:antialiased}
+html,body{margin:0;height:100%}
+body{
+  background:
+    radial-gradient(900px 520px at 16% -8%, rgba(108,90,255,.20), transparent 62%),
+    radial-gradient(760px 460px at 88% 2%, rgba(70,170,255,.14), transparent 60%),
+    var(--bg);
+  color:var(--txt);
+  font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Helvetica Neue",Arial,sans-serif;
+  min-height:100vh;display:flex;align-items:center;justify-content:center;padding:64px 40px;
+}
+.wrap{width:100%;max-width:1120px}
+
+.head{margin-bottom:72px}
+h1{font-size:34px;line-height:1.25;margin:0;font-weight:700;letter-spacing:-.5px;
+  background:linear-gradient(100deg,#fff 8%,#b9c6ff 58%,#8f7dff 100%);
+  -webkit-background-clip:text;background-clip:text;color:transparent}
+.sub{margin-top:9px;font-size:13px;color:var(--txt3)}
+
+/* ================= composer ================= */
+.cwrap{position:relative}
+.composer{
+  position:relative;border-radius:20px;padding:40px 24px 16px;
+  background:linear-gradient(180deg, rgba(26,29,45,.92), rgba(15,17,27,.96));
+  border:1px solid var(--line);
+  box-shadow:0 30px 70px rgba(0,0,0,.55), 0 1px 0 rgba(255,255,255,.04) inset;
+  transition:border-color .35s, box-shadow .35s;
+}
+
+.uploader{width:54px;height:54px;border-radius:14px;border:1px dashed rgba(255,255,255,.18);
+  display:grid;place-items:center;color:var(--txt3);font-size:21px;cursor:pointer;transition:.18s;margin-bottom:24px}
+.uploader:hover{border-color:rgba(255,255,255,.42);color:#fff;background:rgba(255,255,255,.04)}
+.placeholder{margin:0 0 24px;font-size:15px;color:var(--txt3)}
+.placeholder b{color:var(--txt2);font-weight:500}
+
+.bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.chip{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 11px;border-radius:9px;
+  background:rgba(255,255,255,.055);border:1px solid rgba(255,255,255,.07);
+  font-size:12px;color:var(--txt2);cursor:pointer;transition:.18s;white-space:nowrap}
+.chip:hover{background:rgba(255,255,255,.1);color:#fff}
+.chip.mode{background:rgba(108,90,255,.16);border-color:rgba(124,107,255,.38);color:#cdc4ff}
+.chip.mode i{width:5px;height:5px;border-radius:50%;background:currentColor;display:block;opacity:.9}
+.send{margin-left:auto;width:40px;height:40px;border-radius:50%;border:0;cursor:pointer;
+  background:linear-gradient(150deg,#8b7cff,#4a7bff);color:#fff;font-size:17px;display:grid;place-items:center;
+  box-shadow:0 8px 22px rgba(90,90,255,.38);transition:.18s}
+.send:hover{transform:translateY(-1px) scale(1.04);box-shadow:0 12px 28px rgba(90,90,255,.52)}
+
+/* ================= 一颗球 ================= */
+.dial{
+  position:absolute;left:24px;top:0;transform:translateY(-50%);
+  width:44px;height:44px;z-index:6;
+}
+.dial .hit{position:absolute;left:0;top:0;width:44px;height:44px}
+
+
+/* 球本身 */
+.ball{
+  position:absolute;inset:0;border-radius:15px;display:grid;place-items:center;cursor:pointer;
+  background:linear-gradient(180deg, color-mix(in srgb,var(--c) 40%,#1a1d2e), color-mix(in srgb,var(--c) 18%,#11131f));
+  border:1px solid color-mix(in srgb,var(--c) 60%,transparent);
+  box-shadow:0 10px 24px rgba(0,0,0,.5), 0 0 0 1px color-mix(in srgb,var(--c) 30%,transparent) inset,
+             0 0 22px color-mix(in srgb,var(--c) 22%,transparent);
+  transition:transform .34s cubic-bezier(.34,1.5,.64,1), box-shadow .3s;
+}
+.ball svg{width:20px;height:20px;stroke:#fff;stroke-width:1.8;fill:none;stroke-linecap:round;stroke-linejoin:round;
+  transition:transform .3s}
+.dial:hover .ball{transform:scale(1.05)}
+.dial.open .ball{box-shadow:0 12px 30px rgba(0,0,0,.55), 0 0 0 1px color-mix(in srgb,var(--c) 45%,transparent) inset,
+             0 0 34px color-mix(in srgb,var(--c) 34%,transparent)}
+
+/* 球外呼吸环 */
+.ball::before{content:'';position:absolute;inset:-5px;border-radius:19px;pointer-events:none;
+  border:1px solid color-mix(in srgb,var(--c) 45%,transparent);
+  animation:breathe 3.2s ease-in-out infinite}
+@keyframes breathe{0%,100%{opacity:.25;transform:scale(1)}50%{opacity:.7;transform:scale(1.05)}}
+
+/* 球上的小圆点提示"可展开" */
+.hintdot{position:absolute;right:-3px;bottom:-3px;width:9px;height:9px;border-radius:50%;
+  background:var(--c);border:2px solid #12141f;transition:.3s}
+.dial.open .hintdot{transform:scale(0)}
+
+/* 飞出来的两枚 */
+.fly{
+  position:absolute;left:0;top:0;width:42px;height:42px;border-radius:13px;cursor:pointer;
+  display:grid;place-items:center;opacity:0;pointer-events:none;
+  background:linear-gradient(180deg, color-mix(in srgb,var(--fc) 16%,#202436), color-mix(in srgb,var(--fc) 7%,#121521));
+  border:1px solid rgba(255,255,255,.11);
+  box-shadow:0 10px 24px rgba(0,0,0,.5), 0 1px 0 rgba(255,255,255,.06) inset;
+  transform:translate(0,0) scale(.45);
+  transition:transform .4s cubic-bezier(.34,1.5,.64,1), opacity .26s, border-color .25s, box-shadow .25s;
+}
+.fly svg{width:19px;height:19px;stroke:var(--fc);stroke-width:1.8;fill:none;stroke-linecap:round;stroke-linejoin:round;transition:.25s}
+.dial.open .fly{opacity:1;pointer-events:auto}
+.dial.open .fly.s1{transform:translate(62px,-16px) rotate(-5deg) scale(1);transition-delay:.02s}
+.dial.open .fly.s2{transform:translate(122px,-34px) rotate(-9deg) scale(1);transition-delay:.08s}
+.fly:hover{border-color:color-mix(in srgb,var(--fc) 55%,transparent);
+  box-shadow:0 14px 30px rgba(0,0,0,.55), 0 0 0 1px color-mix(in srgb,var(--fc) 35%,transparent),
+             0 0 24px color-mix(in srgb,var(--fc) 25%,transparent)}
+.fly:hover svg{stroke:#fff;transform:scale(1.1)}
+
+/* 飞出来的名字 */
+.fly .nm{
+  position:absolute;left:50%;bottom:calc(100% + 7px);transform:translate(-50%,4px);
+  font-size:10.5px;color:var(--txt3);white-space:nowrap;opacity:0;transition:.3s;pointer-events:none;
+  text-shadow:0 1px 3px rgba(0,0,0,.8);
+}
+.fly:hover .nm{opacity:1;transform:translate(-50%,0);color:#fff}
+
+/* 球自己的名字 */
+.ball .nm{
+  position:absolute;left:50%;bottom:calc(100% + 7px);transform:translate(-50%,4px);
+  font-size:10.5px;color:var(--txt3);white-space:nowrap;opacity:0;transition:.3s;pointer-events:none;
+  text-shadow:0 1px 3px rgba(0,0,0,.8);
+}
+.dial:hover:not(.open) .ball .nm{opacity:1;transform:translate(-50%,0)}
+.dial.open .ball .nm{opacity:0}
+.dial:hover .ball .nm{opacity:0}
+
+.note{margin-top:40px;display:flex;gap:26px;flex-wrap:wrap;font-size:12px;color:var(--txt3)}
+.note b{color:var(--txt2);font-weight:500}
+.kbd{display:inline-block;padding:1px 5px;border-radius:4px;background:rgba(255,255,255,.08);
+  border:1px solid rgba(255,255,255,.1);font-size:10.5px;color:var(--txt2);margin:0 1px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="head">
+    <h1>今天想拍一个什么样的镜头？</h1>
+    <div class="sub">三枚模式收成一颗球，鼠标移上去扇形展开</div>
+  </div>
+
+  <div class="cwrap">
+    <div class="composer" id="composer">
+      <div class="dial" id="dial">
+        <div class="ball" id="ball" style="--c:#7c6bff">
+          <span class="nm"></span>
+        </div>
+        <div class="fly s1" data-i="1" style="--fc:#ff7ab8"><span class="nm"></span></div>
+        <div class="fly s2" data-i="2" style="--fc:#45cfff"><span class="nm"></span></div>
+        <div class="hit" id="hit"></div>
+      </div>
+
+      <div class="uploader">+</div>
+      <p class="placeholder">描述你的镜头，或直接说「<b>按刚才那个再来一遍</b>」…</p>
+
+      <div class="bar">
+        <span class="chip mode" id="modeChip"><i></i><span></span></span>
+        <span class="chip">✦ MiniMax H3</span>
+        <span class="chip">⊞ 全能参考</span>
+        <span class="chip">21:9 · 720P · 5s</span>
+        <span class="chip">⌥ 技能</span>
+        <span class="chip">@</span>
+        <button class="send">↑</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="note">
+    <span><b>移上去</b> 两枚沿弧线飞出，隔 50ms 错开</span>
+    <span><b>点飞出来的</b> 它变成球，面板换色</span>
+    <span><b>键位</b> <span class="kbd">⌘1</span><span class="kbd">⌘2</span><span class="kbd">⌘3</span></span>
+  </div>
+</div>
+
+<script>
+const MODES = [
+  {id:'video', name:'视频生成', c:'#7c6bff',
+   svg:'<svg viewBox="0 0 24 24"><rect x="2.5" y="6" width="13" height="12" rx="2.5"/><path d="M15.5 10.5 21 7.5v9l-5.5-3"/></svg>'},
+  {id:'image', name:'图片生成', c:'#ff7ab8',
+   svg:'<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="8.5" cy="9.5" r="1.6"/><path d="m4 17 5-5 4 4 3-2.5 4 3.5"/></svg>'},
+  {id:'agent', name:'Agent 模式', c:'#45cfff',
+   svg:'<svg viewBox="0 0 24 24"><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/><circle cx="12" cy="12" r="3.2"/></svg>'}
+];
+
+let cur = 0;
+const dial = document.getElementById('dial');
+const ball = document.getElementById('ball');
+const flies = [...document.querySelectorAll('.fly')];
+const chip = document.getElementById('modeChip');
+const composer = document.getElementById('composer');
+
+function render(){
+  const m = MODES[cur];
+  ball.style.setProperty('--c', m.c);
+  ball.querySelector('.nm').textContent = m.name;
+  ball.innerHTML = m.svg + '<span class="nm">' + m.name + '</span>';
+
+  /* 飞出来的两枚 = 非当前的模式，按顺序排 */
+  flies.forEach((el, k)=>{
+    const mm = MODES[(cur + k + 1) % 3];
+    el.dataset.mode = mm.id;
+    el.style.setProperty('--fc', mm.c);
+    el.innerHTML = mm.svg + '<span class="nm">' + mm.name + '</span>';
+  });
+
+  chip.querySelector('span').textContent = m.name;
+  chip.style.color = m.c;
+  chip.style.background = m.c + '26';
+  chip.style.borderColor = m.c + '66';
+  composer.style.borderColor = '';
+  composer.style.boxShadow = '0 30px 70px rgba(0,0,0,.55), 0 1px 0 rgba(255,255,255,.04) inset';
+  requestAnimationFrame(()=>{
+    composer.style.borderColor = m.c + '66';
+    composer.style.boxShadow =
+      '0 30px 70px rgba(0,0,0,.55), 0 0 0 1px ' + m.c + '33, 0 0 46px ' + m.c + '22';
+  });
+}
+
+/* 展开 / 收起：用延迟收起，避免鼠标路过飞出来的那一枚时闪 */
+let closeTimer = null;
+function open(){ clearTimeout(closeTimer); dial.classList.add('open'); }
+function closeSoon(){ clearTimeout(closeTimer); closeTimer = setTimeout(()=>dial.classList.remove('open'), 260); }
+
+dial.addEventListener('mouseenter', open);
+dial.addEventListener('mouseleave', closeSoon);
+
+flies.forEach(el=>{
+  el.addEventListener('mouseenter', open);
+  el.addEventListener('click', e=>{
+    e.stopPropagation();
+    const i = MODES.findIndex(m=>m.id===el.dataset.mode);
+    if(i>=0){ cur = i; render(); dial.classList.remove('open'); }
+  });
+});
+
+ball.addEventListener('click', ()=>dial.classList.toggle('open'));
+
+document.addEventListener('keydown', e=>{
+  if(!e.metaKey) return;
+  if(e.key==='1'){ cur = 0; render(); }
+  if(e.key==='2'){ cur = 1; render(); }
+  if(e.key==='3'){ cur = 2; render(); }
+});
+
+render();
+if(location.hash === '#open'){ dial.classList.add('open'); setTimeout(()=>dial.classList.add('open'),50); }
+</script>
+</body>
+</html>

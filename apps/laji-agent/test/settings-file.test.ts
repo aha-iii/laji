@@ -67,7 +67,7 @@ describe("settings-file", () => {
       const doc = parseUserSettingsDocument(
         serializeUserSettingsDocument({
           settings: { ...DEFAULT_SETTINGS, showMemoryRows: true, showCompactRows: false },
-          session: null,
+          session: parseUserSettingsDocument(null).session,
         }),
       );
       expect(doc.settings.showMemoryRows).toBe(true);

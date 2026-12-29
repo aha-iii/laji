@@ -777,7 +777,6 @@ export class DesktopSessionController {
     this.sandboxScope =
       remembered?.sandboxScope ?? sandboxScopeFromRunPolicy(this.runPolicy);
     this.memoryPolicy = remembered?.memoryPolicy ?? "inherit";
-    this.memoryPolicy = remembered?.memoryPolicy ?? "inherit";
     this.toolSurface = remembered?.toolSurface ?? defaultToolSurfaceForPath(root);
     this.modelId = this.resolveModelId(remembered?.modelId ?? null);
     this.restoreEfforts(remembered ?? null);
@@ -828,7 +827,6 @@ export class DesktopSessionController {
     this.runPolicy = runPolicyFromUiMode(this.mode);
     this.sandboxScope =
       remembered?.sandboxScope ?? sandboxScopeFromRunPolicy(this.runPolicy);
-    this.memoryPolicy = remembered?.memoryPolicy ?? "inherit";
     this.memoryPolicy = remembered?.memoryPolicy ?? "inherit";
     this.toolSurface = remembered?.toolSurface ?? defaultToolSurfaceForPath(root);
     this.modelId = this.resolveModelId(remembered?.modelId ?? null);

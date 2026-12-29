@@ -11,7 +11,7 @@ describe("xiaoxiao-pet-manager bundle manifest", () => {
     const m = parsePluginManifest(fs.readFileSync(file, "utf8"));
     expect(m.plugin.id).toBe("com.nerve.xiaoxiao-pet-manager");
     expect(m.contributions?.workbench).toEqual([
-      { id: "xiaoxiao-pet-manager", title: "小小桌宠管理面板", entry: "lib/client.js" },
+      { id: "xiaoxiao-pet-manager", title: "桌宠管家", entry: "lib/client.js" },
     ]);
     expect(m.contributions?.apps?.[0]?.command).toBe("${node}");
     expect(m.contributions?.apps?.[0]?.args).toEqual(["lib/host.mjs"]);

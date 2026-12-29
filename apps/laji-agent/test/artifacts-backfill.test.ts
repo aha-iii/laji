@@ -20,7 +20,7 @@ describe("pendingReplayRunIds", () => {
   });
 
   it("正在跑的轮次不回放：本来就没有行可要", () => {
-    expect(pendingReplayRunIds([run({ runId: "a", status: "running" })])).toEqual([]);
+    expect(pendingReplayRunIds([run({ runId: "a", status: "executing" })])).toEqual([]);
   });
 
   it("已经有行的轮次不回放", () => {

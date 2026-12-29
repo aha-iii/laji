@@ -177,7 +177,9 @@ async function readRefImages(
   for (const rel of refs ?? []) {
     if (typeof rel !== "string" || rel === "") continue;
     // 声线也在这个列表里混着走；这条通道不收音频，跳过而不是把整片报成失败。
-    if (mediaKindOf(rel) !== "image") continue;
+    const kind = mediaKindOf(rel);
+    if (kind === "video") return { error: `当前参考图通道只把图片发给模型，请移除视频：${rel}` };
+    if (kind !== "image") continue;
     const url = await mediaDataUrl(workspace, rel);
     if (url === null) return { error: `参考图读不出来（不存在或超过 4MB）：${rel}` };
     urls.push(url);

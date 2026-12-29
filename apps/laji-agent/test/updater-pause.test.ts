@@ -190,7 +190,7 @@ describe("UpdaterService 暂停 / 继续 / 取消", () => {
     const emit = (name: string, ...args: unknown[]): void => {
       for (const fn of listeners.get(name) ?? []) fn(...args);
     };
-    let resolveDownload: (() => void) | null = null;
+    const download: { resolve?: () => void } = {};
     const updater: AutoUpdaterLike = {
       autoDownload: true,
       autoInstallOnAppQuit: true,
@@ -208,7 +208,7 @@ describe("UpdaterService 暂停 / 继续 / 取消", () => {
       downloadUpdate: async () => {
         emit("download-progress", { percent: 25, bytesPerSecond: 1024, transferred: 256, total: 1024 });
         await new Promise<void>((resolve) => {
-          resolveDownload = resolve;
+          download.resolve = resolve;
         });
       },
       quitAndInstall: () => undefined,
@@ -223,7 +223,8 @@ describe("UpdaterService 暂停 / 继续 / 取消", () => {
     await waitFor(() => svc.current.state === "downloading", () => `downloading; state=${svc.current.state}`);
 
     expect(svc.pause().state).toBe("downloading");
-    resolveDownload?.();
+    expect(download.resolve).toBeDefined();
+    download.resolve?.();
     await running;
   });
 

@@ -25,7 +25,7 @@
     "dev:wsl:hmr": "NERVE_DEV_WSL_HMR=1 bash scripts/dev-wsl.sh",
     "dev:static": "node esbuild.mjs && vite build && node scripts/run-electron.mjs",
     "start": "electron .",
-    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.renderer.json",
+    "typecheck": "tsc -p ../../packages/vs-tree/tsconfig.json --noEmit false --declaration --emitDeclarationOnly --outDir ../../packages/vs-tree/dist/types && tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.renderer.json",
     "check:studio": "node scripts/check-studio-deps.mjs",
     "lint": "eslint src test scripts",
     "test": "vitest run",

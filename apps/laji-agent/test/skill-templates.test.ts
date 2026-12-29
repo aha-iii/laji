@@ -204,7 +204,7 @@ describe.skipIf(!hasTemplates)("template delivery wiring", () => {
 
   it.skipIf(!hasWiring)("syncs the templates into the dev mirror", () => {
     const ps = fs.readFileSync(devScript, "utf8");
-    const packsAt = ps.indexOf('@{ From = "packs"; To = "packs" }');
+    const packsAt = ps.search(/@\{ From = "packs"; To = "packs"(?:; Exclude = @\([^)]*\))? \}/);
     const tplAt = ps.indexOf('@{ From = "templates"; To = "templates" }');
     expect(packsAt).toBeGreaterThanOrEqual(0);
     // 顺序是承重的：`packs` 那项是 /MIR robocopy，模板项放它前面会在下一次 dev 启动时被清掉。

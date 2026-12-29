@@ -18,14 +18,18 @@ function harness(listRuns: DaemonClient["listRuns"]) {
     connection: CONNECTED,
     ensureClient: async () => client,
     reconnect: async () => true,
+    recoverConnection: async () => true,
+    handleTransportFailure: async () => true,
     restart: async () => undefined,
   };
   const host: SessionHost = {
     post: (m) => posted.push(m),
+    postTo: (_editorId, m) => posted.push(m),
     pushDesktop: () => undefined,
     desktopSettings: () => ({ ...DEFAULT_SETTINGS }),
     notify: () => undefined,
     confirm: async () => true,
+    confirmApproval: async () => "allow",
     readWorkspaceFile: async () => null,
     searchWorkspaceFiles: async () => [],
     recordUsage: () => undefined,

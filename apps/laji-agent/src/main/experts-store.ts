@@ -679,7 +679,7 @@ export class ExpertsStore {
     const installed = this.listInstalled().experts.find((e) => e.id === meta.id);
     const conflict: ExpertUploadPrecheck["conflict"] = installed
       ? installed.custom
-        ? BUNDLED_EXPERT_IDS.includes(meta.id)
+        ? BUNDLED_EXPERT_IDS.some((id) => id === meta.id)
           ? "bundled-default"
           : "own"
         : "plugin"

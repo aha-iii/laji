@@ -25,6 +25,9 @@ export interface SharedSettings {
   computerUseMaxRounds?: number;
   computerUseTimeoutSecs?: number;
   computerUseCalibrate?: boolean;
+  computerUsePlannerProfile?: string;
+  computerUseDecideProfile?: string;
+  computerUseGroundProfile?: string;
   computerUseEnabled?: boolean;
   computerUseAskPolicy?: "always_ask" | "per_app" | "allow_all";
   computerUseConfirmSensitive?: boolean;
@@ -54,6 +57,9 @@ export const SHARED_SETTINGS_KEYS = [
   "computerUseMaxRounds",
   "computerUseTimeoutSecs",
   "computerUseCalibrate",
+  "computerUsePlannerProfile",
+  "computerUseDecideProfile",
+  "computerUseGroundProfile",
   "computerUseEnabled",
   "computerUseAskPolicy",
   "computerUseConfirmSensitive",
@@ -122,6 +128,18 @@ export function parseSharedSettingsValues(raw: unknown): SharedSettings {
   put("computerUseMaxRounds", int(o.computerUseMaxRounds, 1));
   put("computerUseTimeoutSecs", int(o.computerUseTimeoutSecs, 60));
   put("computerUseCalibrate", bool(o.computerUseCalibrate));
+  put(
+    "computerUsePlannerProfile",
+    typeof o.computerUsePlannerProfile === "string" ? o.computerUsePlannerProfile.trim().slice(0, 128) : undefined,
+  );
+  put(
+    "computerUseDecideProfile",
+    typeof o.computerUseDecideProfile === "string" ? o.computerUseDecideProfile.trim().slice(0, 128) : undefined,
+  );
+  put(
+    "computerUseGroundProfile",
+    typeof o.computerUseGroundProfile === "string" ? o.computerUseGroundProfile.trim().slice(0, 128) : undefined,
+  );
   put("computerUseEnabled", bool(o.computerUseEnabled));
   put(
     "computerUseAskPolicy",

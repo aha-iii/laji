@@ -1,0 +1,23 @@
+# laji.plugin.toml from https://github.com/13140983173/laji/releases/download/kurocat-v5.1.3/kurocat-5.1.3-win-x64.zip
+[plugin]
+id = "com.nerve.kurocat"
+name = "KuroCat 桌宠"
+version = "5.1.3"
+min_laji = "0.1.0"
+description = "开源打字小黑猫：跟着你的键盘敲击动爪子，支持 2D/3D 切换、自定义毛色脸型斑点；AI 可通过 MCP 捏猫、换角色、同步编码状态。"
+
+[permissions]
+network = []
+
+[[contributions.apps]]
+id = "kurocat"
+name = "KuroCat 桌宠"
+command = "${plugin}/bin/KuroCat.exe"
+workdir = "${plugin}/bin"
+autostart = true
+
+[[contributions.mcp]]
+name = "kurocat"
+transport = "stdio"
+command = "${plugin}/bin/KuroCat.exe"
+args = ["--mcp"]

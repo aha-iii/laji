@@ -521,14 +521,28 @@ export function Composer({
     [models, t],
   );
 
+const [isExpanded, setIsExpanded] = useState(false);
+
   const resize = useCallback(() => {
     const el = ref.current;
     if (!el) return;
     el.style.height = "auto";
     const line = parseFloat(getComputedStyle(el).lineHeight) || FALLBACK_LINE_HEIGHT_PX;
-    el.style.height = `${Math.min(el.scrollHeight, line * MAX_ROWS + TEXTAREA_VERTICAL_PADDING_PX)}px`;
-  }, []);
+    const viewportCap = typeof window !== "undefined" ? Math.round(window.innerHeight * 0.44) : line * MAX_ROWS + TEXTAREA_VERTICAL_PADDING_PX;
+    const maxHeight = Math.max(200, Math.min(viewportCap, 420));
+    const nextHeight = Math.min(el.scrollHeight, maxHeight);
+    el.style.height = `${nextHeight}px`;
+    el.style.overflowY = el.scrollHeight > maxHeight ? "auto" : "hidden";
+    const multiline = text.includes("\n") || el.scrollHeight > line * 2 + TEXTAREA_VERTICAL_PADDING_PX;
+    setIsExpanded(multiline);
+  }, [text]);
   useEffect(resize, [text, resize, selectedSkills.length, selectedConnectors.length]);
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const onResize = () => resize();
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, [resize]);
 
   useEffect(() => {
     const el = ref.current;
@@ -1715,7 +1729,7 @@ export function Composer({
         </div>
       ) : null}
       <div
-        className={`composer-box${dragOver ? " composer-box-drag" : ""}${mentionOpen ? " composer-box-mention" : ""}`}
+        className={`composer-box${dragOver ? " composer-box-drag" : ""}${mentionOpen ? " composer-box-mention" : ""}${isExpanded ? " composer-box--expanded" : ""}`}
         onCopy={onCopy}
       >
         <MentionPicker

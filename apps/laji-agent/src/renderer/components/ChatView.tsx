@@ -78,7 +78,7 @@ function useStableFns<T extends object>(source: T): T {
     let stable = cache.current.get(key);
     if (typeof stable !== "function") {
       stable = (...args: unknown[]) =>
-        (latest.current as Record<PropertyKey, (...a: unknown[]) => unknown>)[key](...args);
+        (latest.current as Record<PropertyKey, (...a: unknown[]) => unknown>)[key]?.(...args);
       cache.current.set(key, stable);
     }
     out[key] = stable;
@@ -451,6 +451,7 @@ export function ChatView(props: Props) {
         >
           <div className="chat-rail-wrap">
           <Conversation
+            {...stableFns}
             conversation={chat.conversation}
             sessionRootRunId={props.selectedSessionRootRunId}
             deferredRunIds={chat.historyDeferredRunIds}
@@ -467,25 +468,25 @@ export function ChatView(props: Props) {
             onOpenParallelTask={multitask.openTaskDetail}
             onCancelRun={props.onCancel}
             onCancelTool={props.onCancelTool}
-            onApprove={props.onApprove}
-            onDecidePlan={props.onDecidePlan}
+            onApprove={stableFns.onApprove}
+            onDecidePlan={stableFns.onDecidePlan}
             onOpenPlan={props.onOpenPlan}
             onDecideQuestions={props.onDecideQuestions}
             onDecideModeSwitch={props.onDecideModeSwitch}
-            onOpenDiff={props.onOpenDiff}
-            onOpenFile={props.onOpenFile}
+            onOpenDiff={stableFns.onOpenDiff}
+            onOpenFile={stableFns.onOpenFile}
             onOpenInBrowser={onOpenInBrowser}
             onCopyFilePath={onCopyFilePath}
             onRevealInFolder={onRevealInFolder}
             onCodeContextMenu={onCodeContextMenu}
-            onOpenRunReview={props.onOpenRunReview}
+            onOpenRunReview={stableFns.onOpenRunReview}
             onOpenArtifactsPanel={props.onOpenArtifactsPanel}
             artifactsPanelRunId={props.artifactsPanelRunId}
             livePaths={livePaths}
-            onOpenRun={props.onOpenRun}
-            onOpenSubagentRun={props.onOpenSubagentRun}
-            onRestoreCheckpoint={props.onRestoreCheckpoint}
-            onViewCompactionArchive={props.onViewCompactionArchive}
+            onOpenRun={stableFns.onOpenRun}
+            onOpenSubagentRun={stableFns.onOpenSubagentRun}
+            onRestoreCheckpoint={stableFns.onRestoreCheckpoint}
+            onViewCompactionArchive={stableFns.onViewCompactionArchive}
             onRecoverConnection={props.onReconnect}
             onOpenSettings={onOpenSettingsModel}
             onReusePrompt={onReusePrompt}
@@ -505,7 +506,6 @@ export function ChatView(props: Props) {
             dockQuestionsCallId={null}
             /* 未回放的轮次不弹问题卡，避免历史回填时弹层堆叠。 */
             dockModeSwitchCallId={pendingModeSwitch?.item.callId ?? null}
-            {...stableFns}
           />
           </div>
         </ErrorBoundary>

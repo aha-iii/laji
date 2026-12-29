@@ -61,13 +61,10 @@ export function WritePendingPaper() {
     let width = 0;
     let svg: SVGSVGElement | null = null;
     let pen: SVGGElement | null = null;
-    let paths: SVGPathElement[] = [];
-    let lens: number[] = [];
-    let starts: number[] = [];
-    let durs: number[] = [];
+    const strokes: { path: SVGPathElement; len: number; start: number; dur: number }[] = [];
 
     const drawStatic = () => {
-      for (const path of paths) {
+      for (const { path } of strokes) {
         path.style.strokeDashoffset = "0";
         path.style.opacity = "0.46";
       }
@@ -86,10 +83,7 @@ export function WritePendingPaper() {
       svg.setAttribute("viewBox", `0 0 ${width} ${HEIGHT}`);
       while (svg.firstChild) svg.removeChild(svg.firstChild);
 
-      paths = [];
-      lens = [];
-      starts = [];
-      durs = [];
+      strokes.length = 0;
       let cursor = 0;
       for (let i = 0; i < ROWS; i += 1) {
         const y = TOP + i * ROW_H;
@@ -103,7 +97,7 @@ export function WritePendingPaper() {
           }),
         );
         const path = svgEl("path", {
-          d: wavePath(width, y, i * 0.73, ROW_AMP[i % ROW_AMP.length], ROW_LEN[i % ROW_LEN.length]),
+          d: wavePath(width, y, i * 0.73, (ROW_AMP[i % ROW_AMP.length] ?? 1), (ROW_LEN[i % ROW_LEN.length] ?? 1)),
           class: "write-pending-ink",
           opacity: 0,
         }) as SVGPathElement;
@@ -111,11 +105,8 @@ export function WritePendingPaper() {
         const len = path.getTotalLength();
         path.style.strokeDasharray = String(len);
         path.style.strokeDashoffset = String(len);
-        const dur = ROW_MS * ROW_VAR[i % ROW_VAR.length];
-        paths.push(path);
-        lens.push(len);
-        starts.push(cursor);
-        durs.push(dur);
+        const dur = ROW_MS * (ROW_VAR[i % ROW_VAR.length] ?? 1);
+        strokes.push({ path, len, start: cursor, dur });
         cursor += dur + LIFT_MS;
       }
 
@@ -136,39 +127,38 @@ export function WritePendingPaper() {
         const t = (now - origin) % cycle;
         let active = -1;
         let local = 0;
-        for (let i = 0; i < paths.length; i += 1) {
-          if (t >= starts[i] && t < starts[i] + durs[i] + LIFT_MS) {
+        for (const [i, { start, dur }] of strokes.entries()) {
+          if (t >= start && t < start + dur + LIFT_MS) {
             active = i;
-            local = t - starts[i];
+            local = t - start;
             break;
           }
         }
 
-        for (let i = 0; i < paths.length; i += 1) {
-          const path = paths[i];
+        for (const [i, { path, len, dur }] of strokes.entries()) {
           if (active < 0 || i < active) {
             path.style.strokeDashoffset = "0";
             path.style.opacity = "0.4";
             continue;
           }
           if (i !== active) {
-            path.style.strokeDashoffset = String(lens[i]);
+            path.style.strokeDashoffset = String(len);
             path.style.opacity = "0";
             continue;
           }
 
-          const progress = Math.min(1, local / durs[i]);
+          const progress = Math.min(1, local / dur);
           const eased = Math.max(0, Math.min(1, progress - 0.04 * Math.sin(progress * Math.PI * 2)));
-          const cut = eased * lens[i];
-          path.style.strokeDashoffset = String(lens[i] - cut);
+          const cut = eased * len;
+          path.style.strokeDashoffset = String(len - cut);
           path.style.opacity = "1";
 
           const head = path.getPointAtLength(cut);
-          const ahead = path.getPointAtLength(Math.min(lens[i], cut + 3));
+          const ahead = path.getPointAtLength(Math.min(len, cut + 3));
           const angle = (Math.atan2(ahead.y - head.y, ahead.x - head.x) * 180) / Math.PI;
-          const lifting = local > durs[i];
-          const lift = lifting ? Math.sin(Math.PI * Math.min(1, (local - durs[i]) / LIFT_MS)) * 5 : 0;
-          const opacity = lifting ? 1 - Math.min(1, (local - durs[i]) / LIFT_MS) : 1;
+          const lifting = local > dur;
+          const lift = lifting ? Math.sin(Math.PI * Math.min(1, (local - dur) / LIFT_MS)) * 5 : 0;
+          const opacity = lifting ? 1 - Math.min(1, (local - dur) / LIFT_MS) : 1;
           pen?.setAttribute(
             "transform",
             `translate(${head.x.toFixed(2)},${(head.y - lift).toFixed(2)}) rotate(${(

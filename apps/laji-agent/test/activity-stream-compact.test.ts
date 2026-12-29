@@ -16,11 +16,11 @@ function compact(partial: Partial<ContextCompactedItem>): ContextCompactedItem {
   };
 }
 
-const t = ((key: string) => key) as (key: never, params?: never) => never;
+const t = (key: string) => key;
 
 describe("buildStreamLines · contextCompacted → compact activity row", () => {
   it("maps a contextCompacted item to one compact line with before/after tokens", () => {
-    const lines = buildStreamLines([compact({})], 0, null, t as never, t as never);
+    const lines = buildStreamLines([compact({})], 0, null, t, t);
     const row = lines.find((l) => l.kind === "compact");
     expect(row).toEqual({
       key: "cmp-1",
@@ -31,13 +31,13 @@ describe("buildStreamLines · contextCompacted → compact activity row", () => 
   });
 
   it("keeps the item id as a stable line key", () => {
-    const lines = buildStreamLines([compact({ id: "cmp-9" })], 0, null, t as never, t as never);
+    const lines = buildStreamLines([compact({ id: "cmp-9" })], 0, null, t, t);
     const row = lines.find((l) => l.kind === "compact");
     expect(row && "key" in row && row.key).toBe("cmp-9");
   });
 
   it("emits nothing for runs without compaction", () => {
-    const lines = buildStreamLines([], 0, null, t as never, t as never);
+    const lines = buildStreamLines([], 0, null, t, t);
     expect(lines.some((l) => l.kind === "compact")).toBe(false);
   });
 

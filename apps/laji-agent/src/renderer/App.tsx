@@ -163,7 +163,7 @@ function canvasChromeColor(): string | null {
   const el = document.querySelector<HTMLElement>(".nd-conversation-scroll");
   if (!el) return null;
   const m = /rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)(?:\s*,\s*([\d.]+))?/.exec(getComputedStyle(el).backgroundColor);
-  if (!m) return null;
+  if (!m?.[1] || !m[2] || !m[3]) return null;
   const alpha = m[4] === undefined ? 1 : Number(m[4]);
   if (!(alpha > 0.05)) return null;
   const hex = (v: string) => Number(v).toString(16).padStart(2, "0");
@@ -456,7 +456,7 @@ export function App() {
               ? { ...msg, conversation: normalizeConversationState(msg.conversation) }
               : msg;
           if (hostMsg.type === "snapshot" || hostMsg.type === "init") {
-            const raw = msg.conversation.runs.length;
+            const raw = "conversation" in msg ? msg.conversation.runs.length : 0;
             const clean = hostMsg.conversation.runs.length;
             if (clean !== raw) {
               console.warn(`[nerve:renderer] ${hostMsg.type} dropped ${raw - clean} invalid run slot(s)`);
@@ -1331,7 +1331,7 @@ export function App() {
       if (
         state.sessionView.phase === "ready" &&
         state.sessionView.sessionRootRunId === run.runId &&
-        sameWorkspace(run.workspaceRoot, ws)
+        ws !== undefined && sameWorkspace(run.workspaceRoot, ws)
       ) {
         requestReveal();
         return;
@@ -1540,7 +1540,7 @@ export function App() {
         choices.length > 0
           ? choices.includes(current.workbenchSkinAccent)
             ? current.workbenchSkinAccent
-            : choices[0]
+            : choices[0] ?? current.workbenchSkinAccent
           : current.workbenchSkinAccent;
       void saveSettings(
         { ...current, workbenchSkin: skin, workbenchSkinAccent: accent },
@@ -2184,7 +2184,7 @@ export function App() {
   useEffect(() => {
     setFileCommentsScope(activeSessionScope);
     setQuoteScope(activeSessionScope);
-    dispatch({ type: "desktop", event: { type: "editorContext", editor: EMPTY_EDITOR_CONTEXT } });
+    dispatch({ type: "chat", action: { type: "host", msg: { type: "editorContext", editor: EMPTY_EDITOR_CONTEXT } } });
     pushEditorContext(EMPTY_EDITOR_CONTEXT);
     setPickedFile(null);
   }, [activeSessionScope, pushEditorContext]);
@@ -2359,7 +2359,7 @@ export function App() {
         ? [
             {
               id: "toggleFloatToolRail",
-              labelKey: "menu.view.floatTools",
+              labelKey: "menu.view.floatTools" as const,
               run: () => dispatch({ type: "toggleFloatToolRail" }),
             },
           ]
@@ -2839,7 +2839,7 @@ export function App() {
             onRemoveWorkspace={(p) => void removeWorkspace(p)}
             onReorderWorkspaces={(paths) => void reorderWorkspaces(paths)}
             onPickWorkspace={() => void pickWorkspace()}
-            onOpenEditor={(path, opts) => openEditorFromSidebar(path, opts)}
+            onOpenEditor={openEditorFromSidebar}
             onRevealInFolder={revealWorkspaceInFolder}
             onOpenWorktreeInEditor={(run) => void openWorktreeInEditor(run)}
             onRenameTask={(run, title) => void onRenameTask(run, title)}
@@ -3614,7 +3614,7 @@ export function App() {
             runs={sidebarRuns}
             onOpenWorkspace={(p) => void openWorkspace(p)}
             onOpenRun={(run) => void openRun(run)}
-            onOpenEditor={(path, opts) => openEditorFromSidebar(path, opts)}
+            onOpenEditor={openEditorFromSidebar}
             onClose={() => dispatch({ type: "palette", open: false })}
           />
         )}

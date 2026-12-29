@@ -67,6 +67,15 @@ export function DesktopPermissionsCard({
     }
   };
 
+  /**
+   * 把 Laji 自己递给系统设置的隐私列表：用户不用去 Finder 里翻 .app 再点「+」。
+   * 必须 preventDefault，否则 Chromium 会接管这次手势，主进程的 startDrag 就没机会了。
+   */
+  const handleDragToSettings = (e: React.DragEvent) => {
+    e.preventDefault();
+    void invoke("desktop:permissionsDrag", {}).catch(() => undefined);
+  };
+
   if (!deskPerms || deskPerms.platform !== "darwin") {
     return null;
   }
@@ -113,11 +122,17 @@ export function DesktopPermissionsCard({
           ) : null}
         </div>
 
-        <div style={rowStyle}>
+        <div
+          style={deskPerms.accessibility ? rowStyle : { ...rowStyle, cursor: "grab" }}
+          draggable={!deskPerms.accessibility}
+          onDragStart={handleDragToSettings}
+        >
           <div style={{ minWidth: 0 }}>
             <div style={{ fontSize: 13.5, fontWeight: 500 }}>辅助功能</div>
             <div style={{ fontSize: 12, opacity: 0.56, marginTop: 1 }}>
-              读取控件与执行键鼠操作
+              {deskPerms.accessibility
+                ? "读取控件与执行键鼠操作"
+                : "读取控件与执行键鼠操作 · 也可把这一行直接拖进列表"}
             </div>
           </div>
           {deskPerms.accessibility ? (
@@ -207,7 +222,12 @@ export function DesktopPermissionsCard({
         )}
       </div>
       <div className="nd-settings-card">
-        <div className="nd-settings-row">
+        <div
+          className="nd-settings-row"
+          draggable={!deskPerms.accessibility}
+          onDragStart={handleDragToSettings}
+          style={deskPerms.accessibility ? undefined : { cursor: "grab" }}
+        >
           <div className="nd-settings-row-info">
             <div className="nd-settings-row-title">
               辅助功能（Accessibility）
@@ -228,6 +248,7 @@ export function DesktopPermissionsCard({
             </div>
             <div className="nd-settings-row-hint">
               读取控件与执行键鼠操作。
+              {deskPerms.accessibility ? "" : "未授权时也可以把这一行直接拖进系统设置的列表。"}
             </div>
           </div>
           <div className="nd-settings-row-control">

@@ -46,17 +46,18 @@ function enumLabelMap(param: SchemaProperty): Map<string, string> {
   if (!desc) return map;
   const anchors: { code: string; start: number; labelStart: number }[] = [];
   for (const m of desc.matchAll(/(\d+)\s*[=＝：:]\s*/g)) {
+    if (!m[1]) continue;
     anchors.push({ code: m[1], start: m.index ?? 0, labelStart: (m.index ?? 0) + m[0].length });
   }
-  for (let i = 0; i < anchors.length; i++) {
-    const end = i + 1 < anchors.length ? anchors[i + 1].start : desc.length;
+  for (const [i, anchor] of anchors.entries()) {
+    const end = anchors[i + 1]?.start ?? desc.length;
     const label = desc
-      .slice(anchors[i].labelStart, end)
+      .slice(anchor.labelStart, end)
       .replace(/[;；,，。.\s]+$/g, "")
-      .split(/[。．]/)[0]
+      .split(/[。．]/, 1).join("")
       .replace(/码值\s*[:：]?\s*$/g, "")
       .trim();
-    if (label !== "") map.set(anchors[i].code, label);
+    if (label !== "") map.set(anchor.code, label);
   }
   return map;
 }

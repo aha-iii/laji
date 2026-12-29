@@ -78,7 +78,7 @@ describe("PluginStore.install on an external row", () => {
     writePluginHubSources([{ name: "团队源", url: pathToFileURL(index).href, enabled: true }]);
 
     const archive = await archiveWithSkill(tmp(), "ext-demo");
-    const fetchMock = vi.fn(async () => new Response(archive, { status: 200 }));
+    const fetchMock = vi.fn(async () => new Response(Uint8Array.from(archive), { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
 
     const store = new PluginStore({ ...opts, userDataDir: root }, { list: () => [] } as never);
@@ -202,7 +202,7 @@ describe("PluginStore.install on a theme plugin", () => {
     );
     writePluginHubSources([{ name: "团队源", url: pathToFileURL(index).href, enabled: true }]);
 
-    vi.stubGlobal("fetch", async () => new Response(await archiveWithTheme(tmp()), { status: 200 }));
+    vi.stubGlobal("fetch", async () => new Response(Uint8Array.from(await archiveWithTheme(tmp())), { status: 200 }));
 
     const store = new PluginStore({ ...opts, userDataDir: root }, { list: () => [] } as never);
     const res = await store.install("team.demo-themes");
@@ -282,7 +282,7 @@ describe("PluginStore.install on an npm UI plugin", () => {
     const tarball = await npmTarballWithClient(tmp());
     const fetchMock = vi.fn(async (url: string | URL) => {
       if (String(url).includes("registry.npmjs.org") || String(url).includes("registry.npmmirror.com")) {
-        return new Response(tarball, { status: 200 });
+        return new Response(Uint8Array.from(tarball), { status: 200 });
       }
       return new Response("not found", { status: 404 });
     });
@@ -428,7 +428,7 @@ describe("PluginStore.install when the host half needs DSH modules", () => {
     const fetchMock = vi.fn(async (url: string | URL) => {
       const href = String(url);
       if (href.includes("registry.npmjs.org") || href.includes("registry.npmmirror.com")) {
-        return new Response(tarball, { status: 200 });
+        return new Response(Uint8Array.from(tarball), { status: 200 });
       }
       if (href.includes("api.github.com")) {
         return new Response(
@@ -451,7 +451,7 @@ describe("PluginStore.install when the host half needs DSH modules", () => {
         );
       }
       if (href.includes("dsh-pet-win-x64.zip")) {
-        return new Response(standalone, { status: 200, headers: { "content-length": String(standalone.length) } });
+        return new Response(Uint8Array.from(standalone), { status: 200, headers: { "content-length": String(standalone.length) } });
       }
       return new Response("not found", { status: 404 });
     });
@@ -527,7 +527,7 @@ describe("PluginStore.install on a dsh host-side tool plugin", () => {
       "utf8",
     );
     writePluginHubSources([{ name: "团队源", url: pathToFileURL(index).href, enabled: true }]);
-    vi.stubGlobal("fetch", async () => new Response(await archiveWithHostTool(tmp()), { status: 200 }));
+    vi.stubGlobal("fetch", async () => new Response(Uint8Array.from(await archiveWithHostTool(tmp())), { status: 200 }));
 
     // Record what would land in config.toml instead of touching the user's file.
     const saved: Array<Record<string, unknown>> = [];
@@ -582,7 +582,7 @@ describe("PluginStore.install on a dsh host-side tool plugin", () => {
       "utf8",
     );
     writePluginHubSources([{ name: "团队源", url: pathToFileURL(index).href, enabled: true }]);
-    vi.stubGlobal("fetch", async () => new Response(await archiveWithTwoHalves(tmp()), { status: 200 }));
+    vi.stubGlobal("fetch", async () => new Response(Uint8Array.from(await archiveWithTwoHalves(tmp())), { status: 200 }));
 
     const broken = path.join(tmp(), "broken-bridge.mjs");
     fs.writeFileSync(broken, "process.exit(3);\n", "utf8");
@@ -645,7 +645,7 @@ describe("PluginStore.install on a release asset", () => {
       "pet-1.1.0/bin/pet.exe": "MZ fake exe",
       "pet-1.1.0/bin/_internal/data.bin": "payload",
     });
-    vi.stubGlobal("fetch", vi.fn(async () => new Response(archive, { status: 200 })));
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(Uint8Array.from(archive), { status: 200 })));
 
     const store = new PluginStore({ ...opts, userDataDir: root }, { list: () => [] } as never);
     await store.install("team.pet-release");

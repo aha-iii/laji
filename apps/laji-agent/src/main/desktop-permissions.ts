@@ -2,7 +2,8 @@
  * Native macOS desktop automation permission status, one-click request, and relaunch helper.
  * Mirrors the smooth checklist + deep-link UX used by Codex / Antigravity / Raycast.
  */
-import { app, desktopCapturer, shell, systemPreferences } from "electron";
+import { app, desktopCapturer, nativeImage, shell, systemPreferences } from "electron";
+import type { NativeImage, WebContents } from "electron";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -78,6 +79,61 @@ export function relaunchForDesktopPermissions(): boolean {
   app.relaunch();
   app.exit(0);
   return true;
+}
+
+// ---------------------------------------------------------------------------
+// 拖拽授权：系统设置的隐私列表接受把 .app 直接拖进去，
+// 所以引导页可以直接把 Laji 递过去，省掉用户在 Finder 里找包再点「+」。
+// ---------------------------------------------------------------------------
+
+/** 找到某个可执行文件所属的 `.app` 包（沿路径向上找），没有则返回 null。 */
+export function enclosingAppBundle(executable: string): string | null {
+  let dir = path.dirname(executable);
+  for (let i = 0; i < 6; i += 1) {
+    if (dir.endsWith(".app")) return dir;
+    const parent = path.dirname(dir);
+    if (parent === dir) break;
+    dir = parent;
+  }
+  return null;
+}
+
+/** 需要被授权的目标：打包后是 Laji.app；开发态没有 bundle，返回 null。 */
+export function permissionDragTarget(): string | null {
+  if (!app.isPackaged) return null;
+  return enclosingAppBundle(process.execPath);
+}
+
+let dragIconCache: NativeImage | null = null;
+
+/**
+ * 预取拖拽图标。`startDrag` 必须在渲染层的 dragstart 手势里同步调用，
+ * 来不及等 `getFileIcon` 的 Promise，所以启动时先热一次。
+ */
+export async function warmPermissionDragIcon(): Promise<void> {
+  if (dragIconCache) return;
+  const bundle = permissionDragTarget();
+  if (!bundle) return;
+  try {
+    dragIconCache = await app.getFileIcon(bundle, { size: "normal" });
+  } catch {
+    dragIconCache = null;
+  }
+}
+
+/**
+ * 开始一次原生的文件拖拽。必须在渲染层 `dragstart` 里 `preventDefault()` 后立刻调用，
+ * 否则 Chromium 已经取消了这次手势。
+ */
+export function startPermissionDrag(sender: WebContents | null): boolean {
+  const file = permissionDragTarget();
+  if (!file || !sender || sender.isDestroyed()) return false;
+  try {
+    sender.startDrag({ file, icon: dragIconCache ?? nativeImage.createEmpty() });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function cuPolicyFilePath(): string {

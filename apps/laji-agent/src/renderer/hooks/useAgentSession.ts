@@ -265,7 +265,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
       if (
         sessionView.phase === "ready" &&
         sessionView.sessionRootRunId === run.runId &&
-        sameWorkspace(run.workspaceRoot, workspacePath)
+        workspacePath != null && sameWorkspace(run.workspaceRoot, workspacePath)
       ) {
         return;
       }

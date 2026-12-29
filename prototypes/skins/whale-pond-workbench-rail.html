@@ -1,0 +1,317 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>鲸池·深海 · 右下角工作台（展开态）六款原型</title>
+<style>
+  :root {
+    --abyss: #03080f;
+    --deep: #071523;
+    --shelf: #0d2334;
+    --glow: #4fd8e8;
+    --glow-soft: #7ef0d2;
+    --line: rgb(110 205 235 / 20%);
+    --ink: #dff2ff;
+    --ink-dim: #93b6cc;
+    --ink-faint: #6c8ea6;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    display: flex; flex-direction: column; background: #060f18; color: var(--ink);
+    font: 13px/1.55 -apple-system, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  }
+
+  /* 顶部：变体切换 */
+  .hd {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px;
+    padding: 11px 18px; background: #08131b; border-bottom: 1px solid rgb(126 240 210 / 10%);
+  }
+  .hd h1 { margin: 0; font-size: 13px; font-weight: 600; color: #cdf3f7; letter-spacing: .3px; }
+  .hd h1 small { font-weight: 400; color: var(--ink-faint); margin-left: 8px; }
+  .tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+  .tab {
+    padding: 5px 12px; border: 1px solid rgb(126 240 210 / 16%); border-radius: 999px;
+    background: rgb(126 240 210 / 4%); color: var(--ink-dim); font: inherit; font-size: 12px;
+    cursor: pointer; transition: color .16s ease, border-color .16s ease, background .16s ease;
+  }
+  .tab:hover { color: #eafdff; border-color: rgb(126 240 210 / 38%); }
+  .tab.on { color: #06222a; border-color: transparent; font-weight: 600;
+    background: linear-gradient(160deg, #d7fff6, var(--glow-soft)); }
+  .tab .rec { font-size: 10px; opacity: .8; margin-left: 3px; }
+  .note { flex: 1 1 100%; margin: 0; font-size: 12px; line-height: 1.6; color: var(--ink-dim); }
+  .note b { color: #9ff0e2; font-weight: 600; }
+  .note em { color: #f0b45a; font-style: normal; }
+
+  .stage { flex: 1; display: grid; place-items: center; padding: 16px; overflow: auto; }
+
+  /* 模拟工作台（对齐真实鲸落皮肤观感） */
+  .mock {
+    position: relative; width: min(1120px, 100%); aspect-ratio: 16 / 10; min-height: 560px;
+    overflow: hidden; border-radius: 16px;
+    background:
+      radial-gradient(120% 78% at 82% 10%, rgb(32 122 154 / 46%), transparent 62%),
+      radial-gradient(90% 62% at 16% 92%, rgb(12 84 106 / 42%), transparent 72%),
+      linear-gradient(160deg, #0b2a39, #061821 58%, var(--abyss));
+    box-shadow: 0 26px 76px rgb(0 0 0 / 58%), inset 0 0 0 1px rgb(126 240 210 / 9%);
+  }
+  .mock::after {
+    content: ""; position: absolute; inset: 0; pointer-events: none;
+    background-image: linear-gradient(115deg, rgb(126 240 210 / 5.5%) 1px, transparent 1px);
+    background-size: 150px 150px; opacity: .55;
+  }
+  .mock-chat {
+    position: absolute; left: 3%; top: 5%; width: 47%; height: 62%; padding: 16px 18px;
+    border-radius: 14px; border: 1px solid rgb(126 240 210 / 11%);
+    background: linear-gradient(180deg, rgb(24 62 84 / 58%), rgb(8 26 36 / 68%));
+    backdrop-filter: blur(6px); color: rgb(214 240 248 / 58%); font-size: 12px;
+  }
+  .mock-chat p { margin: 0 0 15px; }
+  .mock-chat p:nth-child(2) { margin-top: 40px; }
+  .mock-chat p:nth-child(4) { margin-top: 34px; }
+  .mock-composer {
+    position: absolute; left: 3%; bottom: 5%; width: 54%; padding: 13px 15px;
+    border-radius: 14px; border: 1px solid rgb(126 240 210 / 16%);
+    background: linear-gradient(180deg, rgb(22 58 78 / 66%), rgb(7 24 34 / 76%));
+    color: rgb(214 240 248 / 38%); font-size: 12px;
+  }
+  .mock-composer b { color: #8ee9dd; font-weight: 600; }
+  .mock-tag { position: absolute; left: 14px; bottom: 12px; font-size: 11px; color: rgb(150 210 220 / 32%); }
+  @media (max-width: 780px) { .mock-chat { display: none; } .mock-composer { width: 68%; } }
+
+  .ico {
+    display: block; width: 15px; height: 15px; stroke: currentColor; fill: none;
+    stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round;
+  }
+  .demo { position: absolute; inset: 0; pointer-events: none; }
+  .demo > * { pointer-events: auto; }
+
+  /* 通用图标按钮 */
+  .mb {
+    display: grid; place-items: center; padding: 0; border: 0; background: transparent;
+    color: rgb(184 226 238 / 66%); cursor: pointer; position: relative;
+    transition: color .16s ease, background .16s ease, box-shadow .16s ease;
+  }
+  .mb:hover { color: #eaffff; }
+  .mb.on { color: #eaffff; }
+  .dot {
+    position: absolute; right: 4px; top: 4px; width: 5px; height: 5px; border-radius: 50%;
+    background: var(--glow-soft); box-shadow: 0 0 7px 1px rgb(126 240 210 / 80%);
+  }
+
+  /* ① 浮岛竖轨 */
+  .v1 {
+    position: absolute; right: 12px; top: 50%; transform: translateY(-50%);
+    display: flex; flex-direction: column; align-items: center; gap: 4px;
+    padding: 9px 6px; border-radius: 20px;
+    border: 1px solid rgb(110 205 235 / 15%);
+    background: linear-gradient(180deg, rgb(14 39 57 / 82%), rgb(4 14 22 / 92%));
+    box-shadow: inset 0 1px 0 rgb(200 252 255 / 13%), 0 14px 34px rgb(0 0 0 / 45%);
+    transition: border-color .2s ease, box-shadow .2s ease;
+  }
+  .v1:hover { border-color: rgb(126 240 210 / 34%);
+    box-shadow: inset 0 1px 0 rgb(200 252 255 / 18%), 0 0 26px rgb(79 216 232 / 15%), 0 16px 38px rgb(0 0 0 / 48%); }
+  .v1 .mb { width: 32px; height: 32px; border-radius: 10px; }
+  .v1 .mb:hover { background: rgb(79 216 232 / 12%); }
+  .v1 .mb.on { background: linear-gradient(90deg, rgb(79 216 232 / 20%), rgb(79 216 232 / 5%));
+    box-shadow: inset 2px 0 0 var(--glow-soft), inset 0 0 14px rgb(79 216 232 / 16%); }
+  .v1 .gap { width: 18px; height: 1px; margin: 4px 0;
+    background: linear-gradient(90deg, transparent, rgb(110 205 235 / 30%), transparent); }
+
+  /* ② 贴边凹槽（无壳） */
+  .v2 {
+    position: absolute; right: 6px; top: 50%; transform: translateY(-50%);
+    display: flex; flex-direction: column; align-items: center; gap: 6px;
+  }
+  .v2 .mb { width: 30px; height: 30px; border-radius: 9px; }
+  .v2 .mb:hover { background: rgb(79 216 232 / 10%); }
+  .v2 .mb.on { color: #eaffff; background: linear-gradient(270deg, rgb(79 216 232 / 20%), transparent);
+    box-shadow: inset -2px 0 0 var(--glow-soft); }
+  .v2 .gap { width: 14px; height: 1px; background: linear-gradient(90deg, transparent, rgb(110 205 235 / 26%), transparent); }
+
+  /* ③ 圆珠串 */
+  .v3 {
+    position: absolute; right: 14px; top: 50%; transform: translateY(-50%);
+    display: flex; flex-direction: column; align-items: center; gap: 7px;
+  }
+  .v3 .mb {
+    width: 30px; height: 30px; border-radius: 50%;
+    border: 1px solid rgb(110 205 235 / 16%);
+    background: radial-gradient(120% 120% at 32% 22%, rgb(22 58 78 / 85%), rgb(4 14 22 / 92%));
+    box-shadow: inset 0 1px 0 rgb(200 252 255 / 12%), 0 5px 14px rgb(0 0 0 / 38%);
+  }
+  .v3 .mb:hover { border-color: rgb(126 240 210 / 40%); color: #eaffff; }
+  .v3 .mb.on { color: #eaffff; border-color: rgb(126 240 210 / 55%);
+    background: radial-gradient(120% 120% at 32% 22%, rgb(34 96 118 / 92%), rgb(8 28 40 / 94%));
+    box-shadow: 0 0 0 3px rgb(79 216 232 / 10%), 0 0 18px rgb(79 216 232 / 34%), inset 0 1px 0 rgb(200 252 255 / 20%); }
+  .v3 .gap { width: 1px; height: 6px; background: linear-gradient(180deg, transparent, rgb(110 205 235 / 26%), transparent); }
+
+  /* ④ 横向短舱 */
+  .v4 {
+    position: absolute; right: 14px; bottom: 16px;
+    display: flex; align-items: center; gap: 2px; padding: 5px 7px; border-radius: 14px;
+    border: 1px solid rgb(110 205 235 / 16%);
+    background: linear-gradient(180deg, rgb(14 39 57 / 86%), rgb(4 14 22 / 92%));
+    box-shadow: inset 0 1px 0 rgb(200 252 255 / 13%), 0 12px 30px rgb(0 0 0 / 46%);
+    transition: border-color .2s ease, box-shadow .2s ease;
+  }
+  .v4:hover { border-color: rgb(126 240 210 / 34%);
+    box-shadow: inset 0 1px 0 rgb(200 252 255 / 18%), 0 0 24px rgb(79 216 232 / 14%), 0 14px 32px rgb(0 0 0 / 48%); }
+  .v4 .mb { width: 28px; height: 26px; border-radius: 8px; }
+  .v4 .mb:hover { background: rgb(79 216 232 / 12%); }
+  .v4 .mb.on { background: rgb(79 216 232 / 18%); box-shadow: inset 0 -2px 0 var(--glow-soft); }
+  .v4 .gap { width: 1px; height: 15px; margin: 0 4px; background: rgb(110 205 235 / 20%); }
+
+  /* ⑤ 细导轨 + 悬停展开 */
+  .v5 { position: absolute; right: 0; top: 50%; transform: translateY(-50%);
+    display: flex; align-items: center; height: 250px; padding-right: 2px; }
+  .v5 .railway {
+    width: 3px; height: 100%; border-radius: 3px 0 0 3px;
+    background: linear-gradient(180deg, transparent, rgb(126 240 210 / 46%) 18%, rgb(79 216 232 / 62%) 50%, rgb(126 240 210 / 46%) 82%, transparent);
+    box-shadow: 0 0 12px rgb(79 216 232 / 40%); transition: opacity .2s ease;
+  }
+  .v5 .tray {
+    position: absolute; right: 0; top: 50%; transform: translate(10px, -50%);
+    display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 6px;
+    border-radius: 16px 0 0 16px; border: 1px solid rgb(110 205 235 / 14%); border-right: 0;
+    background: linear-gradient(180deg, rgb(11 32 47 / 72%), rgb(4 13 20 / 84%));
+    backdrop-filter: blur(10px); box-shadow: -8px 0 26px rgb(0 0 0 / 40%);
+    opacity: 0; transition: opacity .22s ease, transform .22s cubic-bezier(.2,.8,.2,1);
+  }
+  .v5:hover .tray, .v5:focus-within .tray { opacity: 1; transform: translate(0, -50%); }
+  .v5:hover .railway { opacity: 0; }
+  .v5 .mb { width: 30px; height: 30px; border-radius: 9px; }
+  .v5 .mb:hover { background: rgb(79 216 232 / 12%); }
+  .v5 .mb.on { background: rgb(79 216 232 / 18%); box-shadow: inset -2px 0 0 var(--glow-soft); }
+  .v5 .hint { position: absolute; right: 12px; top: -22px; font-size: 10px; letter-spacing: .1em;
+    color: rgb(150 210 220 / 46%); white-space: nowrap; }
+  .v5 .gap { width: 16px; height: 1px; margin: 3px 0; background: rgb(110 205 235 / 26%); }
+
+  /* ⑥ 底部 dock */
+  .v6 {
+    position: absolute; right: 14px; bottom: 14px;
+    display: flex; align-items: center; gap: 3px; padding: 5px 9px 5px 5px; border-radius: 999px;
+    border: 1px solid rgb(110 205 235 / 16%);
+    background: linear-gradient(180deg, rgb(15 41 60 / 84%), rgb(4 14 22 / 90%));
+    box-shadow: inset 0 1px 0 rgb(200 252 255 / 12%), 0 14px 34px rgb(0 0 0 / 50%);
+    backdrop-filter: blur(10px);
+  }
+  .v6 .grip { display: flex; align-items: center; padding: 0 5px 0 4px; color: rgb(150 200 215 / 45%); cursor: grab; }
+  .v6 .grip i { display: block; width: 3px; height: 3px; border-radius: 50%; background: currentColor;
+    box-shadow: 0 6px 0 currentColor, 0 -6px 0 currentColor; }
+  .v6 .mb { width: 30px; height: 28px; border-radius: 999px; }
+  .v6 .mb:hover { background: rgb(79 216 232 / 12%); }
+  .v6 .mb.on { color: #04121a; background: linear-gradient(160deg, #d7fff6, var(--glow-soft));
+    box-shadow: 0 0 16px rgb(126 240 210 / 45%); }
+  .v6 .mb.on .ico { stroke-width: 1.7; }
+  .v6 .gap { width: 1px; height: 16px; margin: 0 4px; background: rgb(110 205 235 / 20%); }
+</style>
+</head>
+<body>
+  <header class="hd">
+    <h1>鲸池·深海 <small>右下角工作台 · 展开态六款</small></h1>
+    <div class="tabs" id="tabs"></div>
+    <p class="note" id="note"></p>
+  </header>
+  <div class="stage">
+    <div class="mock">
+      <div class="mock-chat">
+        <p>可。音质一般，但产物干净，我先把这段垫在底下。</p>
+        <p>在剪辑里把音频铺在你的旁白下面，音量压到 −18dB 左右。</p>
+        <p>不是「麦克风」，而是设备登录同一个……旧机」已开启：两台走同一账号时 OBS 会自动把输入抢过去。</p>
+        <p>OBS、剪映这些软件……</p>
+      </div>
+      <div class="mock-composer">继续输入…　<b>yong · Open…</b></div>
+      <div class="demo" id="demo"></div>
+      <div class="mock-tag">模拟工作台（真实鲸落皮肤下同位置对比）</div>
+    </div>
+  </div>
+<script>
+const ICONS = {
+  files: '<svg class="ico" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>',
+  terminal: '<svg class="ico" viewBox="0 0 24 24"><path d="M5 7l4 5-4 5"/><path d="M12 17h7"/></svg>',
+  changes: '<svg class="ico" viewBox="0 0 24 24"><path d="M6 3v12"/><circle cx="6" cy="18" r="2.4"/><circle cx="18" cy="6" r="2.4"/><path d="M18 8.4v6a3.6 3.6 0 0 1-3.6 3.6H9"/></svg>',
+  conflicts: '<svg class="ico" viewBox="0 0 24 24"><path d="M12 3l9 16H3z"/><path d="M12 9v4.5"/><circle cx="12" cy="16.6" r=".9" fill="currentColor" stroke="none"/></svg>',
+  commit: '<svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.4"/><path d="M12 3v5.6M12 15.4V21"/></svg>',
+  log: '<svg class="ico" viewBox="0 0 24 24"><circle cx="6.5" cy="6" r="2.3"/><circle cx="17.5" cy="12" r="2.3"/><circle cx="6.5" cy="18" r="2.3"/><path d="M8.8 6h3.4a3 3 0 0 1 3 3v.7M8.8 18h3.4a3 3 0 0 0 3-3v-.7"/></svg>',
+  more: '<svg class="ico" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.3" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.3" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.3" fill="currentColor" stroke="none"/></svg>',
+};
+
+// 与真实 STRIP_ITEMS 对齐：文件 / 终端 / 变更 + 冲突 / 提交 / 日志
+const TOOLS = [
+  ['files', '文件'], ['terminal', '终端'], ['changes', '变更'],
+  ['conflicts', '冲突'], ['commit', '提交'], ['log', '日志'],
+];
+const btn = ([k, title], on) =>
+  `<button class="mb${on ? ' on' : ''}" data-k="${k}" title="${title}">${ICONS[k]}</button>`;
+const col = (onKey) => TOOLS.map((t) => btn(t, t[0] === onKey)).join('');
+// 分组版：工具 3 + 渐隐细线 + git 3
+const grouped = (onKey) =>
+  TOOLS.slice(0, 3).map((t) => btn(t, t[0] === onKey)).join('') + SEP +
+  TOOLS.slice(3).map((t) => btn(t, t[0] === onKey)).join('');
+const SEP = '<span class="gap"></span>';
+
+const VARIANTS = [
+  {
+    id: 'v1', label: '① 浮岛竖轨', rec: '推荐',
+    note: '<b>把「贴着窗口边的一条线」改成离边 12px 的玻璃岛</b>：圆角 20、内顶一道高光，6 个工具分两组（工具 / git），中间一条渐隐细线。激活项是左缘一道生物光条 + 极轻底色，静息时框线只有 15% 不透明度。图标、宽度、交互全不动，只换壳，<em>落地最省</em>。',
+    html: `<div class="v1">${grouped('terminal')}</div>`,
+  },
+  {
+    id: 'v2', label: '② 贴边凹槽（无壳）',
+    note: '<b>最干净</b>：干脆不要外壳——图标直接浮在窗口右缘，只有 hover / 激活时才浮出一小块玻璃底。像原生窗口边标，静止时零边框、零阴影，完全让位给内容。激活指示从「左光条」翻到「右缘光条」，顺着屏幕边。<em>代价</em>：一眼看不出「这一列是一组工具」。',
+    html: `<div class="v2">${col('terminal')}</div>`,
+  },
+  {
+    id: 'v3', label: '③ 圆珠串',
+    note: '<b>最「深海」</b>：每颗工具都是独立玻璃圆珠，竖着串起来，珠间一小段光点。激活珠套一圈生物光晕，像鱼鳍上的荧光点，和鲸群的调性一致。<em>代价</em>：6 颗珠子纵向占地比一条轨长约 25%，小窗口下会更挤。',
+    html: `<div class="v3">${grouped('files')}</div>`,
+  },
+  {
+    id: 'v4', label: '④ 横向短舱',
+    note: '<b>顺着输入框</b>：不再竖排，改成右下角一条横舱，6 个图标 + 「更多」一行排开，激活项用底缘一道光条。最重要的变化是<b>不再和右侧滚动条抢一条竖边</b>，横向还留着加新工具的空间。<em>代价</em>：会压住右下角一小块内容（悬浮在输入框右侧上方 16px）。',
+    html: `<div class="v4">${col('terminal')}${SEP}${btn(['more', '更多'])}</div>`,
+  },
+  {
+    id: 'v5', label: '⑤ 细导轨·悬停展开',
+    note: '<b>最隐身</b>：静止时右缘只剩一条 3px 发光导轨（两端渐隐），鼠标移上去整条轨才从边里滑出来。适合「平时别占我画面、要时一把抓」。<em>代价</em>：可发现性最弱，新用户可能永远不知道那里有东西。',
+    html: `<div class="v5"><span class="hint">悬停右缘 →</span><span class="railway"></span><div class="tray">${grouped('terminal')}</div></div>`,
+  },
+  {
+    id: 'v6', label: '⑥ 底部 dock',
+    note: '<b>最像正牌 UI</b>：贴底一条胶囊 dock，左端拖拽把手，激活工具是实心发光胶囊（而不是一道光条），和聊天输入框、状态栏在同一条水平线上。最好找、最不容易被误读；<em>代价</em>：和底部输入区共边，窗口矮的时候会显得挤，且要重写「贴右缘」那套磁吸逻辑。',
+    html: `<div class="v6"><span class="grip" title="拖动归位"><i></i></span>${grouped('terminal')}</div>`,
+  },
+];
+
+const tabs = document.getElementById('tabs');
+const demo = document.getElementById('demo');
+const note = document.getElementById('note');
+
+function show(id) {
+  const v = VARIANTS.find((x) => x.id === id) || VARIANTS[0];
+  demo.innerHTML = v.html;
+  note.innerHTML = v.note;
+  [...tabs.children].forEach((b) => b.classList.toggle('on', b.dataset.id === v.id));
+  demo.querySelectorAll('.mb').forEach((b) => {
+    b.addEventListener('click', () => {
+      if (b.dataset.k === 'more') return;
+      demo.querySelectorAll('.mb.on').forEach((x) => x.classList.remove('on'));
+      b.classList.add('on');
+    });
+  });
+}
+
+VARIANTS.forEach((v) => {
+  const b = document.createElement('button');
+  b.className = 'tab';
+  b.dataset.id = v.id;
+  b.innerHTML = v.label + (v.rec ? `<span class="rec">${v.rec}</span>` : '');
+  b.addEventListener('click', () => show(v.id));
+  tabs.appendChild(b);
+});
+show('v1');
+</script>
+</body>
+</html>

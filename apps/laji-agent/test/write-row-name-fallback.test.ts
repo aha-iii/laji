@@ -16,6 +16,7 @@ import { makeWebviewI18n } from "@laji/ui/i18n";
 const t = makeWebviewI18n("zh-CN").t;
 
 function failedApplyPatch(argumentsJson: string, detail?: string): StreamLineData {
+  const output = "tool error: invalid arguments: expected `,` or `}` at line 1 column 27";
   const tool: ToolItem = {
     kind: "tool",
     id: "w1",
@@ -23,7 +24,8 @@ function failedApplyPatch(argumentsJson: string, detail?: string): StreamLineDat
     toolName: "builtin:apply_patch",
     argumentsJson,
     state: "failed",
-    output: "tool error: invalid arguments: expected `,` or `}` at line 1 column 27",
+    output,
+    outputBytes: new TextEncoder().encode(output).length,
     startedAtMs: 0,
     durationMs: 1,
   };

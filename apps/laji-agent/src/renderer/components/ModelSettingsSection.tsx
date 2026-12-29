@@ -148,7 +148,7 @@ export function ModelSettingsSection({
 
       <div className="nd-model-block">
         <div className="nd-model-block-head">
-          <span>{t("settings.model.list")}</span>
+          <span>{t("settings.model.title")}</span>
           <button type="button" className="btn btn-ghost btn-sm" onClick={() => setAdding(true)}>
             <Icon name="plus" size={12} /> {t("settings.model.add")}
           </button>

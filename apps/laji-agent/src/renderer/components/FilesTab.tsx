@@ -19,7 +19,8 @@ import type { PlanChoice } from "@laji/client-core/shared/messages";
 
 import type { OpenDoc } from "../state/desktop";
 import { ArtifactMarkdownPreview } from "./ArtifactMarkdownPreview";
-import { FileEditor } from "./FileViewer";
+import { DiffViewer, FileEditor } from "./FileViewer";
+import { RunReviewView } from "./RunReviewView";
 import { PlanDocView } from "./PlanDocView";
 import { FileTypeIcon } from "./FileTypeIcon";
 
@@ -312,6 +313,10 @@ export function FilesTab({
           onDecide={onDecidePlan ?? (() => undefined)}
           onOpenFile={onOpenFile}
         />
+      ) : active.kind === "runReview" ? (
+        <RunReviewView files={active.files} theme={theme} onOpenFile={onOpenFile} />
+      ) : active.kind === "diff" ? (
+        <DiffViewer path={active.path} original={active.original} modified={active.modified} theme={theme} />
       ) : isImagePath(active.path) ? (
         <ImageFileDocument path={active.path} workspacePath={workspacePath} onError={onError} />
       ) : (
@@ -358,7 +363,6 @@ function TextFileDocument({
   endLine?: number;
   revealSeq?: number;
   refreshSeq?: number;
-  autoRefreshKey?: string | number | null;
   theme: "light" | "dark";
   tabCompletion: boolean;
   onEditorContext(editor: EditorContext): void;
@@ -816,7 +820,7 @@ function basename(p: string): string {
 }
 
 function docLabel(doc: OpenDoc): string {
-  if (doc.kind === "diff") return doc.title;
+  if (doc.kind === "diff" || doc.kind === "runReview") return doc.title;
   if (doc.kind === "plan") {
     const i = doc.virtualPath.lastIndexOf("/");
     return i < 0 ? doc.virtualPath : doc.virtualPath.slice(i + 1);
@@ -826,7 +830,7 @@ function docLabel(doc: OpenDoc): string {
 }
 
 function docTitle(doc: OpenDoc): string {
-  if (doc.kind === "diff") return doc.title;
+  if (doc.kind === "diff" || doc.kind === "runReview") return doc.title;
   if (doc.kind === "plan") return doc.virtualPath;
   return doc.path;
 }

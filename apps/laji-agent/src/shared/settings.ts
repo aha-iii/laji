@@ -216,6 +216,7 @@ export interface DesktopSettings {
   uiStyle: UiStyle;
   /** 工作台外壳皮肤；`default` = 现有这套。 */
   workbenchSkin: WorkbenchSkin;
+  petDesktop: boolean;
   /** 皮肤配色变体（如 terminal 的 green/amber/laji）；仅对提供 accents 的皮肤生效。 */
   workbenchSkinAccent: string;
   /**
@@ -318,6 +319,12 @@ export interface DesktopSettings {
   /** Computer Use：开发者模式——启用完整 CDP 访问权限（默认关；开启后浏览器/Electron 优先走 L1 CDP，失败自动降级到 L2 AX → L3 视觉）。 */
   computerUseEnableCdp: boolean;
   computerUseCalibrate: boolean;
+  /** Computer Use：独立视觉规划模型 profile（留空 = 跟随主模型）。 */
+  computerUsePlannerProfile: string;
+  /** Computer Use：独立快速判断模型 profile（留空 = 自动选择）。 */
+  computerUseDecideProfile: string;
+  /** Computer Use：独立坐标定位模型 profile（留空 = 跟随规划模型）。 */
+  computerUseGroundProfile: string;
   /** 界面字号（`--laji-font-size` / 助手正文基准）。 */
   uiFontSize: UiFontSizeId;
   /** 正文字重（`--laji-text-weight` / 强调 `--nv-answer-em-weight`）。 */
@@ -455,6 +462,7 @@ export const DEFAULT_SETTINGS: DesktopSettings = {
   locale: "zh-CN",
   uiStyle: "laji",
   workbenchSkin: "default",
+  petDesktop: false,
   workbenchSkinAccent: "green",
   workbenchSkinBg: {},
   workbenchWallpaper: "",
@@ -499,6 +507,9 @@ export const DEFAULT_SETTINGS: DesktopSettings = {
   computerUseMaxRounds: 24,
   computerUseEnableCdp: false,
   computerUseCalibrate: false,
+  computerUsePlannerProfile: "",
+  computerUseDecideProfile: "",
+  computerUseGroundProfile: "",
   uiFontSize: "14",
   textWeight: "normal",
   cursorSkin: "system",
@@ -829,6 +840,7 @@ export function normalizeSettings(raw: unknown): DesktopSettings {
     locale: LOCALES.includes(locale as Locale) ? (locale as Locale) : DEFAULT_SETTINGS.locale,
     uiStyle: DEFAULT_SETTINGS.uiStyle,
     workbenchSkin,
+    petDesktop: bool(o.petDesktop, DEFAULT_SETTINGS.petDesktop),
     workbenchSkinAccent: normalizeWorkbenchSkinAccent(workbenchSkin, o.workbenchSkinAccent),
     workbenchSkinBg: normalizeWorkbenchSkinBg(o.workbenchSkinBg),
     workbenchWallpaper: normalizeWallpaperName(o.workbenchWallpaper),
@@ -898,6 +910,18 @@ export function normalizeSettings(raw: unknown): DesktopSettings {
     ),
     computerUseEnableCdp: bool(o.computerUseEnableCdp, DEFAULT_SETTINGS.computerUseEnableCdp),
     computerUseCalibrate: bool(o.computerUseCalibrate, DEFAULT_SETTINGS.computerUseCalibrate),
+    computerUsePlannerProfile:
+      typeof o.computerUsePlannerProfile === "string"
+        ? o.computerUsePlannerProfile.trim().slice(0, 128)
+        : DEFAULT_SETTINGS.computerUsePlannerProfile,
+    computerUseDecideProfile:
+      typeof o.computerUseDecideProfile === "string"
+        ? o.computerUseDecideProfile.trim().slice(0, 128)
+        : DEFAULT_SETTINGS.computerUseDecideProfile,
+    computerUseGroundProfile:
+      typeof o.computerUseGroundProfile === "string"
+        ? o.computerUseGroundProfile.trim().slice(0, 128)
+        : DEFAULT_SETTINGS.computerUseGroundProfile,
     computerUseMaxRounds: clampInt(
       o.computerUseMaxRounds,
       DEFAULT_SETTINGS.computerUseMaxRounds,
@@ -1370,6 +1394,9 @@ export function sharedSettingsFromSettings(s: DesktopSettings): SharedSettings {
     computerUseMaxRounds: s.computerUseMaxRounds,
     computerUseTimeoutSecs: s.computerUseTimeoutSecs,
     computerUseCalibrate: s.computerUseCalibrate,
+    computerUsePlannerProfile: s.computerUsePlannerProfile,
+    computerUseDecideProfile: s.computerUseDecideProfile,
+    computerUseGroundProfile: s.computerUseGroundProfile,
     maxWallSeconds: s.maxWallSeconds,
     maxToolCalls: s.maxToolCalls,
     maxOutputTokens: s.maxOutputTokens,

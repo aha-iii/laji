@@ -105,11 +105,11 @@ describe("拆镜：行解析", () => {
 describe("拆镜：镜头生成", () => {
   const seeds = splitScript(SCRIPT);
 
-  it("一句动作一镜，场次作为场景前缀", () => {
+  it("一句动作一镜，场景前缀保留地点与时间，去掉场次编号", () => {
     expect(seeds).toHaveLength(8);
-    expect(seeds[0]?.brief).toContain("场 1");
+    expect(seeds[0]?.brief).toBe("外景·街道·夜 · 雨大得看不见路");
     expect(seeds[0]?.brief).toContain("雨大得看不见路");
-    expect(seeds[0]?.scene).toContain("场 1");
+    expect(seeds[0]?.scene).toBe("外景·街道·夜");
   });
 
   it("台词镜头带 line，画面描述写说话人和表演提示", () => {
@@ -121,7 +121,7 @@ describe("拆镜：镜头生成", () => {
 
   it("场景换场后，后续镜头跟着换前缀", () => {
     const hall = seeds.filter((s) => s.brief.includes("桌上一碗面"));
-    expect(hall[0]?.scene).toContain("场 2");
+    expect(hall[0]?.scene).toBe("内景·家里·夜");
   });
 
   it("大纲按场汇总镜数", () => {

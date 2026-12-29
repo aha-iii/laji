@@ -75,17 +75,17 @@ export function resolveGitBinary(opts: ResolveGitOptions = {}): string {
   if (platform !== "win32") return "git";
 
   const pathValue = opts.pathValue ?? env.PATH ?? env.Path ?? "";
-  for (const rawDir of pathValue.split(path.delimiter)) {
+  for (const rawDir of pathValue.split(path.win32.delimiter)) {
     const dir = rawDir.trim().replace(/^"(.*)"$/, "$1");
     if (dir === "" || isForeign(dir)) continue;
-    const candidate = path.join(dir, "git.exe");
+    const candidate = path.win32.join(dir, "git.exe");
     if (!isFile(candidate)) continue;
     // `<root>\cmd\git.exe` / `<root>\bin\git.exe` are launchers; the binary they
     // eventually run sits in `<root>\mingw64\bin`. A standalone build (scoop,
     // chocolatey) has no mingw64 tree, so its git.exe is used as-is.
-    const root = path.dirname(path.dirname(candidate));
-    if (LAUNCHER_DIRS.has(path.basename(path.dirname(candidate)).toLowerCase())) {
-      const real = path.join(root, "mingw64", "bin", "git.exe");
+    const root = path.win32.dirname(path.win32.dirname(candidate));
+    if (LAUNCHER_DIRS.has(path.win32.basename(path.win32.dirname(candidate)).toLowerCase())) {
+      const real = path.win32.join(root, "mingw64", "bin", "git.exe");
       if (isFile(real)) return real;
     }
     return candidate;

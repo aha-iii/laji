@@ -75,7 +75,7 @@ function timeline(atlas: string, stages: [string, number[], number | number[]][]
 const odds = (start: number, count: number): number[] => seq(start, count).map((i) => i * 2 + 1);
 
 /** 动作表：键名与上游一致，PetLayer 侧按 ACTION_ALIAS 映射过来。 */
-export const CLIPS: Record<string, MotionClip> = {
+export const CLIPS: Record<string, MotionClip> & Record<"wave" | "sleep" | "jump", MotionClip> = {
   idle: clip("idle-front", [0], 1000, true),
   breathe: clip("idle-front", [0], 1100),
   "story-recover": clip("idle-front", [0], 100),

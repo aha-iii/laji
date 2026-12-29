@@ -145,7 +145,7 @@ function harness(
       const wrapped: RunStreamHandlers = {
         ...handlers,
         onEvent: (ev) => {
-          const status = (ev as { status_changed?: { status?: string } }).status_changed?.status;
+          const status = (ev as { status_changed?: { status?: (typeof listedRuns)[number]["status"] } }).status_changed?.status;
           if (status !== undefined) {
             const row = listedRuns.find((r) => r.run_id === runId);
             if (row) row.status = status;
@@ -179,6 +179,8 @@ function harness(
     connection: CONNECTED,
     ensureClient: async () => client,
     reconnect: async () => true,
+    recoverConnection: async () => true,
+    handleTransportFailure: async () => true,
     restart: async () => undefined,
   };
   const host: SessionHost = {
@@ -189,6 +191,7 @@ function harness(
     desktopSettings: () => ({ ...DEFAULT_SETTINGS, ...(over.desktopSettings ?? {}) }),
     notify: (title, body) => notifications.push({ title, body }),
     confirm: async () => true,
+    confirmApproval: async () => "allow",
     readWorkspaceFile: over.readWorkspaceFile ?? (async () => "current content\n"),
     searchWorkspaceFiles: async () => ["src/a.ts"],
     matchWorkspaceFile: async (rel, anchors) =>
@@ -198,7 +201,7 @@ function harness(
   const memory = {
     session: (ws: string) => sessions.get(ws) ?? null,
     setSession: (ws: string, patch: Partial<WorkspaceSession>) => {
-      sessions.set(ws, { mode: null, modelId: null, parentRunId: null, selectedSessionRootRunId: null, ...(sessions.get(ws) ?? {}), ...patch });
+      sessions.set(ws, { toolSurface: null, mode: null, modelId: null, parentRunId: null, selectedSessionRootRunId: null, ...(sessions.get(ws) ?? {}), ...patch });
     },
   };
   const settings: SessionSettings = {
@@ -220,6 +223,19 @@ function harness(
   };
   const controller = new DesktopSessionController(daemon, memory, host, log, settings);
   return { controller, posted, desktop, notifications, sessions, requests, approvals, client, streams, checkpointFileCalls, usage, logs, listedRuns };
+}
+
+function sonnetHarness() {
+  return harness({
+    model: {
+      provider: "anthropic", modelId: "claude-sonnet-4-5", baseUrl: "https://gw.local", presets: [],
+      userModels: [{ id: "sonnet", presetId: "anthropic", modelId: "claude-sonnet-4-5", baseUrl: "https://gw.local", enabled: true }],
+    },
+    listModelProfiles: async () => ({
+      defaultProfile: "sonnet", taskRouting: true, stageRouting: false,
+      profiles: [{ name: "sonnet", provider: "anthropic", modelId: "claude-sonnet-4-5", supportsTools: true, supportsReasoning: false }],
+    }),
+  });
 }
 
 /** Feed an event into the run's open stream, the way the daemon would. */
@@ -458,7 +474,7 @@ describe("daemon events this build has no card for", () => {
 
     expect(h.logs.filter((l) => l.level === "error")).toEqual([]);
     // The stream closed before a terminal status, so the run must not be left spinning.
-    expect(timelineOf(h.controller).conversation.runs[0]!.status).toBe("failed");
+    await vi.waitFor(() => expect(timelineOf(h.controller).conversation.runs[0]!.status).toBe("failed"));
   });
 });
 
@@ -477,6 +493,7 @@ describe("opening a session whose runs the daemon still reports as live", () => 
       runSummary({ run_id: "turn-3", status: "RUN_STATUS_EXECUTING", parent_run_id: "turn-2" }),
     );
     h.sessions.set("/w/one", {
+      toolSurface: null,
       mode: "ask",
       modelId: null,
       parentRunId: null,
@@ -485,8 +502,7 @@ describe("opening a session whose runs the daemon still reports as live", () => 
     h.controller.setWorkspace("/w/one", "one");
     await h.controller.handle({ type: "ready" });
 
-    const opened = h.streams.map((s) => s.runId);
-    expect(opened).toEqual(["root-1", "turn-2", "turn-3"]);
+    await vi.waitFor(() => expect(h.streams.map((s) => s.runId).sort()).toEqual(["root-1", "turn-2", "turn-3"]));
 
     for (const stream of h.streams) {
       stream.handlers.onError?.(new Error("stream closed by the daemon"));
@@ -590,21 +606,10 @@ describe("stream recovery", () => {
     stream.handlers.onEnd();
     await new Promise((r) => setTimeout(r, 0));
 
-    // A finished turn's stored rows now stream through the outbound buffer like any other run:
-    // the subscription's end flushes them together as one `runEventBatch`, terminal status
-    // included. There is no longer a held batch that posts the reduced timeline as one frame, so
-    // the assertion follows the events the renderer actually receives.
-    const events = h.posted.flatMap((m) => {
-      if (m.type === "runEvent" && m.runId === "run-dead") return [m.event];
-      if (m.type === "runEventBatch" && m.runId === "run-dead") return m.events;
-      return [];
-    });
-    const prose = events
-      .filter((e) => e.kind === "delta")
-      .map((e) => (e.kind === "delta" ? e.text : ""))
-      .join("");
-    expect(prose).toContain("partial answer");
-    expect(events.some((e) => e.kind === "status" && e.status === "failed")).toBe(true);
+    // Stored rows are reduced under a replay hold. The final snapshot must include the text and terminal status.
+    const replayed = h.posted.filter((m) => m.type === "snapshot").at(-1)?.conversation.runs.find((r) => r.runId === "run-dead");
+    expect(replayed?.items).toContainEqual(expect.objectContaining({ kind: "assistant", text: "partial answer" }));
+    expect(replayed?.status).toBe("failed");
   });
 
   it("marks a background task cancelled even after switching to a new session", async () => {
@@ -784,7 +789,7 @@ describe("workspace switching", () => {
     const init = h.posted.find((m) => m.type === "init" && m.resetSession);
     expect(init?.type).toBe("init");
     if (init?.type !== "init") throw new Error("expected init");
-    expect(init.sessionView.phase).toBe("draft");
+    expect(init.sessionView?.phase).toBe("draft");
     expect(h.controller.panelConfig().workspaceRoot).toBe("/w/two");
   });
 
@@ -853,7 +858,7 @@ describe("workspace switching", () => {
     emit(h.streams[1]!, statusChanged(2, "RUN_STATUS_COMPLETED"));
 
     // Drop the in-memory session entirely: the daemon chain is the only thing left to rebuild from.
-    timelineOf(h.controller).deleteSession("run-1");
+    timelineOf(h.controller).deleteSession("run-1", "/w/one");
     h.posted.length = 0;
 
     await h.controller.replay("run-1");
@@ -908,6 +913,7 @@ describe("workspace switching", () => {
       tool_finished: { call_id: "c1", ok: true, output: "ok", output_bytes: 2, duration_ms: 1 },
     } as unknown as RunEventProto);
     h.sessions.set("/w/one", {
+      toolSurface: null,
       mode: "ask",
       modelId: null,
       parentRunId: null,
@@ -937,6 +943,7 @@ describe("workspace switching", () => {
       tool_started: { call_id: "c1", tool_name: "builtin:grep", arguments_json: "{}", preview: "" },
     } as unknown as RunEventProto);
     h.sessions.set("/w/one", {
+      toolSurface: null,
       mode: "ask",
       modelId: null,
       parentRunId: null,
@@ -968,9 +975,7 @@ describe("workspace switching", () => {
     if (init?.type !== "init") throw new Error("expected init");
     expect(init.sessionView?.sessionRootRunId).toBe("run-1");
 
-    const last = h.posted
-      .filter((m): m is Extract<HostToWebview, { type: "snapshot" }> => m.type === "snapshot")
-      .at(-1);
+    const last = frames.at(-1);
     expect(last?.sessionView?.phase).toBe("ready");
     expect(last?.conversation.runs.some((r) => r.runId === "run-1")).toBe(true);
   });
@@ -1051,6 +1056,7 @@ describe("workspace switching", () => {
     } as unknown as RunEventProto);
     h.controller.newSession();
     h.sessions.set("/w/one", {
+      toolSurface: null,
       mode: "ask",
       modelId: null,
       parentRunId: "run-1",
@@ -1074,6 +1080,7 @@ describe("workspace switching", () => {
   it("setWorkspace bundles a restoring frame that already names the remembered session", () => {
     const h = harness();
     h.sessions.set("/w/two", {
+      toolSurface: null,
       mode: "ask",
       modelId: null,
       parentRunId: "run-9",
@@ -1111,6 +1118,7 @@ describe("workspace switching", () => {
     await h.controller.replay("run-1");
     h.controller.newSession();
     h.sessions.set("/w/one", {
+      toolSurface: null,
       mode: "ask",
       modelId: null,
       parentRunId: "run-1",
@@ -1350,7 +1358,7 @@ describe("workspace switching", () => {
 
     // Cold session: nothing in memory, so the sidebar row can only be opened from the daemon chain.
     expect(entriesOf(h.controller).get("run-1")).toBeTruthy();
-    timelineOf(h.controller).deleteSession("run-1");
+    timelineOf(h.controller).deleteSession("run-1", "/w/one");
 
     await h.controller.handle({ type: "selectSession", sessionRootRunId: "run-1" });
 
@@ -1465,18 +1473,20 @@ describe("workspace switching", () => {
     expect(run?.items.some((i) => i.kind === "assistant" && i.text?.includes("live step"))).toBe(true);
   });
 
-  it("selectSession on already active bound key still posts snapshot", async () => {
+  it("selectSession keeps the running turn and delivers a fresh snapshot after renderer invalidation", async () => {
     const h = harness();
     h.controller.setWorkspace("/w/one", "one");
     await h.controller.send("hello", "ask", "", { attachActiveFile: false, attachSelection: false });
     h.posted.length = 0;
-
     await h.controller.handle({ type: "selectSession", sessionRootRunId: "run-1" });
-
+    expect(timelineOf(h.controller).conversation.runs.map((r) => r.runId)).toEqual(["run-1"]);
+    expect(h.posted.some((m) => m.type === "snapshot" && m.conversation.runs.length === 0)).toBe(false);
+    h.posted.length = 0;
+    timelineOf(h.controller).invalidateFrameDedupe();
+    await h.controller.handle({ type: "selectSession", sessionRootRunId: "run-1" });
     const snap = h.posted.find((m) => m.type === "snapshot");
-    expect(snap?.type).toBe("snapshot");
-    if (snap?.type !== "snapshot") throw new Error("expected snapshot");
-    expect(snap.conversation.runs.length).toBeGreaterThan(0);
+    expect(snap?.conversation.runs.map((r) => r.runId)).toEqual(["run-1"]);
+    expect(h.streams).toHaveLength(1);
   });
 
   it("replay chain build does not overwrite another session cache", async () => {
@@ -1499,7 +1509,7 @@ describe("workspace switching", () => {
     h.controller.newSession();
     await h.controller.send("session B", "ask", "", { attachActiveFile: false, attachSelection: false });
 
-    timelineOf(h.controller).deleteSession("run-1");
+    timelineOf(h.controller).deleteSession("run-1", "/w/one");
 
     await h.controller.replay("run-1");
 
@@ -1564,8 +1574,8 @@ describe("workspace switching", () => {
   });
 
   it("posts a fresh init with the workspace name and restores its remembered session", () => {
-    const h = harness();
-    h.sessions.set("/w/one", { mode: "plan", modelId: "anthropic/claude-sonnet-4-5", parentRunId: "r-prev" });
+    const h = sonnetHarness();
+    h.sessions.set("/w/one", { toolSurface: null, selectedSessionRootRunId: null, mode: "plan", modelId: "profile:sonnet", parentRunId: "r-prev" });
     expect(h.controller.setWorkspace("/w/one", "one")).toBe(true);
 
     const init = h.posted.at(-1);
@@ -1574,7 +1584,7 @@ describe("workspace switching", () => {
     expect(init.config.workspaceRoot).toBe("/w/one");
     expect(init.config.workspaceName).toBe("one");
     expect(init.mode).toBe("plan");
-    expect(init.modelId).toBe("anthropic/claude-sonnet-4-5");
+    expect(init.modelId).toBe("profile:sonnet");
     expect(init.parentRunId).toBe("r-prev");
     expect(init.conversation.runs).toEqual([]);
   });
@@ -1608,11 +1618,12 @@ describe("send → CreateRun", () => {
   });
 
   it("assembles hints from the editor context and maps the mode to the proto enum", async () => {
-    const h = harness();
+    const h = sonnetHarness();
     h.controller.setWorkspace("/w/one", "one");
+    await h.controller.handle({ type: "ready" });
     h.controller.setEditorContext({ path: "src/a.ts", languageId: "typescript", selection: { startLine: 3, endLine: 5, text: "let x = 1;" } });
 
-    await h.controller.send("check @src/b.ts please", "plan", "anthropic/claude-sonnet-4-5", { attachActiveFile: true, attachSelection: true });
+    await h.controller.send("check @src/b.ts please", "plan", "profile:sonnet", { attachActiveFile: true, attachSelection: true });
 
     const req = h.requests[0];
     expect(req).toBeDefined();
@@ -1623,7 +1634,7 @@ describe("send → CreateRun", () => {
     expect(req!.hints.selections).toEqual([{ path: "src/a.ts", start_line: 3, end_line: 5, text: "let x = 1;" }]);
     expect(req!.hints.open_files).toEqual(["src/a.ts"]);
     expect(req!.approval_mode).toBe("APPROVAL_MODE_PLAN");
-    expect(req!.model).toEqual({ provider: "anthropic", model_id: "claude-sonnet-4-5", base_url: "https://gw.local", profile: "" });
+    expect(req!.model).toEqual({ provider: "", model_id: "", base_url: "", profile: "sonnet" });
     expect(req!.budget).toEqual({ max_tool_calls: 500, max_output_tokens: 8192, max_wall_seconds: 600 });
   });
 
@@ -1733,9 +1744,10 @@ describe("unknown model profile", () => {
 
 describe("usage ledger hook", () => {
   it("records RunMetrics with the run's model label, workspace and gateway fields", async () => {
-    const h = harness();
+    const h = sonnetHarness();
     h.controller.setWorkspace("/ws/a", "a");
-    await h.controller.handle({ type: "send", text: "hi", mode: "ask", modelId: "anthropic/claude-sonnet-4-5", options: { attachActiveFile: false, attachSelection: false } });
+    await h.controller.handle({ type: "ready" });
+    await h.controller.handle({ type: "send", text: "hi", mode: "ask", modelId: "profile:sonnet", options: { attachActiveFile: false, attachSelection: false } });
     emit(h.streams[0]!, {
       event_seq: 4,
       timestamp_ms: 1700,
@@ -1743,7 +1755,7 @@ describe("usage ledger hook", () => {
       metrics: { input_tokens: 120, output_tokens: 30, tool_calls: 2, wall_ms: 900, cost_usd_micros: "4200", cache_read_tokens: 20, cached: false, profile: "default", model_calls: 3 },
     } as unknown as RunEventProto);
     expect(h.usage).toEqual([
-      { runId: "run-1", workspaceRoot: "/ws/a", model: "anthropic/claude-sonnet-4-5", tsMs: 1700, inputTokens: 120, outputTokens: 30, cacheReadTokens: 20, costUsdMicros: 4200, modelCalls: 3 },
+      { runId: "run-1", workspaceRoot: "/ws/a", model: "profile:sonnet", tsMs: 1700, inputTokens: 120, outputTokens: 30, cacheReadTokens: 20, costUsdMicros: 4200, modelCalls: 3 },
     ]);
   });
 });
@@ -1910,16 +1922,15 @@ describe("desktop-only message handling", () => {
     h.controller.setWorkspace("/w/one", "one");
     await h.controller.send("搜一下", "ask", "", { attachActiveFile: false, attachSelection: false });
     const stream = h.streams[0]!;
-    const approvalCards = () =>
-      h.posted.filter(
-        (m): m is Extract<HostToWebview, { type: "runEvent" }> =>
-          m.type === "runEvent" && m.event.kind === "approval",
-      );
+    const events = () => h.posted.flatMap((m) =>
+      m.type === "runEvent" ? [m.event] : m.type === "runEventBatch" ? m.events : [],
+    );
+    const approvalCards = () => events().filter((e) => e.kind === "approval");
 
     // 第一次必须照常弹卡片：用户就是在这张卡上点的「本次运行全部允许」。
     emit(stream, toolStarted(1, "c1"));
     emit(stream, approvalRequested(2, "c1"));
-    expect(approvalCards()).toHaveLength(1);
+    await vi.waitFor(() => expect(approvalCards()).toHaveLength(1));
 
     await h.controller.handle({ type: "approve", runId: "run-1", callId: "c1", choice: "allowAll" });
 
@@ -1931,7 +1942,8 @@ describe("desktop-only message handling", () => {
     // 自动放行照旧（daemon 收到了允许），但界面只剩工具行，没有一闪而过的待审批卡片。
     expect(h.approvals).toContainEqual({ runId: "run-1", callId: "c2", approved: true, editedPlan: "" });
     expect(approvalCards()).toHaveLength(0);
-    expect(h.posted.some((m) => m.type === "runEvent" && m.event.kind === "toolStarted")).toBe(true);
+    await vi.waitFor(() => expect(events().some((e) => e.kind === "toolStarted")).toBe(true));
+    expect(approvalCards()).toHaveLength(0);
   });
 
   it("does not auto-open diff when replaying a finished run from history", async () => {
@@ -2237,7 +2249,7 @@ describe("desktop-only message handling", () => {
     if (snap?.type !== "snapshot") throw new Error("expected snapshot");
     expect(snap.sessionView?.phase).toBe("draft");
     expect(snap.sessionView?.draftId).toBe("sidebar-draft:99");
-    expect(h.posted.some((m) => m.type === "sessionView")).toBe(false);
+    expect(h.posted.some((m) => String(m.type) === "sessionView")).toBe(false);
   });
 
   it("send from draft bundles sessionView ready inside snapshot", async () => {

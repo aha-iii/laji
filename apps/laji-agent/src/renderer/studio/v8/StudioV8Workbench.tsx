@@ -1995,6 +1995,8 @@ export function StudioV8Workbench(props: V8WorkbenchProps) {
 
 /** 设定 / 资产 / 剧本 / 生成 / 后期：结构照原型，内容接真实数据 */
 function StepPane(props: {
+  onImportEpisodes?: V8WorkbenchProps["onImportEpisodes"];
+  projectId: string;
   step: V8Step;
   shots: readonly DramaShot[];
   /** 每集一份镜头表：生成屏的手风琴用它一次铺开全剧，勾选可跨集 */

@@ -27,6 +27,7 @@ function writeLine(output: string, writePreview?: string): StreamLineData {
     argumentsJson: JSON.stringify({ path: PATH, hunks: [] }),
     state: "failed",
     output,
+    outputBytes: new TextEncoder().encode(output).length,
     startedAtMs: 0,
     durationMs: 1,
     writePreview,

@@ -29,8 +29,8 @@ function stripTodoBlock(markdown: string): string {
     dropped.add(i);
     // 紧贴在 todos 块前面的「## TODOS」小标题跟着一起收走。
     for (let j = i - 1; j >= 0; j -= 1) {
-      if (!lines[j].trim()) continue;
-      if (TODO_HEADING_RE.test(lines[j])) dropped.add(j);
+      if (!lines[j]?.trim()) continue;
+      if (TODO_HEADING_RE.test(lines[j] ?? "")) dropped.add(j);
       break;
     }
   });

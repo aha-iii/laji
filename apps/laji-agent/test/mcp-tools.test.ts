@@ -60,6 +60,7 @@ describe("exploreStepKindRow mcp", () => {
         toolName: "mcp:my-mcp-server1:common-search",
         argumentsJson: '{"PageIndex":1}',
         output: "{}",
+        outputBytes: 2,
         state: "ok",
         startedAtMs: 0,
         durationMs: 1,
@@ -87,6 +88,7 @@ describe("exploreStepKindRow mcp", () => {
         toolName: "builtin:grep",
         argumentsJson: '{"pattern":"TODO"}',
         output: "",
+        outputBytes: 0,
         state: "ok",
         startedAtMs: 0,
         durationMs: 1,
@@ -119,7 +121,7 @@ describe("exploreStepKindRow mcp", () => {
 });
 
 describe("exploreReadPathForLine", () => {
-  function readLine(args: string, detail?: string, path?: string): StreamLineData {
+  function readLine(args: string, detail?: string, path?: string): Extract<StreamLineData, { kind: "tool-running" }> {
     return {
       key: "r1",
       kind: "tool-running",
@@ -133,6 +135,7 @@ describe("exploreReadPathForLine", () => {
         toolName: "builtin:read_file",
         argumentsJson: args,
         output: "",
+        outputBytes: 0,
         state: "running",
         startedAtMs: 0,
         durationMs: 0,

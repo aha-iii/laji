@@ -20,7 +20,7 @@ function meta(runId: string, parentRunId: string | null = null): RunMeta {
     runId,
     prompt: runId,
     parentRunId,
-    mode: "agent",
+    mode: "auto",
     modelId: null,
     explicitPaths: [],
     openFilesCount: 0,

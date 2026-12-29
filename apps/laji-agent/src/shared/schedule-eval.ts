@@ -60,7 +60,7 @@ function fieldMatches(field: string, value: number): boolean {
     }
     if (part.includes("-")) {
       const [a, b] = part.split("-").map((x) => Number(x.trim()));
-      if (Number.isFinite(a) && Number.isFinite(b) && value >= a && value <= b) return true;
+      if (a !== undefined && b !== undefined && Number.isFinite(a) && Number.isFinite(b) && value >= a && value <= b) return true;
       continue;
     }
     const n = Number(part);
@@ -77,8 +77,8 @@ function normalizeDow(value: number): number {
 /** Five-field cron: minute hour day month dow */
 export function cronMatches(cron: string, parts: ZonedParts): boolean {
   const fields = cron.trim().split(/\s+/);
-  if (fields.length < 5) return false;
   const [minF, hourF, domF, monF, dowF] = fields;
+  if (!minF || !hourF || !domF || !monF || !dowF) return false;
   const dow = normalizeDow(parts.dayOfWeek);
   const domOk = fieldMatches(domF, parts.day);
   const dowOk = fieldMatches(dowF, dow);

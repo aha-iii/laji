@@ -182,7 +182,7 @@ describe("materializeRepo", () => {
     const staging = tmp();
     const archive = await makeTarGz({ "main.py": "print(1)\n", "metadata.yaml": "name: x\n" });
     const net = fakeNet({
-      "codeload.github.com": () => new Response(archive, { status: 200 }),
+      "codeload.github.com": () => new Response(Uint8Array.from(archive), { status: 200 }),
       // 让只读通道慢一步，模拟真实网络里「离线镜像要逐个取文件」的代价
       "ungh.cc": async () => {
         await sleep(30);

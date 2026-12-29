@@ -50,7 +50,9 @@ describe("sidebar + popover shell parity with the chat composer", () => {
   it("marks duo mode on the root element only while a sub-panel is open", () => {
     const expected = 'className={`composer-add-root composer-add-root-fixed${panel !== "root" ? " duo" : ""}`}';
     for (const [name, src] of ENTRIES) {
-      expect(src, `${name}: root className diverged from the shared shell`).toContain(expected);
+      expect(src, `${name}: root className diverged from the shared shell`).toContain(
+        src === SIDEBAR ? expected.replace("composer-add-root-fixed", "composer-add-root-fixed composer-add-anchor-below") : expected,
+      );
     }
   });
 

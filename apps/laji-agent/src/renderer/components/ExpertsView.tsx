@@ -9,9 +9,9 @@ import type {
   ExpertListView,
   ExpertMarketEntry,
   ExpertMarketView,
-  LocalizedText,
   TeamMemberCard,
 } from "../../shared/desktop-messages";
+import type { LocalizedText } from "../../shared/expert-format";
 import { invoke } from "../bridge";
 import { useT } from "../i18n";
 import type { MessageKey } from "../i18n";
@@ -171,7 +171,7 @@ export function ExpertsView({ onNotify }: Props) {
           onNotify("error", t("experts.templatesUnavailable"));
           return;
         }
-        if (res.canceled) return;
+        if ("canceled" in res) return;
         onNotify("info", t("experts.templatesSaved", { count: String(res.packs.length), file: res.file }));
       })
       .catch((e: unknown) => onNotify("error", e instanceof Error ? e.message : String(e)))

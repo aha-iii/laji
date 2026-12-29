@@ -234,7 +234,7 @@ function Row({ id, cat, text, state, dur, body, expandedIds, toggle, onOpenPath 
               key={i}
               className={`fd-bln${ln.cls ? ` is-${ln.cls}` : ""}${ln.path ? " has-file" : ""}`}
               title={ln.path ?? undefined}
-              onClick={ln.path && onOpenPath ? () => onOpenPath(ln.path) : undefined}
+              onClick={ln.path && onOpenPath ? () => { if (ln.path) onOpenPath(ln.path); } : undefined}
             >
               {ln.t}
             </div>

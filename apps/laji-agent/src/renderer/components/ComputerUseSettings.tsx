@@ -6,9 +6,28 @@ import { DEFAULT_SETTINGS, type DesktopSettings } from "../../shared/settings";
 import { invoke } from "../bridge";
 import { DesktopPermissionsCard } from "./DesktopPermissionsCard";
 
+interface CuModelItem {
+  id: string;
+  name: string;
+  provider: string;
+  model_id: string;
+  base_url: string;
+  api_key: string;
+  supports_vision: boolean;
+}
+
+interface CuModelsState {
+  path: string;
+  planner: string;
+  decide: string;
+  ground: string;
+  models: CuModelItem[];
+}
+
 interface Props {
   draft: DesktopSettings;
   onCommit(patch: Partial<DesktopSettings>): void;
+  onNotify?(level: "info" | "error", message: string): void;
 }
 
 type AskPolicy = DesktopSettings["computerUseAskPolicy"];
@@ -121,10 +140,251 @@ const iconTileStyle = (tint: string, bg: string): React.CSSProperties => ({
   flex: "none",
 });
 
-export function ComputerUseSettings({ draft, onCommit }: Props) {
+function CuPicker({
+  value,
+  options,
+  disabled,
+  fullWidth,
+  onChange,
+}: {
+  value: string;
+  options: Array<{ value: string; label: string }>;
+  disabled?: boolean;
+  fullWidth?: boolean;
+  onChange(next: string): void;
+}) {
+  const [open, setOpen] = useState(false);
+  const current = options.find((o) => o.value === value) ?? options[0];
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (!target?.closest("[data-cu-picker]")) setOpen(false);
+    };
+    document.addEventListener("mousedown", onDown);
+    return () => document.removeEventListener("mousedown", onDown);
+  }, [open]);
+
+  return (
+    <div
+      data-cu-picker=""
+      style={{
+        position: "relative",
+        width: fullWidth ? "100%" : 220,
+        flex: fullWidth ? undefined : "none",
+      }}
+    >
+      <button
+        type="button"
+        disabled={disabled}
+        onClick={() => setOpen((v) => !v)}
+        className="nd-input"
+        style={{
+          width: "100%",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: 8,
+          cursor: disabled ? "default" : "pointer",
+          textAlign: "left",
+          fontSize: 12.5,
+          padding: "6px 10px",
+          opacity: disabled ? 0.5 : 1,
+        }}
+      >
+        <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+          {current?.label ?? value}
+        </span>
+        <span style={{ display: "inline-flex", transform: open ? "rotate(-90deg)" : "rotate(90deg)", transition: "transform 0.14s ease", opacity: 0.65 }}>
+          <Icon name="chevron" size={12} />
+        </span>
+      </button>
+      {open ? (
+        <div
+          role="listbox"
+          style={{
+            position: "absolute",
+            top: "calc(100% + 4px)",
+            left: 0,
+            right: 0,
+            zIndex: 1200,
+            borderRadius: 9,
+            padding: 4,
+            background: "var(--laji-surface-elevated, var(--laji-surface, #1f1f22))",
+            border: "1px solid color-mix(in srgb, var(--laji-border, rgba(128,128,140,0.35)) 90%, transparent)",
+            boxShadow: "0 10px 28px rgba(0,0,0,0.35)",
+            maxHeight: 220,
+            overflowY: "auto",
+          }}
+        >
+          {options.map((opt) => {
+            const active = opt.value === value;
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                role="option"
+                aria-selected={active}
+                onClick={() => {
+                  onChange(opt.value);
+                  setOpen(false);
+                }}
+                style={{
+                  width: "100%",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: 8,
+                  padding: "6px 9px",
+                  borderRadius: 6,
+                  border: "none",
+                  background: active
+                    ? "color-mix(in srgb, var(--ui-accent, #0a84ff) 18%, transparent)"
+                    : "transparent",
+                  color: "inherit",
+                  fontSize: 12.5,
+                  cursor: "pointer",
+                  textAlign: "left",
+                }}
+              >
+                <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                  {opt.label}
+                </span>
+                {active ? <Icon name="check" size={12} /> : null}
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+const PROVIDER_OPTIONS = [
+  { value: "openai_compatible", label: "OpenAI Compatible" },
+  { value: "qwen_realtime", label: "Qwen Realtime (WebSocket)" },
+  { value: "openrouter_realtime", label: "OpenRouter Realtime (Gemini Live)" },
+  { value: "openai", label: "OpenAI" },
+  { value: "anthropic", label: "Anthropic" },
+  { value: "google", label: "Google" },
+];
+
+export function ComputerUseSettings({ draft, onCommit, onNotify }: Props) {
   const [showAdvanced, setShowAdvanced] = useState(false);
+  const [showAddCuModel, setShowAddCuModel] = useState(false);
+  const [cuModels, setCuModels] = useState<CuModelsState>({
+    path: "",
+    planner: "",
+    decide: "",
+    ground: "",
+    models: [],
+  });
+  const [newName, setNewName] = useState("");
+  const [newProvider, setNewProvider] = useState("openai_compatible");
+  const [newBaseUrl, setNewBaseUrl] = useState("http://127.0.0.1:8000/v1");
+  const [newModelId, setNewModelId] = useState("");
+  const [newApiKey, setNewApiKey] = useState("");
+  const [savingCuModels, setSavingCuModels] = useState(false);
   const [approvals, setApprovals] = useState<ApprovalItem[]>([]);
   const [approvalsLoaded, setApprovalsLoaded] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    void (async () => {
+      try {
+        const res = await invoke("desktop:cuModelsLoad", {});
+        if (alive && res) {
+          setCuModels({
+            path: res.path ?? "",
+            planner: res.planner ?? "",
+            decide: res.decide ?? "",
+            ground: res.ground ?? "",
+            models: Array.isArray(res.models) ? res.models : [],
+          });
+        }
+      } catch {
+        // Older host without this IPC.
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const persistCuModels = async (next: Pick<CuModelsState, "planner" | "decide" | "ground" | "models">) => {
+    setSavingCuModels(true);
+    try {
+      const saved = await invoke("desktop:cuModelsSave", next);
+      setCuModels({
+        path: saved.path ?? cuModels.path,
+        planner: saved.planner,
+        decide: saved.decide,
+        ground: saved.ground,
+        models: saved.models,
+      });
+    } catch (e) {
+      onNotify?.("error", `保存 CU 模型配置失败：${String(e)}`);
+    } finally {
+      setSavingCuModels(false);
+    }
+  };
+
+  const handleAddCuModel = async () => {
+    const modelId = newModelId.trim();
+    if (!modelId) {
+      onNotify?.("error", "请填写 Model ID");
+      return;
+    }
+    const baseUrl = newBaseUrl.trim();
+    const id = `cu-${modelId.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || Date.now()}`;
+    if (cuModels.models.some((m) => m.id === id)) {
+      onNotify?.("error", `已存在同名 CU 模型：${modelId}`);
+      return;
+    }
+    const item: CuModelItem = {
+      id,
+      name: newName.trim() || modelId,
+      provider: newProvider.trim() || "openai_compatible",
+      model_id: modelId,
+      base_url: baseUrl,
+      api_key: newApiKey.trim(),
+      supports_vision: true,
+    };
+    const nextModels = [...cuModels.models, item];
+    await persistCuModels({
+      planner: cuModels.planner,
+      decide: cuModels.decide,
+      ground: cuModels.ground,
+      models: nextModels,
+    });
+    setNewName("");
+    setNewModelId("");
+    setNewApiKey("");
+    setShowAddCuModel(false);
+    onNotify?.("info", `已添加到 CU 独立配置：${item.name}`);
+  };
+
+  const handleRemoveCuModel = async (id: string) => {
+    const nextModels = cuModels.models.filter((m) => m.id !== id);
+    await persistCuModels({
+      planner: cuModels.planner === id ? "" : cuModels.planner,
+      decide: cuModels.decide === id ? "" : cuModels.decide,
+      ground: cuModels.ground === id ? "" : cuModels.ground,
+      models: nextModels,
+    });
+  };
+
+  const selectStyle: React.CSSProperties = {
+    maxWidth: 260,
+    minWidth: 180,
+    padding: "5px 10px",
+    borderRadius: 7,
+    border: "1px solid color-mix(in srgb, var(--laji-border, rgba(128,128,140,0.3)) 95%, transparent)",
+    background: "transparent",
+    color: "inherit",
+    fontSize: 12.5,
+  };
 
   const enabled = draft.computerUseEnabled ?? true;
   const askPolicy: AskPolicy = draft.computerUseAskPolicy ?? "per_app";
@@ -504,7 +764,107 @@ export function ComputerUseSettings({ draft, onCommit }: Props) {
           </div>
         </div>
 
-      {/* 3. macOS system permissions */}
+      {/* 3. Standalone CU Model configuration */}
+      <div>
+        <div style={{ ...sectionHeading, display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+          <span>模型配置</span>
+          <button
+            type="button"
+            className="nd-auto-btn"
+            onClick={() => setShowAddCuModel(true)}
+            style={{ fontWeight: 500 }}
+          >
+            + 添加模型
+          </button>
+        </div>
+
+        {cuModels.models.length === 0 ? (
+          <div style={{ ...rowStyle, opacity: 0.52, fontSize: 12.5 }}>
+            暂无专用模型
+          </div>
+        ) : (
+          cuModels.models.map((m) => (
+            <div key={m.id} style={{ ...rowStyle, padding: "10px 0" }}>
+              <div style={{ minWidth: 0 }}>
+                <div style={{ fontSize: 13, fontWeight: 500 }}>{m.name}</div>
+                <div style={{ fontSize: 11.5, opacity: 0.52, marginTop: 1 }}>
+                  {m.model_id} · {m.base_url || m.provider}
+                </div>
+              </div>
+              <button
+                type="button"
+                className="nd-auto-btn"
+                disabled={savingCuModels}
+                onClick={() => void handleRemoveCuModel(m.id)}
+              >
+                删除
+              </button>
+            </div>
+          ))
+        )}
+
+        <div style={rowStyle}>
+          <span style={{ fontSize: 13 }}>视觉规划</span>
+          <CuPicker
+            disabled={savingCuModels}
+            value={cuModels.planner}
+            options={[
+              { value: "", label: "跟随主模型" },
+              ...cuModels.models.map((m) => ({ value: m.id, label: m.name })),
+            ]}
+            onChange={(planner) =>
+              void persistCuModels({
+                planner,
+                decide: cuModels.decide,
+                ground: cuModels.ground,
+                models: cuModels.models,
+              })
+            }
+          />
+        </div>
+
+        <div style={rowStyle}>
+          <span style={{ fontSize: 13 }}>快速判断</span>
+          <CuPicker
+            disabled={savingCuModels}
+            value={cuModels.decide}
+            options={[
+              { value: "", label: "自动选择" },
+              ...cuModels.models.map((m) => ({ value: m.id, label: m.name })),
+            ]}
+            onChange={(decide) =>
+              void persistCuModels({
+                planner: cuModels.planner,
+                decide,
+                ground: cuModels.ground,
+                models: cuModels.models,
+              })
+            }
+          />
+        </div>
+
+        <div style={rowStyle}>
+          <span style={{ fontSize: 13 }}>坐标定位</span>
+          <CuPicker
+            disabled={savingCuModels}
+            value={cuModels.ground}
+            options={[
+              { value: "", label: "跟随规划模型" },
+              ...cuModels.models.map((m) => ({ value: m.id, label: m.name })),
+            ]}
+            onChange={(ground) =>
+              void persistCuModels({
+                planner: cuModels.planner,
+                decide: cuModels.decide,
+                ground,
+                models: cuModels.models,
+              })
+            }
+          />
+        </div>
+      </div>
+
+      {/* 4. macOS system permissions */}
       <DesktopPermissionsCard variant="flat" />
 
       {/* 4. Advanced limits (subtle collapsible hairline footer) */}
@@ -589,6 +949,116 @@ export function ComputerUseSettings({ draft, onCommit }: Props) {
           </div>
         ) : null}
       </div>
+      {showAddCuModel ? (
+        <div
+          className="nd-overlay nd-overlay-center"
+          onMouseDown={savingCuModels ? undefined : () => setShowAddCuModel(false)}
+        >
+          <div
+            className="nd-dialog"
+            role="dialog"
+            aria-modal="true"
+            style={{ width: 420, maxWidth: "92vw" }}
+            onMouseDown={(e) => e.stopPropagation()}
+          >
+            <header className="nd-add-model-head">
+              <h2>添加模型</h2>
+              <button
+                type="button"
+                className="icon-btn"
+                disabled={savingCuModels}
+                aria-label="取消"
+                onClick={() => setShowAddCuModel(false)}
+              >
+                <Icon name="x" size={14} />
+              </button>
+            </header>
+            <div className="nd-add-model-body" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+              <label style={{ display: "flex", flexDirection: "column", gap: 5, fontSize: 12.5 }}>
+                <span>名称</span>
+                <input
+                  className="nd-input"
+                  value={newName}
+                  onChange={(e) => setNewName(e.target.value)}
+                  placeholder="Qwen2.5-VL-3B 本地"
+                />
+              </label>
+              <label style={{ display: "flex", flexDirection: "column", gap: 5, fontSize: 12.5 }}>
+                <span>协议</span>
+                <CuPicker
+                  fullWidth
+                  value={newProvider}
+                  options={PROVIDER_OPTIONS}
+                  onChange={(next) => {
+                    setNewProvider(next);
+                    if (next === "qwen_realtime" && newBaseUrl === "http://127.0.0.1:8000/v1") {
+                      setNewBaseUrl("wss://dashscope.aliyuncs.com/api-ws/v1/realtime");
+                    } else if (next === "openrouter_realtime") {
+                      setNewBaseUrl("wss://openrouter.ai/api/alpha/realtime");
+                    } else if (next !== "qwen_realtime" && (newBaseUrl === "wss://dashscope.aliyuncs.com/api-ws/v1/realtime" || newBaseUrl === "wss://openrouter.ai/api/alpha/realtime")) {
+                      setNewBaseUrl("http://127.0.0.1:8000/v1");
+                    }
+                  }}
+                />
+              </label>
+              <label style={{ display: "flex", flexDirection: "column", gap: 5, fontSize: 12.5 }}>
+                <span>Base URL</span>
+                <input
+                  className="nd-input"
+                  value={newBaseUrl}
+                  onChange={(e) => setNewBaseUrl(e.target.value)}
+                  placeholder={
+                    newProvider === "qwen_realtime"
+                      ? "wss://ws-xxxx.cn-beijing.maas.aliyuncs.com/api-ws/v1/realtime"
+                      : newProvider === "openrouter_realtime"
+                        ? "wss://openrouter.ai/api/alpha/realtime"
+                        : "http://127.0.0.1:8000/v1"
+                  }
+                />
+              </label>
+              <label style={{ display: "flex", flexDirection: "column", gap: 5, fontSize: 12.5 }}>
+                <span>Model ID</span>
+                <input
+                  className="nd-input"
+                  value={newModelId}
+                  onChange={(e) => setNewModelId(e.target.value)}
+                  placeholder={
+                    newProvider === "qwen_realtime"
+                      ? "qwen3.8-omni-flash-realtime"
+                      : newProvider === "openrouter_realtime"
+                        ? "google/gemini-4-live"
+                        : "Qwen2.5-VL-3B-Instruct-4bit"
+                  }
+                />
+              </label>
+              <label style={{ display: "flex", flexDirection: "column", gap: 5, fontSize: 12.5 }}>
+                <span>API Key</span>
+                <input
+                  className="nd-input"
+                  type="password"
+                  value={newApiKey}
+                  onChange={(e) => setNewApiKey(e.target.value)}
+                  placeholder="可选"
+                />
+              </label>
+              <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 6 }}>
+                <button type="button" className="nd-auto-btn" onClick={() => setShowAddCuModel(false)}>
+                  取消
+                </button>
+                <button
+                  type="button"
+                  className="nd-auto-btn"
+                  disabled={savingCuModels}
+                  onClick={() => void handleAddCuModel()}
+                  style={{ fontWeight: 600 }}
+                >
+                  保存
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

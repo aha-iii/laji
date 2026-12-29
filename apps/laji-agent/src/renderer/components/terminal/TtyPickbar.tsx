@@ -44,9 +44,9 @@ type Props = {
   /** 传入才显示 memory 段。 */
   memoryPolicy?: string;
   onModelChange: (id: string) => void;
-  onModeChange: (m: string) => void;
-  onSandboxScopeChange: (s: string) => void;
-  onMemoryPolicyChange?: (p: string) => void;
+  onModeChange: (m: (typeof TTY_MODES)[number]) => void;
+  onSandboxScopeChange: (s: (typeof TTY_SCOPES)[number]) => void;
+  onMemoryPolicyChange?: (p: (typeof TTY_POLICIES)[number]) => void;
   onToolDefaultsChange?: (patch: { defaultSkills?: string[]; defaultConnectors?: string[]; defaultExperts?: string[] }) => void;
   /** 应用后的回执文案（会话页接 :cmd flash；HomeView 无 flash 可不传）。 */
   onApplied?: (msg: string) => void;
@@ -223,13 +223,13 @@ export const TtyPickbar = forwardRef<TtyPickbarHandle, Props>(function TtyPickba
       return (
         <div className="tty-dd">
           {ddHd("SANDBOX SCOPE", "⏎ select · esc")}
-          {TTY_SCOPES.map((s) => ddRow(props.sandboxScope === s, s, TTY_SANDBOX_META[s], () => { props.onSandboxScopeChange(s); pick(`sandbox = ${s}`); }))}
+          {TTY_SCOPES.map((s) => ddRow(props.sandboxScope === s, s, TTY_SANDBOX_META[s] ?? "", () => { props.onSandboxScopeChange(s); pick(`sandbox = ${s}`); }))}
         </div>
       );
     return (
       <div className="tty-dd">
         {ddHd("MEMORY POLICY", "⏎ select · esc")}
-        {TTY_POLICIES.map((p) => ddRow(props.memoryPolicy === p, p, TTY_MEMORY_META[p], () => { props.onMemoryPolicyChange?.(p); pick(`memory = ${p}`); }))}
+        {TTY_POLICIES.map((p) => ddRow(props.memoryPolicy === p, p, TTY_MEMORY_META[p] ?? "", () => { props.onMemoryPolicyChange?.(p); pick(`memory = ${p}`); }))}
       </div>
     );
   })();

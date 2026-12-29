@@ -83,7 +83,7 @@ const state: ProbeState = {
 function percentile(sorted: number[], p: number): number {
   if (sorted.length === 0) return 0;
   const idx = Math.min(sorted.length - 1, Math.ceil((p / 100) * sorted.length) - 1);
-  return sorted[Math.max(0, idx)];
+  return sorted[Math.max(0, idx)] ?? 0;
 }
 
 function buildReport(): ProbeReport {
@@ -103,7 +103,7 @@ function buildReport(): ProbeReport {
         ? {
             p50: Math.round(percentile(sorted, 50) * 10) / 10,
             p95: Math.round(percentile(sorted, 95) * 10) / 10,
-            max: Math.round(sorted[sorted.length - 1] * 10) / 10,
+            max: Math.round((sorted.at(-1) ?? 0) * 10) / 10,
             samples: sorted.length,
           }
         : null,
@@ -115,7 +115,7 @@ function buildReport(): ProbeReport {
         ? {
             p50: Math.round(percentile(commits, 50) * 10) / 10,
             p95: Math.round(percentile(commits, 95) * 10) / 10,
-            max: Math.round(commits[commits.length - 1] * 10) / 10,
+            max: Math.round((commits.at(-1) ?? 0) * 10) / 10,
             samples: commits.length,
           }
         : null,

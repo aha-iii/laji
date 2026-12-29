@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>鲸池·深海 · 右下角工作条原型</title>
+<style>
+  :root {
+    --ink: #04121a;
+    --teal: #7ef0d2;
+    --cyan: #4fd8e8;
+    --line: rgb(126 240 210 / 22%);
+    --glass: linear-gradient(180deg, rgb(20 54 74 / 88%), rgb(7 22 32 / 92%));
+    --text: #d8f2f7;
+    --dim: rgb(200 236 245 / 55%);
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    display: flex;
+    flex-direction: column;
+    background: #0a1620;
+    color: var(--text);
+    font: 13px/1.5 -apple-system, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  }
+
+  .hd { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; padding: 12px 18px; border-bottom: 1px solid rgb(126 240 210 / 12%); background: #08131b; }
+  .hd h1 { margin: 0; font-size: 13px; font-weight: 600; letter-spacing: .3px; color: #cdf3f7; }
+  .hd h1 small { font-weight: 400; color: var(--dim); margin-left: 8px; }
+  .tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+  .tab {
+    padding: 5px 12px; border: 1px solid rgb(126 240 210 / 18%); border-radius: 999px;
+    background: rgb(126 240 210 / 4%); color: var(--dim); font: inherit; font-size: 12px;
+    cursor: pointer; transition: all .16s ease;
+  }
+  .tab:hover { color: #eafdff; border-color: rgb(126 240 210 / 40%); }
+  .tab.on { color: #06222a; background: linear-gradient(160deg, #d7fff6, #7ef0d2); border-color: transparent; font-weight: 600; }
+  .note { flex: 1 1 100%; margin: 0; font-size: 12px; color: var(--dim); }
+  .note b { color: #9ff0e2; font-weight: 600; }
+
+  .stage { flex: 1; display: grid; place-items: center; padding: 18px; overflow: auto; }
+
+  /* ── 模拟的工作台背景（对齐截图里的深海玻璃观感）── */
+  .mock {
+    position: relative; width: min(1080px, 100%); aspect-ratio: 16 / 10; min-height: 520px;
+    overflow: hidden; border-radius: 14px;
+    background:
+      radial-gradient(120% 80% at 78% 12%, rgb(30 116 148 / 55%), transparent 62%),
+      radial-gradient(90% 60% at 20% 90%, rgb(12 84 106 / 45%), transparent 70%),
+      linear-gradient(160deg, #0a2735, #061821 60%, #03101a);
+    box-shadow: 0 24px 70px rgb(0 0 0 / 55%), inset 0 0 0 1px rgb(126 240 210 / 10%);
+  }
+  .mock::after {
+    content: ""; position: absolute; inset: 0; pointer-events: none;
+    background-image: linear-gradient(115deg, rgb(126 240 210 / 6%) 1px, transparent 1px);
+    background-size: 140px 140px; opacity: .5;
+  }
+  .mock-chat {
+    position: absolute; left: 3%; top: 4%; width: 46%; height: 74%;
+    padding: 16px 18px; border-radius: 14px;
+    background: linear-gradient(180deg, rgb(24 62 84 / 62%), rgb(8 26 36 / 70%));
+    border: 1px solid rgb(126 240 210 / 12%);
+    backdrop-filter: blur(6px);
+    color: rgb(214 240 248 / 62%); font-size: 12px;
+  }
+  .mock-chat p { margin: 0 0 14px; }
+  .mock-chat p:nth-child(2) { margin-top: 46px; }
+  .mock-chat p:nth-child(4) { margin-top: 40px; }
+  .mock-rail {
+    position: absolute; right: 8%; top: 30%; display: grid; gap: 2px; padding: 6px 5px;
+    border-radius: 16px; border: 1px solid rgb(126 240 210 / 20%);
+    background: linear-gradient(180deg, rgb(18 52 70 / 92%), rgb(6 20 30 / 95%));
+    box-shadow: inset 0 1px 0 rgb(200 252 255 / 12%), 0 16px 40px rgb(0 0 0 / 45%);
+  }
+  .mock-rail i {
+    display: grid; place-items: center; width: 30px; height: 30px; border-radius: 9px;
+    color: rgb(190 232 240 / 70%); font-style: normal; font-size: 12px;
+  }
+  .mock-rail i.on { color: #eaffff; background: linear-gradient(90deg, rgb(79 216 232 / 18%), transparent); box-shadow: inset 2px 0 0 rgb(126 240 210 / 90%); }
+  .mock-composer {
+    position: absolute; left: 3%; bottom: 4%; width: 52%; padding: 12px 14px;
+    border-radius: 14px; border: 1px solid rgb(126 240 210 / 18%);
+    background: linear-gradient(180deg, rgb(22 58 78 / 70%), rgb(7 24 34 / 78%));
+    color: rgb(214 240 248 / 40%); font-size: 12px;
+  }
+  .mock-composer b { color: #8ee9dd; font-weight: 600; }
+
+  /* 变体挂在这个层里：右下角是真实落点 */
+  .demo { position: absolute; inset: 0; pointer-events: none; }
+  .demo > * { pointer-events: auto; }
+
+  .ico { display: block; width: 13px; height: 13px; stroke: currentColor; fill: none; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+  .mock-tag { position: absolute; left: 12px; bottom: 12px; font-size: 11px; color: rgb(150 210 220 / 40%); }
+  @media (max-width: 760px) {
+    .mock-chat { display: none; }
+    .mock-composer { width: 70%; }
+  }
+
+  /* ═══ ① 玻璃微胶囊 ═══ */
+  .v1 {
+    position: absolute; right: 14px; bottom: 14px; display: flex; align-items: center; gap: 2px;
+    padding: 4px 6px; border-radius: 12px; border: 1px solid var(--line);
+    background: var(--glass); color: rgb(198 236 244 / 78%);
+    box-shadow: inset 0 1px 0 rgb(200 252 255 / 14%), 0 10px 26px rgb(0 0 0 / 45%);
+    cursor: grab; transition: box-shadow .22s ease, border-color .22s ease, transform .22s ease;
+  }
+  .v1:hover { border-color: rgb(126 240 210 / 55%); transform: translateY(-1px);
+    box-shadow: 0 0 30px rgb(126 240 210 / 32%), inset 0 1px 0 rgb(200 252 255 / 22%), 0 12px 30px rgb(0 0 0 / 50%); }
+  .v1 button { display: grid; place-items: center; width: 24px; height: 22px; padding: 0; border: 0; border-radius: 7px; background: transparent; color: inherit; cursor: pointer; transition: background .16s ease, color .16s ease; }
+  .v1 button:hover { color: #eaffff; background: rgb(79 216 232 / 16%); }
+  .v1 .sep { width: 1px; height: 13px; margin: 0 3px; background: rgb(126 240 210 / 20%); }
+  .v1 .more { color: rgb(190 230 240 / 50%); }
+
+  /* ═══ ② 鲸尾扣 ═══ */
+  .v2 { position: absolute; right: 16px; bottom: 16px; width: 36px; height: 36px; border-radius: 50%;
+    display: grid; place-items: center; cursor: pointer;
+    border: 1px solid rgb(126 240 210 / 34%);
+    background: radial-gradient(120% 120% at 30% 20%, rgb(32 92 116 / 92%), rgb(6 22 32 / 96%));
+    box-shadow: inset 0 1px 0 rgb(200 252 255 / 20%), 0 8px 24px rgb(0 0 0 / 50%); }
+  .v2 .fin { width: 18px; height: 16px; background: linear-gradient(170deg, #e9feff, rgb(126 240 210 / 90%));
+    clip-path: polygon(50% 100%, 0 44%, 16% 26%, 50% 60%, 84% 26%, 100% 44%);
+    filter: drop-shadow(0 0 6px rgb(126 240 210 / 90%)); }
+  .v2::after { content: ""; position: absolute; inset: -4px; border-radius: 50%;
+    border: 1px solid rgb(126 240 210 / 22%); opacity: 0; transition: opacity .2s ease, transform .2s ease; }
+  .v2:hover::after { opacity: 1; transform: scale(1.08); }
+
+  /* ═══ ③ 隐形短杠 ═══ */
+  .v3 { position: absolute; right: 16px; bottom: 16px; display: flex; align-items: center; gap: 4px;
+    height: 8px; padding: 0 9px; border-radius: 999px;
+    background: rgb(126 240 210 / 26%); color: transparent; overflow: hidden;
+    transition: all .24s cubic-bezier(.2,.8,.2,1); cursor: pointer; max-width: 8px; }
+  .v3 span.mi { opacity: 0; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 7px; transition: opacity .18s ease; }
+  .v3:hover { height: 26px; max-width: 200px; padding: 0 6px; gap: 2px; color: rgb(200 240 246 / 82%);
+    border: 1px solid var(--line); background: var(--glass);
+    box-shadow: inset 0 1px 0 rgb(200 252 255 / 14%), 0 10px 26px rgb(0 0 0 / 48%); }
+  .v3:hover span.mi { opacity: 1; }
+  .v3 span.mi:hover { color: #eaffff; background: rgb(79 216 232 / 16%); }
+
+  /* ═══ ④ 弧形弹出 ═══ */
+  .v4 { position: absolute; right: 16px; bottom: 16px; }
+  .v4 .hub { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%;
+    border: 1px solid rgb(126 240 210 / 30%); background: var(--glass); color: rgb(200 240 246 / 80%);
+    box-shadow: inset 0 1px 0 rgb(200 252 255 / 16%), 0 8px 22px rgb(0 0 0 / 45%); cursor: pointer;
+    transition: all .2s ease; }
+  .v4 .hub:hover { color: #eaffff; border-color: rgb(126 240 210 / 60%); }
+  .v4 .arc { position: absolute; right: 2px; bottom: 2px; list-style: none; margin: 0; padding: 0; }
+  .v4 .arc li { position: absolute; right: 0; bottom: 0; width: 30px; height: 30px; display: grid; place-items: center;
+    border-radius: 50%; border: 1px solid rgb(126 240 210 / 26%); background: var(--glass);
+    color: rgb(200 240 246 / 82%); cursor: pointer; opacity: 0; transform: translate(0, 0) scale(.6);
+    transition: all .22s cubic-bezier(.2,.8,.2,1); }
+  .v4.open .arc li { opacity: 1; }
+  .v4.open .arc li:nth-child(1) { transform: translate(-40px, 0) scale(1); }
+  .v4.open .arc li:nth-child(2) { transform: translate(-29px, -29px) scale(1); }
+  .v4.open .arc li:nth-child(3) { transform: translate(0, -40px) scale(1); }
+  .v4 .arc li:hover { color: #eaffff; background: linear-gradient(180deg, rgb(32 96 118 / 95%), rgb(10 34 46 / 95%)); }
+
+  /* ═══ ⑤ 底部通栏 dock ═══ */
+  .v5 { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%);
+    display: flex; align-items: center; gap: 4px; padding: 4px 8px; border-radius: 12px;
+    border: 1px solid var(--line); background: var(--glass); color: rgb(198 236 244 / 80%);
+    box-shadow: inset 0 1px 0 rgb(200 252 255 / 14%), 0 12px 30px rgb(0 0 0 / 50%);
+    transition: box-shadow .22s ease, border-color .22s ease; }
+  .v5:hover { border-color: rgb(126 240 210 / 50%); box-shadow: 0 0 26px rgb(126 240 210 / 26%), inset 0 1px 0 rgb(200 252 255 / 20%), 0 14px 32px rgb(0 0 0 / 52%); }
+  .v5 button { display: grid; place-items: center; width: 26px; height: 24px; padding: 0; border: 0; border-radius: 7px; background: transparent; color: inherit; cursor: pointer; transition: background .16s ease, color .16s ease; }
+  .v5 button:hover { color: #eaffff; background: rgb(79 216 232 / 16%); }
+  .v5 .grip { display: flex; align-items: center; padding: 0 4px 0 2px; cursor: grab; opacity: .5; }
+  .v5 .grip i { display: block; width: 2px; height: 2px; border-radius: 50%; background: currentColor; box-shadow: 5px 0 0 currentColor, -5px 0 0 currentColor; }
+  .v5 .sep { width: 1px; height: 13px; background: rgb(126 240 210 / 20%); }
+</style>
+</head>
+<body>
+  <header class="hd">
+    <h1>鲸池·深海 <small>右下角工作条 / 收起态原型</small></h1>
+    <div class="tabs" id="tabs"></div>
+    <p class="note" id="note"></p>
+  </header>
+  <div class="stage">
+    <div class="mock">
+      <div class="mock-chat">
+        <p>可。音质一般，但产物干净，我先把这段垫在底下。</p>
+        <p>在剪辑里把音频铺在你的旁白下面，音量压到 −18dB 左右。</p>
+        <p>不是「麦克风」，而是设备登录同一个……旧机」已开启：两台走同一账号时 OBS 会自动把输入抢过去。</p>
+        <p>OBS、剪映这些软件……</p>
+      </div>
+      <div class="mock-rail">
+        <i>◔</i><i>⑂</i><i>▤</i><i>⋯</i>
+      </div>
+      <div class="mock-composer">继续输入…　<b>yong · Open…</b></div>
+      <div class="demo" id="demo"></div>
+      <div class="mock-tag">模拟工作台背景（真实皮肤下同位置对比）</div>
+    </div>
+  </div>
+<script>
+const ICONS = {
+  file: '<svg class="ico" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>',
+  term: '<svg class="ico" viewBox="0 0 24 24"><path d="M5 7l4 5-4 5"/><path d="M12 17h7"/></svg>',
+  diff: '<svg class="ico" viewBox="0 0 24 24"><path d="M6 3v12"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="6" r="2.5"/><path d="M18 8.5v6a3.5 3.5 0 0 1-3.5 3.5H9"/></svg>',
+  more: '<svg class="ico" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.4" fill="currentColor" stroke="none"/></svg>',
+};
+
+const VARIANTS = [
+  {
+    id: 'v1', label: '① 玻璃微胶囊',
+    note: '<b>现状改良</b>：形状不动，只把三枚彩色圆底换成同一套 1.5px 线条图标，中间一道分隔细线，末位给 ⋯ 溢出。悬停才发光上浮，静止时几乎不抢视线。改动最小，落地最快。',
+    html: `<div class="v1" title="拖动可移动 · 双击归位">
+      <button title="文件">${ICONS.file}</button>
+      <button title="终端">${ICONS.term}</button>
+      <button title="变更">${ICONS.diff}</button>
+      <span class="sep"></span>
+      <button class="more" title="更多工具">${ICONS.more}</button>
+    </div>`,
+  },
+  {
+    id: 'v2', label: '② 鲸尾扣',
+    note: '<b>最“深海”</b>：一颗 36px 圆扣，内一枚小尾鳍，悬停再补一圈细光环。占地最小、最安静；代价是认不出“里面是工具”，要一次学习成本。',
+    html: `<div class="v2" title="工具（点击展开）"><span class="fin"></span></div>`,
+  },
+  {
+    id: 'v3', label: '③ 隐形短杠',
+    note: '<b>最隐身</b>：静止时只剩 8px 长的一小段青光，悬停才展开成完整胶囊，鼠标离开又收回。绝不干扰画面，代价是可发现性最弱。',
+    html: `<div class="v3" title="悬停展开工具">
+      <span class="mi" title="文件">${ICONS.file}</span>
+      <span class="mi" title="终端">${ICONS.term}</span>
+      <span class="mi" title="变更">${ICONS.diff}</span>
+      <span class="mi" title="更多">${ICONS.more}</span>
+    </div>`,
+  },
+  {
+    id: 'v4', label: '④ 弧形弹出',
+    note: '<b>最有趣</b>：一颗圆扣，点开沿 1/4 圆弧弹出三颗工具球（← ↖ ↑），再点收回。适合“平时别烦我、要时一把抓”。弹层会短暂压住右下角内容。',
+    html: `<div class="v4" id="v4">
+      <ul class="arc">
+        <li title="文件">${ICONS.file}</li>
+        <li title="终端">${ICONS.term}</li>
+        <li title="变更">${ICONS.diff}</li>
+      </ul>
+      <button class="hub" title="展开工具">${ICONS.more}</button>
+    </div>`,
+  },
+  {
+    id: 'v5', label: '⑤ 底部通栏',
+    note: '<b>最工具化</b>：不再躲在角上，改成贴底居中的一条玻璃 dock，左边拖拽把手 + 三枚图标，右端 ⋯。最好找、最像正牌 UI，但会和底部状态栏 / 输入框抢同一条边。',
+    html: `<div class="v5" title="拖动可移动">
+      <span class="grip" title="拖动"><i></i></span>
+      <button title="文件">${ICONS.file}</button>
+      <button title="终端">${ICONS.term}</button>
+      <button title="变更">${ICONS.diff}</button>
+      <span class="sep"></span>
+      <button title="更多">${ICONS.more}</button>
+    </div>`,
+  },
+];
+
+const tabs = document.getElementById('tabs');
+const demo = document.getElementById('demo');
+const note = document.getElementById('note');
+
+function show(id) {
+  const v = VARIANTS.find((x) => x.id === id) || VARIANTS[0];
+  demo.innerHTML = v.html;
+  note.innerHTML = v.note;
+  [...tabs.children].forEach((b) => b.classList.toggle('on', b.dataset.id === v.id));
+  const v4 = document.getElementById('v4');
+  if (v4) v4.querySelector('.hub').addEventListener('click', () => v4.classList.toggle('open'));
+}
+
+VARIANTS.forEach((v) => {
+  const b = document.createElement('button');
+  b.className = 'tab';
+  b.dataset.id = v.id;
+  b.textContent = v.label;
+  b.addEventListener('click', () => show(v.id));
+  tabs.appendChild(b);
+});
+show('v1');
+</script>
+</body>
+</html>

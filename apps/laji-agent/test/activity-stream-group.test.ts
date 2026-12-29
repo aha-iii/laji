@@ -9,6 +9,7 @@ function tool(partial: Pick<ToolItem, "id" | "toolName" | "argumentsJson"> & Par
     callId: partial.id,
     state: partial.state ?? "ok",
     output: partial.output ?? "",
+    outputBytes: new TextEncoder().encode(partial.output ?? "").length,
     startedAtMs: 0,
     durationMs: 1,
     ...partial,

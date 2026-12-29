@@ -72,7 +72,7 @@ function loadPersisted(): NotifItem[] {
           typeof (n as NotifItem).title === "string" &&
           typeof (n as NotifItem).at === "number",
       )
-      .map((n) => ({
+      .map((n): NotifItem => ({
         ...n,
         count: n.count ?? 1,
         read: n.read === true,

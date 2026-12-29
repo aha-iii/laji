@@ -10,7 +10,7 @@ describe("nextBackgroundInRotation", () => {
     const base = { ...pack, wallpapers: ["u1.png"], currentWallpaper: "" };
     expect(nextBackgroundInRotation({ ...base, chosen: "a.png" })).toEqual({ kind: "pack", file: "b.png" });
     expect(nextBackgroundInRotation({ ...base, chosen: "b.png" })).toEqual({ kind: "user", file: "u1.png" });
-    expect(nextBackgroundInRotation({ ...base, currentWallpaper: "u1.png" })).toEqual({ kind: "pack", file: "a.png" });
+    expect(nextBackgroundInRotation({ ...base, chosen: undefined, currentWallpaper: "u1.png" })).toEqual({ kind: "pack", file: "a.png" });
   });
 
   it("未选背景时从缺省背景往后走，不会停在原地", () => {

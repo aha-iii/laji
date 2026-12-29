@@ -79,7 +79,7 @@ export function attachTabCompletion(
           }
         }, DEBOUNCE_MS);
       }),
-    freeInlineCompletions: () => {
+    disposeInlineCompletions: () => {
       if (timer) clearTimeout(timer);
     },
   };

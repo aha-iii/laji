@@ -64,7 +64,7 @@ async function scanUnix(log?: Logger): Promise<boolean> {
       const { stdout } = await execFileAsync("pgrep", ["-fl", pattern], { timeout: 5_000 });
       if (stdout.trim() !== "") return true;
     } catch (e) {
-      const err = e as NodeJS.ErrnoException;
+      const err = e as Error & { code?: number | string };
       if (err.code === 1) continue;
       log?.warn(`pgrep probe for ${pattern} failed: ${err.message}`);
     }

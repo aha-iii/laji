@@ -174,13 +174,13 @@ describe("PluginStore skin packs", () => {
     expect(store().uninstall("com.example.provider").skin).toBe("whale-pond");
   });
 
-  it("market lists the bundled whale-fantasy skin plugin and installs it", async () => {
+  it("market hides whale-fantasy while its bundled pack remains installable from disk", async () => {
     const s = store();
     const view = await s.market(false);
     const entry = view.plugins.find((p) => p.id === "com.nerve.dsh-skin-whale-fantasy");
-    expect(entry?.kind).toContain("skin");
+    expect(entry).toBeUndefined();
 
-    const res = await s.install("com.nerve.dsh-skin-whale-fantasy");
+    const res = await s.installFromPath(path.resolve(appRoot, "../../packs/plugins/dsh-skin-whale-fantasy"));
     expect(res.skin).toBe("whale-fantasy");
     expect(fs.existsSync(path.join(root, "skins", "whale-fantasy", "skin.json"))).toBe(true);
   });

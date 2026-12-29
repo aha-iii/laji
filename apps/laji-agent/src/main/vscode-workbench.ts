@@ -306,7 +306,7 @@ function chromiumGpuFlags(): string[] {
 }
 
 /** Electron 子进程常缺少 System32，导致 code.bat 内 findstr/cmd 失败。 */
-function windowsSpawnEnv(extra?: Record<string, string>): NodeJS.ProcessEnv {
+function windowsSpawnEnv(extra?: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = { ...process.env, ...extra };
   if (process.platform !== "win32") return env;
   const systemRoot = env.SystemRoot ?? "C:\\Windows";

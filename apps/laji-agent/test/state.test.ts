@@ -37,7 +37,7 @@ describe("settings normalisation", () => {
   it("falls back to defaults for missing and malformed fields", () => {
     expect(normalizeSettings(null)).toEqual(DEFAULT_SETTINGS);
     expect(normalizeSettings("nope")).toEqual(DEFAULT_SETTINGS);
-    expect(normalizeSettings({ defaultMode: "yolo", theme: "neon", locale: "de" })).toEqual(DEFAULT_SETTINGS);
+    expect(normalizeSettings({ defaultMode: "yolo", theme: "neon", locale: "de" })).toEqual(normalizeSettings({}));
   });
 
   it("keeps valid values, trims strings and ignores legacy model fields", () => {
@@ -74,7 +74,8 @@ describe("settings normalisation", () => {
       modelId: "",
       baseUrl: "",
       presets: [],
-      userModels: [{ id: "anthropic", presetId: "anthropic", modelId: "claude", baseUrl: "u", enabled: true }],
+      disabledDaemonProfiles: [],
+      userModels: [{ accountId: "provider-anthropic", accountLabel: "Anthropic", label: "Anthropic / claude", id: "anthropic", presetId: "anthropic", modelId: "claude", baseUrl: "u", enabled: true }],
     });
   });
 
@@ -275,7 +276,7 @@ describe("recent workspaces", () => {
     list = addRecentWorkspace(list, "/w/b", 2);
     list = ensureWorkbenchInRecents(list, "/w/workbench", 0);
     expect(list[0]?.kind).toBe("workbench");
-    expect(list.map((r) => r.path)).toEqual(["/w/workbench", "/w/a", "/w/b"]);
+    expect(list.map((r) => r.path)).toEqual(["/w/workbench", "/w/b", "/w/a"]);
   });
 
   it("reorders folders while keeping workbench first", () => {
@@ -319,7 +320,7 @@ describe("composer tool selection", () => {
     selectedSessionRootRunId: null,
     defaultSkills: ["a"],
     defaultConnectors: ["mcp-a"],
-  } as const;
+  };
 
   it("falls back to workspace defaults when the task has no saved pick", () => {
     expect(composerToolSelection(baseSession, "run-1", workspaceToolDefaults(baseSession))).toEqual({

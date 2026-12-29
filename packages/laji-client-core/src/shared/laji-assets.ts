@@ -46,8 +46,8 @@ export function lajiRoot(
   if (platform === "win32") {
     const local = env.LOCALAPPDATA?.trim() || "";
     const profile = env.USERPROFILE?.trim() || "";
-    const root = local !== "" ? local : profile !== "" ? path.join(profile, "AppData", "Local") : os.tmpdir();
-    return path.join(root, "laji");
+    const root = local !== "" ? local : profile !== "" ? path.win32.join(profile, "AppData", "Local") : os.tmpdir();
+    return path.win32.join(root, "laji");
   }
   return path.join(home, ".local", "share", "laji");
 }

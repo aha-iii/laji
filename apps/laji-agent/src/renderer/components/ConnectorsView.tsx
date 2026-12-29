@@ -253,7 +253,7 @@ export function ConnectorsView({
     for (const s of runtime?.servers ?? []) {
       if (customNames.has(s.name)) continue;
       const status = runtimeOnlyStatus(s, t);
-      const subtitle = s.url !== "" ? s.url : t("settings.mcp.online");
+      const subtitle = s.url || t("settings.mcp.online");
       out.push({
         key: `rt:${s.name}`,
         name: s.name,

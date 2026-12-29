@@ -214,7 +214,7 @@ export function TeamDetailDialog({ target, busy, onClose, onUsePrompt, onNotify 
 
           {target.author ? (
             <p className="nd-expert-author">
-              <Icon name="name" size={12} />
+              <Icon name="users" size={12} />
               {t("experts.author", { name: target.author.name })}
               {target.author.email ? <span className="nd-expert-author-sub">{target.author.email}</span> : null}
             </p>

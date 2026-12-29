@@ -112,7 +112,7 @@ function isEnoent(e: unknown): boolean {
 
 export class TimelineCacheStore {
   /** One in-flight write per destination file — avoids shared `.tmp` rename races. */
-  private readonly writeTail = new Map<string, Promise<void>>();
+  private readonly writeTail = new Map<string, Promise<number>>();
   /**
    * Last serialized payload per destination file. The cache is an optimistic-first-paint
    * mirror (see file header): re-writing byte-identical content is pure waste, which is

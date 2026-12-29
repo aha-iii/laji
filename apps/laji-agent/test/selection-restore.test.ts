@@ -83,7 +83,7 @@ function installDom() {
     const index = texts.indexOf(container as FakeText);
     if (index < 0) throw new Error("range endpoint outside transcript");
     let total = 0;
-    for (let i = 0; i < index; i += 1) total += texts[i].data.length;
+    for (let i = 0; i < index; i += 1) total += texts[i]!.data.length;
     return total + offset;
   };
 

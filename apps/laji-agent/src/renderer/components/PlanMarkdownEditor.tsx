@@ -76,7 +76,7 @@ export function PlanMarkdownEditor({ value, onChange }: Props) {
   useEffect(() => {
     const editor = editorRef.current;
     if (!editor) return;
-    const element = editor.element as HTMLElement | undefined;
+    const element = hostRef.current;
     if (element?.contains(document.activeElement)) return;
     if (editor.getValue() !== value) editor.setValue(value);
   }, [value]);

@@ -45,8 +45,9 @@ describe("desktop pet window", () => {
     const main = read("src/main/pet-window.ts");
     expect(preload).toContain(CHANNEL);
     expect(main).toContain(CHANNEL);
-    // 两侧都只认这一个 channel：写岔了开关永不生效，且没有任何报错。
-    expect([...new Set(preload.match(/pet:[a-z-]+/g) ?? [])]).toEqual([CHANNEL]);
+    // 检查穿透开关和主进程主动推送的光标位置这两条通道。
+    expect([...new Set(preload.match(/pet:[a-z-]+/g) ?? [])].sort()).toEqual(["pet:cursor", CHANNEL]);
+    expect(main).toContain('"pet:cursor"');
   });
 
   it("starts fully click-through so the desktop stays usable", () => {

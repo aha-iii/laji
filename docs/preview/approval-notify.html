@@ -1,0 +1,358 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>应用外卡片 · 统一简约版</title>
+<style>
+  :root {
+    --bg: #141416;
+    --panel: #1c1c1f;
+    --line: #2c2c31;
+    --fg: #ecedf1;
+    --muted: #8b8b93;
+    --card: #fbfbfd;
+    --card-title: #1d1d1f;
+    --card-desc: #86868b;
+    --pill: #f0f0f3;
+    --pill-fg: #3a3a3c;
+    --pill-primary: #e6f0ff;
+    --pill-primary-fg: #0a63d6;
+    --shadow: 0 12px 34px rgba(0, 0, 0, 0.42), 0 1px 3px rgba(0, 0, 0, 0.18);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 40px 32px 64px;
+    background: var(--bg);
+    color: var(--fg);
+    font: 13px/1.5 -apple-system, "SF Pro Text", "PingFang SC", system-ui, sans-serif;
+  }
+  h1 { margin: 0 0 6px; font-size: 19px; font-weight: 650; letter-spacing: 0.2px; }
+  .sub { margin: 0 0 28px; color: var(--muted); font-size: 12.5px; }
+  h2 {
+    margin: 40px 0 14px;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .row { display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start; }
+
+  /* ---------- 卡片外壳：所有场景共用 ---------- */
+  .card {
+    width: 388px;
+    padding: 16px;
+    border-radius: 16px;
+    background: var(--card);
+    color: var(--card-title);
+    box-shadow: var(--shadow);
+  }
+  .card.dark {
+    background: #26262a;
+    --card-title: #f2f2f5;
+    --card-desc: #9a9aa0;
+    --pill: #3a3a3e;
+    --pill-fg: #ededf0;
+    --pill-primary: #1e3c66;
+    --pill-primary-fg: #85b6ff;
+    box-shadow: 0 12px 34px rgba(0, 0, 0, 0.55), 0 0 0 0.5px rgba(255, 255, 255, 0.08);
+  }
+  .head { display: flex; gap: 12px; align-items: flex-start; }
+  .mark {
+    flex: none;
+    width: 44px;
+    height: 44px;
+    border-radius: 10px;
+    background: #111114 url("../../apps/laji-agent/assets/agent-corex-logo.svg") center / 44px 44px no-repeat;
+  }
+  .card.dark .mark { background-color: #000; }
+  .text { min-width: 0; padding-top: 2px; }
+  .title {
+    font-size: 14.5px;
+    font-weight: 600;
+    line-height: 1.32;
+    letter-spacing: 0.1px;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .desc {
+    margin-top: 3px;
+    font-size: 12.5px;
+    line-height: 1.4;
+    color: var(--card-desc);
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .actions { display: flex; gap: 10px; margin-top: 14px; }
+  .pill {
+    flex: 1 1 0;
+    min-width: 0;
+    height: 34px;
+    padding: 0 10px;
+    border: none;
+    border-radius: 9px;
+    background: var(--pill);
+    color: var(--pill-fg);
+    font-family: inherit;
+    font-size: 12.5px;
+    font-weight: 500;
+    line-height: 1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    cursor: pointer;
+  }
+  .pill.primary { background: var(--pill-primary); color: var(--pill-primary-fg); font-weight: 600; }
+  .pill.settled {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    background: transparent;
+    color: var(--card-desc);
+    cursor: default;
+  }
+  .cap { margin-top: 10px; font-size: 11.5px; color: var(--muted); }
+
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  th, td { padding: 8px 10px; text-align: left; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; }
+  td code { font-size: 12px; color: #a8c7ff; }
+  .panel { padding: 18px 20px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+  .notes { margin: 0; padding-left: 18px; color: #cfd0d6; font-size: 12.5px; line-height: 1.8; }
+</style>
+</head>
+<body>
+  <h1>应用外卡片 · 统一简约版</h1>
+  <p class="sub">
+    一套外壳管所有场景：<b>44px logo + 一句问句 + 一句灰字 + 药丸按钮</b>。没有头部标签、没有 meta 行、没有通栏页脚，长度约为旧版的一半。
+  </p>
+
+  <h2>一、审批 · 已上线</h2>
+  <div class="row">
+    <div>
+      <div class="card">
+        <div class="head">
+          <div class="mark"></div>
+          <div class="text">
+            <div class="title">允许 Laji 运行「npm test」？</div>
+            <div class="desc">在「登录态重构」里等你确认</div>
+          </div>
+        </div>
+        <div class="actions">
+          <button class="pill">拒绝</button>
+          <button class="pill">全部允许</button>
+          <button class="pill primary">允许</button>
+        </div>
+      </div>
+      <div class="cap">常规：标题是完整一句问句，灰字只说「在哪儿等」。</div>
+    </div>
+
+    <div>
+      <div class="card">
+        <div class="head">
+          <div class="mark"></div>
+          <div class="text">
+            <div class="title">允许 Laji 删除「dist」？</div>
+            <div class="desc">高风险　约 30 分钟后自动拒绝　还有 2 个待审批</div>
+          </div>
+        </div>
+        <div class="actions">
+          <button class="pill">拒绝</button>
+          <button class="pill">全部允许</button>
+          <button class="pill primary">允许</button>
+        </div>
+      </div>
+      <div class="cap">风险 / 超时 / 排队全折进那句灰字，用空格隔开。</div>
+    </div>
+
+    <div>
+      <div class="card dark">
+        <div class="head">
+          <div class="mark"></div>
+          <div class="text">
+            <div class="title">允许 Laji 修改「server.ts」？</div>
+            <div class="desc">把 token 改成从环境变量读</div>
+          </div>
+        </div>
+        <div class="actions">
+          <button class="pill">拒绝</button>
+          <button class="pill">全部允许</button>
+          <button class="pill primary">允许</button>
+        </div>
+      </div>
+      <div class="cap">深色：同一套结构，只换色板。</div>
+    </div>
+
+    <div>
+      <div class="card">
+        <div class="head">
+          <div class="mark"></div>
+          <div class="text">
+            <div class="title">✓ 已允许：运行「npm test」</div>
+            <div class="desc">卡片马上收起</div>
+          </div>
+        </div>
+      </div>
+      <div class="cap">决策后：按钮整排消失，结果写回标题，卡高度自动收紧。</div>
+    </div>
+  </div>
+
+  <h2>二、问问题 · 已上线（豆包那种：只提示，去那边答）</h2>
+  <div class="row">
+    <div>
+      <div class="card">
+        <div class="head">
+          <div class="mark"></div>
+          <div class="text">
+            <div class="title">数据库用哪个？</div>
+            <div class="desc">3 个选项，等你选一个</div>
+          </div>
+        </div>
+        <div class="actions">
+          <button class="pill">忽略</button>
+          <button class="pill primary">去回答</button>
+        </div>
+      </div>
+      <div class="cap">卡片不内联选项；点「去回答」回主窗并高亮那张卡。</div>
+    </div>
+
+    <div>
+      <div class="card">
+        <div class="head">
+          <div class="mark"></div>
+          <div class="text">
+            <div class="title">上线前还要跑迁移吗？</div>
+            <div class="desc">第 2/2 步　可以多选</div>
+          </div>
+        </div>
+        <div class="actions">
+          <button class="pill">忽略</button>
+          <button class="pill primary">去回答</button>
+        </div>
+      </div>
+      <div class="cap">多步 / 多选只体现在灰字里，不加分页控件。</div>
+    </div>
+
+    <div>
+      <div class="card dark">
+        <div class="head">
+          <div class="mark"></div>
+          <div class="text">
+            <div class="title">✓ 已回答：PostgreSQL</div>
+            <div class="desc">回到会话继续</div>
+          </div>
+        </div>
+      </div>
+      <div class="cap">答完自收，不用点任何东西。</div>
+    </div>
+  </div>
+
+  <h2>三、计划 / 模式切换 · 已上线</h2>
+  <div class="row">
+    <div>
+      <div class="card">
+        <div class="head">
+          <div class="mark"></div>
+          <div class="text">
+            <div class="title">计划做好了，等你确认</div>
+            <div class="desc">3 步：建表 → 迁移 → 补测试</div>
+          </div>
+        </div>
+        <div class="actions">
+          <button class="pill">忽略</button>
+          <button class="pill primary">去查看</button>
+        </div>
+      </div>
+      <div class="cap">步骤只给一行预览，详情在会话里的计划编辑器。</div>
+    </div>
+
+    <div>
+      <div class="card">
+        <div class="head">
+          <div class="mark"></div>
+          <div class="text">
+            <div class="title">切到精细模式？</div>
+            <div class="desc">之后每次改文件都要你确认</div>
+          </div>
+        </div>
+        <div class="actions">
+          <button class="pill">拒绝</button>
+          <button class="pill primary">切换</button>
+        </div>
+      </div>
+      <div class="cap">说明只说「切过去会怎样」。</div>
+    </div>
+  </div>
+
+  <h2>四、电脑操作授权 · 已上线（新的标准就是它）</h2>
+  <div class="row">
+    <div>
+      <div class="card">
+        <div class="head">
+          <div class="mark"></div>
+          <div class="text">
+            <div class="title">允许 Laji 操作「Google Chrome」？</div>
+            <div class="desc">只在那块虚拟屏里操作，不碰你的窗口</div>
+          </div>
+        </div>
+        <div class="actions">
+          <button class="pill">拒绝</button>
+          <button class="pill">允许一次</button>
+          <button class="pill primary">总是允许</button>
+        </div>
+      </div>
+      <div class="cap">浅色：底色 #fbfbfd，按钮灰底 / 蓝底。</div>
+    </div>
+
+    <div>
+      <div class="card dark">
+        <div class="head">
+          <div class="mark"></div>
+          <div class="text">
+            <div class="title">允许 Laji 操作「Visual Studio Code」…</div>
+            <div class="desc">只在那块虚拟屏里操作，不碰你的窗口</div>
+          </div>
+        </div>
+        <div class="actions">
+          <button class="pill">拒绝</button>
+          <button class="pill">允许一次</button>
+          <button class="pill primary">总是允许</button>
+        </div>
+      </div>
+      <div class="cap">深色 + 长应用名：标题单行截断，按钮等宽不换行。</div>
+    </div>
+  </div>
+
+  <h2>五、字段对照</h2>
+  <div class="panel">
+    <table>
+      <thead>
+        <tr><th style="width:110px">卡片</th><th>标题（14.5 / 600，单行）</th><th>灰字（12.5，单行）</th><th style="width:196px">按钮</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>审批</td><td><code>允许 Laji {动作}「{目标}」？</code></td><td>reason，否则 <code>在「会话」里等你确认</code>；风险/超时/排队用空格接上</td><td>拒绝 / 全部允许 / 允许</td></tr>
+        <tr><td>审批（已决策）</td><td><code>✓ 已允许：{动作「目标」}</code></td><td><code>卡片马上收起</code></td><td>无按钮</td></tr>
+        <tr><td>问问题</td><td>问题原文</td><td><code>N 个选项，等你选一个</code>（多步：第 1/2 步；多选：可以多选）</td><td>忽略 / 去回答</td></tr>
+        <tr><td>计划</td><td><code>计划做好了，等你确认</code></td><td>前 3 步用 → 串起来</td><td>忽略 / 去查看</td></tr>
+        <tr><td>模式切换</td><td><code>切到「{模式}」？</code></td><td>一句影响</td><td>拒绝 / 切换</td></tr>
+        <tr><td>电脑授权</td><td><code>允许 Laji 操作「{应用}」？</code></td><td>固定一句</td><td>拒绝 / 允许一次 / 总是允许</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h2>六、落地要点</h2>
+  <div class="panel">
+    <ul class="notes">
+      <li>外壳一套：内边距 <code>16</code>、logo <code>44</code> 圆角 <code>10</code>、标题 <code>14.5/600</code>、灰字 <code>12.5</code>、按钮高 <code>34</code> 圆角 <code>9</code>、间距 <code>10</code>。</li>
+      <li>高度随之收成 <code>16 + 44 + 14 + 34 + 16 ≈ 124</code>，两/三颗按钮同高；窗口只做 <code>124~176</code> 自适应。</li>
+      <li>去掉的：头部「需要确认」、来源会话行、harness 行、meta 分行、通栏页脚与分割线、↗ / ✕ 角标（改为点卡片定位，悬停出 ✕）。</li>
+      <li>四类共用同一个队列与同一套外壳：主进程按 <code>kind</code> 入队，渲染端只换标题、灰字和按钮（审批三颗直决，其余两颗回主窗）。</li>
+      <li>主窗前台时不弹；在主窗里处理完（<code>questionsDecided</code> / <code>planDecided</code> / <code>modeSwitchDecided</code>）卡片自动出队。</li>
+    </ul>
+  </div>
+</body>
+</html>

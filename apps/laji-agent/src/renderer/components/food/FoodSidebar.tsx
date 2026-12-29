@@ -241,7 +241,8 @@ export function FoodSidebar(props: SidebarProps) {
     const cut = list.slice(0, n);
     if (props.activeRunId) {
       const idx = list.findIndex((r) => r.runId === props.activeRunId);
-      if (idx >= n) cut[n - 1] = list[idx];
+      const selected = list[idx];
+      if (idx >= n && selected && n > 0) cut[n - 1] = selected;
     }
     return cut;
   };

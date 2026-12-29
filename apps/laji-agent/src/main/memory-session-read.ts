@@ -55,10 +55,15 @@ function queryViaNodeSqlite(dbPath: string, sql: string): SessionMemoryRow[] | n
   try {
     // Node 22+ / recent Electron; optional at runtime.
     // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const { DatabaseSync } = require("node:sqlite") as typeof import("node:sqlite");
+    const { DatabaseSync } = require("node:sqlite") as {
+      DatabaseSync: new (file: string, options: { readOnly: true }) => {
+        prepare(query: string): { all(): Record<string, unknown>[] };
+        close(): void;
+      };
+    };
     const db = new DatabaseSync(dbPath, { readOnly: true });
     try {
-      const rows = db.prepare(sql).all() as Array<Record<string, unknown>>;
+      const rows = db.prepare(sql).all();
       return rows.map((r) => {
         let filesChanged: string[] = [];
         const raw = r.files_changed_json;

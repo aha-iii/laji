@@ -4,7 +4,7 @@ import { decodeDesktopEvent, decodeInvokeRequest, isInvokeMethod } from "../src/
 import type { DesktopEvent, InvokeRequest } from "../src/shared/desktop-messages";
 import { DEFAULT_SETTINGS } from "../src/shared/settings";
 
-const MCP_FORM = { name: "fs", command: "mcp-fs", args: [], env: {}, headers: {}, kind: "read_only" as const, trust_annotations: false, timeout_ms: 0, transport: "stdio" as const, url: "" };
+const MCP_FORM = { name: "fs", command: "mcp-fs", args: [], env: {}, headers: {}, kind: "read_only" as const, trust_annotations: false, disabled_tools: [], timeout_ms: 0, transport: "stdio" as const, url: "" };
 
 describe("decodeInvokeRequest", () => {
   it("accepts every declared method with a valid payload", () => {

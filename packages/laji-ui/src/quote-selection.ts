@@ -133,7 +133,7 @@ export function extractQuoteItemsFromPrompt(text: string): { body: string; quote
     const lines = block.split(/\r?\n/);
     const filled = lines.filter((l) => l.trim() !== "");
     if (filled.length === 0) continue;
-    if (!/^\s*>/.test(filled[0])) {
+    if (!/^\s*>/.test(filled[0] ?? "")) {
       kept.push(block);
       continue;
     }
@@ -230,7 +230,7 @@ export function findTextRangeInElement(root: HTMLElement, query: string): Range 
     const textNode = current as Text;
     const value = textNode.nodeValue ?? "";
     for (let i = 0; i < value.length; i++) {
-      const ch = value[i];
+      const ch = value.charAt(i);
       if (/\s/.test(ch)) {
         if (!prevSpace) {
           normalized += " ";

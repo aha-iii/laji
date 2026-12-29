@@ -496,7 +496,7 @@ function QuestionBox({ runId, callId, prompt, options, allowCustom, answered, on
         <>
           <div className="tty-box__opts">
             {options.map((o, i) => (
-              <button key={o.id} type="button" className="tty-opt" onClick={() => onDecide(runId, callId, "answer", o.label)}>
+              <button key={o.id} type="button" className="tty-opt" onClick={() => onDecide?.(runId, callId, "answer", o.label)}>
                 {i + 1}. {o.label}
               </button>
             ))}
@@ -509,7 +509,7 @@ function QuestionBox({ runId, callId, prompt, options, allowCustom, answered, on
                 placeholder="自定义回答，回车提交"
                 onChange={(e) => setCustom(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === "Enter" && custom.trim()) onDecide(runId, callId, "answer", custom.trim());
+                  if (e.key === "Enter" && custom.trim()) onDecide?.(runId, callId, "answer", custom.trim());
                 }}
               />
             </div>
@@ -1215,12 +1215,7 @@ export function TerminalStreamView(props: SessionViewProps & { pickbar?: ReactNo
         prev = next;
       }
       const last = placed[placed.length - 1];
-      if (last > railH) {
-        const k = railH / last;
-        for (let i = 0; i < placed.length; i++) placed[i] = i === 0 ? placed[0] : placed[i - 1] + Math.max(MIN_GAP * k, (placed[i] - placed[i - 1]) * k);
-        placed[placed.length - 1] = Math.min(placed[placed.length - 1], railH);
-      }
-      setTickPos(placed);
+      setTickPos(last !== undefined && last > railH ? placed.map((y) => y * (railH / last)) : placed);
     };
     measureRef.current = measure;
     const onScroll = () => {

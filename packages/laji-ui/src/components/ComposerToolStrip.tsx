@@ -86,12 +86,12 @@ function ToolChip({ kind, name, chipId, onRemove, measure = false }: ToolChipPro
 function computeVisibleCount(widths: readonly number[], available: number): number {
   if (widths.length === 0 || available <= 0) return 0;
   let used = 0;
-  for (let i = 0; i < widths.length; i++) {
+  for (const [i, width] of widths.entries()) {
     const gap = i > 0 ? CHIP_GAP_PX : 0;
     const hiddenAfter = widths.length - (i + 1);
     const reserveMore = hiddenAfter > 0 ? MORE_CHIP_WIDTH_PX + CHIP_GAP_PX : 0;
-    if (used + gap + widths[i] + reserveMore > available) return i;
-    used += gap + widths[i];
+    if (used + gap + width + reserveMore > available) return i;
+    used += gap + width;
   }
   return widths.length;
 }

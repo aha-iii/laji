@@ -141,17 +141,17 @@ describe("desktop user models", () => {
         ],
       }),
     );
-    let applied: DesktopSettings | null = null;
+    const applied: DesktopSettings[] = [];
     const watcher = watchDesktopUserModels(
       () => normalizeSettings({ ...DEFAULT_SETTINGS, models: [] }),
       (next) => {
-        applied = next;
+        applied.push(next);
       },
       fakeLog,
       env,
     );
     try {
-      expect(applied?.models.map((m) => m.id)).toEqual(["opencode-glm-5-3-flash"]);
+      expect(applied.at(-1)?.models.map((m) => m.id)).toEqual(["opencode-glm-5-3-flash"]);
     } finally {
       watcher.dispose();
     }

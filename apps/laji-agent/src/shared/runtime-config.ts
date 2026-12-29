@@ -34,10 +34,10 @@ export function patchTomlTable(source: string, table: string, wanted: Record<str
 
   const fmt = (v: TomlValue): string => (typeof v === "string" ? JSON.stringify(v) : String(v));
   const header = `[${table}]`;
-  const keys = Object.keys(wanted);
+  const entries = Object.entries(wanted);
   const start = lines.findIndex((line) => line.trim() === header);
   if (start < 0) {
-    const block = [header, ...keys.map((k) => `${k} = ${fmt(wanted[k])}`)];
+    const block = [header, ...entries.map(([k, v]) => `${k} = ${fmt(v)}`)];
     const merged = source.trim() === "" ? block : [...lines, "", ...block];
     return merged.join(nl) + nl;
   }
@@ -50,17 +50,19 @@ export function patchTomlTable(source: string, table: string, wanted: Record<str
       break;
     }
   }
-  const wantedKeys = new Set(keys);
+  const updates = new Map(entries);
   const seen = new Set<string>();
   const section = lines.slice(start + 1, end).map((line) => {
     const match = line.match(/^\s*([A-Za-z0-9_]+)\s*=/);
     const key = match?.[1];
-    if (key === undefined || !wantedKeys.has(key)) return line;
+    if (key === undefined) return line;
+    const value = updates.get(key);
+    if (value === undefined) return line;
     seen.add(key);
-    return `${key} = ${fmt(wanted[key])}`;
+    return `${key} = ${fmt(value)}`;
   });
-  for (const key of keys) {
-    if (!seen.has(key)) section.push(`${key} = ${fmt(wanted[key])}`);
+  for (const [key, value] of entries) {
+    if (!seen.has(key)) section.push(`${key} = ${fmt(value)}`);
   }
   return [...lines.slice(0, start + 1), ...section, ...lines.slice(end)].join(nl) + nl;
 }

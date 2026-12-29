@@ -71,6 +71,8 @@ export function installBrowserBridge(): void {
 
   const bridge: NerveBridge = {
     platform: browserPlatform(),
+    // A browser File carries no trusted local filesystem path.
+    getPathForFile: () => "",
     async invoke<M extends InvokeMethod>(method: M, params: InvokeParams<M>): Promise<InvokeResult<M>> {
       bridge.platform = (await whenReady()).platform;
       startEvents();

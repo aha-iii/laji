@@ -6,6 +6,13 @@ import { parsePluginManifest, pluginManifestFileName } from "../src/shared/plugi
 
 const repoRoot = path.resolve(__dirname, "..", "..", "..");
 
+// Prefer the local registry checkout. Source-only workspaces use the manifests
+// from the releases pinned by packs/pluginhub/index.json, without fetching binaries.
+function releaseManifest(id: string, version: string): string {
+  const mirror = path.join(repoRoot, "plugin-registry", "plugins", id, pluginManifestFileName());
+  return fs.existsSync(mirror) ? mirror : path.join(__dirname, "fixtures", id + "-" + version + ".toml");
+}
+
 // demo 套装已从 packs 移除；解析器的多贡献路径仍用等价内联清单盯住。
 const demoManifest = `
 [plugin]
@@ -45,7 +52,7 @@ describe("parsePluginManifest", () => {
 
   it("parses the laji-pet app contributions", () => {
     // 桌宠走 release 频道，包清单只在市场镜像里（packs/plugins/laji-pet 只有源码与产物）。
-    const p = path.join(repoRoot, "plugin-registry", "plugins", "laji-pet", pluginManifestFileName());
+    const p = releaseManifest("laji-pet", "1.2.9");
     const m = parsePluginManifest(fs.readFileSync(p, "utf8"));
     // Three blocks: the packaged exe, the source-mode python entry, and the manager host.
     expect(m.contributions?.apps?.length).toBe(3);
@@ -60,7 +67,7 @@ describe("parsePluginManifest", () => {
   });
 
   it("declares the kurocat pet app and its stdio MCP server", () => {
-    const p = path.join(repoRoot, "plugin-registry", "plugins", "kurocat", pluginManifestFileName());
+    const p = releaseManifest("kurocat", "5.1.3");
     const m = parsePluginManifest(fs.readFileSync(p, "utf8"));
     expect(m.plugin.id).toBe("com.nerve.kurocat");
     // 两条贡献都指向同一个 exe：本体常驻开窗，`--mcp` 模式只跑 stdio server。

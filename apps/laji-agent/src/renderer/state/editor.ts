@@ -65,7 +65,7 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
           ...state,
           activeDocId: existing.id,
           docs: state.docs.map((d) =>
-            d.id === existing.id ? { ...d, line: action.line, endLine: action.endLine, revealSeq: (d.revealSeq ?? 0) + 1 } : d,
+            d.kind === "file" && d.id === existing.id ? { ...d, line: action.line, endLine: action.endLine, revealSeq: (d.revealSeq ?? 0) + 1 } : d,
           ),
         };
       }

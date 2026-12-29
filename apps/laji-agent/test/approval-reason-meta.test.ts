@@ -6,7 +6,7 @@ import { approvalReasonMeta } from "@laji/ui/approval-reason-meta";
 import { translate } from "@laji/ui/i18n";
 import type { MessageKey } from "@laji/ui/i18n";
 
-const label = (source: string, reason = "", risk?: "low" | "medium" | "high" | "critical") =>
+const label = (source: string | undefined, reason = "", risk?: "low" | "medium" | "high" | "critical") =>
   approvalReasonMeta(source, reason, risk).labelKey;
 const why = (source: string, reason = "", risk?: "low" | "medium" | "high" | "critical") =>
   approvalReasonMeta(source, reason, risk).whyKey;

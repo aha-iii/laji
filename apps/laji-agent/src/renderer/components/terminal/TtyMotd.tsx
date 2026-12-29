@@ -275,7 +275,7 @@ export function TtyPrompt(props: {
     if (!t || props.disabled) return;
     if (t.startsWith(":")) {
       // 命令：已知→执行；未知→不发送（终端惯例，避免 :help 这类被当成消息发出去）
-      if (filtered.length > 0) runCommand(filtered[0].name);
+      if (filtered[0]) runCommand(filtered[0].name);
       else setDismissed(false);
       return;
     }
@@ -329,7 +329,7 @@ export function TtyPrompt(props: {
             }
             if (e.key === "Tab") {
               e.preventDefault();
-              setValue("name" in current && typeof current.name === "string" ? current.name : "");
+              setValue(current && "name" in current && typeof current.name === "string" ? current.name : "");
               return;
             }
           }
@@ -348,7 +348,8 @@ export function TtyPrompt(props: {
           if (e.key === "Enter") {
             e.preventDefault();
             if (picker !== null) {
-              if (visibleRows.length > 0) pickRow(visibleRows[Math.min(sel, visibleRows.length - 1)]);
+              const row = visibleRows[Math.min(sel, visibleRows.length - 1)];
+              if (row) pickRow(row);
               return;
             }
             if (helpOpen) return setHelpOpen(false);

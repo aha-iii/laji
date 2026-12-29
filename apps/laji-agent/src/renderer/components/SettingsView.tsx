@@ -165,7 +165,7 @@ export function SettingsView({
 
         {show("security") && <SecuritySettings draft={draft} onCommit={saveAppearance} onNotify={onNotify} />}
 
-        {show("computerUse") && <ComputerUseSettings draft={draft} onCommit={saveAppearance} />}
+        {show("computerUse") && <ComputerUseSettings draft={draft} onCommit={saveAppearance} onNotify={onNotify} />}
 
         {show("runtime") && <RuntimeSettings draft={draft} onPatch={patch} />}
 

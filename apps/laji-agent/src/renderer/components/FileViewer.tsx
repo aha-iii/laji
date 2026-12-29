@@ -625,93 +625,9 @@ export function DiffViewer({
     monaco.editor.setTheme(monacoTheme(theme));
   }, [theme, scheme]);
 
-  const submitComment = () => {
-    const text = commentDraft.trim();
-    if (!text) return;
-    if (editingComment) {
-      updateFileComment(editingComment.id, text);
-    } else if (selAnchor) {
-      addFileComment({
-        path,
-        startLine: selAnchor.startLine,
-        endLine: selAnchor.endLine,
-        snippet: selAnchor.snippet,
-        comment: text,
-      });
-    }
-    setCommentOpen(false);
-    setCommentDraft("");
-    setEditingComment(null);
-    setSelAnchor(null);
-  };
-
   return (
     <div className="nd-monaco-wrap">
       <div className="nd-monaco" ref={host} />
-      {selAnchor && !commentOpen ? (
-        <button
-          type="button"
-          className="nd-code-comment-pill"
-          style={{ top: selAnchor.top, left: selAnchor.left }}
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={() => {
-            setEditingComment(null);
-            setCommentDraft("");
-            setCommentOpen(true);
-          }}
-        >
-          + 添加批注
-        </button>
-      ) : null}
-      {selAnchor && commentOpen ? (
-        <div
-          className="nd-code-comment-popover"
-          style={{ top: Math.min(selAnchor.top, 260) }}
-          onKeyDown={(e) => {
-            if (e.key === "Escape") {
-              e.stopPropagation();
-              setCommentOpen(false);
-              setEditingComment(null);
-            } else if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
-              e.preventDefault();
-              submitComment();
-            }
-          }}
-        >
-          <div className="nd-code-comment-meta">
-            <span>{formatLineRange(selAnchor.startLine, selAnchor.endLine)}</span>
-            {editingComment ? <span> · 修改批注</span> : null}
-          </div>
-          <textarea
-            className="nd-code-comment-input"
-            rows={2}
-            autoFocus
-            placeholder="输入对这段代码的修改意见（⌘+Enter 添加）"
-            value={commentDraft}
-            onChange={(e) => setCommentDraft(e.target.value)}
-          />
-          <div className="nd-code-comment-actions">
-            <button
-              type="button"
-              className="btn-ghost"
-              onClick={() => {
-                setCommentOpen(false);
-                setEditingComment(null);
-              }}
-            >
-              取消
-            </button>
-            <button
-              type="button"
-              className="btn-primary"
-              disabled={!commentDraft.trim()}
-              onClick={submitComment}
-            >
-              {editingComment ? "保存修改" : "Add Comment"}
-            </button>
-          </div>
-        </div>
-      ) : null}
     </div>
   );
 }

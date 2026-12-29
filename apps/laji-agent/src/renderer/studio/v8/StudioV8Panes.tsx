@@ -96,7 +96,7 @@ type Common = {
   ) => void;
   onBatchGenerate: (
     items: readonly { id: string; prompt: string; refs?: readonly string[]; pageId?: string }[],
-    opts?: { keyframes?: boolean },
+    opts?: { keyframes?: boolean; relay?: boolean },
   ) => void;
   onBatchStop: () => void;
   onExportScript: (text: string) => void;
@@ -1559,7 +1559,8 @@ export function AssetsPane(p: Common) {
   const stepLook = (dir: 1 | -1) => {
     if (viewCard === undefined || viewAt < 0 || viewLooks.length < 2) return;
     const next = (viewAt + dir + viewLooks.length) % viewLooks.length;
-    setLookView({ card: viewCard.id, look: viewLooks[next].id });
+    const look = viewLooks[next];
+    if (look) setLookView({ card: viewCard.id, look: look.id });
   };
   // 看图时键盘也有用：Esc 关掉，←→ 换下一套
   useEffect(() => {
@@ -1572,8 +1573,9 @@ export function AssetsPane(p: Common) {
         return;
       }
       if (at < 0 || looks.length < 2) return;
-      if (e.key === "ArrowRight") setLookView({ card: lookView.card, look: looks[(at + 1) % looks.length].id });
-      if (e.key === "ArrowLeft") setLookView({ card: lookView.card, look: looks[(at - 1 + looks.length) % looks.length].id });
+      const delta = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+      const next = looks[(at + delta + looks.length) % looks.length];
+      if (delta && next) setLookView({ card: lookView.card, look: next.id });
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);

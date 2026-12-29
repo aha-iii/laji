@@ -22,19 +22,19 @@ interface State {
 
 /** Catches render errors in the conversation timeline without blocking the whole shell. */
 export class ErrorBoundary extends Component<Props, State> {
-  state: State = { error: null, dismissed: false };
+  override state: State = { error: null, dismissed: false };
 
   static getDerivedStateFromError(error: Error): Partial<State> {
     return { error, dismissed: false };
   }
 
-  componentDidUpdate(prevProps: Props): void {
+  override componentDidUpdate(prevProps: Props): void {
     if (prevProps.resetKey !== this.props.resetKey) {
       this.setState({ error: null, dismissed: false });
     }
   }
 
-  componentDidCatch(error: Error, info: ErrorInfo): void {
+  override componentDidCatch(error: Error, info: ErrorInfo): void {
     console.error("[nerve:renderer] uncaught error", error.message, info.componentStack);
     try {
       (globalThis as { __nerveLastRenderError?: unknown }).__nerveLastRenderError = {
@@ -118,7 +118,7 @@ export class ErrorBoundary extends Component<Props, State> {
     );
   }
 
-  render() {
+  override render() {
     const { error } = this.state;
     const variant = this.props.variant ?? "inline";
 

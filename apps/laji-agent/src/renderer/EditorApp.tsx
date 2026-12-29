@@ -6,7 +6,8 @@ import { WorkbenchHostProvider } from "@laji/workbench/host";
 import { WorkbenchShell } from "@laji/workbench/WorkbenchShell";
 import type { OpenDoc } from "@laji/workbench/types";
 
-import type { DesktopEvent, DesktopSettings } from "../shared/desktop-messages";
+import type { DesktopEvent } from "../shared/desktop-messages";
+import type { DesktopSettings } from "../shared/settings";
 import { DEFAULT_SETTINGS, builtinSkinTheme, resolveTheme } from "../shared/settings";
 import { applyTypography } from "./apply-typography";
 import { invoke, onDesktopEvent, whenBridgeReady } from "./bridge";
