@@ -102,6 +102,35 @@ impl Observer {
                 *active_app = opened_app(target, &reply)?;
                 Ok(format!("OPEN {target}"))
             }
+            StreamAction::CdpClick(index) => {
+                let req = geom.bind_revision(json!({
+                    "op": "cdp",
+                    "action": "click",
+                    "pid": geom.pid,
+                    "app": geom.app,
+                    "index": index,
+                }));
+                let reply = sink.exec(req).await?;
+                if reply["enabled"].as_bool() == Some(false) {
+                    return Err("E_CDP_DISABLED · 调试端口未开启，改用坐标点击。".into());
+                }
+                Ok(format!("CDP_CLICK {index}"))
+            }
+            StreamAction::CdpType { index, text } => {
+                let req = geom.bind_revision(json!({
+                    "op": "cdp",
+                    "action": "type",
+                    "pid": geom.pid,
+                    "app": geom.app,
+                    "index": index,
+                    "text": text,
+                }));
+                let reply = sink.exec(req).await?;
+                if reply["enabled"].as_bool() == Some(false) {
+                    return Err("E_CDP_DISABLED · 调试端口未开启，改用 CLICK+TYPE。".into());
+                }
+                Ok(format!("CDP_TYPE {index} ({} chars)", text.chars().count()))
+            }
             StreamAction::Focus(app) => {
                 if let Err(e) = sink.exec(focus(app, Some(geom))).await {
                     if e.contains("E_REOBSERVE") && !is_fatal_interrupt(&e) {

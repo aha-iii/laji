@@ -47,6 +47,7 @@ pub mod model_limits;
 mod names;
 mod openai;
 mod openai_adapter;
+mod qwen_realtime;
 mod retry;
 pub mod runtime_keys;
 mod utf8_stream;
@@ -177,6 +178,9 @@ impl HttpModelClient {
         if base.contains("deepseek.com") {
             return &["DEEPSEEK_API_KEY"];
         }
+        if base.contains("maas.aliyuncs.com") || base.contains("dashscope.aliyuncs.com") {
+            return &["DASHSCOPE_API_KEY"];
+        }
         &["OPENAI_API_KEY"]
     }
 
@@ -221,6 +225,9 @@ impl ModelClient for HttpModelClient {
             let result = match config.provider.as_str() {
                 "anthropic" => {
                     anthropic::stream(&self.http, key.as_deref(), messages, tools, config).await
+                }
+                "qwen_realtime" | "openrouter_realtime" => {
+                    qwen_realtime::stream(key.as_deref(), messages, tools, config).await
                 }
                 _ => openai::stream(&self.http, key.as_deref(), messages, tools, config).await,
             };

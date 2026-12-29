@@ -14,6 +14,16 @@ use laji_core::MediaKind;
 
 /// `file_cap`：单文件上限；`total_cap`：本次分配到 L2 的合计上限（已经过总预算分配器）。
 pub fn render(workspace: &Path, paths: &[String], file_cap: usize, total_cap: usize) -> String {
+    render_with_versions(workspace, paths, file_cap, total_cap, &Default::default())
+}
+
+pub(crate) fn render_with_versions(
+    workspace: &Path,
+    paths: &[String],
+    file_cap: usize,
+    total_cap: usize,
+    versions: &laji_core::ports::checkpoint::AttachmentVersions,
+) -> String {
     let mut out = String::new();
     let mut remaining = total_cap;
 
@@ -82,6 +92,14 @@ pub fn render(workspace: &Path, paths: &[String], file_cap: usize, total_cap: us
         } else {
             (&text[..], text_chars, false)
         };
+        // A partial excerpt is also evidence of a particular disk version.
+        if cap > 0 {
+            if !truncated && matches!(text, std::borrow::Cow::Borrowed(_)) {
+                versions.record_full_attachment(&resolved, &bytes);
+            } else {
+                versions.record(&resolved, &bytes);
+            }
+        }
         remaining -= body_chars;
         let lang = resolved.extension().and_then(|ext| ext.to_str())
             .filter(|ext| ext.chars().all(|ch| ch.is_ascii_alphanumeric()))
@@ -102,6 +120,71 @@ pub fn render(workspace: &Path, paths: &[String], file_cap: usize, total_cap: us
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn versions_protect_truncated_but_not_omitted_attachments() {
+        let tmp = tempfile::tempdir().unwrap();
+        let ws = tmp.path().canonicalize().unwrap();
+        let versions = laji_core::ports::checkpoint::AttachmentVersions::default();
+        std::fs::write(ws.join("full"), "完整").unwrap();
+        std::fs::write(ws.join("partial"), "截断的文件").unwrap();
+        std::fs::write(ws.join("omitted"), "file").unwrap();
+        render_with_versions(
+            &ws,
+            &["full".into(), "partial".into(), "omitted".into()],
+            3,
+            5,
+            &versions,
+        );
+        assert!(versions.tracks(&ws.join("full")));
+        assert!(!versions.matches(&ws.join("full"), Some(b"changed")));
+        assert!(versions.tracks(&ws.join("partial")));
+        assert!(!versions.matches(&ws.join("partial"), Some(b"changed")));
+        assert!(!versions.tracks(&ws.join("omitted")));
+        std::fs::write(ws.join("full"), "new").unwrap();
+        render_with_versions(&ws, &["full".into()], 3, 5, &versions);
+        assert!(!versions.matches(&ws.join("full"), Some(b"new")));
+        versions.refresh(&ws.join("full"), Some(b"new"));
+        assert!(versions.matches(&ws.join("full"), Some(b"new")));
+    }
+
+    #[test]
+    fn only_full_attachments_in_the_initial_render_refresh_inherited_versions() {
+        use laji_core::ports::checkpoint::AttachmentVersions;
+        let dir = tempfile::tempdir().unwrap();
+        let ws = dir.path().canonicalize().unwrap();
+        let path = ws.join("f.txt");
+        let parent = AttachmentVersions::default();
+        parent.record(&path, b"old");
+        let changes = parent.take_changes(&ws);
+        std::fs::write(&path, b"updated").unwrap();
+        for cap in [2, 20] {
+            let child = AttachmentVersions::default();
+            child.inherit(&ws, changes.clone());
+            render_with_versions(&ws, &["f.txt".into()], cap, 100, &child);
+            assert_eq!(child.matches(&path, Some(b"updated")), cap == 20);
+            assert_eq!(child.take_changes(&ws).len(), 1);
+            assert!(child.take_changes(&ws).is_empty());
+            std::fs::write(&path, b"another").unwrap();
+            render_with_versions(&ws, &["f.txt".into()], 20, 100, &child);
+            assert!(!child.matches(&path, Some(b"another")));
+            std::fs::write(&path, b"updated").unwrap();
+        }
+    }
+
+    #[test]
+    fn rereading_different_versions_cannot_fill_gaps() {
+        let versions = laji_core::ports::checkpoint::AttachmentVersions::default();
+        let path = Path::new("example");
+        versions.record(path, b"original");
+        versions.observe_page(path, b"a\nb", 1, 1, 2);
+        versions.observe_page(path, b"x\nb", 2, 2, 2);
+        assert!(!versions.matches(path, Some(b"x\nb")));
+        versions.observe_page(path, b"x\nb", 1, 1, 2);
+        assert!(versions.matches(path, Some(b"x\nb")));
+        versions.observe_page(path, b"", 1, 0, 0);
+        assert!(versions.matches(path, Some(b"")));
+    }
 
     #[test]
     fn injects_content_within_budget_and_lists_rest() {

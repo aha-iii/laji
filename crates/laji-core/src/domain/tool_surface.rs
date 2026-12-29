@@ -37,7 +37,7 @@ pub enum ToolSurface {
     Unspecified = 0,
     /// 代码 Agent：builtin + MCP（按 ApprovalMode 筛选）。
     Code = 1,
-    /// 纯对话：默认 0 builtin；薄 system / 可选省略 workspace 块。
+    /// 对话模式与 Code 共用受审批约束的仓库工具，默认不挂载 MCP。
     Chat = 2,
     /// 创作面（**已废弃，P2 空占位**）：v1 里与 Chat 完全一致的工具集，
     /// 客户端 `UI_TOOL_SURFACES` 从来没有这个选项，所以从未被发送过。
@@ -143,7 +143,7 @@ mod tests {
     }
 
     /// 伙伴面是**自己的**一个能力面：不许被 `resolve()` 折回 Code（那会换掉它的词面与白名单），
-    /// 也不许被当成 Chat（零工具面 = 干不了活）。
+    /// 也不许被当成显式的 Chat 请求。
     #[test]
     fn companion_surface_is_neither_code_nor_chat() {
         assert_eq!(ToolSurface::Companion.resolve(), ToolSurface::Companion);

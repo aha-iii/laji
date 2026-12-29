@@ -51,6 +51,64 @@ pub(super) enum Gate {
     Confirm,
 }
 
+fn is_send_label(label: &str) -> bool {
+    let name = label.trim().to_ascii_lowercase();
+    matches!(name.as_str(), "发送" | "立即发送" | "send" | "send now")
+}
+
+fn goal_authorizes_send(goal: &str) -> bool {
+    let lower = goal.to_ascii_lowercase();
+    if ["不要发送", "勿发送", "暂不发送", "不要点发送", "don't send", "do not send"]
+        .iter()
+        .any(|neg| lower.contains(neg))
+    {
+        return false;
+    }
+    ["直接发送", "立即发送", "send directly", "send immediately"]
+        .iter()
+        .any(|pos| lower.contains(pos))
+}
+
+/// Allow a uniquely grounded Send button click only when the task goal
+/// explicitly authorizes direct sending. Delete/pay/publish/submit remain gated.
+pub(super) fn allow_explicit_send(
+    action: &StreamAction,
+    summary: &str,
+    goal: &str,
+) -> Option<StreamAction> {
+    if !goal_authorizes_send(goal) {
+        return None;
+    }
+    let controls = || summary.lines().filter_map(parse);
+    match action {
+        StreamAction::ClickLabel(name) if is_send_label(name) => {
+            let mut matches = controls().filter(|c| c.label == name);
+            let c = matches.next()?;
+            if matches.next().is_some() {
+                return None;
+            }
+            Some(StreamAction::Click { x: c.x, y: c.y, kind: "click_at" })
+        }
+        StreamAction::Click { x, y, .. } => {
+            let hit_sensitive = controls().filter(|c| {
+                matches!(c.role, "Button" | "MenuItem" | "Link" | "Hyperlink" | "MenuButton")
+                    && (c.x - x).abs() <= 15.0
+                    && (c.y - y).abs() <= 15.0
+                    && sensitive(c.label)
+            });
+            let mut saw_send = false;
+            for c in hit_sensitive {
+                if !is_send_label(c.label) {
+                    return None;
+                }
+                saw_send = true;
+            }
+            saw_send.then(|| action.clone())
+        }
+        _ => None,
+    }
+}
+
 pub(super) fn resolve(action: StreamAction, summary: &str) -> Gate {
     let controls = || summary.lines().filter_map(parse);
     let action = match action {
@@ -102,6 +160,32 @@ mod tests {
         assert!(matches!(resolve(StreamAction::Click{x:40.0,y:30.0,kind:"click_at"},
             "Button \"发送\" @ 41,29"), Gate::Confirm));
         assert!(matches!(resolve(StreamAction::Key("Cmd+Return".into()),""), Gate::Confirm));
+    }
+
+    #[test]
+    fn side_effect_and_toggle_buttons_are_single_shot_and_rapid_reclick_is_guarded() {
+        let g = super::super::FrameGeometry { pid: Some(10), window: Some(20), ..Default::default() };
+        let ui_dl = "Button \"立即下载\" @ 436,901";
+        let dl = StreamAction::Click { x: 436.0, y: 901.0, kind: "click_at" };
+        let mut limits = ClickLimits::default();
+        assert!(!limits.blocked("下载网易云音乐", &g, ui_dl, &dl, true));
+        limits.ack("下载网易云音乐", &g, ui_dl, &dl);
+        assert!(limits.blocked("下载网易云音乐", &g, ui_dl, &dl, false));
+
+        let ui_mute = "Button \"静音\" @ 630,925";
+        let mute = StreamAction::Click { x: 630.0, y: 925.0, kind: "click_at" };
+        assert!(!limits.blocked("静音", &g, ui_mute, &mute, true));
+        limits.ack("静音", &g, ui_mute, &mute);
+        assert!(limits.blocked("静音", &g, ui_mute, &mute, true));
+
+        // Unlabeled rapid re-click within 36px (e.g. (247, 689) -> (276, 689)) when frame changed.
+        let c1 = StreamAction::Click { x: 247.0, y: 689.0, kind: "click_at" };
+        let c2 = StreamAction::Click { x: 276.0, y: 689.0, kind: "click_at" };
+        let other = StreamAction::Click { x: 500.0, y: 689.0, kind: "click_at" };
+        limits.ack("下载", &g, "", &c1);
+        assert!(limits.blocked("下载", &g, "", &c2, true));
+        assert!(!limits.blocked("下载", &g, "", &c2, false));
+        assert!(!limits.blocked("下载", &g, "", &other, true));
     }
 }
 
@@ -175,6 +259,41 @@ pub(super) struct ClickLimits {
     counter: Option<(String,u32)>,
     // Requested next observation, never a fabricated prior counter.
     step: Option<(super::FrameGeometry,u32)>,
+    // Same-view click deduplication for unlabeled controls (download buttons, mute/play icons,
+    // etc.) scoped to (pid, window, window_title) for the whole turn so async UI updates
+    // never trigger a second click even after 6+ seconds.
+    recent_clicks: Vec<(Option<i64>, Option<i64>, String, f64, f64)>,
+}
+
+const CLICK_COOLDOWN_RADIUS: f64 = 36.0;
+
+/// Non-idempotent trigger buttons (download, install, submit, send, etc.) must only be
+/// dispatched once per window per turn unless the user explicitly asks to repeat them.
+fn is_one_shot_side_effect_label(label: &str) -> bool {
+    let lower = label.trim().to_ascii_lowercase();
+    if lower.is_empty() { return false; }
+    ["下载", "立即下载", "免费下载", "安装", "立即安装", "导出", "提交", "发送", "购买",
+     "download", "install", "export", "submit", "send", "purchase", "buy"]
+        .iter()
+        .any(|kw| lower == *kw || lower.contains(kw))
+}
+
+/// Toggle buttons (mute/unmute, play/pause, favorite, fullscreen) undo their own effect
+/// if clicked twice in one turn.
+fn is_toggle_label(label: &str) -> bool {
+    let lower = label.trim().to_ascii_lowercase();
+    if lower.is_empty() { return false; }
+    ["静音", "取消静音", "播放", "暂停", "收藏", "喜欢", "全屏",
+     "mute", "unmute", "play", "pause", "favorite", "like", "fullscreen"]
+        .iter()
+        .any(|kw| lower == *kw)
+}
+
+fn goal_requests_repeat(goal: &str) -> bool {
+    let lower = goal.to_ascii_lowercase();
+    ["再点", "再下", "重新下", "重下", "重试", "重复", "两次", "2次", "三次", "3次", "twice", "again", "repeat"]
+        .iter()
+        .any(|kw| lower.contains(kw))
 }
 
 // Parse explicit page constraints independently from local execution eligibility.
@@ -536,20 +655,40 @@ impl ClickLimits {
         Some(format!("Observed item {current}, target {target}. Verify the counter after each {name} click. Do not restart or finish early."))
     }
 
-    pub(super) fn blocked(&self, goal:&str, g:&super::FrameGeometry, ui:&str, act:&StreamAction) -> bool {
+    pub(super) fn blocked(&self, goal:&str, g:&super::FrameGeometry, ui:&str, act:&StreamAction, frame_changed: bool) -> bool {
         if self.step.is_some() && !matches!(act,StreamAction::Wait(_) | StreamAction::WaitFor(_)) {
             return true;
         }
-        let StreamAction::Click{kind,..} = act else {return false};
+        let StreamAction::Click{x, y, kind} = act else {return false};
         let label = button_at(ui,act);
         if let Some((name,target)) = &self.counter {
-            if label==Some(name.as_str()) && (*kind=="doubleclick" || self.count(ui).is_some_and(|v| v>=*target)) {return true;}
+            if label==Some(name.as_str()) {
+                return *kind=="doubleclick" || self.count(ui).is_some_and(|v| v>=*target);
+            }
         }
         if *kind=="doubleclick" && label.is_some_and(|s| once(goal,s)) {return true;}
-        self.spent.iter().any(|(pid,win,name,prior)| {
+        if self.spent.iter().any(|(pid,win,name,prior)| {
             *pid == g.pid && *win == g.window && (label==Some(name.as_str()) ||
                 (label.is_none() && prior.same_or_near(act)))
-        })
+        }) {
+            return true;
+        }
+        // Prevent double-clicking the exact same spot (labeled or unlabeled) on the same
+        // (pid, window, window_title) when the screen actually reacted (async downloads,
+        // mute/play icon toggles, etc.) unless the user explicitly asked to repeat it.
+        // When `frame_changed == false`, let the existing stalled-click / review gate handle it.
+        if frame_changed && *kind != "rightclick" && !goal_requests_repeat(goal) {
+            if self.recent_clicks.iter().any(|(pid, win, title, px, py)| {
+                *pid == g.pid
+                    && *win == g.window
+                    && *title == g.window_title
+                    && (x - px).abs() <= CLICK_COOLDOWN_RADIUS
+                    && (y - py).abs() <= CLICK_COOLDOWN_RADIUS
+            }) {
+                return true;
+            }
+        }
+        false
     }
 
     pub(super) fn ack(&mut self, goal:&str,g:&super::FrameGeometry,ui:&str,act:&StreamAction) {
@@ -558,15 +697,41 @@ impl ClickLimits {
             if button_at(ui,act)? != name {return None;}
             Some((g.clone(),self.count(ui)?.checked_add(1)?))
         });
-        if let Some(label) = button_at(ui,act).filter(|s| once(goal,s)) {
-            self.spent.push((g.pid,g.window,label.to_owned(),act.clone()));
+        if let StreamAction::Click { x, y, kind } = act {
+            if *kind != "rightclick" {
+                self.recent_clicks.retain(|(pid, win, title, _, _)| {
+                    *pid == g.pid && *win == g.window && *title == g.window_title
+                });
+                self.recent_clicks.push((g.pid, g.window, g.window_title.clone(), *x, *y));
+                if self.recent_clicks.len() > 16 {
+                    self.recent_clicks.remove(0);
+                }
+            }
+        }
+        if let Some(label) = button_at(ui,act) {
+            let protect_once = once(goal, label)
+                || (!goal_requests_repeat(goal)
+                    && (is_one_shot_side_effect_label(label) || is_toggle_label(label)));
+            if protect_once {
+                self.spent.push((g.pid,g.window,label.to_owned(),act.clone()));
+            }
         }
     }
 
     pub(super) fn guidance(&self, g:&super::FrameGeometry) -> String {
+        let mut out = String::new();
         let names: Vec<_> = self.spent.iter().filter(|(p,w,_,_)| *p==g.pid && *w==g.window)
             .map(|(_,_,n,_)|n.as_str()).collect();
-        if names.is_empty() {return String::new();}
-        format!("\nAlready dispatched once (never repeat, including via coordinates or keys): {}. Inspect the resulting state and continue ONLY unfinished steps.",names.join(", "))
+        if !names.is_empty() {
+            out.push_str(&format!("\nAlready dispatched once (never repeat, including via coordinates or keys): {}. Inspect the resulting state and continue ONLY unfinished steps.", names.join(", ")));
+        }
+        let coords: Vec<String> = self.recent_clicks.iter()
+            .filter(|(p, w, title, _, _)| *p == g.pid && *w == g.window && *title == g.window_title)
+            .map(|(_, _, _, x, y)| format!("({:.0}, {:.0})", x, y))
+            .collect();
+        if !coords.is_empty() {
+            out.push_str(&format!("\nAlready clicked on this view (do NOT click again unless the page/title changed): {}. Wait for its effect or move to the next control.", coords.join(", ")));
+        }
+        out
     }
 }

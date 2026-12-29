@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 use crate::domain::message::ChatMessage;
 use crate::domain::run::{RunRecord, RunStatus, StoredRunEvent, TodoItem};
 use crate::error::AgentResult;
+use crate::ports::checkpoint::FileBaseline;
 use crate::ports::model::ModelConfig;
 use crate::ports::policy::{ApprovalMode, SandboxPolicy};
 
@@ -185,6 +186,20 @@ pub trait SessionStore: Send + Sync {
     fn last_event_at_ms(&self, run_id: &str) -> AgentResult<i64>;
     fn replace_messages(&self, run_id: &str, messages: &[ChatMessage]) -> AgentResult<()>;
     fn load_messages(&self, run_id: &str) -> AgentResult<Vec<ChatMessage>>;
+
+    /// Durable stores can persist file guards atomically with the visible transcript.
+    fn replace_messages_with_versions(
+        &self,
+        run_id: &str,
+        messages: &[ChatMessage],
+        _changes: &[FileBaseline],
+    ) -> AgentResult<()> {
+        self.replace_messages(run_id, messages)
+    }
+
+    fn load_file_versions(&self, _run_id: &str) -> AgentResult<Vec<FileBaseline>> {
+        Ok(Vec::new())
+    }
 
     /// 追加一行模型用量。
     fn record_usage(&self, usage: &UsageRecord) -> AgentResult<()>;

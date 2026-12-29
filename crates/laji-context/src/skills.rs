@@ -154,6 +154,9 @@ fn load_skills_catalog_with_builtin_in(
     if !explicit.is_empty() {
         // 客户端内置技能不受「手动挂载筛选」误伤，始终保留。
         entries.retain(|e| e.scope == SkillScope::Builtin || explicit.iter().any(|n| n == &e.name));
+        // The catalog stops at its budget. Keep the alphabetical order within each
+        // group so changing the order of the same selections keeps the prefix stable.
+        entries.sort_by_key(|e| !explicit.contains(&e.name));
     }
     if entries.is_empty() && missing.is_empty() {
         return None;

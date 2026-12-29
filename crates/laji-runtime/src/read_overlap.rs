@@ -9,6 +9,7 @@ use laji_core::{
 };
 use serde::Deserialize;
 
+use crate::read_content_cache::ReadVersion;
 use crate::session_tool_cache::SessionToolCache;
 
 const READ_FILE: &str = "builtin:read_file";
@@ -20,13 +21,14 @@ struct ReadRangeKey {
     path: String,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 struct ReadRangeState {
     /// 历史区间：cite 与工具读的并集。不随内容消失而收缩——`path_has_coverage`（写前门）问的是
     /// 「本会话是否见过这个文件」，那是历史事实，不是内容是否在手。
     coverage: CoverageSet,
     /// cite 区间：载体是提示里的引用，仍在会话中，可以安全短路。
     seeded: CoverageSet,
+    seeded_version: Option<ReadVersion>,
     /// 工具读记录：能否短路要看内容此刻还在不在（缓存条目活着且仍切得出这些行）。
     reads: Vec<ReadRecord>,
 }
@@ -67,8 +69,9 @@ fn live_coverage(
     workspace: &str,
     session_root: &str,
     state: &ReadRangeState,
+    seeded: &CoverageSet,
 ) -> CoverageSet {
-    let mut live = state.seeded.clone();
+    let mut live = seeded.clone();
     for read in &state.reads {
         let Some(hit) = cache.get(workspace, session_root, READ_FILE, &read.args_json) else {
             continue;
@@ -139,7 +142,17 @@ impl ReadOverlapTracker {
             return ReadOverlapPlan::Proceed;
         };
         let req_end = req.end_inclusive();
-        let live = live_coverage(cache, workspace, session_root, state);
+        // Retain historical coverage for the write guard. A citation can
+        // suppress a disk read only while the file is still the same version.
+        let empty = CoverageSet::default();
+        let seeded = if state.seeded.is_empty()
+            || state.seeded_version == ReadVersion::for_path(workspace.as_ref(), &args.path)
+        {
+            &state.seeded
+        } else {
+            &empty
+        };
+        let live = live_coverage(cache, workspace, session_root, state, seeded);
         match plan_read(&live, req.start, req_end, self.max_chars) {
             CoveragePlan::Proceed => ReadOverlapPlan::Proceed,
             CoveragePlan::ProceedUnread { start, end } => {
@@ -175,7 +188,7 @@ impl ReadOverlapTracker {
                 }
                 // 区间落在提示里的引用上也算真覆盖；两类都说不通就当作没覆盖，回读盘。
                 if matches!(
-                    plan_read(&state.seeded, req.start, req_end, 0),
+                    plan_read(seeded, req.start, req_end, 0),
                     CoveragePlan::ReturnOverlap { .. }
                 ) {
                     return ReadOverlapPlan::Return(ok_result(format!(
@@ -220,11 +233,7 @@ impl ReadOverlapTracker {
         let Ok(mut map) = self.ranges.write() else {
             return;
         };
-        let state = map.entry(key).or_insert_with(|| ReadRangeState {
-            coverage: CoverageSet::default(),
-            seeded: CoverageSet::default(),
-            reads: Vec::new(),
-        });
+        let state = map.entry(key).or_default();
         state.coverage.record(start, end);
         if !state.reads.iter().any(|r| r.args_json == arguments_json) {
             state.reads.push(ReadRecord {
@@ -271,14 +280,15 @@ impl ReadOverlapTracker {
             session_root: session_root.to_string(),
             path: normalize_path(path),
         };
+        let version = ReadVersion::for_path(workspace.as_ref(), path);
         let Ok(mut map) = self.ranges.write() else {
             return;
         };
-        let state = map.entry(key).or_insert_with(|| ReadRangeState {
-            coverage: CoverageSet::default(),
-            seeded: CoverageSet::default(),
-            reads: Vec::new(),
-        });
+        let state = map.entry(key).or_default();
+        if state.seeded_version != version {
+            state.seeded.clear();
+            state.seeded_version = version;
+        }
         state.coverage.record(start_line, end_line);
         state.seeded.record(start_line, end_line);
     }

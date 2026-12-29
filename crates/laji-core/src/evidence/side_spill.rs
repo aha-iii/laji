@@ -94,35 +94,63 @@ const KEY_LINE_MAX: usize = 8;
 /// 单条关键行保留的最大字节数。
 const KEY_LINE_MAX_BYTES: usize = 240;
 
+/// Prefer concrete diagnostics over test names that merely contain "error".
+pub fn is_failure_diagnostic(line: &str) -> bool {
+    let text = line.trim();
+    text.starts_with("error:")
+        || text.starts_with("error[")
+        || text.starts_with("fatal:")
+        || text.contains(" panicked at ")
+        || text.starts_with("assertion failed")
+        || text.starts_with("left:")
+        || text.starts_with("right:")
+        || text.starts_with("Expected:")
+        || text.starts_with("Received:")
+        || text.starts_with("E   ") && text.contains(':')
+        || text.split_once(':').is_some_and(|(kind, _)| {
+            !kind.contains(char::is_whitespace)
+                && (kind.ends_with("Error") || kind.ends_with("Exception"))
+        })
+}
+
 fn key_lines(middle: &str, budget: usize) -> String {
     if middle.is_empty() || budget == 0 {
         return String::new();
     }
-    let mut out = String::new();
-    let mut used = 0usize;
-    let mut taken = 0usize;
-    for line in middle.lines() {
-        if taken >= KEY_LINE_MAX {
-            break;
+    let mut used = 0;
+    let mut taken = Vec::with_capacity(KEY_LINE_MAX);
+    // Reserve the small middle preview for distinct errors before falling
+    // back to broad marker matches. Bound retained state even for huge logs.
+    for diagnostics_only in [true, false] {
+        for (i, line) in middle.lines().enumerate() {
+            if taken.len() == KEY_LINE_MAX || used >= budget {
+                break;
+            }
+            if diagnostics_only {
+                if !is_failure_diagnostic(line) {
+                    continue;
+                }
+            } else {
+                let lower = line.to_ascii_lowercase();
+                if !KEY_LINE_MARKERS.iter().any(|m| lower.contains(m)) {
+                    continue;
+                }
+            }
+            let line = line.trim_end();
+            let line = &line[..floor_char_boundary(line, KEY_LINE_MAX_BYTES)];
+            if used + line.len() + 1 > budget || taken.iter().any(|&(_, text)| text == line) {
+                continue;
+            }
+            taken.push((i, line));
+            used += line.len() + 1;
         }
-        let lower = line.to_ascii_lowercase();
-        if !KEY_LINE_MARKERS.iter().any(|m| lower.contains(m)) {
-            continue;
-        }
-        let mut l = line.trim_end();
-        if l.len() > KEY_LINE_MAX_BYTES {
-            l = &l[..floor_char_boundary(l, KEY_LINE_MAX_BYTES)];
-        }
-        let cost = l.len() + 1;
-        if used + cost > budget {
-            break;
-        }
-        out.push_str(l);
-        out.push('\n');
-        used += cost;
-        taken += 1;
     }
-    out.trim_end().to_string()
+    taken.sort_unstable_by_key(|&(i, _)| i);
+    taken
+        .into_iter()
+        .map(|(_, text)| text)
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 fn floor_char_boundary(s: &str, mut i: usize) -> usize {
@@ -191,6 +219,20 @@ mod tests {
             msg.contains("ERROR something exploded"),
             "key line from omitted middle must be surfaced: {msg}"
         );
+    }
+
+    #[test]
+    fn distinct_diagnostics_survive_repetitive_spill_output() {
+        let body = format!(
+            "exit_code=1\n{}{}{}E   ValueError: 非法参数\n{}",
+            "progress ".repeat(300),
+            "FAILED test_foo.py::test_error_case\n".repeat(30),
+            "E   TypeError: bad argument\n".repeat(50),
+            "progress ".repeat(300),
+        );
+        let preview = preview_slice(&body, 1024);
+        assert_eq!(preview.matches("TypeError: bad argument").count(), 1);
+        assert!(preview.contains("ValueError: 非法参数"));
     }
 
     #[test]

@@ -62,7 +62,7 @@ pub struct RunOpts {
     /// Debug 模式：只读与 run_terminal 自动放行，写文件需审批
     #[arg(long, default_value_t = false, conflicts_with_all = ["yes", "read_only", "plan", "chat"])]
     pub debug: bool,
-    /// Chat 工具面：0 builtin，薄 prompt（纯对话；与 plan/yes/read-only/debug 互斥）
+    /// 使用 Chat 模式。可调用仓库工具，读写和执行受审批设置约束，MCP 默认关闭
     #[arg(long, default_value_t = false, conflicts_with_all = ["yes", "read_only", "plan", "debug"])]
     pub chat: bool,
     /// 收到 SubagentStarted 时同时订阅子 Run 的事件流（缩进打到 stderr；子 Run 的审批也在此终端处理）
@@ -114,7 +114,7 @@ enum Commands {
     },
     /// 多轮交互式会话（/new 开新会话，/last 显示当前父 Run，/exit 退出）
     Chat {
-        /// 在多轮会话中挂载编码工具
+        /// 使用 Code 模式（默认使用 Chat 模式，两者都受审批设置约束）
         #[arg(long, conflicts_with = "chat")]
         code: bool,
         #[command(flatten)]

@@ -1,22 +1,15 @@
-//! 会话级工具结果缓存：同一 chat 会话（`session_root` run 链）内，相同只读 / MCP
-//! 调用直接返回上次结果，避免连问两次重复打 MCP、重复读盘。
-//!
-//! - **作用域**：`(workspace_root, session_root_run_id, tool_name, args)`；
-//!   `session_root` 为会话第一条 run 的 id（`parent_run_id` 链顶端）。
-//! - **可缓存**：`ToolKind::ReadOnly` 与 `mcp:*` 且 `ok = true`。
-//! - **失效**：写类工具、`run_terminal`、`remember` 成功执行后清空该会话桶。
+//! 会话缓存只复用有文件版本的 read_file。只读并不代表结果稳定，
+//! 搜索、目录、MCP 和交互工具都需要重新执行。
+//! 写入、终端或可能改变外部状态的 MCP 操作后清空当前会话缓存。
 
 use std::collections::{HashMap, HashSet};
 use std::sync::RwLock;
 
 use laji_core::{ChatMessage, ToolInvocationResult, ToolKind, DEFAULT_READ_MAX_CHARS_PER_PATH};
-use laji_tools::{
-    ASYNC_SUBAGENT_TOOL, CANCEL_SUBAGENT_TOOL, LIST_SUBAGENTS_TOOL, REMEMBER_TOOL,
-    RESUME_SUBAGENT_TOOL, SEND_SUBAGENT_TOOL, SPAWN_SUBAGENT_TOOL, SUBAGENT_TOOL,
-    SUSPEND_SUBAGENT_TOOL, UPDATE_TODOS_TOOL, WAIT_SUBAGENT_TOOL,
-};
+use laji_tools::REMEMBER_TOOL;
 use sha2::{Digest, Sha256};
 
+use crate::read_content_cache::ReadVersion;
 use crate::read_overlap::{ReadOverlapPlan, ReadOverlapTracker};
 
 const RUN_TERMINAL: &str = "builtin:run_terminal";
@@ -28,6 +21,7 @@ struct CacheKey {
     session_root: String,
     tool_name: String,
     args_hash: String,
+    read_version: Option<ReadVersion>,
 }
 
 /// 进程内共享；[`RunDeps`](crate::RunDeps) 持有一份 `Arc`。
@@ -92,7 +86,7 @@ impl SessionToolCache {
         tool_name: &str,
         arguments_json: &str,
     ) -> Option<ToolInvocationResult> {
-        if !self.enabled {
+        if !self.enabled || tool_name != READ_FILE {
             return None;
         }
         let key = cache_key(workspace, session_root, tool_name, arguments_json);
@@ -107,14 +101,40 @@ impl SessionToolCache {
         arguments_json: &str,
         result: &ToolInvocationResult,
     ) {
-        if !self.enabled || !result.ok {
+        if !self.enabled || tool_name != READ_FILE || !result.ok {
             return;
         }
         let key = cache_key(workspace, session_root, tool_name, arguments_json);
+        self.insert(key, result);
+    }
+
+    pub(crate) fn put_read(
+        &self,
+        workspace: &str,
+        session_root: &str,
+        arguments_json: &str,
+        version: &ReadVersion,
+        result: &ToolInvocationResult,
+    ) {
+        if self.enabled && result.ok {
+            self.insert(
+                CacheKey {
+                    workspace: workspace.to_string(),
+                    session_root: session_root.to_string(),
+                    tool_name: READ_FILE.to_string(),
+                    args_hash: args_digest(arguments_json),
+                    read_version: Some(version.clone()),
+                },
+                result,
+            );
+        }
+    }
+
+    fn insert(&self, key: CacheKey, result: &ToolInvocationResult) {
         let Ok(mut map) = self.entries.write() else {
             return;
         };
-        self.evict_session_if_needed(&mut map, workspace, session_root);
+        self.evict_session_if_needed(&mut map, &key.workspace, &key.session_root);
         map.insert(key, result.clone());
     }
 
@@ -123,6 +143,7 @@ impl SessionToolCache {
             return;
         };
         map.retain(|k, _| k.workspace != workspace || k.session_root != session_root);
+        drop(map);
         self.read_overlap
             .invalidate_session(workspace, session_root);
     }
@@ -218,37 +239,13 @@ pub fn resolve_session_root(
 }
 
 pub fn is_session_cacheable(tool_name: &str, kind: ToolKind) -> bool {
-    if matches!(
-        tool_name,
-        SUBAGENT_TOOL
-            | ASYNC_SUBAGENT_TOOL
-            | WAIT_SUBAGENT_TOOL
-            | LIST_SUBAGENTS_TOOL
-            | CANCEL_SUBAGENT_TOOL
-            | SUSPEND_SUBAGENT_TOOL
-            | RESUME_SUBAGENT_TOOL
-            | SEND_SUBAGENT_TOOL
-            | SPAWN_SUBAGENT_TOOL
-            | UPDATE_TODOS_TOOL
-            | REMEMBER_TOOL
-            | RUN_TERMINAL
-    ) {
-        return false;
-    }
-    if kind == ToolKind::Write {
-        return false;
-    }
-    if kind == ToolKind::ReadOnly {
-        return true;
-    }
-    tool_name.starts_with("mcp:")
+    tool_name == READ_FILE && kind == ToolKind::ReadOnly
 }
 
 pub fn should_invalidate_session(tool_name: &str, kind: ToolKind, ok: bool) -> bool {
-    if !ok {
-        return false;
-    }
-    kind == ToolKind::Write || tool_name == RUN_TERMINAL || tool_name == REMEMBER_TOOL
+    // A failed external command may still have modified the workspace.
+    (kind == ToolKind::Execute && (tool_name.starts_with("mcp:") || tool_name == RUN_TERMINAL))
+        || (ok && (kind == ToolKind::Write || tool_name == REMEMBER_TOOL))
 }
 
 /// 从 assistant 消息里解析 tool call 的 name / arguments。
@@ -265,14 +262,7 @@ pub fn resolve_tool_call(messages: &[ChatMessage], call_id: &str) -> Option<(Str
     None
 }
 
-fn tool_message_content(messages: &[ChatMessage], call_id: &str) -> Option<String> {
-    messages
-        .iter()
-        .find(|m| m.tool_call_id.as_deref() == Some(call_id))
-        .map(|m| m.content.clone())
-}
-
-/// 剪枝后把 SessionToolCache 中对应条目更新为截断后的 tool result。
+/// 剪枝后的历史内容不能用当前文件版本重新入缓存。
 pub fn sync_pruned_tool_cache(
     cache: &SessionToolCache,
     tools: &laji_tools::ToolRegistry,
@@ -291,20 +281,10 @@ pub fn sync_pruned_tool_cache(
         if !is_session_cacheable(&name, kind) {
             continue;
         }
-        let Some(output) = tool_message_content(messages, &p.call_id) else {
-            continue;
-        };
-        cache.put(
-            workspace,
-            session_root,
-            &name,
-            &args,
-            &ToolInvocationResult {
-                ok: true,
-                output,
-                output_bytes: p.chars_after,
-            },
-        );
+        let key = cache_key(workspace, session_root, &name, &args);
+        if let Ok(mut entries) = cache.entries.write() {
+            entries.remove(&key);
+        }
     }
 }
 
@@ -318,29 +298,22 @@ fn cache_key(
         workspace: workspace.to_string(),
         session_root: session_root.to_string(),
         tool_name: tool_name.to_string(),
-        args_hash: args_digest(tool_name, arguments_json),
+        args_hash: args_digest(arguments_json),
+        read_version: if tool_name == READ_FILE {
+            ReadVersion::for_args(std::path::Path::new(workspace), arguments_json)
+        } else {
+            None
+        },
     }
 }
 
-fn args_digest(tool_name: &str, arguments_json: &str) -> String {
-    let normalized = normalize_args_json(tool_name, arguments_json);
+fn args_digest(arguments_json: &str) -> String {
+    let normalized = serde_json::from_str::<serde_json::Value>(arguments_json)
+        .map(|v| v.to_string())
+        .unwrap_or_else(|_| arguments_json.to_owned());
     let mut h = Sha256::new();
     h.update(normalized.as_bytes());
     h.finalize().iter().map(|b| format!("{b:02x}")).collect()
-}
-
-fn normalize_args_json(tool_name: &str, arguments_json: &str) -> String {
-    match serde_json::from_str::<serde_json::Value>(arguments_json) {
-        Ok(mut v) => {
-            if tool_name == "builtin:grep" && v.is_object() {
-                if let Some(obj) = v.as_object_mut() {
-                    obj.remove("max_results");
-                }
-            }
-            serde_json::to_string(&v).unwrap_or_else(|_| arguments_json.to_string())
-        }
-        Err(_) => arguments_json.to_string(),
-    }
 }
 
 #[cfg(test)]
@@ -357,7 +330,48 @@ mod tests {
     }
 
     #[test]
-    fn caches_read_only_and_mcp_within_session() {
+    fn replaced_file_invalidates_exact_and_overlapping_pages() {
+        let dir = tempfile::tempdir().unwrap();
+        let ws = dir.path().canonicalize().unwrap();
+        let root = ws.to_str().unwrap();
+        let file = ws.join("page.txt");
+        std::fs::write(&file, "hello\nworld\n").unwrap();
+        let args = r#"{"path":"page.txt","offset":1,"limit":2}"#;
+        let cache = SessionToolCache::default();
+        let result = ToolInvocationResult {
+            ok: true,
+            output: "1|hello\n2|world".to_string(),
+            output_bytes: 15,
+        };
+        cache.put(root, "s", READ_FILE, args, &result);
+        cache.record_read_file_overlap(root, "s", args, &result.output);
+        cache.record_cite_coverage(root, "cite", "page.txt", 1, 2);
+        let subset = r#"{"path":"page.txt","offset":1,"limit":1}"#;
+        assert!(cache.get(root, "s", READ_FILE, args).is_some());
+        assert!(matches!(
+            cache.plan_read_file_overlap(root, "s", subset),
+            ReadOverlapPlan::Return(_)
+        ));
+        assert!(matches!(
+            cache.plan_read_file_overlap(root, "cite", subset),
+            ReadOverlapPlan::Return(_)
+        ));
+        let new = ws.join("replacement");
+        std::fs::write(&new, "fresh\ntext!\n").unwrap();
+        std::fs::rename(new, file).unwrap();
+        assert!(cache.get(root, "s", READ_FILE, args).is_none());
+        assert!(matches!(
+            cache.plan_read_file_overlap(root, "cite", subset),
+            ReadOverlapPlan::Proceed
+        ));
+        assert!(matches!(
+            cache.plan_read_file_overlap(root, "s", subset),
+            ReadOverlapPlan::Proceed
+        ));
+    }
+
+    #[test]
+    fn caches_file_reads_only_within_session() {
         let cache = SessionToolCache::new(true, 64);
         let ws = "/tmp/ws";
         let session = "run-root";
@@ -369,36 +383,45 @@ mod tests {
         cache.put(
             ws,
             session,
-            "mcp:s:read_resource",
-            r#"{"uri":"x"}"#,
+            READ_FILE,
+            r#"{"path":"x"}"#,
             &result,
         );
-        let hit = cache.get(ws, session, "mcp:s:read_resource", r#"{"uri":"x"}"#);
+        let hit = cache.get(ws, session, READ_FILE, r#"{"path":"x"}"#);
         assert_eq!(hit.as_ref().map(|r| r.output.as_str()), Some("schema"));
         assert!(cache
-            .get(ws, session, "mcp:s:read_resource", r#"{"uri":"y"}"#)
+            .get(ws, session, READ_FILE, r#"{"path":"y"}"#)
             .is_none());
         assert!(cache
-            .get("/other", session, "mcp:s:read_resource", r#"{"uri":"x"}"#)
+            .get("/other", session, READ_FILE, r#"{"path":"x"}"#)
             .is_none());
         assert!(cache
-            .get(ws, "other-session", "mcp:s:read_resource", r#"{"uri":"x"}"#)
+            .get(ws, "other-session", READ_FILE, r#"{"path":"x"}"#)
             .is_none());
     }
 
     #[test]
-    fn grep_cache_key_ignores_max_results() {
-        let a = args_digest(
-            "builtin:grep",
-            r#"{"pattern":"foo","path":"src","max_results":10}"#,
-        );
-        let b = args_digest(
-            "builtin:grep",
-            r#"{"pattern":"foo","path":"src","max_results":99}"#,
-        );
-        assert_eq!(a, b);
+    fn grep_cache_key_includes_max_results() {
+        let a = args_digest(r#"{"pattern":"foo","path":"src","max_results":10}"#);
+        let b = args_digest(r#"{"pattern":"foo","path":"src","max_results":99}"#);
+        assert_ne!(a, b);
     }
 
+    #[test]
+    fn unversioned_search_results_and_actions_are_not_cacheable() {
+        for tool in ["builtin:grep", "builtin:glob", "builtin:list_dir"] {
+            assert!(!is_session_cacheable(tool, ToolKind::ReadOnly), "{tool}");
+        }
+        assert!(is_session_cacheable(READ_FILE, ToolKind::ReadOnly));
+        assert!(!is_session_cacheable("mcp:s:add", ToolKind::Execute));
+        assert!(should_invalidate_session(
+            "mcp:s:add",
+            ToolKind::Execute,
+            true
+        ));
+    }
+
+    #[test]
     fn prune_emit_once_per_call_hash() {
         let cache = SessionToolCache::new(true, 64);
         assert!(cache.should_emit_prune("c1", "hash-a", 10));

@@ -151,7 +151,6 @@ final class Indicator: NSObject, NSWindowDelegate {
     private var bar: ControlBar?
     private var orbPanel: NSPanel?
     private var orbView: OrbView?
-    private let flyingCursor = FlyingCursorOverlay()
     private var pulse: NSPanel?
     private var orbManuallyPositioned = false
     private lazy var glow = WindowGlow()
@@ -216,14 +215,14 @@ final class Indicator: NSObject, NSWindowDelegate {
         bar.stop.action = #selector(stop)
         bar.onRightClickMenu = { [weak self] event in self?.showContextMenu(event: event, anchor: bar) }
 
-        // 新版无框旋涡光标悬浮球（与经典控制条并存，右键/设置随时切换）
+        // 主线原型：裸标离子玻璃悬浮徽标 + 悬停四向圆钮 + 设置弹窗（经典控制条完整保留可切换）
         let orbSz = OrbView.panelSize(for: OrbSettings.shared.size)
         let orb = OrbView(orbSize: OrbSettings.shared.size)
         let orbWin = NSPanel(contentRect: NSRect(origin: .zero, size: orbSz),
                              styleMask: [.borderless, .nonactivatingPanel],
                              backing: .buffered, defer: false)
         orbWin.contentView = orb
-        orbWin.level = .statusBar
+        orbWin.level = OrbSettings.shared.alwaysOnTop ? .statusBar : .floating
         orbWin.hidesOnDeactivate = false
         orbWin.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
         orbWin.isOpaque = false
@@ -234,15 +233,39 @@ final class Indicator: NSObject, NSWindowDelegate {
         orbWin.delegate = self
         self.orbPanel = orbWin
         self.orbView = orb
+        orb.onPreview = { [weak self] in self?.togglePreview() }
+        orb.onTogglePause = { [weak self] in self?.togglePause() }
+        orb.onStop = { [weak self] in self?.stop() }
+        orb.onOpenSettings = { [weak self] in self?.openSettings() }
+        orb.onClickMark = { [weak self] in self?.togglePause() }
         orb.onRightClickMenu = { [weak self] event in self?.showContextMenu(event: event, anchor: orb) }
-        orb.onDoubleClickPreview = { [weak self] in self?.togglePreview() }
         orb.onDragged = { [weak self] in
             self?.orbManuallyPositioned = true
             self?.syncRect()
+            if OrbSettingsController.shared.isOpen {
+                OrbSettingsController.shared.reposition(anchoredTo: self?.orbAnchorScreenFrame())
+            }
+        }
+        orb.onDragEnded = { [weak self] frame in
+            guard let self, let screen = NSScreen.screens.first(where: { $0.visibleFrame.intersects(frame) }) ?? self.pointerScreen else { return }
+            let vf = screen.visibleFrame
+            let cx = (frame.midX - vf.minX) / max(1, vf.width)
+            let cy = (frame.midY - vf.minY) / max(1, vf.height)
+            let corner: OrbCorner = (cy > 0.5 ? (cx < 0.5 ? .tl : .tr) : (cx < 0.5 ? .bl : .br))
+            OrbSettings.shared.corner = corner
+            self.orbView?.setOpsOnLeft(!corner.isLeft)
+            OrbSettingsController.shared.syncFromSettings()
+            if OrbSettingsController.shared.isOpen {
+                OrbSettingsController.shared.reposition(anchoredTo: self.orbAnchorScreenFrame())
+            }
         }
 
         NotificationCenter.default.addObserver(forName: OrbSettings.changedNotification, object: nil, queue: .main) { [weak self] _ in
             self?.applyOrbSettings()
+        }
+        NotificationCenter.default.addObserver(forName: OrbSettings.cornerRequestedNotification, object: nil, queue: .main) { [weak self] note in
+            guard let self, let raw = note.object as? String, let corner = OrbCorner(rawValue: raw) else { return }
+            self.positionOrb(at: corner)
         }
         InputGate.shared.onPause = { [weak self] _ in self?.refresh() }
         InputGate.shared.onResume = { [weak self] in self?.refresh() }
@@ -251,20 +274,48 @@ final class Indicator: NSObject, NSWindowDelegate {
         }
     }
 
+    private func orbAnchorScreenFrame() -> NSRect? {
+        guard let orbWin = orbPanel, let orb = orbView else { return nil }
+        let mf = orb.markFrameInView()
+        let f = orbWin.frame
+        return NSRect(x: f.minX + mf.minX, y: f.maxY - mf.maxY, width: mf.width, height: mf.height)
+    }
+
+    private func positionOrb(at corner: OrbCorner) {
+        guard let orbWin = orbPanel, let orb = orbView, let screen = pointerScreen else { return }
+        orbManuallyPositioned = false
+        orb.setOpsOnLeft(!corner.isLeft)
+        let vf = screen.visibleFrame
+        let sz = orbWin.frame.size
+        let mf = orb.markFrameInView()
+        let x: CGFloat = corner.isLeft
+            ? (vf.minX + 30 - mf.minX)
+            : (vf.maxX - 30 - mf.maxX)
+        let y: CGFloat = corner.isTop
+            ? (vf.maxY - 46 - (sz.height - mf.minY))
+            : (vf.minY + 92 - (sz.height - mf.maxY))
+        orbWin.setFrameOrigin(NSPoint(x: round(x), y: round(y)))
+        syncRect()
+        if OrbSettingsController.shared.isOpen {
+            OrbSettingsController.shared.reposition(anchoredTo: orbAnchorScreenFrame())
+        }
+    }
+
     private func applyOrbSettings() {
         if let orbWin = orbPanel, let orb = orbView {
             let newSz = OrbView.panelSize(for: OrbSettings.shared.size)
             let oldFrame = orbWin.frame
-            if abs(oldFrame.width - newSz.width) > 0.5 {
+            if abs(oldFrame.width - newSz.width) > 0.5 || abs(oldFrame.height - newSz.height) > 0.5 {
                 let center = NSPoint(x: oldFrame.midX, y: oldFrame.midY)
                 let newFrame = NSRect(x: center.x - newSz.width / 2, y: center.y - newSz.height / 2,
                                       width: newSz.width, height: newSz.height)
                 orbWin.setFrame(newFrame, display: true)
                 orb.frame = NSRect(origin: .zero, size: newSz)
             }
+            orbWin.level = OrbSettings.shared.alwaysOnTop ? .statusBar : .floating
             orb.applySettings()
-            if !OrbSettings.shared.flyCursor {
-                flyingCursor.hideNow()
+            if OrbSettingsController.shared.isOpen {
+                OrbSettingsController.shared.reposition(anchoredTo: orbAnchorScreenFrame())
             }
         }
         refresh()
@@ -380,7 +431,7 @@ final class Indicator: NSObject, NSWindowDelegate {
               FocusPolicy.shared.canShowPanel else { hide(); return }
         let mode = state
         hideWork?.cancel()
-        let expired = target.task == nil && !busy && Date().timeIntervalSince(lastAction) > 10
+        let expired = target.task == nil && !busy && Date().timeIntervalSince(lastAction) > 10 && !OrbSettingsController.shared.isOpen
         if tuckedAway || (expired && DesktopControl.shared.state(target) != .paused) {
             hide()
             return
@@ -396,33 +447,26 @@ final class Indicator: NSObject, NSWindowDelegate {
         if !prefs.showControlBar {
             panel.orderOut(nil)
             orbPanel?.orderOut(nil)
-            flyingCursor.hideNow()
             syncRect()
             return
         }
         bar.preview.isHidden = pid <= 0 || mode == .stopped || !Preview.shared.enabled
 
         if OrbSettings.shared.style == .orb, let orbPanel, let orbView {
-            // 新版悬浮球模式：隐藏经典控制条
+            // 新版离子玻璃悬浮徽标：隐藏经典控制条
             panel.orderOut(nil)
-            let tip = mode == .paused ? "Laji · 已暂停" : (mode == .stopped ? "Laji · 已停止" : "\(app) · \(action)")
-            orbView.updateState(state: mode, deployed: busy && mode == .running, tooltip: tip)
+            let tip = mode == .paused ? "已暂停 · 等待继续" : (mode == .stopped ? "已停止 · 徽标归位" : (action.isEmpty ? "待机 · 已就位" : action))
+            orbView.updateState(state: mode, deployed: busy && mode == .running, tooltip: tip, showingPreview: Preview.shared.isOpen)
             if !orbPanel.isVisible || !orbPanel.isOnActiveSpace || orbPanel.screen == nil {
                 if !orbManuallyPositioned || !NSScreen.screens.contains(where: { $0.visibleFrame.intersects(orbPanel.frame) }) {
-                    let visible = screen.visibleFrame
-                    orbPanel.setFrameOrigin(NSPoint(x: visible.maxX - orbPanel.frame.width - 14,
-                                                    y: visible.maxY - orbPanel.frame.height - 14))
+                    positionOrb(at: OrbSettings.shared.corner)
                 }
                 orbPanel.orderFrontRegardless()
             }
-            if mode != .running || !busy {
-                flyingCursor.returnHome(to: NSPoint(x: orbPanel.frame.midX, y: orbPanel.frame.midY))
-            }
             syncRect()
         } else {
-            // 经典控制条模式：隐藏悬浮球
+            // 经典控制条模式：隐藏悬浮徽标
             orbPanel?.orderOut(nil)
-            flyingCursor.hideNow()
             if !panel.isVisible || !panel.isOnActiveSpace || panel.screen == nil {
                 if !manuallyPositioned || !NSScreen.screens.contains(where: { $0.visibleFrame.contains(panel.frame) }) {
                     let visible = screen.visibleFrame
@@ -442,7 +486,6 @@ final class Indicator: NSObject, NSWindowDelegate {
 
     private func hide() {
         glow.hide()
-        flyingCursor.hideNow()
         panel?.orderOut(nil)
         orbPanel?.orderOut(nil)
         syncRect()
@@ -518,7 +561,9 @@ final class Indicator: NSObject, NSWindowDelegate {
     }
 
     @objc private func openSettings() {
-        OrbSettingsController.shared.show()
+        orbView?.unpinMenuPublic()
+        let anchor: NSRect? = (OrbSettings.shared.style == .orb) ? orbAnchorScreenFrame() : panel?.frame
+        OrbSettingsController.shared.toggle(anchoredTo: anchor)
     }
 
     func addMenuItems(to menu: NSMenu) {
@@ -599,10 +644,6 @@ final class Indicator: NSObject, NSWindowDelegate {
             guard anyVisible, self.pid == pid, self.state == .running,
                   isFrontmost(pid), topmostOwnerPid(at: point) == pid,
                   let top = NSScreen.screens.first?.frame.maxY else { return }
-            if OrbSettings.shared.style == .orb, OrbSettings.shared.flyCursor, let orbPanel = self.orbPanel, orbPanel.isVisible {
-                self.flyingCursor.fly(from: NSPoint(x: orbPanel.frame.midX, y: orbPanel.frame.midY),
-                                      to: point, screenTop: top)
-            }
             let ring = self.pulse ?? NSPanel(contentRect: NSRect(x: 0, y: 0, width: 36, height: 36),
                                               styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
             ring.level = .floating

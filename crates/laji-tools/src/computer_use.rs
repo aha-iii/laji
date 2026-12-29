@@ -36,6 +36,7 @@ use tokio::sync::Mutex;
 
 use crate::{err_output, ok_output, parse_args, truncate_output};
 
+pub mod backend;
 #[cfg(any(windows, test))]
 mod windows;
 

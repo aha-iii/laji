@@ -17,10 +17,14 @@ fn explicit_limits_always_bound_settings() {
 pub(super) struct DesktopRunConfig {
     pub(super) enabled: bool,
     pub(super) calibrate: bool,
+    pub(super) enable_cdp: bool,
     pub(super) timeout_secs: u64,
     pub(super) max_rounds: u32,
     pub(super) reasoning_timeout_secs: u64,
     pub(super) stuck_click_limit: u32,
+    pub(super) planner_profile: Option<String>,
+    pub(super) decide_profile: Option<String>,
+    pub(super) ground_profile: Option<String>,
 }
 
 pub(super) fn load_desktop_run_config(requested_steps: u32) -> DesktopRunConfig {
@@ -69,16 +73,72 @@ fn from_document(doc:Option<&Value>, requested_steps:u32) -> DesktopRunConfig {
         }
     }
 
+    let opt_str = |key: &str| {
+        settings
+            .and_then(|s| s.get(key))
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned)
+    };
     DesktopRunConfig {
         enabled: settings.and_then(|s| s.get("computerUseEnabled")).and_then(Value::as_bool).unwrap_or(true),
         calibrate: settings.and_then(|s|s.get("computerUseCalibrate")).and_then(Value::as_bool).unwrap_or(false),
+        enable_cdp: settings.and_then(|s| s.get("computerUseEnableCdp")).and_then(Value::as_bool).unwrap_or(false),
         timeout_secs: timeout_secs.clamp(60, 7200),
         max_rounds: round_limit(max_rounds, requested_steps),
         reasoning_timeout_secs: reasoning_timeout_secs.clamp(8, 60),
         stuck_click_limit: stuck_click_limit.min(20),
+        planner_profile: opt_str("computerUsePlannerProfile"),
+        decide_profile: opt_str("computerUseDecideProfile"),
+        ground_profile: opt_str("computerUseGroundProfile"),
     }
 }
 
+
+#[derive(Debug, Clone, Default)]
+pub(super) struct CuModelsConfig {
+    pub(super) planner: Option<laji_core::ModelConfig>,
+    pub(super) decide: Option<laji_core::ModelConfig>,
+    pub(super) ground: Option<laji_core::ModelConfig>,
+}
+
+pub(super) fn load_cu_models() -> CuModelsConfig {
+    let raw = match std::fs::read_to_string(laji_core::config::config_dir().join("cu-models.json")) {
+        Ok(s) => s,
+        Err(_) => return CuModelsConfig::default(),
+    };
+    let doc: Value = match serde_json::from_str(&raw) {
+        Ok(v) => v,
+        Err(_) => return CuModelsConfig::default(),
+    };
+    let models = doc.get("models").and_then(Value::as_array);
+    let resolve = |role_key: &str| -> Option<laji_core::ModelConfig> {
+        let id = doc.get(role_key)?.as_str()?.trim();
+        if id.is_empty() {
+            return None;
+        }
+        let item = models?.iter().find(|m| m.get("id").and_then(Value::as_str) == Some(id))?;
+        let model_id = item.get("model_id")?.as_str()?.trim();
+        if model_id.is_empty() || item.get("supports_vision").and_then(Value::as_bool) == Some(false) {
+            return None;
+        }
+        let provider = item.get("provider").and_then(Value::as_str).unwrap_or("openai_compatible").trim();
+        let base_url = item.get("base_url").and_then(Value::as_str).unwrap_or("").trim();
+        let api_key = item.get("api_key").and_then(Value::as_str).unwrap_or("");
+        let mut cfg = laji_core::ModelConfig::direct(provider, model_id, base_url);
+        cfg.profile = format!("cu:{id}");
+        cfg.supports_vision = true;
+        cfg.api_key = api_key.to_owned();
+        cfg.api_key_required = !api_key.is_empty();
+        Some(cfg)
+    };
+    CuModelsConfig {
+        planner: resolve("planner"),
+        decide: resolve("decide"),
+        ground: resolve("ground"),
+    }
+}
 
 #[test]
 fn published_settings_are_read_from_values() {

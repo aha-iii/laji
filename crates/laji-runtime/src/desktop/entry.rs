@@ -23,12 +23,10 @@ pub(crate) fn describe(def: &mut ToolDefinition) {
         },
         "required":["goal","intent"]
     });
-    if cfg!(windows) {
-        schema["properties"]["existing_tab"] = json!({
-            "type":"string","minLength":1,"maxLength":512,
-            "description":"For continuing an existing Chrome or Edge page, pass its known exact tab title without browser suffix and specify app. Searches all windows without opening a new page. Never invent a title."
-        });
-    }
+    schema["properties"]["existing_tab"] = json!({
+        "type":"string","minLength":1,"maxLength":512,
+        "description":"For continuing an existing Chrome or Edge page, pass its known exact tab title without browser suffix and specify app. Searches all windows without opening a new page. Never invent a title."
+    });
 }
 
 pub(crate) fn invalid_arguments(raw: &str) -> Option<String> {
@@ -37,8 +35,7 @@ pub(crate) fn invalid_arguments(raw: &str) -> Option<String> {
         map.keys().all(|key| matches!(key.as_str(), "goal" | "op" | "app" | "intent" | "existing_tab" | "resume_session"))
             && map.get("resume_session").is_none_or(|v| v.is_boolean()
                 && (v == false || (args["app"].is_null() && !map.contains_key("existing_tab"))))
-            && map.get("existing_tab").is_none_or(|title| cfg!(windows)
-                && title.as_str().is_some_and(|s| !s.trim().is_empty() && s.chars().count() <= 512 && !s.chars().any(char::is_control))
+            && map.get("existing_tab").is_none_or(|title| title.as_str().is_some_and(|s| !s.trim().is_empty() && s.chars().count() <= 512 && !s.chars().any(char::is_control))
                 && args["app"].as_str().is_some_and(|s| !s.trim().is_empty()))
             && map.get("op").is_none_or(|op| op == "run")
             && map.get("app").is_none_or(|app| app.is_string() || app.is_null())
@@ -82,7 +79,8 @@ impl DesktopState {
         let cmd = args["command"].as_str()?.trim();
         let echo = cmd.split_once(char::is_whitespace).is_some_and(|(verb, value)|
             verb.eq_ignore_ascii_case("echo") && !value.contains(['$', '%', '|', ';', '&', '>', '<', '\n', '\r', '(', ')', '\u{60}']));
-        if !echo && !matches!(cmd, "$null = 1" | "$null=1") {
+        let noop = matches!(cmd, "$null = 1" | "$null=1" | "true" | "/usr/bin/true" | ":" | "exit 0");
+        if !echo && !noop {
             self.placeholders = 0;
             return None;
         }
@@ -128,6 +126,8 @@ mod tests {
         assert!(state.check_terminal(r#"{"command":"git log -1"}"#).is_none());
         assert!(state.check_terminal(r#"{"command":"echo $env:PATH"}"#).is_none());
         assert!(state.check_terminal(r#"{"command":"echo noop"}"#).is_some());
+        assert!(state.check_terminal(r#"{"command":"true"}"#).is_some());
+        assert!(state.check_terminal(r#"{"command":":"}"#).is_some());
         assert!(state.check_terminal(r#"{"command":"$null = 1"}"#).is_some());
         assert!(state.stalled());
         state.observe(r#"{"desktop_status":"completed"}"#);
@@ -153,7 +153,7 @@ mod tests {
         let schema = def.parameters_schema;
         assert_eq!(schema["properties"]["op"]["enum"], json!(["run"]));
         assert_eq!(schema["required"], json!(["goal", "intent"]));
-        assert_eq!(schema["properties"].as_object().unwrap().len(), 5 + usize::from(cfg!(windows)));
+        assert_eq!(schema["properties"].as_object().unwrap().len(), 6);
         assert_eq!(schema["additionalProperties"], false);
     }
 }

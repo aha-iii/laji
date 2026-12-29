@@ -180,14 +180,27 @@ pub(crate) fn session_observer_with_history(
     client: Arc<dyn ModelClient>, profiles: &[ModelConfig], primary: &ModelConfig,
     limits: MediaLimits, usage: Option<UsageSender>,
 ) -> Option<Arc<dyn DesktopObserver>> {
-    let planner = dispatch::fast_profile(profiles, primary).unwrap_or(primary);
-    let judge = profiles.iter().find(|p| p.profile == "desktop-decide" && p.supports_vision)
+    #[cfg(not(test))]
+    let cu_models = policy::load_cu_models();
+    #[cfg(test)]
+    let cu_models = policy::CuModelsConfig::default();
+    let planner = cu_models
+        .planner
+        .as_ref()
+        .or_else(|| dispatch::fast_profile(profiles, primary))
+        .unwrap_or(primary);
+    let judge = cu_models
+        .decide
+        .as_ref()
+        .or_else(|| profiles.iter().find(|p| p.profile == "desktop-decide" && p.supports_vision))
         .or_else(|| dispatch::fastest_sibling(profiles, planner));
     tracing::debug!(planner = %planner.profile, judge = %judge.unwrap_or(planner).profile,
         "desktop model selection");
     let mut service = observer(client, judge, planner, limits, usage)?;
-    Arc::get_mut(&mut service)?.grounder = profiles.iter()
-        .find(|p| p.profile == "desktop-ground" && p.supports_vision)
+    Arc::get_mut(&mut service)?.grounder = cu_models
+        .ground
+        .as_ref()
+        .or_else(|| profiles.iter().find(|p| p.profile == "desktop-ground" && p.supports_vision))
         .cloned().map(decision::quick_config);
     Arc::get_mut(&mut service)?.review = recovery::profile(planner, primary).map(|mut cfg| {
         cfg.adapter.desktop_request = true;
@@ -330,6 +343,39 @@ impl DesktopObserver for Observer {
         max_steps: u32,
         sink: &dyn DesktopActionSink,
     ) -> Result<DesktopOutcome, String> {
+        // Delegate to the pluggable external CU backend (default `auto` -> `flick_mcp`
+        // when the bundled `flick` binary is present) unless explicitly set to `builtin`.
+        // Skip implicit delegation during unit tests that drive mock sinks directly.
+        let explicit_pref = std::env::var("LAJI_CU_BACKEND").ok();
+        let allow_delegate = !cfg!(test) || explicit_pref.is_some();
+        if allow_delegate {
+            let registry = laji_tools::computer_use::backend::BackendRegistry::with_builtins(None);
+            if let Some(backend) = registry.select(explicit_pref.as_deref()) {
+                if backend.id() != "builtin" {
+                    let delegated_goal = match app.map(str::trim).filter(|a| !a.is_empty()) {
+                        Some(a) if !goal.to_ascii_lowercase().contains(&a.to_ascii_lowercase()) => {
+                            format!("在 {a} 中：{goal}")
+                        }
+                        _ => goal.to_owned(),
+                    };
+                    tracing::info!(backend = backend.id(), "delegating computer_use task to external backend");
+                    let outcome = backend.run_task(&delegated_goal).await?;
+                    let summary = outcome.summary.trim().to_owned();
+                    let status = if summary.starts_with("Completed:") || (!outcome.is_error && !summary.starts_with("NeedsInput:")) {
+                        DesktopStatus::Completed
+                    } else if summary.starts_with("NeedsInput:") || summary.contains("Local review required") {
+                        DesktopStatus::NeedsInput
+                    } else if summary.starts_with("Paused") {
+                        DesktopStatus::Paused
+                    } else if summary.starts_with("Stopped") {
+                        DesktopStatus::Stopped
+                    } else {
+                        DesktopStatus::Blocked
+                    };
+                    return Ok(DesktopOutcome::new(status, summary));
+                }
+            }
+        }
         let mut checkpoint = self.session.try_lock().map_err(|_| "E_DESKTOP_BUSY".to_owned())?;
         let mut task_state = match session::DesktopSession::begin(goal, app, sink, checkpoint.take()) {
             Ok(state) => state,
@@ -438,6 +484,8 @@ impl Observer {
 
 
         let mut scene_restarts: u32 = 0;
+        let mut browser_write_rechecked = false;
+        let mut browser_field_rechecked = false;
         let mut no_progress_rounds: u32 = 0;
         let mut recent_trail: Vec<String> = Vec::new();
         let format_trail = |trail: &[String]| -> String {
@@ -502,6 +550,9 @@ impl Observer {
                 changed_cells = frame_data["changed_cells"].as_i64(),
                 frame_seq = frame_data["frame_timing"]["seq"].as_u64(), capture_ms = capture.elapsed().as_millis() as u64,
                 elapsed_ms = started.elapsed().as_millis() as u64, "desktop frame ready");
+            if round == 1 {
+                sink.progress(format!("已拿到首帧（{} ms），开始规划", capture.elapsed().as_millis()), 1, max_rounds);
+            }
             let geom = FrameGeometry::from_value(&frame_data);
             target.validate(&geom)?;
             if round == 1 {
@@ -509,15 +560,36 @@ impl Observer {
                     history.push(previous.confirm(&geom)?);
                     sink.mark("session_revalidated");
                 }
+                if completion::is_browser(&geom.app) && scene_restarts == 0 {
+                    if let Some(url) = extract_goal_url(goal) {
+                        let title_lower = geom.window_title.to_ascii_lowercase();
+                        let host = url
+                            .split("://")
+                            .nth(1)
+                            .and_then(|r| r.split('/').next())
+                            .unwrap_or("")
+                            .to_ascii_lowercase();
+                        let host_token = host.split('.').next().unwrap_or("");
+                        if !host.is_empty() && !title_lower.contains(&host) && (host_token.len() < 4 || !title_lower.contains(host_token)) {
+                            history.push(format!(
+                                "Goal specifies URL `{url}`. Emit `NAVIGATE {url}` immediately as your first action unless the target page is already visible."
+                            ));
+                        }
+                    }
+                }
             }
             if scene_restarts >= 5 {
                 return Ok(DesktopOutcome::new(DesktopStatus::Blocked,
                     "窗口连续变化，五次规划均已失效。已保留此前进度，未执行过期动作。"));
             }
             let mut watch = scheduler::Watch::new(&frame_data, &geom);
-            watch.subscribe(sink);
-            let dynamic = scene_restarts >= 2 && geom.frontmost && !geom.window_title.is_empty()
-                && completion::is_browser(&geom.app);
+            // Browsers constantly emit micro-repaints (blinking cursor, hover, spinners).
+            // Skip push-event hair-trigger preemption on browsers and rely on the 650ms
+            // watchdog probe so fast WS plans (~280–400ms) aren't cancelled mid-flight.
+            if !completion::is_browser(&geom.app) {
+                watch.subscribe(sink);
+            }
+            let dynamic = scene_restarts >= 2 && geom.frontmost && !geom.window_title.is_empty();
             if dynamic { watch.dynamic(&geom.window_title); }
             if let Some((pid, window)) = previous_document {
                 if !geom.frontmost || geom.pid != pid || geom.window == window || geom.window.is_none()
@@ -608,7 +680,7 @@ impl Observer {
                 active_app = Some(geom.app.clone());
             }
             match verifier.progress.observe(&geom, &frame_data, run_cfg.stuck_click_limit) {
-                verification::Signal::Stuck => return Ok(DesktopOutcome::new(DesktopStatus::NeedsInput,
+                verification::Signal::Stuck => return Ok(DesktopOutcome::new(DesktopStatus::Blocked,
                     format!("多次点击后窗口和控件仍未变化，已停止重复操作。{}", format_trail(&recent_trail)))),
                 verification::Signal::TryAnother => {
                     if let Some(action) = last_batch.iter().rev().find(|a: &&StreamAction| a.is_click_only()) {
@@ -643,11 +715,39 @@ impl Observer {
                     return self.direct_browser(action, count, &geom, sink, run_deadline, record).await;
                 }
             }
-            let ui_summary = frame_data
+            let mut ui_summary_owned = frame_data
                 .get("ui_summary")
                 .and_then(Value::as_str)
                 .unwrap_or("")
-                .trim();
+                .trim()
+                .to_owned();
+            if run_cfg.enable_cdp && completion::is_browser(&geom.app) && geom.pid.is_some() {
+                let req = json!({
+                    "op": "cdp",
+                    "action": "read",
+                    "pid": geom.pid,
+                    "app": geom.app,
+                });
+                if let Ok(Ok(cdp_reply)) = tokio::time::timeout(
+                    Duration::from_millis(1200),
+                    sink.exec(req),
+                )
+                .await
+                {
+                    if cdp_reply["enabled"].as_bool() == Some(true) {
+                        if let Some(dom) = cdp_reply["text"].as_str().map(str::trim).filter(|s| !s.is_empty()) {
+                            let clipped: String = dom.chars().take(4000).collect();
+                            if !ui_summary_owned.is_empty() {
+                                ui_summary_owned.push_str("\n\n");
+                            }
+                            ui_summary_owned.push_str("DOM controls (L1 CDP — prefer `CDP_CLICK <index>` / `CDP_TYPE <index>=<text>` over coordinates):\n");
+                            ui_summary_owned.push_str(&clipped);
+                            sink.mark("cdp_read_ok");
+                        }
+                    }
+                }
+            }
+            let ui_summary = ui_summary_owned.as_str();
 
             let guarded = frame_data["supports_button_guard"] == true && frame_data["channel"] == "ax"
                 && frame_data["loading"] != true && watch.allows(&StreamAction::Verify)
@@ -877,11 +977,14 @@ impl Observer {
                 .as_str()
                 .filter(|s| !s.is_empty())
                 .unwrap_or(if ui_summary.is_empty() { "vision" } else { "ax" });
-            // A label-only response cannot express a multi-step plan. Avoid
-            // paying for a second full response just to request the screenshot.
-            let complex_single = model.adapter.desktop_stream == Some(false)
-                && goal.contains(['，', ',', '；', ';', '\n']);
-            let labels_only = !complex_single && grounded && max_rounds > 1 && review.is_none() && visits.pending().is_none()
+            // Only attempt a blind labels-only round for short, single-clause
+            // tasks (e.g. "打开详情") on non-realtime models. Multi-clause or
+            // descriptive goals need the screenshot on round 1 to avoid wasting
+            // ~1s on `plan_label_missing`.
+            let multi_clause = goal.contains(['，', ',', '；', ';', '。', '\n', '：', ':'])
+                || goal.chars().count() > 24;
+            let is_realtime = matches!(model.provider.as_str(), "qwen_realtime" | "openrouter_realtime");
+            let labels_only = !is_realtime && !multi_clause && grounded && max_rounds > 1 && review.is_none() && visits.pending().is_none()
                 && controls::named_target(goal, ui_summary);
             let mut suggestion = None;
             if let Some((anchor,name)) = locate_next.take() {
@@ -901,7 +1004,8 @@ impl Observer {
             let jpeg = if labels_only { String::new() } else { jpeg };
             let mut messages = planner::context(goal,&geom,round,max_rounds,ui_summary,channel,record,history,jpeg,stage);
             // Never forward planner imagery across provider boundaries or to a labels-only prompt.
-            if review.is_none() && !labels_only && model.max_images_per_request != 1
+            let is_realtime = matches!(model.provider.as_str(), "qwen_realtime" | "openrouter_realtime");
+            if review.is_none() && !labels_only && !is_realtime && model.max_images_per_request != 1
                 && frame_data["observation"].as_u64().unwrap_or(0) > 0 {
                 let detail = regions::attach(&mut messages[1], &frame_data, &self.limits);
                 if !detail {
@@ -1026,6 +1130,7 @@ impl Observer {
                 NoteOnly,
             }
             let mut round_skip = RoundSkip::None;
+            let mut duplicate_desc: Option<String> = None;
             let mut did_navigate = false;
             let mut batch_aborted = false;
             let mut pending_done: Option<String> = None;
@@ -1145,11 +1250,19 @@ impl Observer {
                 line_buf.push_str(&delta);
                 while let Some(pos) = line_buf.find('\n') {
                     let line: String = line_buf.drain(..=pos).collect();
-                    if pending_done.is_some() && !line.trim().is_empty() && line.trim() != "```" {
-                        return Ok(DesktopOutcome::new(DesktopStatus::NeedsInput,
-                            "完成声明后还有其他指令，已停止，未执行后续操作。"));
-                    }
                     let parsed = process_line(&line);
+                    if let Some(summary) = pending_done.as_mut() {
+                        let trimmed = line.trim();
+                        if !trimmed.is_empty() && trimmed != "```" {
+                            if parsed.is_some() {
+                                return Ok(DesktopOutcome::new(DesktopStatus::NeedsInput,
+                                    "完成声明后还有其他指令，已停止，未执行后续操作。"));
+                            }
+                            summary.push('\n');
+                            summary.push_str(trimmed);
+                        }
+                        continue;
+                    }
                     if labels_only {
                         let allowed = match &parsed {
                             Some(StreamAction::ClickLabel(name)) =>
@@ -1302,10 +1415,17 @@ impl Observer {
                                     StreamAction::ClickLabel(name) => Some(name.clone()),
                                     _ => None,
                                 };
+                                let other_snapshot = other.clone();
                                 let other = match controls::resolve(other, ui_summary) {
                                     controls::Gate::Allow(action) => action,
-                                    controls::Gate::Confirm => return Ok(DesktopOutcome::new(
-                                        DesktopStatus::NeedsInput, "操作可能发送、提交或删除内容，已在执行前停止，请确认。")),
+                                    controls::Gate::Confirm => match controls::allow_explicit_send(&other_snapshot, ui_summary, goal) {
+                                        Some(allowed) => {
+                                            sink.mark("explicit_send_allowed");
+                                            allowed
+                                        }
+                                        None => return Ok(DesktopOutcome::new(
+                                            DesktopStatus::NeedsInput, "操作可能发送、提交或删除内容，已在执行前停止，请确认。")),
+                                    },
                                     controls::Gate::Replan => {
                                         round_skip = RoundSkip::LabelMissing;
                                         if is_fill {
@@ -1352,7 +1472,8 @@ impl Observer {
                                     batch_aborted = true;
                                     break;
                                 }
-                                if clicks.blocked(goal,&geom,ui_summary,&other) {
+                                let frame_changed = frame_data["changed"] != false;
+                                if clicks.blocked(goal,&geom,ui_summary,&other,frame_changed) {
                                     sink.metric("repeat_prevented",1);
                                     history.push("Explicit one-click limit. Dispatch suppressed. Inspect the result, continue with the next requested control, or ASK_USER if the result cannot be verified.".into());
                                     round_skip = RoundSkip::Duplicate;
@@ -1365,6 +1486,14 @@ impl Observer {
                                 {
                                     round_skip = RoundSkip::Duplicate;
                                     let desc = other.progress_detail();
+                                    duplicate_desc = Some(desc.clone());
+                                    let is_stalled = stalled.as_ref().is_some_and(|(_,_,a)| a.same_or_near(&other));
+                                    if !is_stalled && matches!(other, StreamAction::Focus(_)) {
+                                        history.push(format!(
+                                            "Skipped duplicate `{desc}` because it was already dispatched in the previous batch; continued with remaining actions."
+                                        ));
+                                        continue;
+                                    }
                                     history.push(format!(
                                         "Skipped duplicate `{desc}` because it was already dispatched in the previous batch. Inspect the current screen and continue with the next missing step."
                                     ));
@@ -1382,8 +1511,7 @@ impl Observer {
                                             if completion::same_app(prev,target))) {
                                         round_skip = RoundSkip::Duplicate;
                                         history.push("The focused target is already foreground. Do NOT FOCUS again. Inspect the visible controls and act directly. Use SWITCH_TAB only for browser tabs.".into());
-                                        batch_aborted = true;
-                                        break;
+                                        continue;
                                     }
                                 }
                                 if handoff.as_ref().is_some_and(|h| !h.accepts(ui_summary,&other)) {
@@ -1434,9 +1562,15 @@ impl Observer {
                                             history.push(format!("R{round}: {desc} -> {outcome}"));
                                         }
                                     }
+                                    Err(e) if matches!(other, StreamAction::SwitchTab(_)) && e.contains("E_AMBIGUOUS_WINDOW") => {
+                                        sink.mark("switch_tab_ambiguous");
+                                        history.push("SWITCH_TAB matched multiple browser tabs. Stay on the current page and act directly on the visible controls (do NOT repeat SWITCH_TAB with that keyword).".into());
+                                        batch_aborted = true;
+                                        break;
+                                    }
                                     Err(e) if is_fatal_interrupt(&e) => return Err(e),
                                     Err(e) if e.contains("E_OPEN_UNCONFIRMED") => {
-                                        return Ok(DesktopOutcome::new(DesktopStatus::NeedsInput, e));
+                                        return Ok(DesktopOutcome::new(DesktopStatus::Blocked, e));
                                     }
                                     Err(_) if handoff.is_some() => {
                                         sink.mark("handoff_dispatch_failed");
@@ -1459,11 +1593,37 @@ impl Observer {
                                             "请在文稿中核对查找内容、替换内容及影响范围，确认后手动执行替换。"));
                                     }
                                     Err(e) if e.contains("E_FIELD_NOT_EMPTY") => {
-                                        return Ok(DesktopOutcome::new(DesktopStatus::NeedsInput,
+                                        if completion::is_browser(&geom.app) && !browser_field_rechecked {
+                                            browser_field_rechecked = true;
+                                            sink.mark("field_not_empty_recheck");
+                                            history.push("Browser input field could not be confirmed empty via AX (E_FIELD_NOT_EMPTY). Inspect the fresh screenshot: if it already contains unrelated user text, DO NOT overwrite it — click the intended empty field or ASK_USER; if it is the intended empty compose box (or has only placeholder/signature), click inside the empty area and continue.".into());
+                                            batch_aborted = true;
+                                            wait_for_change = Some(150);
+                                            break;
+                                        }
+                                        let status = if completion::is_browser(&geom.app) {
+                                            DesktopStatus::Blocked
+                                        } else {
+                                            DesktopStatus::NeedsInput
+                                        };
+                                        return Ok(DesktopOutcome::new(status,
                                             "未确认当前输入框为空，已在输入前停止，避免修改已有内容。"));
                                     }
                                     Err(e) if e.contains("E_WRITE_UNCERTAIN") => {
-                                        return Ok(DesktopOutcome::new(DesktopStatus::NeedsInput, "字段已尝试写入但未能回读，已暂停以免重复填写。"));
+                                        if completion::is_browser(&geom.app) && !browser_write_rechecked {
+                                            browser_write_rechecked = true;
+                                            sink.mark("write_uncertain_recheck");
+                                            history.push("A browser text write could not be read back via AX (E_WRITE_UNCERTAIN). The batch was stopped before any subsequent key/action. Inspect the FRESH screenshot to check whether the text actually appeared: if visible, DO NOT retype it — continue with the next field or confirmation; if NOT visible, try a different input method or ASK_USER.".into());
+                                            batch_aborted = true;
+                                            wait_for_change = Some(200);
+                                            break;
+                                        }
+                                        let status = if completion::is_browser(&geom.app) {
+                                            DesktopStatus::Blocked
+                                        } else {
+                                            DesktopStatus::NeedsInput
+                                        };
+                                        return Ok(DesktopOutcome::new(status, "字段已尝试写入但未能回读，已暂停以免重复填写。"));
                                     }
                                     Err(e) => {
                                         let count = strategy.rejected(&other, &e);
@@ -1502,11 +1662,14 @@ impl Observer {
             tracing::info!(round, executed_in_round, batch_aborted,
                 elapsed_ms = plan_start.elapsed().as_millis() as u64, "desktop planning and dispatch");
             if let Some(summary) = pending_done.filter(|_| interrupted.is_none() && !batch_aborted) {
-                if completion::partial(&summary) {
+                if completion::needs_user(&summary) {
                     return Ok(DesktopOutcome::new(DesktopStatus::NeedsInput,summary));
                 }
+                if completion::partial(&summary) {
+                    return Ok(DesktopOutcome::new(DesktopStatus::Blocked,summary));
+                }
                 if stalled.as_ref().is_some_and(|(_,_,a)| matches!(a, StreamAction::Click{..})) {
-                    return Ok(DesktopOutcome::new(DesktopStatus::NeedsInput,
+                    return Ok(DesktopOutcome::new(DesktopStatus::Blocked,
                         "点击已下发，但没有观察到目标变化，无法确认完成。未自动补点。"));
                 }
                 if let Some(hint) = pending_count {
@@ -1517,10 +1680,6 @@ impl Observer {
                     history.push(hint);
                     prev_acted = false;
                     continue;
-                }
-                if requirements.insufficient_draft() {
-                    return Ok(DesktopOutcome::new(DesktopStatus::NeedsInput,
-                        "未能分别核实新草稿的收件人、主题和正文，已停止，未自动重填或撤销。"));
                 }
                 if let Some(missing) = requirements.missing() {
                     if rejected_completion.as_ref() == Some(&missing) || round == max_rounds {
@@ -1558,7 +1717,13 @@ impl Observer {
                     checked_once = true;
                 }
                 if !batch_aborted && interrupted.is_none() && !did_navigate && wait_for_change.is_none() {
-                    wait_for_change = perception::field_wait(&acknowledged,sink.verified_field(round));
+                    let is_realtime = matches!(model.provider.as_str(), "qwen_realtime" | "openrouter_realtime");
+                    wait_for_change = perception::field_wait(&acknowledged,sink.verified_field(round))
+                        .or_else(|| {
+                            let local_only = !acknowledged.is_empty() && acknowledged.iter().all(|a| matches!(a,
+                                StreamAction::Click{..}|StreamAction::Type(_)|StreamAction::Fill{..}|StreamAction::Append(_)));
+                            local_only.then_some(if is_realtime { 80 } else { 160 })
+                        });
                 }
                 last_batch = acknowledged;
             }
@@ -1587,7 +1752,7 @@ impl Observer {
                 prev_acted = false;
                 prev_navigated = false;
                 tracing::warn!(round, no_progress_rounds, reasoning_chars, "desktop round produced no executed action");
-                if no_progress_rounds == 2 {
+                if no_progress_rounds == 2 && !matches!(round_skip, RoundSkip::Duplicate) {
                     strategy.request("Two rounds produced no actionable command.");
                 }
                 match round_skip {
@@ -1598,7 +1763,14 @@ impl Observer {
                         }
                     }
                     RoundSkip::LabelMissing => { sink.mark("plan_label_missing"); }
-                    RoundSkip::Duplicate => { sink.mark("plan_duplicate"); }
+                    RoundSkip::Duplicate => {
+                        sink.mark("plan_duplicate");
+                        if let Some(d) = duplicate_desc.take() {
+                            history.push(format!("Duplicate action `{d}` blocked (already dispatched with no progress). Do NOT repeat `{d}`. Choose a DIFFERENT coordinate or control, use a confirm key, or return ASK_USER."));
+                        } else {
+                            history.push("Duplicate action blocked (already dispatched with no progress). Do NOT repeat it. Choose a different action (e.g. confirm key, move focus to next field, or another control) or return BLOCKED / ASK_USER.".into());
+                        }
+                    }
                     RoundSkip::None => {
                         sink.mark(if received_text { "plan_unparsed" } else { "plan_empty" });
                         if !received_text {
@@ -1991,4 +2163,29 @@ mod tests {
             assert_eq!(*sink.0.lock().unwrap(),calls);
         }
     }
+
+    #[test]
+    fn extract_goal_url_handles_punctuation() {
+        assert_eq!(
+            extract_goal_url("打开 Chrome 访问 https://mail.google.com/mail/u/0/#inbox）。"),
+            Some("https://mail.google.com/mail/u/0/#inbox")
+        );
+        assert_eq!(extract_goal_url("check notes"), None);
+    }
+}
+
+fn extract_goal_url(goal: &str) -> Option<&str> {
+    let start = goal.find("https://").or_else(|| goal.find("http://"))?;
+    let rest = &goal[start..];
+    let end = rest
+        .find(|c: char| {
+            c.is_whitespace()
+                || matches!(
+                    c,
+                    ')' | '）' | ']' | '】' | '>' | '"' | '\'' | '，' | '。' | ',' | '；' | ';' | '、' | '`'
+                )
+        })
+        .unwrap_or(rest.len());
+    let url = rest[..end].trim();
+    (url.len() > "https://x".len()).then_some(url)
 }

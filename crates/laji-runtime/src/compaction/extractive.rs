@@ -87,14 +87,34 @@ fn select_lines(content: &str, keywords: &[String], max_chars: usize) -> String 
         return content.to_string();
     }
     let n = lines.len();
-    let head_keep = 3.min(n);
-    let tail_keep = 3.min(n.saturating_sub(head_keep));
+    // A spilled command has a short header containing the artifact path.
+    let command = match lines.as_slice() {
+        [header, _, "preview:", ..] if header.starts_with("[side output persisted:") => 3,
+        _ => 0,
+    };
+    let failed = lines
+        .get(command)
+        .and_then(|line| line.strip_prefix("exit_code="))
+        .and_then(|value| value.parse::<i32>().ok())
+        .is_some_and(|code| code != 0);
 
     let mut scored: Vec<(usize, i32, usize)> = lines
         .iter()
         .enumerate()
         .map(|(i, line)| (i, score_line(line, keywords), line.chars().count()))
         .collect();
+
+    let has_diagnostics = failed && prioritize_diagnostics(&lines, &mut scored);
+    let head_keep = if has_diagnostics {
+        command + 1
+    } else {
+        3.min(n)
+    };
+    let tail_keep = if has_diagnostics {
+        0
+    } else {
+        3.min(n.saturating_sub(head_keep))
+    };
 
     let mut picked: std::collections::BTreeSet<usize> = (0..head_keep).collect();
     for i in n.saturating_sub(tail_keep)..n {
@@ -110,7 +130,7 @@ fn select_lines(content: &str, keywords: &[String], max_chars: usize) -> String 
     let budget = max_chars.saturating_sub(header_budget);
 
     for (i, score, len) in scored {
-        if score <= 0 && picked.len() > head_keep + tail_keep {
+        if score < 0 || (score == 0 && picked.len() > head_keep + tail_keep) {
             continue;
         }
         if picked.contains(&i) {
@@ -138,10 +158,52 @@ fn select_lines(content: &str, keywords: &[String], max_chars: usize) -> String 
         out.push_str(lines[*i]);
     }
     if out.chars().count() > max_chars {
-        out = out.chars().take(max_chars).collect();
+        out = out.chars().take(max_chars.saturating_sub(1)).collect();
         out.push('…');
     }
     out
+}
+
+// A failed test can print hundreds of matching paths before showing the
+// actual error. Prefer distinct causes and the nearest source expression.
+// Scores above 100 outrank the generic path/keyword heuristic (32 terms).
+fn prioritize_diagnostics(lines: &[&str], scored: &mut [(usize, i32, usize)]) -> bool {
+    let mut seen = std::collections::HashSet::new();
+    for (i, &line) in lines.iter().enumerate() {
+        if !laji_core::evidence::side_spill::is_failure_diagnostic(line) {
+            continue;
+        }
+        if !seen.insert(line.trim()) {
+            scored[i].1 = -1;
+            continue;
+        }
+        scored[i].1 = 300;
+        // Tracebacks often put a caret underline between source and error.
+        if let Some(j) = (i.saturating_sub(2)..i)
+            .rev()
+            .find(|&j| !lines[j].trim_matches([' ', '\t', '^', '~']).is_empty())
+        {
+            if scored[j].1 >= 0 {
+                scored[j].1 = scored[j].1.max(100);
+            }
+        }
+    }
+    if seen.is_empty() {
+        return false;
+    }
+    // A persisted result ends with recovery instructions, not the test summary.
+    let last = if lines
+        .last()
+        .is_some_and(|s| s.starts_with("recovery: use "))
+    {
+        lines.len() - 2
+    } else {
+        lines.len() - 1
+    };
+    if scored[last].1 >= 0 {
+        scored[last].1 = scored[last].1.max(200);
+    }
+    true
 }
 
 fn score_line(line: &str, keywords: &[String]) -> i32 {
@@ -197,6 +259,70 @@ fn looks_like_path(s: &str) -> bool {
 mod tests {
     use super::*;
     use laji_core::ChatMessage;
+
+    #[test]
+    fn failed_command_keeps_distinct_diagnostics_before_repeated_test_names() {
+        let mut log = String::from("exit_code=1\n--- stdout ---\n");
+        for i in 0..54 {
+            log.push_str(&format!(
+                "suite_test.py:{i}: in test_bad_input_errors_{i}\n    data.split()\n    ^^^^^^^^^^\nE   AttributeError: wrong type\n"
+            ));
+        }
+        log.push_str("    assert ok\nE   AssertionError: 缺少回调\n");
+        for i in 0..55 {
+            log.push_str(&format!(
+                "FAILED suite_test.py::test_bad_input_errors_{i}\n"
+            ));
+        }
+        log.push_str("55 failed in 0.1s\n");
+        let out = select_lines(&log, &intent_keywords("fix failing tests"), 800);
+        assert!(out.contains("exit_code=1") && out.contains("55 failed"));
+        assert_eq!(out.matches("AttributeError: wrong type").count(), 1);
+        assert!(out.contains("data.split()"));
+        assert!(out.contains("AssertionError: 缺少回调"));
+        assert!(out.chars().count() <= 800);
+    }
+
+    #[test]
+    fn failed_command_keeps_assertion_values_despite_long_progress_lines() {
+        let log = format!(
+            "exit_code=101\n{}\nthread 'check' panicked at src/lib.rs:10:2:\nassertion failed\n  left: 12\n right: 21\n{}\ntest result: FAILED\n",
+            ".".repeat(1000),
+            "failed tests in src/lib.rs\n".repeat(50),
+        );
+        let out = select_lines(&log, &[], 400);
+        for expected in [
+            "exit_code=101",
+            "panicked at",
+            "left: 12",
+            "right: 21",
+            "test result: FAILED",
+        ] {
+            assert!(out.contains(expected), "lost {expected}");
+        }
+        assert!(out.chars().count() <= 400);
+    }
+
+    #[test]
+    fn compacted_spill_keeps_recovery_path_and_distinct_failures() {
+        let log = format!(
+            "exit_code=1\n--- stdout ---\n{}E   KeyError: missing key\n{}E   TypeError: bad type\n{}2 failed, 90 passed\n",
+            ".".repeat(1800) + "\n",
+            "FAILED test_case.py::test_errors\n".repeat(200),
+            "more output\n".repeat(400),
+        );
+        let path = ".laji/tool-results/example/call.json";
+        let preview = laji_core::format_spill_reference(path, log.len(), &log, 1024);
+        let out = select_lines(&preview, &[], 600);
+        for expected in [
+            path,
+            "KeyError: missing key",
+            "TypeError: bad type",
+            "2 failed, 90 passed",
+        ] {
+            assert!(out.contains(expected), "lost {expected}");
+        }
+    }
 
     #[test]
     fn shrinks_long_tool_output_preserving_error_line() {

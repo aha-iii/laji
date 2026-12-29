@@ -34,7 +34,7 @@ pub async fn ping(spawn: bool) -> CliResult {
 pub(crate) struct Session {
     pub(crate) client: AgentSessionClient<RpcChannel>,
     workspace: String,
-    model: ModelSpec,
+    pub(crate) model: ModelSpec,
     pub(crate) approval_mode: ApprovalMode,
     tool_surface: ToolSurface,
     stream_opts: StreamOptions,

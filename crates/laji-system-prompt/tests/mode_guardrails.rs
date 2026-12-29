@@ -79,6 +79,29 @@ fn count_mode_manuals(frags: &[String]) -> usize {
         .count()
 }
 
+#[test]
+fn lazy_auto_keeps_the_same_prefix_across_tasks() {
+    use laji_core::SystemPromptComposerPort;
+    let composer = laji_system_prompt::Composer::new();
+    let tools = tools();
+    let mut opts = opts_for_mode(ModeId::Auto);
+    opts.injection_mode = ContextInjectionMode::Lazy;
+    opts.confirm_before_edit = true;
+    let stable = |user_prompt| {
+        composer
+            .compose_envelope(SystemPromptInput {
+                tools: &tools,
+                opts: &opts,
+                user_prompt,
+                profile_name: None,
+            })
+            .0
+    };
+    let prompt = stable("Fix a bug in the attached file");
+    assert_eq!(prompt, stable("Explain the repository architecture"));
+    assert!(prompt.contains("Page or Cite coverage"));
+}
+
 /// `ModeId` 与 `ApprovalMode` 必须是**双射**：既没有两个模式塌成一个，
 /// 也没有哪个 `ApprovalMode` 找不到对应（这曾是 `Fallback` 出现的原因）。
 #[test]

@@ -16,6 +16,7 @@ mod memory_store;
 use std::path::Path;
 use std::sync::Mutex;
 
+use laji_core::ports::checkpoint::FileBaseline;
 use laji_core::{
     AgentError, AgentResult, ApprovalMode, ChatMessage, CompactionArchiveRecord, ModelConfig, Role,
     RunBudget, RunKind, RunRecord, RunStatus, SessionStore, StoredRunEvent, TodoItem, UsageGroupBy,
@@ -91,6 +92,7 @@ pub const MIGRATIONS: &[(i64, &str)] = &[
         include_str!("../../../migrations/024_run_fork_from.sql"),
     ),
     (24, include_str!("../../../migrations/025_usage_cache_metadata.sql")),
+    (25, include_str!("../../../migrations/026_run_file_versions.sql")),
 ];
 
 /// `index.db`（代码索引）有序迁移列表；版本号与 `state.db` 独立计数。
@@ -839,6 +841,12 @@ impl SessionStore for SqliteStore {
                 params![new_id, r.run_id],
             )
             .map_err(store_err)?;
+            tx.execute(
+                "INSERT INTO run_file_versions (run_id, rel_path, digest)
+                 SELECT ?1, rel_path, digest FROM run_file_versions WHERE run_id = ?2",
+                params![new_id, r.run_id],
+            )
+            .map_err(store_err)?;
         }
         tx.commit().map_err(store_err)?;
         Ok(new_root)
@@ -937,15 +945,16 @@ impl SessionStore for SqliteStore {
 
     fn get_run(&self, run_id: &str) -> AgentResult<RunRecord> {
         let conn = self.lock()?;
-        conn.query_row(
-            &format!("SELECT {RUN_COLUMNS} FROM runs WHERE run_id = ?1"),
-            params![run_id],
-            map_run_row,
-        )
-        .map_err(|e| match e {
-            rusqlite::Error::QueryReturnedNoRows => AgentError::RunNotFound(run_id.into()),
-            other => store_err(other),
-        })
+        // Session ancestry walks repeat this lookup for every parent. Cache only
+        // the compiled statement; status and workspace always come from SQLite.
+        let mut stmt = conn
+            .prepare_cached(&format!("SELECT {RUN_COLUMNS} FROM runs WHERE run_id = ?1"))
+            .map_err(store_err)?;
+        stmt.query_row(params![run_id], map_run_row)
+            .map_err(|e| match e {
+                rusqlite::Error::QueryReturnedNoRows => AgentError::RunNotFound(run_id.into()),
+                other => store_err(other),
+            })
     }
 
     fn list_runs(&self, limit: u32, include_subagents: bool) -> AgentResult<Vec<RunRecord>> {
@@ -1168,11 +1177,48 @@ impl SessionStore for SqliteStore {
     }
 
     fn replace_messages(&self, run_id: &str, messages: &[ChatMessage]) -> AgentResult<()> {
+        self.replace_messages_with_versions(run_id, messages, &[])
+    }
+
+    fn load_file_versions(&self, run_id: &str) -> AgentResult<Vec<FileBaseline>> {
+        let conn = self.lock()?;
+        let mut stmt = conn
+            .prepare("SELECT rel_path, digest FROM run_file_versions WHERE run_id = ?1")
+            .map_err(store_err)?;
+        let rows = stmt
+            .query_map([run_id], |row| {
+                Ok(FileBaseline {
+                    rel_path: row.get(0)?,
+                    digest: row.get(1)?,
+                })
+            })
+            .map_err(store_err)?;
+        rows.collect::<Result<_, _>>().map_err(store_err)
+    }
+
+    fn replace_messages_with_versions(
+        &self,
+        run_id: &str,
+        messages: &[ChatMessage],
+        changes: &[FileBaseline],
+    ) -> AgentResult<()> {
         // 先在锁外完成 JSON 序列化，避免长会话持全局 SQLite Mutex 做 CPU 序列化。
         let encoded = encode_run_messages(messages)?;
         let mut conn = self.lock()?;
         let tx = conn.transaction().map_err(store_err)?;
         write_run_messages(&tx, run_id, &encoded)?;
+        if !changes.is_empty() {
+            let mut stmt = tx
+                .prepare(
+                    "INSERT INTO run_file_versions (run_id, rel_path, digest) VALUES (?1, ?2, ?3)
+                 ON CONFLICT(run_id, rel_path) DO UPDATE SET digest = excluded.digest",
+                )
+                .map_err(store_err)?;
+            for file in changes {
+                stmt.execute(params![run_id, file.rel_path, file.digest])
+                    .map_err(store_err)?;
+            }
+        }
         tx.commit().map_err(store_err)
     }
 
@@ -1981,6 +2027,75 @@ mod tests {
     }
 
     #[test]
+    fn file_versions_follow_history_without_leaking_between_forks() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = dir.path().join("runs.db");
+        let file = |digest| FileBaseline {
+            rel_path: "src/main.rs".into(),
+            digest,
+        };
+        {
+            let store = SqliteStore::open(&db).unwrap();
+            store.migrate().unwrap();
+            store.create_run(&run("source", None)).unwrap();
+            store
+                .replace_messages_with_versions(
+                    "source",
+                    &[ChatMessage::user("read")],
+                    &[file(Some([1; 32]))],
+                )
+                .unwrap();
+        }
+        let store = SqliteStore::open(&db).unwrap();
+        store.migrate().unwrap();
+        let fork = store.fork_session("source", None).unwrap();
+        assert_eq!(
+            store.load_file_versions(&fork).unwrap(),
+            vec![file(Some([1; 32]))]
+        );
+        store
+            .replace_messages_with_versions(&fork, &[ChatMessage::user("deleted")], &[file(None)])
+            .unwrap();
+        assert_eq!(
+            store.load_file_versions("source").unwrap(),
+            vec![file(Some([1; 32]))]
+        );
+        assert_eq!(store.load_file_versions(&fork).unwrap(), vec![file(None)]);
+        store.delete_session("/tmp/ws", &fork).unwrap();
+        assert!(store.load_file_versions(&fork).unwrap().is_empty());
+        assert_eq!(store.load_file_versions("source").unwrap().len(), 1);
+    }
+
+    #[test]
+    fn failed_file_version_commit_does_not_publish_the_new_transcript() {
+        let store = SqliteStore::open_in_memory().unwrap();
+        store.migrate().unwrap();
+        store.create_run(&run("root", None)).unwrap();
+        store
+            .replace_messages("root", &[ChatMessage::user("original")])
+            .unwrap();
+        store
+            .lock()
+            .unwrap()
+            .execute_batch(
+                "CREATE TEMP TRIGGER fail_file_guard BEFORE INSERT ON run_file_versions
+             BEGIN SELECT RAISE(ABORT, 'test file guard write failure'); END;",
+            )
+            .unwrap();
+        let result = store.replace_messages_with_versions(
+            "root",
+            &[ChatMessage::user("would be inconsistent")],
+            &[FileBaseline {
+                rel_path: "a.rs".into(),
+                digest: Some([2; 32]),
+            }],
+        );
+        assert!(result.is_err());
+        assert_eq!(store.load_messages("root").unwrap()[0].content, "original");
+        assert!(store.load_file_versions("root").unwrap().is_empty());
+    }
+
+    #[test]
     fn fork_session_copies_the_whole_conversation_into_new_ids() {
         use laji_core::ChatMessage;
         let store = SqliteStore::open_in_memory().unwrap();
@@ -2637,7 +2752,12 @@ mod tests {
     #[test]
     fn usage_metadata_migration_preserves_unknown_values_and_records_explicit_misses() {
         let store = SqliteStore::open_in_memory().unwrap();
-        run_migrations(&mut store.lock().unwrap(), &MIGRATIONS[..MIGRATIONS.len() - 1]).unwrap();
+        let before_usage_metadata = MIGRATIONS.partition_point(|(version, _)| *version < 24);
+        run_migrations(
+            &mut store.lock().unwrap(),
+            &MIGRATIONS[..before_usage_metadata],
+        )
+        .unwrap();
         store.create_run(&run("r1", None)).unwrap();
         store.lock().unwrap().execute(
             "INSERT INTO usage (run_id, provider, model_id, input_tokens, ts_ms) VALUES ('r1', 'mock', 'mock', 100, 1)",

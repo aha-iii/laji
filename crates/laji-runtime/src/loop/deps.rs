@@ -103,7 +103,7 @@ pub struct RunDeps {
     pub plan_continuation_mode: ApprovalMode,
     /// 模型路由：回退链、子 agent / 摘要模型、价格表。
     pub router: Arc<tokio::sync::RwLock<ModelRouter>>,
-    /// 同一会话内只读 / MCP 工具结果缓存。
+    /// 同一会话内仅复用文件版本匹配的 read_file 结果。
     pub session_tool_cache: Arc<SessionToolCache>,
     /// L2：`read_file` 按文件元数据跨 session 复用。
     pub read_content_cache: Arc<ReadContentCache>,

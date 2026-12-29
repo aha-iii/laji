@@ -79,10 +79,19 @@ pub(super) async fn acquire(
                         focus["frame_pid"] = json!(pid);
                         sink.progress("应用正在运行，正在恢复窗口".into(), 0, 0);
                     }
-                    match sink.exec(focus).await {
-                        Ok(reply) => document_requested = reply["new_document_requested"] == true,
-                        Err(e) if is_fatal_interrupt(&e) || !e.contains("E_REOBSERVE") => return Err(e),
-                        Err(_) => {}
+                    match tokio::time::timeout(Duration::from_millis(500), sink.exec(focus)).await {
+                        Ok(Ok(reply)) => {
+                            document_requested = reply["new_document_requested"] == true;
+                            sink.progress("窗口恢复调用已返回，继续抓帧".into(), 0, 0);
+                        }
+                        Ok(Err(e)) if is_fatal_interrupt(&e) || !e.contains("E_REOBSERVE") => return Err(e),
+                        Ok(Err(_)) => {
+                            sink.progress("窗口恢复需重观察，继续抓帧".into(), 0, 0);
+                        }
+                        Err(_) => {
+                            tracing::warn!(target, restore, "desktop focus/restore timed out after 500ms; continuing with current frame");
+                            sink.progress("窗口恢复 500ms 超时，继续抓帧".into(), 0, 0);
+                        }
                     }
                 }
             }
@@ -92,7 +101,18 @@ pub(super) async fn acquire(
         tokio::time::sleep(pause).await;
         if std::time::Instant::now() >= run_deadline { break; }
         frame_req["wait_change"] = json!(false);
-        frame_result = sink.exec(frame_req.clone()).await;
+        frame_result = match tokio::time::timeout(Duration::from_millis(1500), sink.exec(frame_req.clone())).await {
+            Ok(res) => {
+                let ok = res.is_ok();
+                let missing = res.as_ref().ok().is_some_and(|f| f["window_missing"] == true);
+                sink.progress(format!("第 {} 次重抓帧：ok={ok} missing={missing}", attempt + 1), 0, 0);
+                res
+            }
+            Err(_) => {
+                sink.progress(format!("第 {} 次重抓帧：1500ms 超时", attempt + 1), 0, 0);
+                Err("E_REOBSERVE · 抓取窗口帧超时。".into())
+            }
+        };
     }
     if let Ok(frame) = &frame_result {
         if frame["window_missing"] == true {

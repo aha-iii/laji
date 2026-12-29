@@ -926,6 +926,88 @@ func webAXRetryOffsets(elapsed:TimeInterval) -> [TimeInterval] {
     [0.08, 0.32, 2.05, 2.30].filter { $0 > elapsed }
 }
 
+private func isChromeOrEdge(_ app: NSRunningApplication?, fallbackName: String = "") -> Bool {
+    if let bundle = app?.bundleIdentifier?.lowercased() {
+        if bundle.hasPrefix("com.google.chrome") || bundle.hasPrefix("com.microsoft.edgemac") {
+            return true
+        }
+    }
+    let name = (app?.localizedName ?? fallbackName).trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    return name == "google chrome" || name == "chrome" || name == "microsoft edge" || name == "edge" || name == "msedge"
+}
+
+private func browserTabControls(pid: pid_t, app: NSRunningApplication?) -> [(window: AXUIElement, tab: AXUIElement, title: String)] {
+    let appEl = axApp(pid)
+    if warmBrowserAX(app) == nil {
+        _ = AXUIElementSetAttributeValue(appEl, "AXManualAccessibility" as CFString, kCFBooleanTrue)
+    }
+    var out: [(window: AXUIElement, tab: AXUIElement, title: String)] = []
+    for win in axWindows(appEl) {
+        var queue: [AXUIElement] = [win]
+        var head = 0
+        var visited = 0
+        while head < queue.count && visited < 600 {
+            let el = queue[head]
+            head += 1
+            visited += 1
+            let role = axString(el, kAXRoleAttribute as String) ?? ""
+            // Only inspect browser chrome; never treat page-owned ARIA tabs as browser tabs.
+            if role == "AXWebArea" { continue }
+            if role == "AXRadioButton" || role == "AXTab" {
+                let raw = (axString(el, kAXTitleAttribute as String)
+                    ?? axString(el, kAXDescriptionAttribute as String)
+                    ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                if !raw.isEmpty {
+                    out.append((window: win, tab: el, title: raw))
+                    if out.count > 128 { return out }
+                }
+                continue
+            }
+            if let children = axCopy(el, kAXChildrenAttribute as String) as? [AXUIElement] {
+                for c in children.prefix(64) {
+                    if queue.count >= 800 { break }
+                    queue.append(c)
+                }
+            }
+        }
+    }
+    return out
+}
+
+private func findExactBrowserTab(pid: pid_t, app: NSRunningApplication?, title: String) throws -> (window: AXUIElement, tab: AXUIElement, title: String) {
+    let needle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !needle.isEmpty, needle.count <= 512, !needle.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) }) else {
+        throw targetMismatch()
+    }
+    let tabs = browserTabControls(pid: pid, app: app)
+    if tabs.count > 128 {
+        throw DriverError("标签数量超过限制。", code: "E_TAB_SCAN")
+    }
+    let matches = tabs.filter { $0.title.caseInsensitiveCompare(needle) == .orderedSame }
+    if matches.count > 1 {
+        throw DriverError("多个同名标签页，需要确认。", code: "E_AMBIGUOUS_WINDOW")
+    }
+    guard let match = matches.first else {
+        throw DriverError("未找到指定浏览器标签页。", code: "E_TAB_NOT_FOUND")
+    }
+    return match
+}
+
+private func opDiscoverTabs(_ args: [String: Any]) throws -> Any {
+    try requireTrusted()
+    let target = try resolveTarget(pidArg: parsePid(args), appQuery: args["app"] as? String, allowFrontmost: true)
+    let app = target.app ?? NSRunningApplication(processIdentifier: target.pid)
+    guard isChromeOrEdge(app, fallbackName: target.name) else {
+        throw targetMismatch()
+    }
+    let tabs = browserTabControls(pid: target.pid, app: app)
+    if tabs.count > 128 {
+        throw DriverError("标签数量超过限制。", code: "E_TAB_SCAN")
+    }
+    let titles = tabs.map { $0.title }
+    return ["titles": titles, "pid": Int(target.pid)]
+}
+
 func opGetApp(_ args: [String: Any]) throws -> Any {
     let target = try resolveTarget(pidArg: parsePid(args), appQuery: args["app"] as? String, allowFrontmost: true)
     let pid = target.pid
@@ -1531,7 +1613,14 @@ private func restoreWindow(_ app: NSRunningApplication, args: [String: Any]) thr
     reopen.environment = cleanLaunchEnvironment()
     try check()
     try reopen.run()
-    reopen.waitUntilExit()
+    let reopenDeadline = Date().addingTimeInterval(0.5)
+    while reopen.isRunning && Date() < reopenDeadline {
+        usleep(20_000)
+    }
+    if reopen.isRunning {
+        reopen.terminate()
+        throw DriverError("重新打开窗口超时。", code: "E_REOBSERVE")
+    }
     try check()
     if reopen.terminationStatus != 0 {
         throw DriverError("应用正在运行，但系统未能重新打开其窗口。", code: "E_WINDOW_REOPEN")
@@ -1817,7 +1906,26 @@ private func performWrite(_ args: [String:Any], target: ResolvedTarget, action: 
     case "focus", "activate":
         try DesktopControl.shared.check()
         try verifyPage(args,pid:pid)
-        if let app = target.app ?? NSRunningApplication(processIdentifier: pid) {
+        let app = target.app ?? NSRunningApplication(processIdentifier: pid)
+        if let tabTitle = args["existing_tab"] as? String {
+            guard isChromeOrEdge(app, fallbackName: target.name) else { throw targetMismatch() }
+            let match = try findExactBrowserTab(pid: pid, app: app, title: tabTitle)
+            try DesktopControl.shared.check()
+            _ = AXUIElementSetAttributeValue(match.window, kAXMainAttribute as CFString, kCFBooleanTrue)
+            _ = AXUIElementPerformAction(match.window, kAXRaiseAction as CFString)
+            let err = AXUIElementPerformAction(match.tab, kAXPressAction as CFString)
+            if let app {
+                try focusApp(app, restoreSingle: false)
+            }
+            guard isFrontmost(pid) else {
+                throw DriverError("目标应用尚未进入前台。", code: "E_REOBSERVE")
+            }
+            if err != .success {
+                throw DriverError("标签切换未确认，请回读当前标签。", code: "E_REOBSERVE")
+            }
+            return ["action": "focus", "pid": Int(pid), "app": target.name, "frontmost": true, "tab": match.title]
+        }
+        if let app {
             // Only the scoped observation carries the target PID and revision.
             // An initial focus must not try to restore using the previous app's identity.
             if args["restore_window"] as? Bool == true {
@@ -1862,51 +1970,83 @@ private func performWrite(_ args: [String:Any], target: ResolvedTarget, action: 
     case "switch_tab":
         let rawQ = ((args["text"] as? String) ?? (args["name"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         guard !rawQ.isEmpty else { throw DriverError("switch_tab 要给 text 或 name（标签页标题关键词）。") }
-        let appEl = axApp(pid)
-        if warmBrowserAX(target.app) == nil {
-            _ = AXUIElementSetAttributeValue(appEl, "AXManualAccessibility" as CFString, kCFBooleanTrue)
-        }
-        guard let win = axWindows(appEl).first else {
-            throw DriverError("\(target.name) 没有可读窗口。")
-        }
-        var queue: [AXUIElement] = [win]
-        var head = 0
-        var visited = 0
+        let app = target.app ?? NSRunningApplication(processIdentifier: pid)
+        var targetWin: AXUIElement?
         var matched: AXUIElement?
         var matchedTitle = ""
-        let lowerQ = rawQ.lowercased()
-        while head < queue.count && visited < 400 {
-            let el = queue[head]
-            head += 1
-            visited += 1
-            let role = axString(el, kAXRoleAttribute as String) ?? ""
-            if role == "AXRadioButton" || role == "AXTab" || role == "AXButton" {
-                let title = (axString(el, kAXTitleAttribute as String)
-                    ?? axString(el, kAXDescriptionAttribute as String)
-                    ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-                if !title.isEmpty && title.lowercased().contains(lowerQ) {
-                    matched = el
-                    matchedTitle = title
-                    break
+        if isChromeOrEdge(app, fallbackName: target.name) {
+            let tabs = browserTabControls(pid: pid, app: app)
+            if tabs.count > 128 {
+                throw DriverError("标签数量超过限制。", code: "E_TAB_SCAN")
+            }
+            let exact = tabs.filter { $0.title.caseInsensitiveCompare(rawQ) == .orderedSame }
+            if exact.count > 1 {
+                throw DriverError("多个同名标签页，需要确认。", code: "E_AMBIGUOUS_WINDOW")
+            }
+            if let hit = exact.first {
+                targetWin = hit.window
+                matched = hit.tab
+                matchedTitle = hit.title
+            } else {
+                let lowerQ = rawQ.lowercased()
+                let partial = tabs.filter { $0.title.lowercased().contains(lowerQ) }
+                if partial.count > 1 {
+                    throw DriverError("多个匹配标签页，请提供更精确的标题。", code: "E_AMBIGUOUS_WINDOW")
+                }
+                if let hit = partial.first {
+                    targetWin = hit.window
+                    matched = hit.tab
+                    matchedTitle = hit.title
                 }
             }
-            if let children = axCopy(el, kAXChildrenAttribute as String) as? [AXUIElement] {
-                for c in children.prefix(40) {
-                    if queue.count >= 500 { break }
-                    queue.append(c)
+        } else {
+            let appEl = axApp(pid)
+            guard let win = axWindows(appEl).first else {
+                throw DriverError("\(target.name) 没有可读窗口。")
+            }
+            var queue: [AXUIElement] = [win]
+            var head = 0
+            var visited = 0
+            let lowerQ = rawQ.lowercased()
+            while head < queue.count && visited < 400 {
+                let el = queue[head]
+                head += 1
+                visited += 1
+                let role = axString(el, kAXRoleAttribute as String) ?? ""
+                if role == "AXRadioButton" || role == "AXTab" || role == "AXButton" {
+                    let title = (axString(el, kAXTitleAttribute as String)
+                        ?? axString(el, kAXDescriptionAttribute as String)
+                        ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !title.isEmpty && title.lowercased().contains(lowerQ) {
+                        targetWin = win
+                        matched = el
+                        matchedTitle = title
+                        break
+                    }
+                }
+                if let children = axCopy(el, kAXChildrenAttribute as String) as? [AXUIElement] {
+                    for c in children.prefix(40) {
+                        if queue.count >= 500 { break }
+                        queue.append(c)
+                    }
                 }
             }
         }
         guard let tabEl = matched else {
-            throw DriverError("未找到标题包含「\(rawQ)」的标签页。")
+            throw DriverError("未找到标题包含「\(rawQ)」的标签页。", code: "E_TAB_NOT_FOUND")
         }
         try DesktopControl.shared.check()
-        if !isFrontmost(pid), FocusPolicy.shared.level != .none,
-           let app = target.app ?? NSRunningApplication(processIdentifier: pid) {
+        if let targetWin {
+            _ = AXUIElementSetAttributeValue(targetWin, kAXMainAttribute as CFString, kCFBooleanTrue)
+            _ = AXUIElementPerformAction(targetWin, kAXRaiseAction as CFString)
+        }
+        if !isFrontmost(pid), FocusPolicy.shared.level != .none, let app {
             try focusApp(app)
         }
         try DesktopControl.shared.check()
-        try checkFrameWindow(args,pid:pid)
+        if args["window"] == nil {
+            try checkFrameWindow(args,pid:pid)
+        }
         let err = AXUIElementPerformAction(tabEl, kAXPressAction as CFString)
         if err != .success {
             guard err == .actionUnsupported, let p = center(tabEl), isFrontmost(pid),
@@ -3173,7 +3313,7 @@ private func compactGroundedUI(
     let interactiveRoles: Set<String> = [
         "AXButton", "AXLink", "AXTextField", "AXTextArea", "AXSearchField",
         "AXMenuItem", "AXMenuButton", "AXPopUpButton", "AXCheckBox",
-        "AXRadioButton", "AXTab", "AXStaticText", "AXRow", "AXOutlineRow", "AXCell"
+        "AXRadioButton", "AXTab", "AXSlider", "AXStaticText", "AXRow", "AXOutlineRow", "AXCell"
     ]
     var lines: [String] = []
     var chars = 0
@@ -3214,14 +3354,33 @@ private func compactGroundedUI(
         if interactiveRoles.contains(role) {
             let editable = ["AXTextField", "AXTextArea", "AXSearchField"].contains(role)
             if editable && axString(el, "AXSubrole") == "AXSecureTextField" { continue }
-            let title = groundedLabel(el, editable: editable)
+            let isSlider = role == "AXSlider"
+            var title = groundedLabel(el, editable: editable)
+            if title.isEmpty && isSlider {
+                title = "slider"
+            }
             if !title.isEmpty, let p = center(el) {
                 let nx = Int(((Double(p.x) - originX) / logicalW * 1000.0).rounded())
                 let ny = Int(((Double(p.y) - originY) / logicalH * 1000.0).rounded())
                 if (0...1000).contains(nx) && (0...1000).contains(ny) {
                     let shortRole = role.hasPrefix("AX") ? String(role.dropFirst(2)) : role
                     let clean = title.split(whereSeparator: { $0.isNewline }).joined(separator: " ").prefix(48)
-                    let row = "\(shortRole) \"\(clean)\" @ \(nx),\(ny)"
+                    var extra = ""
+                    if isSlider {
+                        let fmtNum = { (attr: String) -> String? in
+                            guard let raw = axCopy(el, attr) else { return nil }
+                            if let n = raw as? NSNumber { return String(format: "%.2g", n.doubleValue) }
+                            return nil
+                        }
+                        if let v = fmtNum("AXValue") {
+                            if let lo = fmtNum("AXMinValue"), let hi = fmtNum("AXMaxValue") {
+                                extra = " [value=\(v), \(lo)..\(hi)]"
+                            } else {
+                                extra = " [value=\(v)]"
+                            }
+                        }
+                    }
+                    let row = "\(shortRole) \"\(clean)\" @ \(nx),\(ny)\(extra)"
                     lines.append(row)
                     chars += row.count + 1
                 }
@@ -5008,6 +5167,8 @@ func dispatchOp(_ op: String, _ input: [String: Any]) throws -> Any {
     case "get_app", "getapp":
         try beginDesktopAction(req, pid: 0, app: "Laji · 电脑操作", action: "正在查找应用")
         return try opGetApp(req)
+    case "discover_tabs":
+        return try auditWrap(req) { try opDiscoverTabs(req) }
     case "read":
         return try auditWrap(req) {
             try opRead(req, window: req["window"] as? Int ?? 0,

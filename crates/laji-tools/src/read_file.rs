@@ -119,6 +119,11 @@ impl Tool for ReadFileTool {
             lines.len() as u32,
         );
         let offset = window.offset as usize;
+        if lines.is_empty() {
+            if let Some(ctx) = laji_core::current_run() {
+                ctx.attachment_versions.observe_page(&path, &bytes, 1, 0, 0);
+            }
+        }
         if offset > lines.len() {
             return Ok(ok_output(format!(
                 "(file has {} lines; offset {} is past the end)",
@@ -133,6 +138,7 @@ impl Tool for ReadFileTool {
             .map(|(i, l)| format!("{}|{l}", offset + i))
             .collect::<Vec<_>>()
             .join("\n");
+        let mut shown_end = end as u32;
         match apply_char_budget(&self.limits, &window, out.chars().count()) {
             PageVerdict::Overflow { message } => return Ok(err_output(message)),
             PageVerdict::Ok {
@@ -142,12 +148,13 @@ impl Tool for ReadFileTool {
             } => {
                 if let Some(max_chars) = truncate_to_chars {
                     out = truncate_numbered_body(&out, max_chars);
-                    if let Some(shown) = last_line_number(&out) {
+                    shown_end = last_line_number(&out).unwrap_or(0);
+                    if shown_end > 0 {
                         let mut parts = Vec::new();
                         if window.limit_raised {
                             parts.push(format!("limit raised to {}", window.limit));
                         }
-                        parts.push(fact_footer(lines.len() as u32, window.offset, shown));
+                        parts.push(fact_footer(lines.len() as u32, window.offset, shown_end));
                         out.push('\n');
                         out.push_str(&parts.join("; "));
                     }
@@ -155,6 +162,17 @@ impl Tool for ReadFileTool {
                     out.push('\n');
                     out.push_str(&f);
                 }
+            }
+        }
+        if let Some(ctx) = laji_core::current_run() {
+            if matches!(content, std::borrow::Cow::Borrowed(_)) {
+                ctx.attachment_versions.observe_page(
+                    &path,
+                    &bytes,
+                    window.offset,
+                    shown_end,
+                    lines.len() as u32,
+                );
             }
         }
         Ok(ok_output(out))

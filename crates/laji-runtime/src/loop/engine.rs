@@ -629,6 +629,16 @@ pub(crate) async fn execute_run_impl(
         memory_mode: memory_policy,
         ..PromptOptions::default()
     };
+    // Branches use their own history source, never the latest sibling in the
+    // session. A live parallel task without inherited messages starts clean.
+    if !history.is_empty() && kind != RunKind::Subagent {
+        let run = deps.store.get_run(run_id)?;
+        if let Some(source) = run.parent_run_id.or(run.fork_from_run_id) {
+            let files = deps.store.load_file_versions(&source)?;
+            run_ctx.attachment_versions.inherit(&workspace, files);
+        }
+    }
+    sources.attachment_versions = run_ctx.attachment_versions.clone();
     if refined.needs_clarification {
         if let Some(question) = refined.clarification_question.clone() {
             let messages = clarification_messages(
@@ -641,7 +651,9 @@ pub(crate) async fn execute_run_impl(
                 &prompt_opts,
                 &question,
             );
-            deps.store.replace_messages(run_id, &messages)?;
+            deps.store.replace_messages_with_versions(
+                run_id, &messages, &run_ctx.attachment_versions.take_changes(&workspace),
+            )?;
             writer
                 .emit(Payload::QueryClarificationRequested(
                     QueryClarificationRequested {
@@ -756,6 +768,7 @@ pub(crate) async fn execute_run_impl(
     }
 
     sources.memory_is_authoritative = deps.memory.has_identified_recall();
+    let verified_reads = Arc::new(crate::read_content_cache::VerifiedReads::default());
     turn_start_diag("turn_start_prompt_build");
     let mut messages = build_initial_messages(
         &workspace,
@@ -813,7 +826,9 @@ pub(crate) async fn execute_run_impl(
         }
         media_turn::emit_resolved_media_paths(writer, &workspace, &attach, &limits).await?;
     }
-    deps.store.replace_messages(run_id, &messages)?;
+    deps.store.replace_messages_with_versions(
+        run_id, &messages, &run_ctx.attachment_versions.take_changes(&workspace),
+    )?;
 
     emit_context_breakdown(
         &deps,
@@ -1284,7 +1299,10 @@ pub(crate) async fn execute_run_impl(
             crate::desktop::entry::describe(def);
         }
 
-        if desktop_state.stalled() || (deps.context.text_only_after_terminal_tool && text_only_next_turn) {
+        if desktop_state.suspended
+            || desktop_state.stalled()
+            || (deps.context.text_only_after_terminal_tool && text_only_next_turn)
+        {
             model_tools.clear();
             call_model.require_tool_call = false;
             text_only_next_turn = false;
@@ -2031,7 +2049,14 @@ pub(crate) async fn execute_run_impl(
                 repeat_blocked[i] = desktop_state.check_terminal(&pending_tools[i].arguments_json);
             }
             if desktop_state.suspended && pending_tools[i].name == crate::desktop::entry::TOOL {
-                repeat_blocked[i] = Some("桌面任务已停止或等待用户，请勿重放。".into());
+                let args = &pending_tools[i].arguments_json;
+                let read_only = (args.contains("只读")
+                    || args.contains("不要点击")
+                    || args.to_ascii_lowercase().contains("read-only"))
+                    && !args.contains("点击发送");
+                if !read_only {
+                    repeat_blocked[i] = Some("桌面任务已停止或等待用户，请勿重放。".into());
+                }
             }
             let parallel_ok =
                 |p: &CallPlan| matches!(p, CallPlan::Parallel | CallPlan::Immediate { .. });
@@ -2056,6 +2081,7 @@ pub(crate) async fn execute_run_impl(
                     cancel_rx: deps.control.cancel.watch(run_id).await,
                     terminal_denial: false,
                     visible_tool_results: &visible_results,
+                    verified_reads: &verified_reads,
                 };
                 let results: Vec<(usize, ToolInvocationResult)> = if let Some(reason) =
                     repeat_blocked.get(i).and_then(|r| r.clone())
@@ -2173,7 +2199,9 @@ pub(crate) async fn execute_run_impl(
         }
         // 落库前再兜一次配对，任何注入路径把结果挤出紧邻区都在这里收敛。
         laji_core::enforce_tool_pairing(&mut messages);
-        deps.store.replace_messages(run_id, &messages)?;
+        deps.store.replace_messages_with_versions(
+            run_id, &messages, &run_ctx.attachment_versions.take_changes(&workspace),
+        )?;
         if deps.control.cancel.is_cancelled(run_id).await {
             return finish_cancelled(run_id, &deps, writer).await;
         }

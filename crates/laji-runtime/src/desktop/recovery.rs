@@ -72,9 +72,8 @@ impl RecoveryController {
         remaining: Duration,
     ) -> Result<Option<String>, String> {
         if self.searched_tabs
-            || !cfg!(windows)
             || !geom.frontmost
-            || !matches!(geom.app.as_str(), "chrome" | "msedge")
+            || !resolver::is_browser(&geom.app)
             || round >= max_rounds
             || remaining <= Duration::from_secs(3)
         {

@@ -54,6 +54,7 @@ impl From<tonic::Status> for RpcError {
 
 #[derive(Default)]
 struct AgentSession {
+    selection: Selection,
     workspace: String,
     parent: Option<String>,
     cancel: Option<watch::Sender<bool>>,
@@ -221,18 +222,28 @@ impl Connection {
         let workspace = path.into_os_string().into_string().map_err(|_| RpcError::invalid("cwd must be UTF-8"))?;
         let id = format!("laji-{}-{}", std::process::id(), NEXT_ID.fetch_add(1, Ordering::Relaxed));
         self.sessions.insert(id.clone(), AgentSession { workspace, ..Default::default() });
-        Ok(json!({"sessionId": id, "configOptions": config_options()}))
+        Ok(json!({"sessionId": id, "configOptions": Selection::default().options()}))
     }
 
-    fn set_config_option(&self, params: &Value) -> RpcResult {
+    fn set_config_option(&mut self, params: &Value) -> RpcResult {
         let id = params["sessionId"].as_str().ok_or_else(|| RpcError::invalid("sessionId is required"))?;
-        if !self.sessions.contains_key(id) {
-            return Err(unknown_session());
+        let session = self.sessions.get_mut(id).ok_or_else(unknown_session)?;
+        if session.cancel.is_some() { return Err(RpcError::invalid("Session busy")); }
+        let mut next = session.selection.clone();
+        let value = params["value"].as_str().ok_or_else(||RpcError::invalid("Invalid value"))?;
+        let key = params["configId"].as_str().unwrap_or("");
+        let options = next.options();
+        if !options.as_array().unwrap().iter().any(|o| o["id"]==key &&
+            o["options"].as_array().unwrap().iter().any(|v|v["value"]==value)) {
+            return Err(RpcError::invalid("Unsupported session option"));
         }
-        if params["configId"] != "model" || params["value"] != DEFAULT_MODEL {
-            return Err(RpcError::invalid("Model selection is managed by Laji"));
+        match key {
+            "model" => { next.profile=value.to_string(); next.effort.clear(); }
+            "thought_level" => next.effort=value.to_string(),
+            _ => return Err(RpcError::invalid("Unknown option")),
         }
-        Ok(json!({"configOptions": config_options()}))
+        session.selection=next;
+        Ok(json!({"configOptions":session.selection.options()}))
     }
 
     fn start_prompt(
@@ -265,7 +276,7 @@ impl Connection {
         session.cancel = Some(cancel);
         let mut parent = session.parent.clone();
         let workspace = session.workspace.clone();
-        let turn = Turn { session_id: session_id.into(), tx: tx.clone() };
+        let turn = Turn { selection:session.selection.clone(), session_id: session_id.into(), tx: tx.clone() };
         turns.spawn(async move {
             let result = turn.run(workspace, prompt, read_only, &mut parent, cancelled).await;
             let _ = turn.tx.send(Outbound::Completed {
@@ -302,13 +313,33 @@ fn unknown_session() -> RpcError {
     RpcError { code: -32002, message: "Unknown Laji session".into() }
 }
 
-fn config_options() -> Value {
-    // Keep model routing and fallback in the host while giving ACP clients a model to select.
-    json!([{
-        "id": "model", "name": "Model", "category": "model", "type": "select",
-        "currentValue": DEFAULT_MODEL,
-        "options": [{"value": DEFAULT_MODEL, "name": "Laji Default"}]
-    }])
+#[derive(Clone, Default)]
+struct Selection {
+    profile: String,
+    effort: String,
+}
+impl Selection {
+    fn options(&self) -> Value {
+        let mut choices=vec![json!({"value":DEFAULT_MODEL,"name":"Laji 自动路由"})];
+        let mut adjustable=false;
+        if let Ok(cfg)=laji_core::load_config_file() {
+            for p in cfg.model.profiles {
+                let host=p.base_url.split_once("://").map(|(_,s)|s.split('/').next().unwrap_or("")).unwrap_or("");
+                if p.name==self.profile {
+                    adjustable=p.supports_reasoning && (p.provider=="anthropic" || matches!(host,"api.deepseek.com"|"opencode.ai"|"api.openai.com"|"openrouter.ai"));
+                }
+                choices.push(json!({"value":p.name,"name":format!("{}  ({})",p.model_id,p.name)}));
+            }
+        }
+        let mut result=vec![json!({"id":"model","name":"Model","category":"model","type":"select",
+            "currentValue":if self.profile.is_empty(){DEFAULT_MODEL}else{&self.profile},"options":choices})];
+        if adjustable {
+            result.push(json!({"id":"thought_level","name":"Reasoning effort","category":"thought_level","type":"select",
+                "currentValue":if self.effort.is_empty(){"default"}else{&self.effort},
+                "options":[{"value":"default","name":"Default"},{"value":"low","name":"Low"},{"value":"high","name":"High"}]}));
+        }
+        Value::Array(result)
+    }
 }
 
 fn prompt_text(content: &Value) -> Result<String, RpcError> {
@@ -345,6 +376,7 @@ fn error_reply(id: Value, code: i32, message: &str) -> Value {
 }
 
 struct Turn {
+    selection: Selection,
     session_id: String,
     tx: mpsc::Sender<Outbound>,
 }
@@ -368,6 +400,12 @@ impl Turn {
                 result.map_err(|error| RpcError::runtime(describe_error(error.as_ref())))?
             }
         };
+        if !self.selection.profile.is_empty() && self.selection.profile!=DEFAULT_MODEL {
+            session.model.profile=self.selection.profile.clone();
+            session.model.reasoning_budget_tokens=match self.selection.effort.as_str(){
+                "low"=>1024, "high"=>4096, _=>0
+            };
+        }
         session.approval_mode = if read_only { ApprovalMode::ReadOnly } else { ApprovalMode::Ask };
         // Don't drop CreateRun after it was sent. Its returned ID is needed to cancel it.
         let run_id = match session.create(prompt, vec![], vec![], vec![], parent.clone()).await {

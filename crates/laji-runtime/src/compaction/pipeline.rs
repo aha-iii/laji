@@ -20,7 +20,7 @@ const FALLBACK_ITEM_CHARS: usize = 240;
 ///
 /// 逐项 240 字符只管单项：460 项的清单会把被折叠掉的中间段整段搬回上下文（本机实测
 /// 一条 82,635 字符）。那个体积下折叠是净亏——与 LLM 侧的 `summary_max_tokens` 对应。
-const FALLBACK_TOTAL_CHARS: usize = 8_000;
+const FALLBACK_TOTAL_BYTES: usize = 8_000;
 
 /// 降级清单里**旧摘要**的单项预算。
 ///
@@ -841,18 +841,24 @@ fn render_transcript(middle: &[ChatMessage], tool_output_max_chars: usize) -> St
 
 fn mechanical_summary(middle: &[ChatMessage]) -> String {
     let mut items: Vec<String> = Vec::new();
+    let mut user_items = Vec::new();
     for m in middle {
         match m.role {
-            Role::User if is_dynamic_context_message(&m.content) => continue,
+            Role::User
+                if is_dynamic_context_message(&m.content) || is_recitation_message(&m.content) =>
+            {
+                continue
+            }
             // 旧摘要走单独预算（见 `FALLBACK_ABSORBED_SUMMARY_CHARS`），否则降级会把历史砍没。
             Role::User if m.content.starts_with(SUMMARY_MARKER) => items.push(format!(
                 "- prior summary: {}\n",
                 head_tail(&m.content, FALLBACK_ABSORBED_SUMMARY_CHARS)
             )),
-            Role::User => items.push(format!(
-                "- user: {}\n",
-                head(&m.content, FALLBACK_ITEM_CHARS)
-            )),
+            Role::User => {
+                user_items.push(items.len());
+                let excerpt = head_tail(&m.content, FALLBACK_ITEM_CHARS).replace('\n', " ");
+                items.push(format!("- user: {excerpt}\n"));
+            }
             Role::Assistant => {
                 if !m.content.trim().is_empty() {
                     items.push(format!(
@@ -876,47 +882,84 @@ fn mechanical_summary(middle: &[ChatMessage]) -> String {
         }
     }
 
-    // 头尾各留一半预算：折叠里最先被需要的是「最早的任务」与「最近的决定」，中间项先丢。
     const HEADER: &str = "## Compacted history (automatic, model summary unavailable)\n";
-    let budget = FALLBACK_TOTAL_CHARS.saturating_sub(HEADER.len());
-    let half = budget / 2;
-    let mut head_used = 0usize;
-    let mut head_items: Vec<&String> = Vec::new();
-    for it in &items {
-        if head_used + it.len() > half {
-            break;
-        }
-        head_used += it.len();
-        head_items.push(it);
+    let mut summary = String::from(HEADER);
+    if items.iter().map(String::len).sum::<usize>() + HEADER.len() <= FALLBACK_TOTAL_BYTES {
+        summary.extend(items);
+        return summary;
     }
-    let mut tail_used = 0usize;
-    let mut tail_items: Vec<&String> = Vec::new();
-    for it in items.iter().rev() {
-        if head_items.len() + tail_items.len() >= items.len() {
-            break;
-        }
-        if head_used + tail_used + it.len() > budget {
-            break;
-        }
-        tail_used += it.len();
-        tail_items.push(it);
-    }
-    tail_items.reverse();
 
-    let mut s = String::from(HEADER);
-    for it in &head_items {
-        s.push_str(it);
+    // Only shrink a large prior summary if the complete list would overflow.
+    // Keep space for a later user correction and the last result.
+    for item in &mut items {
+        if item.len() > FALLBACK_TOTAL_BYTES / 2 {
+            *item = fallback_byte_excerpt(item);
+        }
     }
-    let dropped = items.len() - head_items.len() - tail_items.len();
+
+    // Reserve room for the first task, the latest result and user changes
+    // buried between tool batches. Emit all selected items in source order.
+    let mut remaining = FALLBACK_TOTAL_BYTES - HEADER.len() - 96;
+    let mut keep = vec![false; items.len()];
+    for i in [0, items.len() - 1] {
+        if !keep[i] && items[i].len() <= remaining {
+            keep[i] = true;
+            remaining -= items[i].len();
+        }
+    }
+    let mut user_budget = remaining / 2;
+    for &i in user_items.iter().rev() {
+        if !keep[i] && items[i].len() <= user_budget {
+            keep[i] = true;
+            user_budget -= items[i].len();
+            remaining -= items[i].len();
+        }
+    }
+    let mut head_budget = remaining / 2;
+    for (i, item) in items.iter().enumerate() {
+        if keep[i] {
+            continue;
+        }
+        if item.len() > head_budget {
+            break;
+        }
+        keep[i] = true;
+        remaining -= item.len();
+        head_budget -= item.len();
+    }
+    for (i, item) in items.iter().enumerate().rev() {
+        if !keep[i] && item.len() <= remaining {
+            keep[i] = true;
+            remaining -= item.len();
+        }
+    }
+    let dropped = keep.iter().filter(|&&shown| !shown).count();
     if dropped > 0 {
-        s.push_str(&format!(
+        summary.push_str(&format!(
             "- … ({dropped} items omitted: fallback summary budget)\n"
         ));
     }
-    for it in &tail_items {
-        s.push_str(it);
+    for (item, shown) in items.into_iter().zip(keep) {
+        if shown {
+            summary.push_str(&item);
+        }
     }
-    s
+    summary
+}
+
+// A 4,000-character CJK summary can exceed the entire 8,000-byte budget.
+// Keep both ends at UTF-8 boundaries instead of discarding the whole item.
+fn fallback_byte_excerpt(excerpt: &str) -> String {
+    const MARK: &str = "\n[… omitted …]\n";
+    let mut left = (FALLBACK_TOTAL_BYTES / 2 - MARK.len()) / 2;
+    let mut right = excerpt.len() - left;
+    while !excerpt.is_char_boundary(left) {
+        left -= 1;
+    }
+    while !excerpt.is_char_boundary(right) {
+        right += 1;
+    }
+    format!("{}{MARK}{}", &excerpt[..left], &excerpt[right..])
 }
 
 fn head(s: &str, max: usize) -> String {
@@ -1237,6 +1280,63 @@ mod tests {
     }
 
     #[test]
+    fn fallback_preserves_user_corrections_amid_tool_noise() {
+        for position in [12, 60, 98] {
+            let mut middle = vec![ChatMessage::assistant("log".repeat(200)); 112];
+            middle[0] = ChatMessage::user("first request");
+            middle[position] = ChatMessage::user(format!(
+                "接口约束：{}\n不要修改公开 API，保留 v2 兼容。",
+                "背景资料".repeat(150)
+            ));
+            middle[105] = ChatMessage::user("Keep the migration reversible.");
+            middle[111] = ChatMessage::assistant("work still pending");
+            let summary = mechanical_summary(&middle);
+            for required in [
+                "first request",
+                "接口约束",
+                "保留 v2 兼容",
+                "Keep the migration reversible.",
+                "work still pending",
+            ] {
+                assert_eq!(
+                    summary.matches(required).count(),
+                    1,
+                    "position {position}, missing {required}"
+                );
+            }
+            assert!(summary.len() <= FALLBACK_TOTAL_BYTES + 128);
+        }
+    }
+
+    #[test]
+    fn fallback_keeps_both_ends_of_large_non_ascii_prior_summary() {
+        let prior = ChatMessage::user(format!(
+            "{SUMMARY_MARKER} first-decision {} last-decision",
+            "历史".repeat(4000)
+        ));
+        let summary = mechanical_summary(&[prior, ChatMessage::assistant("pending")]);
+        assert!(summary.contains("first-decision"));
+        assert!(summary.contains("last-decision"));
+        assert!(summary.contains("pending"));
+        assert!(summary.len() <= FALLBACK_TOTAL_BYTES + 128);
+    }
+
+    #[test]
+    fn fallback_balances_prior_summary_and_later_corrections_only_on_overflow() {
+        let history = format!("{SUMMARY_MARKER} first {} last", "历史".repeat(1230));
+        let mut middle = vec![ChatMessage::user(&history)];
+        assert!(mechanical_summary(&middle).contains(&history));
+        middle.extend(vec![ChatMessage::assistant("tool log".repeat(40)); 500]);
+        middle[210] = ChatMessage::user(format!("{}保留现有 API", "原因".repeat(100)));
+        middle[500] = ChatMessage::assistant(format!("pending {}", "日志".repeat(100)));
+        let s = mechanical_summary(&middle);
+        for required in ["first", "last", "保留现有 API", "pending"] {
+            assert!(s.contains(required), "missing {required}");
+        }
+        assert!(s.len() <= FALLBACK_TOTAL_BYTES);
+    }
+
+    #[test]
     fn mechanical_summary_stays_within_total_budget() {
         // 460 项清单会到 8 万字符（本机实测 82,635）：逐项 240 字符只管单项，
         // 没有总长上限时折叠会把中间段整段搬回来。
@@ -1245,7 +1345,7 @@ mod tests {
             .collect();
         let s = mechanical_summary(&middle);
         assert!(
-            s.len() <= FALLBACK_TOTAL_CHARS + 128,
+            s.len() <= FALLBACK_TOTAL_BYTES + 128,
             "total budget busted: {} bytes",
             s.len()
         );

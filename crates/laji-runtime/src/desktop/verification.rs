@@ -201,11 +201,33 @@ impl Progress {
                         self.seen_ui_hashes.drain(..drop_n);
                     }
                     self.same_window_key = Some(key);
-                    if cycled {
-                        self.recent_clicks.push((x, y));
-                        if self.recent_clicks.len() > 8 {
-                            self.recent_clicks.remove(0);
+                    self.recent_clicks.push((x, y));
+                    if self.recent_clicks.len() > 8 {
+                        self.recent_clicks.remove(0);
+                    }
+                    let near_pt = |a: (f64, f64), b: (f64, f64)| (a.0 - b.0).abs() <= 28.0 && (a.1 - b.1).abs() <= 28.0;
+                    let rc = &self.recent_clicks;
+                    if rc.len() >= 6 {
+                        let n = rc.len();
+                        if near_pt(rc[n - 6], rc[n - 4])
+                            && near_pt(rc[n - 4], rc[n - 2])
+                            && near_pt(rc[n - 5], rc[n - 3])
+                            && near_pt(rc[n - 3], rc[n - 1])
+                            && !near_pt(rc[n - 2], rc[n - 1])
+                        {
+                            return Signal::Stuck;
                         }
+                    }
+                    if rc.len() >= 4 {
+                        let n = rc.len();
+                        if near_pt(rc[n - 4], rc[n - 2])
+                            && near_pt(rc[n - 3], rc[n - 1])
+                            && !near_pt(rc[n - 2], rc[n - 1])
+                        {
+                            return Signal::TryAnother;
+                        }
+                    }
+                    if cycled {
                         let hits = self.recent_clicks.iter()
                             .filter(|(px, py)| (x - px).abs() <= 28.0 && (y - py).abs() <= 28.0)
                             .count() as u32;
@@ -216,8 +238,9 @@ impl Progress {
                         if hits == stuck_at.saturating_sub(2).max(2) {
                             return Signal::TryAnother;
                         }
-                    } else {
-                        self.recent_clicks.clear();
+                    } else if self.recent_clicks.len() > 6 {
+                        let keep = self.recent_clicks.len() - 6;
+                        self.recent_clicks.drain(..keep);
                     }
                 }
             }
@@ -244,6 +267,35 @@ impl Progress {
             self.recent_clicks.push((x, y));
             if self.recent_clicks.len() > 8 {
                 self.recent_clicks.remove(0);
+            }
+            let near_pt = |a: (f64, f64), b: (f64, f64)| (a.0 - b.0).abs() <= 28.0 && (a.1 - b.1).abs() <= 28.0;
+            let same_row = |a: (f64, f64), b: (f64, f64)| (a.1 - b.1).abs() <= 14.0 && (a.0 - b.0).abs() <= 220.0;
+            let rc = &self.recent_clicks;
+            if rc.len() >= 2 && frame["changed"] == false {
+                let n = rc.len();
+                if same_row(rc[n - 2], rc[n - 1]) && !near_pt(rc[n - 2], rc[n - 1]) {
+                    return Signal::TryAnother;
+                }
+            }
+            if rc.len() >= 6 {
+                let n = rc.len();
+                if near_pt(rc[n - 6], rc[n - 4])
+                    && near_pt(rc[n - 4], rc[n - 2])
+                    && near_pt(rc[n - 5], rc[n - 3])
+                    && near_pt(rc[n - 3], rc[n - 1])
+                    && !near_pt(rc[n - 2], rc[n - 1])
+                {
+                    return Signal::Stuck;
+                }
+            }
+            if rc.len() >= 4 {
+                let n = rc.len();
+                if near_pt(rc[n - 4], rc[n - 2])
+                    && near_pt(rc[n - 3], rc[n - 1])
+                    && !near_pt(rc[n - 2], rc[n - 1])
+                {
+                    return Signal::TryAnother;
+                }
             }
         }
         if let TrackedAction::Scroll(down) = act {
@@ -318,6 +370,34 @@ impl FrameGeometry {
             && self.revision == next.revision && self.origin_x == next.origin_x && self.origin_y == next.origin_y
             && self.logical_w == next.logical_w && self.logical_h == next.logical_h
     }
+}
+
+#[test]
+fn alternating_two_point_clicks_are_stopped() {
+    let mut tracker = Progress::default();
+    let g = FrameGeometry { frontmost: true, window: Some(1), window_title: "Gmail".into(), ..Default::default() };
+    let a = [StreamAction::Click { x: 636., y: 939., kind: "click_at" }];
+    let b = [StreamAction::Click { x: 645., y: 618., kind: "click_at" }];
+    let mut signals = Vec::new();
+    for i in 0..6 {
+        let act = if i % 2 == 0 { &a } else { &b };
+        tracker.dispatched(&g, &json!({}), act);
+        signals.push(tracker.observe(&g, &json!({"changed": true}), 5));
+    }
+    assert_eq!(signals[3], Signal::TryAnother);
+    assert_eq!(signals[5], Signal::Stuck);
+}
+
+#[test]
+fn same_row_unchanged_clicks_prompt_try_another() {
+    let mut tracker = Progress::default();
+    let g = FrameGeometry { frontmost: true, window: Some(1), window_title: "Gmail".into(), ..Default::default() };
+    let c1 = [StreamAction::Click { x: 654., y: 398., kind: "click_at" }];
+    let c2 = [StreamAction::Click { x: 733., y: 401., kind: "click_at" }];
+    tracker.dispatched(&g, &json!({}), &c1);
+    assert_eq!(tracker.observe(&g, &json!({"changed": false}), 5), Signal::Continue);
+    tracker.dispatched(&g, &json!({}), &c2);
+    assert_eq!(tracker.observe(&g, &json!({"changed": false}), 5), Signal::TryAnother);
 }
 
 #[test]

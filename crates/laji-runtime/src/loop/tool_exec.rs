@@ -32,7 +32,7 @@ use crate::checkpoint::files_changed_event;
 use crate::events::RunEventWriter;
 use crate::hooks::{run_tool_hook, HookToolAction};
 use crate::mode_flow::is_mode_flow_tool;
-use crate::read_content_cache::ReadContentCache;
+use crate::read_content_cache::{ReadContentCache, ReadVersion, VerifiedReads};
 use crate::read_overlap::{merge_read_outputs, ReadOverlapPlan};
 use crate::session_tool_cache::{
     is_session_cacheable, should_invalidate_session, SessionToolCache,
@@ -263,6 +263,7 @@ pub(crate) struct ToolExec<'a> {
     pub(crate) cancel_rx: Option<tokio::sync::watch::Receiver<bool>>,
     /// Set by host governance or the approval flow. Tool output cannot change it.
     pub(crate) terminal_denial: bool,
+    pub(crate) verified_reads: &'a Arc<VerifiedReads>,
     pub(crate) visible_tool_results: &'a Arc<HashMap<[u8; 32], String>>,
 }
 
@@ -300,6 +301,8 @@ impl ToolExec<'_> {
         let session_root = self.session_root.to_string();
         let call_id = tc.id.clone();
         let cache = self.deps.session_tool_cache.clone();
+        let attachments = ctx.attachment_versions.clone();
+        let verified_reads = Arc::clone(self.verified_reads);
         let read_cache = self.deps.read_content_cache.clone();
         let visible_tool_results = Arc::clone(self.visible_tool_results);
         let side_spill_limits = self.deps.context.side_spill_limits;
@@ -309,6 +312,20 @@ impl ToolExec<'_> {
         let cancel_rx = self.cancel_rx.clone();
         Box::pin(CURRENT_RUN.scope(ctx, async move {
             let kind = tools.kind_of(&name);
+            let read_version = if name == "builtin:read_file" {
+                ReadVersion::for_args(&workspace, &args)
+            } else {
+                None
+            };
+            // A request to re-read an attachment must be able to recover from a
+            // stale edit, even when Cite coverage would return "already covered".
+            let bypass_cache = name == "builtin:read_file"
+                && read_version.as_ref().is_none_or(|v| {
+                    attachments.tracks(&v.path)
+                        && !verified_reads.matches(v, || {
+                            attachments.matches(&v.path, std::fs::read(&v.path).ok().as_deref())
+                        })
+                });
             if confirm_before_edit {
                 if let Some(k) = kind {
                     if let Err(msg) = crate::write_guard::check_write_allowed(
@@ -324,27 +341,38 @@ impl ToolExec<'_> {
                     }
                 }
             }
-            if let Some(kind) = kind {
-                if is_session_cacheable(&name, kind) {
-                    if let Some(hit) = cache.get(&workspace_key, &session_root, &name, &args) {
-                        info!(tool = %name, session = %session_root, "session tool cache hit");
-                        let hit = if name == "builtin:read_file" {
-                            visible_read_reference(hit, &visible_tool_results)
-                        } else {
-                            hit
+            // A cache warmed by a different run has no entry in this run's
+            // edit guard. Capture its baseline before exposing the cached page.
+            let cached_page = |hit| {
+                if let Some(version) = &read_version {
+                    if !attachments.tracks(&version.path) {
+                        let Ok(bytes) = std::fs::read(&version.path) else {
+                            return denied("file unavailable; retry read_file".into());
                         };
-                        return (idx, hit, 0);
+                        attachments.record(&version.path, &bytes);
                     }
+                    if ReadVersion::for_args(&workspace, &args).as_ref() != Some(version) {
+                        return denied("file changed during read; retry read_file".into());
+                    }
+                }
+                visible_read_reference(hit, &visible_tool_results)
+            };
+            let use_read_cache =
+                !bypass_cache && kind.is_some_and(|k| is_session_cacheable(&name, k));
+            if use_read_cache {
+                if let Some(hit) = cache.get(&workspace_key, &session_root, &name, &args) {
+                    info!(tool = %name, session = %session_root, "session tool cache hit");
+                    return (idx, cached_page(hit), 0);
                 }
             }
             let mut invoke_args = args.clone();
             let mut merge_prefix: Option<String> = None;
             let mut visible_prefix = None;
-            if name == "builtin:read_file" {
+            if use_read_cache {
                 match cache.plan_read_file_overlap(&workspace_key, &session_root, &args) {
                     ReadOverlapPlan::Return(hit) => {
                         info!(tool = %name, session = %session_root, "read overlap cache hit");
-                        return (idx, visible_read_reference(hit, &visible_tool_results), 0);
+                        return (idx, cached_page(hit), 0);
                     }
                     ReadOverlapPlan::Extend { prefix, args_json } => {
                         info!(tool = %name, session = %session_root, "read overlap extend");
@@ -363,7 +391,7 @@ impl ToolExec<'_> {
                         read_cache.get(&workspace_key, &workspace, &name, &invoke_args)
                     {
                         info!(tool = %name, workspace = %workspace_key, "read content cache hit");
-                        return (idx, visible_read_reference(hit, &visible_tool_results), 0);
+                        return (idx, cached_page(hit), 0);
                     }
                 }
             }
@@ -464,18 +492,28 @@ impl ToolExec<'_> {
                 if should_invalidate_session(&name, kind, result.ok) {
                     cache.invalidate_session(&workspace_key, &session_root);
                     read_cache.invalidate_workspace(&workspace_key);
-                } else if is_session_cacheable(&name, kind) {
-                    cache.put(&workspace_key, &session_root, &name, cache_args, &result);
                 }
             }
             if name == "builtin:read_file" && result.ok {
+                // Cache under the pre-read stamp only. A subsequent change
+                // must not associate these bytes with a newer file version.
+                if let Some(version) = &read_version {
+                    if ReadVersion::for_args(&workspace, &args).as_ref() != Some(version) {
+                        return (
+                            idx,
+                            denied("file changed during read; retry read_file".into()),
+                            t0.elapsed().as_millis() as u32,
+                        );
+                    }
+                    cache.put_read(&workspace_key, &session_root, cache_args, version, &result);
+                    read_cache.put_read(&workspace_key, cache_args, version, &result);
+                }
                 cache.record_read_file_overlap(
                     &workspace_key,
                     &session_root,
                     cache_args,
                     &result.output,
                 );
-                read_cache.put(&workspace_key, &workspace, &name, cache_args, &result);
                 if let Some(id) = visible_prefix {
                     result.output = format!(
                         "Continues earlier file lines in tool result `{id}`.\n{}", result.output

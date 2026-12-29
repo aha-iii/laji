@@ -17,7 +17,9 @@ use serde::{Deserialize, Serialize};
 use tracing::warn;
 
 use crate::diff;
-use crate::fs_util::{atomic_write, looks_binary, read_optional};
+use crate::fs_util::{
+    atomic_create, atomic_write_checked, looks_binary, read_optional, rename_to_vacant,
+};
 use crate::fuzzy;
 
 /// 一处 search/replace。`old` 须在文件中唯一（或 `replace_all`）；精确匹配失败时
@@ -592,6 +594,19 @@ pub fn apply(planned: Planned) -> Result<Applied, ApplyError> {
     let active: Vec<&PlannedFile> = planned.files.iter().filter(|f| !f.is_noop()).collect();
 
     if let Some(ctx) = &ctx {
+        for f in &active {
+            let source = f.previous_abs.as_ref().unwrap_or(&f.abs_path);
+            if !ctx.attachment_versions.matches(source, f.before.as_deref()) {
+                return Err(ApplyError {
+                    message: format!(
+                        "{} changed since it was attached or read, or its editor selection has no verified disk version. Re-read all pages with read_file and retry the edit against the current contents.",
+                        f.previous_rel.as_ref().unwrap_or(&f.rel_path)
+                    ),
+                    rolled_back: Vec::new(),
+                    rollback_failed: Vec::new(),
+                });
+            }
+        }
         if let Err(e) = snapshot_all(ctx, &active) {
             return Err(ApplyError {
                 message: format!("checkpoint snapshot failed; nothing was written: {e}"),
@@ -631,6 +646,15 @@ pub fn apply(planned: Planned) -> Result<Applied, ApplyError> {
         })
         .collect();
     if let Some(ctx) = &ctx {
+        // Only advance after the entire batch succeeded. A rolled-back write
+        // must never authorize a later overwrite using an intermediate version.
+        for f in &done {
+            if let Some(from) = &f.previous_abs {
+                ctx.attachment_versions.refresh(from, None);
+            }
+            ctx.attachment_versions
+                .refresh(&f.abs_path, f.after.as_deref());
+        }
         if !ctx.record_changes(files.iter().map(|f| f.change.clone())) {
             warn!(run_id = %ctx.run_id, "change sink poisoned; FilesChanged event will be incomplete");
         }
@@ -667,15 +691,37 @@ fn snapshot_all(ctx: &RunContext, files: &[&PlannedFile]) -> Result<(), AgentErr
     Ok(())
 }
 
+// Compare against the bytes used for planning, not a fresh baseline taken at
+// apply time. This detects intervening edits, but is not an OS-level CAS.
+fn check_version(path: &Path, expected: Option<&[u8]>) -> std::io::Result<()> {
+    if read_optional(path)?.as_deref() != expected {
+        return Err(std::io::Error::other(
+            "file changed since planning; re-read the file before retrying",
+        ));
+    }
+    Ok(())
+}
+
 fn write_one(f: &PlannedFile) -> std::io::Result<()> {
     match f.kind {
         FileChangeKind::Created | FileChangeKind::Modified => {
             if let Some(parent) = f.abs_path.parent() {
                 std::fs::create_dir_all(parent)?;
             }
-            atomic_write(&f.abs_path, f.after.as_deref().unwrap_or_default())
+            let bytes = f.after.as_deref().unwrap_or_default();
+            if f.kind == FileChangeKind::Created {
+                check_version(&f.abs_path, None)?;
+                atomic_create(&f.abs_path, bytes)
+            } else {
+                atomic_write_checked(&f.abs_path, bytes, || {
+                    check_version(&f.abs_path, f.before.as_deref())
+                })
+            }
         }
-        FileChangeKind::Deleted => std::fs::remove_file(&f.abs_path),
+        FileChangeKind::Deleted => {
+            check_version(&f.abs_path, f.before.as_deref())?;
+            std::fs::remove_file(&f.abs_path)
+        }
         FileChangeKind::Renamed => {
             if let Some(parent) = f.abs_path.parent() {
                 std::fs::create_dir_all(parent)?;
@@ -683,7 +729,9 @@ fn write_one(f: &PlannedFile) -> std::io::Result<()> {
             let from = f.previous_abs.as_ref().ok_or_else(|| {
                 std::io::Error::new(std::io::ErrorKind::InvalidInput, "rename without source")
             })?;
-            std::fs::rename(from, &f.abs_path)
+            check_version(from, f.before.as_deref())?;
+            check_version(&f.abs_path, None)?;
+            rename_to_vacant(from, &f.abs_path)
         }
     }
 }
@@ -693,13 +741,21 @@ fn rollback(done: &[&PlannedFile]) -> (Vec<String>, Vec<(String, String)>) {
     let mut ok = Vec::new();
     let mut failed = Vec::new();
     for f in done.iter().rev() {
+        let unchanged = || check_version(&f.abs_path, f.after.as_deref());
         let r = match f.kind {
-            FileChangeKind::Created => std::fs::remove_file(&f.abs_path),
-            FileChangeKind::Modified | FileChangeKind::Deleted => {
-                atomic_write(&f.abs_path, f.before.as_deref().unwrap_or_default())
+            FileChangeKind::Created => unchanged().and_then(|_| std::fs::remove_file(&f.abs_path)),
+            FileChangeKind::Deleted => {
+                atomic_create(&f.abs_path, f.before.as_deref().unwrap_or_default())
             }
+            FileChangeKind::Modified => atomic_write_checked(
+                &f.abs_path,
+                f.before.as_deref().unwrap_or_default(),
+                unchanged,
+            ),
             FileChangeKind::Renamed => match &f.previous_abs {
-                Some(from) => std::fs::rename(&f.abs_path, from),
+                Some(from) => unchanged()
+                    .and_then(|_| check_version(from, None))
+                    .and_then(|_| rename_to_vacant(&f.abs_path, from)),
                 None => Ok(()),
             },
         };
@@ -744,6 +800,36 @@ mod tests {
                 replace_all: false,
             }],
         }
+    }
+
+    #[test]
+    fn intervening_edit_is_preserved_and_earlier_changes_roll_back() {
+        let (_t, ws) = ws(&[("a", "one"), ("b", "two")]);
+        let plan = PatchSet {
+            ops: vec![replace("a", "one", "1"), replace("b", "two", "2")],
+        }
+        .plan(&ws)
+        .unwrap();
+        std::fs::write(ws.join("b"), "new").unwrap();
+        let err = apply(plan).unwrap_err();
+        assert!(err.message.contains("changed since planning"));
+        assert_eq!(read(&ws, "a"), "one");
+        assert_eq!(read(&ws, "b"), "new");
+    }
+
+    #[test]
+    fn rollback_does_not_overwrite_an_external_edit() {
+        let (_t, ws) = ws(&[("a", "one")]);
+        let plan = PatchSet {
+            ops: vec![replace("a", "one", "1")],
+        }
+        .plan(&ws)
+        .unwrap();
+        std::fs::write(ws.join("a"), "external").unwrap();
+        let (restored, failed) = rollback(&[&plan.files[0]]);
+        assert!(restored.is_empty());
+        assert_eq!(failed.len(), 1);
+        assert_eq!(read(&ws, "a"), "external");
     }
 
     #[test]

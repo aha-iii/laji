@@ -52,10 +52,20 @@ impl Visits {
     pub(super) fn pending(&self) -> Option<&'static str> { self.0.first().copied() }
 }
 
+pub(super) fn needs_user(summary:&str) -> bool {
+    let lower = summary.to_ascii_lowercase();
+    ["需用户确认","等待确认","等待用户","是否继续",
+     "ask_user","waiting for confirmation","requires confirmation"]
+        .iter().any(|s|lower.contains(s))
+}
+
 pub(super) fn partial(summary:&str) -> bool {
     let lower = summary.to_ascii_lowercase();
-    ["需用户确认","等待确认","等待用户","是否继续","尚未完成","还未完成","无法完成","未执行完",
-     "ask_user","blocked ","waiting for confirmation","requires confirmation","not completed","not yet complete"]
+    needs_user(summary) || ["尚未完成","还未完成","无法完成","未执行完",
+     "尚未点击","尚未发送","尚未提交","尚未保存","尚未确认","尚未打开",
+     "未点击","未发送","未提交","未确认","未打开",
+     "blocked ","not completed","not yet complete","not yet sent","not yet submitted",
+     "not clicked","not sent","not submitted","unconfirmed"]
         .iter().any(|s|lower.contains(s))
 }
 

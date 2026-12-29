@@ -414,9 +414,11 @@ fn strip_conclusion_marker(line: &str) -> Option<&str> {
     }
     t = t.trim_start_matches('*');
     let rest = t.strip_prefix("结论")?;
-    let rest =
-        rest.trim_start_matches(|c: char| c == '*' || c == '：' || c == ':' || c.is_whitespace());
-    Some(rest)
+    let separator = |c: char| matches!(c, '*' | '：' | ':') || c.is_whitespace();
+    if !rest.is_empty() && !rest.starts_with(separator) {
+        return None;
+    }
+    Some(rest.trim_start_matches(separator))
 }
 
 /// 去掉表格行 / 标题行 / 分隔线 / 代码块后的散文正文。
@@ -446,7 +448,10 @@ fn prose_lines(body: &str) -> String {
 /// 是否是可进结论的散文行：空行、表格行、标题行、分隔线都不算。
 ///
 /// 标记路径与回退路径共用这一判定，两条路才不会出现「一边剔表格、一边漏表格」的不对称。
-fn is_prose_line(t: &str) -> bool {
+fn is_prose_line(mut t: &str) -> bool {
+    while let Some(inner) = t.strip_prefix('>') {
+        t = inner.trim_start();
+    }
     !t.is_empty() && !t.starts_with('|') && !t.starts_with('#') && !t.starts_with("---")
 }
 
@@ -1235,15 +1240,12 @@ mod tests {
     }
 
     /// 对抗 13：引用块里的 markdown 表格（`> | 文件 | 改动 |`）不得混进结论正文。
-    ///
-    /// 已证实失败：`prose_lines` 仅按行首字符剔表格，`>` 前缀绕过了 `is_prose_line`。
-    /// 保留复现，待源码修复后去掉 `#[ignore]`。
     #[test]
-    #[ignore = "已知源码 Bug：引用块表格行泄漏进结论正文（见同名报告）"]
     fn qa_blockquoted_table_row_must_not_leak_into_conclusion() {
         let body = "**结论** 第一句已经完成。\n\
 > | 文件 | 改动 |\n\
 > | --- | --- |\n\
+> > | nested | data |\n\
 最后补充一句。\n";
         let store = FakeStore::with(
             vec![root_run("r1", None, 10)],
@@ -1279,11 +1281,7 @@ mod tests {
     }
 
     /// 对抗 16：普通散文行以「结论性…」开头（「结论」后无分隔符）不得被当成结论标记。
-    ///
-    /// 已证实失败：`strip_conclusion_marker` 只 `strip_prefix("结论")`，不要求后面紧跟分隔符，
-    /// 「结论性判断」被当成标记，输出变成「性判断还需要更多证据。」。保留复现，待源码修复。
     #[test]
-    #[ignore = "已知源码 Bug：行首「结论」二字前缀碰撞，普通词被当成结论标记"]
     fn qa_word_starting_with_conclusion_prefix_must_not_be_read_as_marker() {
         let body = "先看了一遍上下文。\n\n结论性判断还需要更多证据。\n";
         let store = FakeStore::with(

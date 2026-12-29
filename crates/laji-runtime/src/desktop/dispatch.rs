@@ -48,7 +48,7 @@ pub(super) fn browser_action(goal: &str, app: Option<&str>, frame: &FrameGeometr
     if !frame.frontmost || frame.window? <= 0 || frame.pid? <= 0 { return None; }
     let aliases: &[&str] = match app.unwrap_or(&frame.app).to_ascii_lowercase().as_str() {
         "google chrome" | "chrome" => &["google chrome", "chrome", "谷歌浏览器"],
-        "msedge" | "edge" | "microsoft edge" if cfg!(windows) => &["microsoft edge", "edge", "msedge"],
+        "msedge" | "edge" | "microsoft edge" => &["microsoft edge", "edge", "msedge"],
         _ => return None,
     };
     if !aliases.iter().any(|name| name.eq_ignore_ascii_case(&frame.app)) { return None; }

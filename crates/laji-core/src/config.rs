@@ -237,7 +237,7 @@ pub const APPROVAL_TIMEOUT_MAX_SECS: u32 = 300;
 /// sandbox = "none"                    # none | linux_bwrap | windows_job | docker_exec
 /// remote_backend = "local"            # isolation=remote 时的 RuntimeBackend id：local | docker | k8s（占位）
 /// docker_image = "alpine:3.20"        # remote_backend=docker 时容器镜像
-/// session_tool_cache = true             # 同一会话内缓存只读 / MCP 工具结果；写操作或 shell 成功后失效
+/// session_tool_cache = true             # 同一会话内按文件版本复用 read_file 结果
 /// session_tool_cache_max_entries = 512  # 每个 (workspace, session_root) 最多缓存条目数
 /// read_content_cache = true             # L2：同 workspace 内 read_file 按 (path,mtime,offset,limit) 复用
 /// read_content_cache_max_entries = 1024 # 每个 workspace 最多 L2 条目数

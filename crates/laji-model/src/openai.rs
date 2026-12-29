@@ -113,7 +113,7 @@ pub fn reasoning_wire_for(base_url: &str) -> ReasoningWire {
     match url.host_str() {
         Some("api.deepseek.com") => ReasoningWire::DeepSeek,
         Some("opencode.ai" | "api.openai.com") => ReasoningWire::OpenAi,
-        Some("dashscope.aliyuncs.com") => ReasoningWire::DashScope,
+        Some(h) if h == "dashscope.aliyuncs.com" || h.ends_with(".maas.aliyuncs.com") => ReasoningWire::DashScope,
         Some("openrouter.ai") => ReasoningWire::OpenRouter,
         _ => ReasoningWire::Unknown,
     }
@@ -156,6 +156,11 @@ fn openai_tool_specs(tools: &[ToolDefinition], names: &WireNames) -> Vec<serde_j
 
 fn apply_reasoning_wire(body: &mut serde_json::Value, config: &ModelConfig) {
     if config.adapter.disable_thinking || !config.supports_reasoning {
+        if config.adapter.disable_thinking
+            && matches!(reasoning_wire_for(&config.base_url), ReasoningWire::DashScope)
+        {
+            body["enable_thinking"] = json!(false);
+        }
         return;
     }
     let effort = effort_for_budget(config.reasoning_budget_tokens);

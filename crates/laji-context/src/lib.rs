@@ -205,6 +205,8 @@ pub struct ContextHints {
 /// 由调用方（runtime）从索引取得的派生上下文；无索引时保持默认（空）。
 #[derive(Debug, Clone, Default)]
 pub struct ContextSources {
+    /// Filled by the text renderer from the same bytes that enter the prompt.
+    pub attachment_versions: laji_core::ports::checkpoint::AttachmentVersions,
     /// 已按 `repo_map_chars` 预算渲染好的仓库骨架；空 = 不注入。
     pub repo_map: String,
     /// 首轮预检索片段（按相关度降序）；本 crate 再按 `snippets_chars` 截断。
@@ -554,11 +556,12 @@ pub fn build_prompt_envelope(
     // L2 显式附件（文本；图片由 Media Plane 处理）
     if !hints.explicit_paths.is_empty() {
         let cap = alloc.grant(budget.attachments_total_chars);
-        let text = attachments::render(
+        let text = attachments::render_with_versions(
             workspace,
             &hints.explicit_paths,
             budget.attachment_file_chars,
             cap,
+            &sources.attachment_versions,
         );
         alloc.charge_str(&text);
         dynamic_parts.push(text);
@@ -602,7 +605,12 @@ pub fn build_prompt_envelope(
 
     if !hints.selections.is_empty() {
         let cap = alloc.grant(budget.selections_chars);
-        let text = selections::render(workspace, &hints.selections, cap);
+        let text = selections::render_with_versions(
+            workspace,
+            &hints.selections,
+            cap,
+            &sources.attachment_versions,
+        );
         alloc.charge_str(&text);
         dynamic_parts.push(text);
     }

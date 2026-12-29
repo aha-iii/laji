@@ -364,6 +364,15 @@ impl super::DesktopActionSink for MeasuredSink<'_> {
                 else if super::can_launch_after_focus_error(error) { "missing_window" }
                 else if error.contains("E_TARGET_MISMATCH") { "mismatch" }
                 else if error.contains("E_DRIVER_TIMEOUT") { "timeout" }
+                else if error.contains("E_WRITE_UNCERTAIN") || error.contains("AX_PENDING") || error.contains("type_unverified") { "write_uncertain" }
+                else if error.contains("E_NOT_FRONTMOST") || error.contains("target_not_frontmost") { "not_frontmost" }
+                else if error.contains("E_OPEN_UNCONFIRMED") { "open_unconfirmed" }
+                else if error.contains("E_FOCUS_REQUIRED") || error.contains("activate_rejected_isolation") { "focus_required" }
+                else if error.contains("E_ON_MAIN_DISPLAY") { "main_display" }
+                else if error.contains("E_APP_BUSY") { "app_busy" }
+                else if error.contains("E_TASK_PAUSED") { "task_paused" }
+                else if error.contains("E_GEOMETRY_CHANGED") { "geometry_changed" }
+                else if error.contains("ax_press_failed") { "ax_press_failed" }
                 else if super::is_fatal_interrupt(error) { "interrupted" }
                 else if error.contains("E_REOBSERVE") { "stale" }
                 else { "other" };

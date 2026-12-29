@@ -49,7 +49,7 @@ async fn continuation_requires_fresh_confirmation_and_does_not_leak_to_new_goals
     assert!(next.driver_ms.contains_key("session_revalidated"));
     assert!(client.seen.lock().unwrap()[1][1].content.contains("first-progress"));
     assert_eq!(resumed.calls.lock().unwrap()[0]["launch"], false);
-    if cfg!(windows) { assert_eq!(resumed.calls.lock().unwrap()[0]["existing_tab"], "Report"); }
+    assert_eq!(resumed.calls.lock().unwrap()[0]["existing_tab"], "Report");
     let stale = SessionDriver::new(true, "Different - Google Chrome");
     let rejected = service.run_task("recheck", None, 3, &stale).await.unwrap();
     assert_eq!(rejected.desktop_status, DesktopStatus::NeedsInput);
@@ -58,7 +58,6 @@ async fn continuation_requires_fresh_confirmation_and_does_not_leak_to_new_goals
     assert!(!client.seen.lock().unwrap()[2][1].content.contains("first-progress"));
 }
 
-#[cfg(windows)]
 #[tokio::test]
 async fn only_last_paired_success_can_restore_a_tab_across_runs() {
     let call = |id:&str| ChatMessage::assistant_with_tools("",vec![laji_core::ToolCallRecord {
@@ -157,7 +156,6 @@ impl DesktopActionSink for Browser {
     }
     fn progress(&self, _:String, _:u32, _:u32) {}
 }
-#[cfg(windows)]
 #[tokio::test]
 async fn blocked_browser_search_is_bounded_and_read_only() {
     for (goal, plans) in [("inspect Report",2), ("inspect Unknown",1)] {
@@ -169,7 +167,6 @@ async fn blocked_browser_search_is_bounded_and_read_only() {
     }
 }
 
-#[cfg(windows)]
 #[tokio::test]
 async fn named_tab_miss_never_launches_and_records_only_error_code() {
     struct Missing;
@@ -187,7 +184,7 @@ async fn named_tab_miss_never_launches_and_records_only_error_code() {
     let mut cfg=ModelConfig::direct("test","default","");
     cfg.supports_vision=true;
     let observer=session_observer(Arc::new(MockModelClient::new(vec![])), &[], &cfg, MediaLimits::default(), None).unwrap();
-    let out=observer.run_task("inspect",Some("chrome.exe"),3,&Missing).await.unwrap();
+    let out=observer.run_task("inspect",Some(if cfg!(windows) { "chrome.exe" } else { "chrome" }),3,&Missing).await.unwrap();
     assert_eq!(out.desktop_status,DesktopStatus::Blocked);
     assert_eq!(out.driver_ms["error_focus_missing_tab"].len(),1);
     assert!(!out.driver_ms.keys().any(|k| k.contains("private")));
@@ -1580,9 +1577,9 @@ fn once_is_scoped_and_counter_requires_a_fresh_increment() {
     let mut pronoun = controls::ClickLimits::default();
     let request = "找到检查按钮，只点它一次，不能点跳过";
     pronoun.ack(request,&g,ui,&click(111.));
-    assert!(pronoun.blocked(request,&g,ui,&click(111.)));
-    assert!(ledger.blocked(goal,&g,&ui.replace("111,111","800,111"),&click(800.)));
-    assert!(!ledger.blocked(goal,&g,ui,&click(300.)));
+    assert!(pronoun.blocked(request,&g,ui,&click(111.),false));
+    assert!(ledger.blocked(goal,&g,&ui.replace("111,111","800,111"),&click(800.),false));
+    assert!(!ledger.blocked(goal,&g,ui,&click(300.),false));
     ledger.ack(goal,&g,ui,&click(300.));
     assert!(ledger.advance(&g,ui).is_none());
     ledger.ack(goal,&g,ui,&click(300.));
@@ -1590,12 +1587,12 @@ fn once_is_scoped_and_counter_requires_a_fresh_increment() {
     let mut pronoun = controls::ClickLimits::default();
     let request = "找到检查按钮，只点它一次，不能点跳过";
     pronoun.ack(request,&g,ui,&click(111.));
-    assert!(pronoun.blocked(request,&g,ui,&click(111.)));
-    assert!(ledger.blocked(goal,&g,&ui.replace("6 项","8 项"),&click(300.)));
+    assert!(pronoun.blocked(request,&g,ui,&click(111.),false));
+    assert!(ledger.blocked(goal,&g,&ui.replace("6 项","8 项"),&click(300.),false));
     ledger.ack(goal,&g,ui,&click(300.));
     g.window=Some(9);
     assert!(ledger.advance(&g,&ui.replace("6 项","7 项")).is_none());
-    assert!(!ledger.blocked(goal,&g,ui,&click(111.)));
+    assert!(!ledger.blocked(goal,&g,ui,&click(111.),false));
 }
 
 #[tokio::test]

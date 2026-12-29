@@ -64,7 +64,7 @@ impl Checkpoint {
             return None;
         }
         let (app, tab, title) = match (r.resume_target, r.resume_window) {
-            (Some(t), None) if cfg!(windows) && matches!(t.app.as_str(), "chrome" | "msedge") => {
+            (Some(t), None) if resolver::is_browser(&t.app) => {
                 (t.app, Some(t.existing_tab), None)
             }
             (None, Some(w))
@@ -177,10 +177,8 @@ impl<'a> DesktopSession<'a> {
         {
             return None;
         }
-        if cfg!(windows) {
-            result.resume_target =
-                resolver::resume_target(frame, self.goal, self.target.tab.as_deref());
-        }
+        result.resume_target =
+            resolver::resume_target(frame, self.goal, self.target.tab.as_deref());
         let tab = result
             .resume_target
             .as_ref()

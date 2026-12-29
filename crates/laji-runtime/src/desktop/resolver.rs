@@ -2,12 +2,20 @@
 use super::*;
 // Bind only a fully quoted browser window title. Do not treat quoted page
 // content or the name of a website as an instruction to select a tab.
+pub(super) fn browser_suffix(app: &str) -> Option<&'static str> {
+    match app.to_ascii_lowercase().as_str() {
+        "chrome" | "google chrome" => Some(" - Google Chrome"),
+        "msedge" | "edge" | "microsoft edge" => Some(" - Microsoft Edge"),
+        _ => None,
+    }
+}
+
+pub(super) fn is_browser(app: &str) -> bool {
+    browser_suffix(app).is_some()
+}
+
 fn existing_browser_title<'a>(goal: &'a str, app: &str) -> Option<&'a str> {
-    let suffix = match app.to_ascii_lowercase().as_str() {
-        "chrome" | "google chrome" => " - Google Chrome",
-        "msedge" | "edge" | "microsoft edge" => " - Microsoft Edge",
-        _ => return None,
-    };
+    let suffix = browser_suffix(app)?;
     let (_, rest) = goal.split_once("窗口「")?;
     let (title, _) = rest.split_once('」')?;
     title.strip_suffix(suffix).filter(|s| !s.trim().is_empty())
@@ -33,11 +41,7 @@ pub(super) fn resume_target(
     if !frame.frontmost || frame.pid? <= 0 || frame.window? <= 0 {
         return None;
     }
-    let suffix = match frame.app.as_str() {
-        "chrome" => " - Google Chrome",
-        "msedge" => " - Microsoft Edge",
-        _ => return None,
-    };
+    let suffix = browser_suffix(&frame.app)?;
     let title = frame.window_title.strip_suffix(suffix)?;
     if title.trim().is_empty()
         || title.chars().count() > 512
@@ -46,8 +50,13 @@ pub(super) fn resume_target(
     {
         return None;
     }
+    let app = match frame.app.to_ascii_lowercase().as_str() {
+        "chrome" | "google chrome" => "chrome",
+        "msedge" | "edge" | "microsoft edge" => "msedge",
+        _ => return None,
+    };
     Some(laji_core::ports::checkpoint::DesktopResumeTarget {
-        app: frame.app.clone(),
+        app: app.to_owned(),
         existing_tab: title.to_owned(),
     })
 }
@@ -135,18 +144,10 @@ impl<'a> TargetResolver<'a> {
         }
         let explicit_tab = tab.map(str::trim);
         if let Some(title) = explicit_tab {
-            if !cfg!(windows)
-                || title.is_empty()
+            if title.is_empty()
                 || title.chars().count() > 512
                 || title.chars().any(char::is_control)
-                || !matches!(
-                    active_app
-                        .as_deref()
-                        .unwrap_or_default()
-                        .to_ascii_lowercase()
-                        .as_str(),
-                    "chrome" | "google chrome" | "msedge" | "edge" | "microsoft edge"
-                )
+                || !is_browser(active_app.as_deref().unwrap_or_default())
             {
                 return Err("E_TARGET_MISMATCH".into());
             }
@@ -166,7 +167,7 @@ impl<'a> TargetResolver<'a> {
 
         let tab = explicit_tab
             .or_else(|| {
-                if cfg!(windows) && previous.is_none() {
+                if previous.is_none() {
                     existing_browser_title(goal, active_app.as_deref()?)
                 } else {
                     None

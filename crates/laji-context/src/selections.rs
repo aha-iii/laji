@@ -7,6 +7,7 @@
 
 use std::path::Path;
 
+use laji_core::ports::checkpoint::AttachmentVersions;
 use laji_core::resolve_in_workspace;
 
 /// 一段编辑器选区；与 protobuf `Selection` 字段一一对应。
@@ -38,6 +39,20 @@ impl Selection {
 
 /// 渲染选区段。`budget_chars` 为本层实际可用字符数（已经过总预算分配器）。
 pub fn render(workspace: &Path, selections: &[Selection], budget_chars: usize) -> String {
+    render_with_versions(
+        workspace,
+        selections,
+        budget_chars,
+        &AttachmentVersions::default(),
+    )
+}
+
+pub(crate) fn render_with_versions(
+    workspace: &Path,
+    selections: &[Selection],
+    budget_chars: usize,
+    versions: &AttachmentVersions,
+) -> String {
     let mut out = String::from("# Code selected in the editor\n");
     let mut remaining = budget_chars;
     for s in selections {
@@ -49,9 +64,9 @@ pub fn render(workspace: &Path, selections: &[Selection], budget_chars: usize) -
             ));
             continue;
         }
-        let text = if s.text.is_empty() {
+        let (text, disk) = if s.text.is_empty() {
             match read_lines(workspace, s) {
-                Ok(t) => t,
+                Ok((text, path, bytes)) => (text, Some((path, bytes))),
                 Err(reason) => {
                     out.push_str(&format!(
                         "\n- `{}` ({}): not included ({reason})\n",
@@ -62,7 +77,7 @@ pub fn render(workspace: &Path, selections: &[Selection], budget_chars: usize) -
                 }
             }
         } else {
-            s.text.clone()
+            (s.text.clone(), None)
         };
         if remaining == 0 || text.len() > remaining {
             out.push_str(&format!(
@@ -72,6 +87,13 @@ pub fn render(workspace: &Path, selections: &[Selection], budget_chars: usize) -
                 text.len()
             ));
             continue;
+        }
+        // Use the same bytes that produced these lines. Reopening by path
+        // here could accidentally authorize a newer version.
+        if let Some((path, bytes)) = disk {
+            versions.record(&path, &bytes);
+        } else if let Ok(path) = resolve_in_workspace(workspace, &s.path) {
+            versions.require_read_if_present(&path);
         }
         remaining -= text.len();
         let fence = fence_for(&text);
@@ -89,7 +111,10 @@ pub fn render(workspace: &Path, selections: &[Selection], budget_chars: usize) -
 }
 
 /// 从磁盘读取 `[start_line, end_line]`；行号超出文件长度按实际截止。
-fn read_lines(workspace: &Path, s: &Selection) -> Result<String, String> {
+fn read_lines(
+    workspace: &Path,
+    s: &Selection,
+) -> Result<(String, std::path::PathBuf, Vec<u8>), String> {
     let resolved = resolve_in_workspace(workspace, &s.path).map_err(|e| e.to_string())?;
     if !resolved.is_file() {
         return Err("file not found".into());
@@ -107,7 +132,7 @@ fn read_lines(workspace: &Path, s: &Selection) -> Result<String, String> {
     if lines.is_empty() {
         return Err("line range beyond end of file".into());
     }
-    Ok(lines.join("\n"))
+    Ok((lines.join("\n"), resolved, bytes))
 }
 
 /// 选区本身可能含 ``` ，围栏取「最长反引号串 + 1」且不少于 3 个。
@@ -136,6 +161,30 @@ mod tests {
             end_line: end,
             text: text.into(),
         }
+    }
+
+    #[test]
+    fn displayed_selections_guard_the_version_until_a_complete_reread() {
+        let tmp = tempfile::tempdir().unwrap();
+        let ws = tmp.path().canonicalize().unwrap();
+        let f = ws.join("f.py");
+        std::fs::write(&f, b"one\ntwo\n").unwrap();
+        let versions = AttachmentVersions::default();
+        render_with_versions(&ws, &[sel("f.py", 1, 1, "")], 1, &versions);
+        assert!(!versions.tracks(&f));
+        render_with_versions(&ws, &[sel("f.py", 1, 1, "")], 100, &versions);
+        assert!(versions.matches(&f, Some(b"one\ntwo\n")));
+        let changed = b"one\nnew\n";
+        assert!(!versions.matches(&f, Some(changed)));
+        versions.observe_page(&f, changed, 1, 1, 2);
+        assert!(!versions.matches(&f, Some(changed)));
+        versions.observe_page(&f, changed, 2, 2, 2);
+        assert!(versions.matches(&f, Some(changed)));
+        let inline = AttachmentVersions::default();
+        render_with_versions(&ws, &[sel("f.py", 1, 1, "unsaved")], 100, &inline);
+        assert!(!inline.matches(&f, Some(b"one\ntwo\n")));
+        inline.observe_page(&f, changed, 1, 2, 2);
+        assert!(inline.matches(&f, Some(changed)));
     }
 
     #[test]

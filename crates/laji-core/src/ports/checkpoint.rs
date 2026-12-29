@@ -13,11 +13,12 @@
 //!   restore 时报告为 skipped。
 
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use tokio::sync::mpsc;
 
 use crate::domain::media::{MediaLimits, ToolMediaOutcome};
@@ -177,6 +178,175 @@ pub struct ToolInterrupt {
     pub kind: ToolInterruptKind,
 }
 
+/// Workspace-relative evidence carried alongside history, never sent to the model.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FileBaseline {
+    pub rel_path: String,
+    pub digest: Option<[u8; 32]>,
+}
+
+/// This run tracks the versions of attachments and file reads. Never serialize
+/// these hashes into the prompt or retain a second copy of the file contents.
+#[derive(Clone, Debug, Default)]
+pub struct AttachmentVersions(Arc<Mutex<HashMap<PathBuf, AttachmentVersion>>>);
+
+#[derive(Debug, PartialEq, Eq)]
+enum BaselineState {
+    Inherited,
+    Changed,
+    Persisted,
+}
+
+#[derive(Debug)]
+struct AttachmentVersion {
+    state: BaselineState,
+    expected: Option<[u8; 32]>,
+    reread: Option<([u8; 32], crate::CoverageSet)>,
+}
+
+impl AttachmentVersions {
+    fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<PathBuf, AttachmentVersion>> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// A profile rebuild also renders discarded dynamic context. It must
+    /// never advance the version originally shown to the model.
+    pub fn record(&self, path: &Path, bytes: &[u8]) {
+        self.lock()
+            .entry(path.to_owned())
+            .or_insert_with(|| AttachmentVersion {
+                state: BaselineState::Changed,
+                expected: Some(Sha256::digest(bytes).into()),
+                reread: None,
+            });
+    }
+
+    /// A full, newly displayed attachment can replace an inherited digest.
+    /// Once the initial transcript is saved, a discarded profile rebuild
+    /// must not refresh this run's guard, even for a complete file.
+    pub fn record_full_attachment(&self, path: &Path, bytes: &[u8]) {
+        let mut versions = self.lock();
+        if versions
+            .get(path)
+            .is_some_and(|v| v.state != BaselineState::Inherited)
+        {
+            return;
+        }
+        versions.insert(
+            path.to_owned(),
+            AttachmentVersion {
+                state: BaselineState::Changed,
+                expected: Some(Sha256::digest(bytes).into()),
+                reread: None,
+            },
+        );
+    }
+
+    /// Inline editor text may come from an unsaved buffer. Without an
+    /// independent disk snapshot it cannot authorize replacing a file.
+    pub fn require_read_if_present(&self, path: &Path) {
+        self.lock()
+            .entry(path.to_owned())
+            .or_insert(AttachmentVersion {
+                state: BaselineState::Changed,
+                expected: None,
+                reread: None,
+            });
+    }
+
+    pub fn tracks(&self, path: &Path) -> bool {
+        self.lock().contains_key(path)
+    }
+
+    pub fn matches(&self, path: &Path, bytes: Option<&[u8]>) -> bool {
+        let expected = self.lock().get(path).map(|v| v.expected);
+        expected.is_none_or(|v| v == bytes.map(|b| Sha256::digest(b).into()))
+    }
+
+    /// A partial read cannot authorize a whole-file overwrite. Merge pages
+    /// only when their underlying bytes belong to the same version.
+    pub fn observe_page(&self, path: &Path, bytes: &[u8], start: u32, end: u32, total: u32) {
+        let digest = Sha256::digest(bytes).into();
+        let mut versions = self.lock();
+        let v = versions
+            .entry(path.to_owned())
+            .or_insert_with(|| AttachmentVersion {
+                state: BaselineState::Changed,
+                expected: Some(digest),
+                reread: None,
+            });
+        if v.expected == Some(digest) {
+            return;
+        }
+        if v.reread.as_ref().is_none_or(|(hash, _)| *hash != digest) {
+            v.reread = Some((digest, crate::CoverageSet::default()));
+        }
+        if let Some((_, pages)) = &mut v.reread {
+            pages.record(start, end);
+            if total == 0 || pages.intervals() == [(1, total)] {
+                v.expected = Some(digest);
+                v.state = BaselineState::Changed;
+                v.reread = None;
+            }
+        }
+    }
+
+    /// Record the final state only after the entire edit batch commits.
+    pub fn refresh(&self, path: &Path, bytes: Option<&[u8]>) {
+        let expected = bytes.map(|b| Sha256::digest(b).into());
+        self.lock().insert(
+            path.to_owned(),
+            AttachmentVersion {
+                expected,
+                reread: None,
+                state: BaselineState::Changed,
+            },
+        );
+    }
+
+    /// Only the accepted baseline survives a continuation. Partial coverage
+    /// from another run cannot authorize a subsequent overwrite.
+    pub fn inherit(&self, root: &Path, files: Vec<FileBaseline>) {
+        let mut versions = self.lock();
+        for file in files {
+            let path = Path::new(&file.rel_path);
+            if path.as_os_str().is_empty()
+                || !path
+                    .components()
+                    .all(|c| matches!(c, std::path::Component::Normal(_)))
+            {
+                continue;
+            }
+            versions
+                .entry(root.join(path))
+                .or_insert(AttachmentVersion {
+                    expected: file.digest,
+                    reread: None,
+                    state: BaselineState::Inherited,
+                });
+        }
+    }
+
+    /// Commit these changes in the same transaction as their messages.
+    /// A failed transaction must terminate this run.
+    pub fn take_changes(&self, root: &Path) -> Vec<FileBaseline> {
+        self.lock()
+            .iter_mut()
+            .filter_map(|(path, v)| {
+                if v.state == BaselineState::Persisted {
+                    return None;
+                }
+                let rel_path = path.strip_prefix(root).ok()?.to_str()?.to_owned();
+                v.state = BaselineState::Persisted;
+                Some(FileBaseline {
+                    rel_path,
+                    digest: v.expected,
+                })
+            })
+            .collect()
+    }
+}
+
 /// Loop 在调用工具前设置的「当前 Run」上下文（见 [`CURRENT_RUN`]）。
 ///
 /// - `store` / `checkpoint_id`：写类工具落盘前把修改前内容快照到此 checkpoint；
@@ -188,6 +358,7 @@ pub struct ToolInterrupt {
 ///   （深度超限或未注入）。
 #[derive(Clone)]
 pub struct RunContext {
+    pub attachment_versions: AttachmentVersions,
     /// Read-only visual decision service, scoped to this run. No model config is exposed to tools.
     pub desktop_observer: Option<Arc<dyn DesktopObserver>>,
     /// 完全权限档位（`SandboxPolicy::Unrestricted`）：放开 `resolve_read_path` / `resolve_write_path` 的工作区边界限制。
@@ -248,6 +419,7 @@ pub struct RunContext {
 impl RunContext {
     pub fn new(run_id: String, checkpoint_id: String, store: Arc<dyn CheckpointStore>) -> Self {
         Self {
+            attachment_versions: AttachmentVersions::default(),
             run_id,
             checkpoint_id,
             store,

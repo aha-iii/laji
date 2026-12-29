@@ -1,39 +1,72 @@
 //! 文件系统原语：单文件原子写入。
 
-use std::io;
+use std::io::{self, Write};
 use std::path::Path;
-use std::sync::atomic::{AtomicU64, Ordering};
 
-static TMP_NONCE: AtomicU64 = AtomicU64::new(0);
-
-/// 写临时文件后 `rename` 覆盖目标：崩溃 / 中途失败时目标要么是旧内容要么是新内容，
-/// 不会出现半截文件。目标已存在时沿用其权限位（unix）。父目录须已存在。
 pub(crate) fn atomic_write(target: &Path, bytes: &[u8]) -> io::Result<()> {
+    atomic_write_checked(target, bytes, || Ok(()))
+}
+
+/// Create the temporary file exclusively in the destination directory. A
+/// colliding filename must never truncate an existing file, even on error.
+fn stage(target: &Path, bytes: &[u8]) -> io::Result<tempfile::NamedTempFile> {
     let parent = target.parent().ok_or_else(|| {
         io::Error::new(
             io::ErrorKind::InvalidInput,
             "target has no parent directory",
         )
     })?;
-    let name = target
-        .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_else(|| "file".into());
-    let nonce = TMP_NONCE.fetch_add(1, Ordering::Relaxed);
-    let tmp = parent.join(format!(".{name}.nerve-tmp-{}-{nonce}", std::process::id()));
-
-    let result = (|| {
-        std::fs::write(&tmp, bytes)?;
-        #[cfg(unix)]
-        if let Ok(meta) = std::fs::metadata(target) {
-            std::fs::set_permissions(&tmp, meta.permissions())?;
-        }
-        std::fs::rename(&tmp, target)
-    })();
-    if result.is_err() {
-        let _ = std::fs::remove_file(&tmp);
+    let mut builder = tempfile::Builder::new();
+    builder.prefix(".nerve-tmp-");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = match std::fs::metadata(target) {
+            Ok(_) => 0o600,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => 0o666,
+            Err(e) => return Err(e),
+        };
+        builder.permissions(std::fs::Permissions::from_mode(mode));
     }
-    result
+    let mut tmp = builder.tempfile_in(parent)?;
+    tmp.write_all(bytes)?;
+    #[cfg(unix)]
+    if let Ok(meta) = std::fs::metadata(target) {
+        tmp.as_file().set_permissions(meta.permissions())?;
+    }
+    Ok(tmp)
+}
+
+pub(crate) fn atomic_write_checked(
+    target: &Path,
+    bytes: &[u8],
+    check: impl FnOnce() -> io::Result<()>,
+) -> io::Result<()> {
+    let tmp = stage(target, bytes)?;
+    check()?;
+    tmp.persist(target).map(|_| ()).map_err(|e| e.error)
+}
+
+/// The filesystem checks absence as part of publishing the staged file.
+pub(crate) fn atomic_create(target: &Path, bytes: &[u8]) -> io::Result<()> {
+    stage(target, bytes)?
+        .persist_noclobber(target)
+        .map(|_| ())
+        .map_err(|e| e.error)
+}
+
+pub(crate) fn rename_to_vacant(from: &Path, to: &Path) -> io::Result<()> {
+    #[cfg(any(target_os = "macos", target_os = "linux", target_os = "android"))]
+    {
+        use rustix::fs::{renameat_with, RenameFlags, CWD};
+        renameat_with(CWD, from, CWD, to, RenameFlags::NOREPLACE)?;
+        Ok(())
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "android")))]
+    {
+        // Retain the caller's last-moment destination check on other platforms.
+        std::fs::rename(from, to)
+    }
 }
 
 /// 读取文件；不存在返回 `Ok(None)`，目录或其它错误返回 `Err`。
@@ -58,6 +91,35 @@ pub(crate) fn looks_binary(bytes: &[u8]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn publishing_a_new_file_never_replaces_a_competing_creation() {
+        let tmp = tempfile::tempdir().unwrap();
+        let target = tmp.path().join("new.txt");
+        atomic_create(&target, b"winner").unwrap();
+        assert_eq!(
+            atomic_create(&target, b"lost").unwrap_err().kind(),
+            io::ErrorKind::AlreadyExists
+        );
+        assert_eq!(std::fs::read(&target).unwrap(), b"winner");
+        assert_eq!(std::fs::read_dir(tmp.path()).unwrap().count(), 1);
+    }
+
+    #[test]
+    #[cfg(any(target_os = "macos", target_os = "linux", target_os = "android"))]
+    fn rename_refuses_a_destination_created_after_preflight() {
+        let tmp = tempfile::tempdir().unwrap();
+        let from = tmp.path().join("a");
+        let to = tmp.path().join("b");
+        std::fs::write(&from, b"source").unwrap();
+        std::fs::write(&to, b"winner").unwrap();
+        assert_eq!(
+            rename_to_vacant(&from, &to).unwrap_err().kind(),
+            io::ErrorKind::AlreadyExists
+        );
+        assert_eq!(std::fs::read(&to).unwrap(), b"winner");
+        assert_eq!(std::fs::read(&from).unwrap(), b"source");
+    }
 
     #[test]
     fn atomic_write_replaces_content_and_leaves_no_temp() {

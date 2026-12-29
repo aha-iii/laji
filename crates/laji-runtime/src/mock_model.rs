@@ -2043,6 +2043,168 @@ args = ["{marker_toml}"]
     }
 
     #[tokio::test]
+    async fn execute_mcp_does_not_replay_side_effects_from_cache() {
+        let log: CallLog = Arc::new(Mutex::new(Vec::new()));
+        let name = "mcp:counter:tick";
+        let mut tools = ToolRegistry::builtin();
+        tools.register(Arc::new(SlowTool {
+            name,
+            kind: ToolKind::Execute,
+            delay: Duration::from_millis(1),
+            log: log.clone(),
+        }));
+        let call = |id: &str| {
+            vec![MockStep::ToolCall {
+                id: id.into(),
+                name: name.into(),
+                args: serde_json::json!({}),
+            }]
+        };
+        let h = harness_with(
+            vec![call("a"), call("b"), vec![MockStep::Text("done".into())]],
+            tools,
+            laji_core::RuntimeSection::default(),
+        );
+        let mut request = params(&h, "Increment twice", ApprovalMode::Auto, None);
+        request.mcp_servers.push("counter".into());
+        let run = h.exec.start_run(request).await.unwrap();
+        assert_eq!(wait_terminal(&h.store, &run).await, RunStatus::Completed);
+        assert_eq!(log.lock().unwrap().len(), 2);
+    }
+
+    #[tokio::test]
+    async fn continuation_rejects_a_stale_write_and_allows_a_fresh_retry() {
+        for fork in [false, true] {
+            let write = |id: &str, text: &str| MockStep::ToolCall {
+                id: id.into(),
+                name: "builtin:write_file".into(),
+                args: serde_json::json!({"path": "lib.rs", "content": text}),
+            };
+            let h = harness(vec![
+                vec![read_call("first")],
+                vec![MockStep::Text("read".into())],
+                vec![write("old", "lost external work")],
+                vec![MockStep::Text("attempted".into())],
+                vec![read_call("again")],
+                vec![write("new", "external work + edit")],
+                vec![MockStep::Text("done".into())],
+            ]);
+            let run = h
+                .exec
+                .start_run(params(&h, "Read lib.rs", ApprovalMode::Auto, None))
+                .await
+                .unwrap();
+            assert_eq!(wait_terminal(&h.store, &run).await, RunStatus::Completed);
+            let file = h.ws.join("lib.rs");
+            std::fs::write(&file, "external work").unwrap();
+            let mut req = params(&h, "Edit lib.rs", ApprovalMode::Auto, Some(&run));
+            if fork {
+                req.fork_from_run_id = req.parent_run_id.take();
+            }
+            let second = h.exec.start_run(req).await.unwrap();
+            assert_eq!(wait_terminal(&h.store, &second).await, RunStatus::Completed);
+            assert_eq!(std::fs::read_to_string(&file).unwrap(), "external work");
+            {
+                let seen = h.model.seen.lock().unwrap();
+                assert!(seen.last().unwrap().iter().any(|m| {
+                    m.tool_call_id.as_deref() == Some("old") && m.content.contains("changed since")
+                }));
+            }
+            let req = params(
+                &h,
+                "Re-read lib.rs and retry",
+                ApprovalMode::Auto,
+                Some(&second),
+            );
+            let third = h.exec.start_run(req).await.unwrap();
+            assert_eq!(wait_terminal(&h.store, &third).await, RunStatus::Completed);
+            assert_eq!(
+                std::fs::read_to_string(file).unwrap(),
+                "external work + edit"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn ordinary_and_cached_reads_protect_against_stale_writes() {
+        for warm in [false, true] {
+            let mut script = vec![];
+            if warm {
+                script.push(vec![read_call("warm")]);
+                script.push(vec![MockStep::Text("done".into())]);
+            }
+            script.extend([
+                vec![read_call("read")],
+                vec![MockStep::ToolCall {
+                    id: "write".into(),
+                    name: "builtin:write_file".into(),
+                    args: serde_json::json!({"path": "lib.rs", "content": "stale edit"}),
+                }],
+                vec![read_call("refresh")],
+                vec![MockStep::Text("done".into())],
+            ]);
+            let h = harness(script);
+            if warm {
+                let request = params(&h, "Read lib.rs", ApprovalMode::Auto, None);
+                let run = h.exec.start_run(request).await.unwrap();
+                assert_eq!(wait_terminal(&h.store, &run).await, RunStatus::Completed);
+            }
+            let request = params(&h, "Edit lib.rs", ApprovalMode::Ask, None);
+            let run = h.exec.start_run(request).await.unwrap();
+            wait_status(&h.store, &run, RunStatus::AwaitingApproval).await;
+            let path = h.ws.join("lib.rs");
+            std::fs::write(&path, "external edit").unwrap();
+            assert!(
+                h.exec
+                    .approvals()
+                    .resolve(&run, "write", Decision::Approve)
+                    .await
+            );
+            assert_eq!(wait_terminal(&h.store, &run).await, RunStatus::Completed);
+            assert_eq!(std::fs::read_to_string(path).unwrap(), "external edit");
+            let seen = h.model.seen.lock().unwrap();
+            assert!(seen.last().unwrap().iter().any(|m| {
+                m.tool_call_id.as_deref() == Some("refresh") && m.content.contains("external edit")
+            }));
+        }
+    }
+
+    #[tokio::test]
+    async fn stale_attachment_cannot_overwrite_an_edit_made_during_approval() {
+        let h = harness(vec![
+            vec![MockStep::ToolCall {
+                id: "w1".into(),
+                name: "builtin:write_file".into(),
+                args: serde_json::json!({"path": "lib.rs", "content": "stale edit\n"}),
+            }],
+            vec![read_call("r1")],
+            vec![MockStep::Text("done".into())],
+        ]);
+        let mut request = params(&h, "Edit lib.rs", ApprovalMode::Ask, None);
+        request.hints.explicit_paths.push("lib.rs".into());
+        let run_id = h.exec.start_run(request).await.unwrap();
+        wait_status(&h.store, &run_id, RunStatus::AwaitingApproval).await;
+        let path = h.ws.join("lib.rs");
+        std::fs::write(&path, "external edit\n").unwrap();
+        assert!(
+            h.exec
+                .approvals()
+                .resolve(&run_id, "w1", Decision::Approve)
+                .await
+        );
+        assert_eq!(wait_terminal(&h.store, &run_id).await, RunStatus::Completed);
+        assert_eq!(std::fs::read_to_string(path).unwrap(), "external edit\n");
+        let seen = h.model.seen.lock().unwrap();
+        let last = seen.last().unwrap();
+        assert!(last
+            .iter()
+            .any(|m| m.content.contains("changed since it was attached")));
+        assert!(last.iter().any(
+            |m| m.tool_call_id.as_deref() == Some("r1") && m.content.contains("external edit")
+        ));
+    }
+
+    #[tokio::test]
     async fn merged_context_preserves_attachment_in_the_model_requests() {
         let mut h = harness(vec![
             vec![read_call("c1")],

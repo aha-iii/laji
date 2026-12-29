@@ -104,7 +104,9 @@ pub fn digest_message(m: &ChatMessage) -> String {
                 .and_then(|body| {
                     let mut lines = body.lines();
                     lines.find(|line| *line == "# Environment")?;
-                    lines.next()
+                    // Prompt sections can be separated by Markdown blank lines.
+                    // Do not search past the first field in the environment.
+                    lines.find(|line| !line.trim().is_empty())
                 })
                 .and_then(|line| {
                     line.strip_prefix("- Workspace: `")
@@ -622,6 +624,24 @@ mod tests {
             sleep_ms: None,
             chunks,
         }
+    }
+
+    #[test]
+    fn normalize_only_dynamic_workspace_paths_and_keep_content_changes() {
+        let digest = |root: &str, gap: &str, rule: &str| {
+            digest_message(&ChatMessage::user(format!(
+                "{}# Environment\n{gap}- Workspace: `{root}`\n# Rules\n{rule}",
+                laji_core::DYNAMIC_CONTEXT_PREFIX
+            )))
+        };
+        for gap in ["", "\n", "  \n\n"] {
+            assert_eq!(digest("/one", gap, "a"), digest("/two", gap, "a"));
+            assert_ne!(digest("/one", gap, "a"), digest("/two", gap, "b"));
+        }
+        assert_ne!(
+            digest_message(&ChatMessage::user("# Environment\n- Workspace: `/one`")),
+            digest_message(&ChatMessage::user("# Environment\n- Workspace: `/two`"))
+        );
     }
 
     #[test]

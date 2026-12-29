@@ -6,6 +6,7 @@ use tokio::time::Instant;
 pub(super) struct Watch {
     request: Option<Value>,
     due: Instant,
+    probe_interval: Duration,
     dynamic_title: Option<String>,
     pixels_changed: bool,
     editor_destination: Option<String>,
@@ -26,14 +27,19 @@ impl Watch {
         // Probe once early while planning. Keep the usual watchdog on healthy streams.
         let cold = observation.is_none() && frame["armed"] == false
             && frame["observation_state"] == "stream_unavailable";
-        let due = Instant::now() + Duration::from_millis(if cold { 120 } else { 650 });
-        Self { request, observation, events:None, dynamic_title:None, editor_destination:None, pixels_changed:false, due }
+        let probe_interval = Duration::from_millis(if completion::is_browser(&geom.app) { 1200 } else { 650 });
+        let due = Instant::now() + if cold { Duration::from_millis(120) } else { probe_interval };
+        Self { request, observation, events:None, dynamic_title:None, editor_destination:None, pixels_changed:false, due, probe_interval }
     }
 
     // A moving banner can keep invalidating the same plan. Keep checking the
     // window and pause state, and prohibit all coordinate and text commands.
     pub(super) fn dynamic(&mut self, title:&str) {
-        if !title.is_empty() { self.dynamic_title = Some(title.to_owned()); }
+        if !title.is_empty() {
+            self.dynamic_title = Some(title.to_owned());
+            self.probe_interval = Duration::from_millis(650);
+            self.due = self.due.min(Instant::now() + self.probe_interval);
+        }
     }
 
     pub(super) fn read_editor(&mut self, destination:&str) {
@@ -55,9 +61,9 @@ impl Watch {
         }
         match action {
             StreamAction::Key(key) => matches!(key.to_ascii_lowercase().as_str(),
-                "cmd+t"|"ctrl+t"|"pagedown"|"pageup"),
-            StreamAction::SwitchTab(_) | StreamAction::Wait(_) | StreamAction::WaitFor(_)
-                | StreamAction::AskUser(_) | StreamAction::Blocked(_) => true,
+                "cmd+t"|"ctrl+t"|"cmd+w"|"ctrl+w"|"cmd+m"|"space"|"escape"|"pagedown"|"pageup"),
+            StreamAction::Focus(_) | StreamAction::SwitchTab(_) | StreamAction::Wait(_)
+                | StreamAction::WaitFor(_) | StreamAction::AskUser(_) | StreamAction::Blocked(_) => true,
             _ => false,
         }
     }
@@ -120,7 +126,7 @@ impl Watch {
                         Err(e) if !is_fatal_interrupt(&e) && e.contains("E_REOBSERVE") => return Ok(None),
                         Err(e) => return Err(e),
                     }
-                    self.due = Instant::now()+Duration::from_millis(650);
+                    self.due = Instant::now()+self.probe_interval;
                 }
                 result = &mut pending => return Ok(Some(result)),
             }

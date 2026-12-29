@@ -6,6 +6,8 @@ pub(super) enum StreamAction {
     Navigate(String),
     SwitchTab(String),
     ClickLabel(String),
+    CdpClick(u32),
+    CdpType { index: u32, text: String },
     Click { x: f64, y: f64, kind: &'static str },
     Hover { x: f64, y: f64 },
     Drag { x:f64, y:f64, to_x:f64, to_y:f64 },
@@ -29,10 +31,10 @@ impl StreamAction {
         match self {
             Self::Open(_) | Self::Focus(_) => "切换应用",
             Self::Navigate(_) | Self::SwitchTab(_) => "切换页面",
-            Self::ClickLabel(_) | Self::Click { .. } => "点击",
+            Self::ClickLabel(_) | Self::CdpClick(_) | Self::Click { .. } => "点击",
             Self::Drag { .. } => "拖动",
             Self::Hover { .. } => "悬停",
-            Self::Fill { .. } => "填写并核对字段".into(),
+            Self::Fill { .. } | Self::CdpType { .. } => "填写并核对字段".into(),
             Self::Type(_) | Self::Append(_) | Self::TypeFact(_) => "输入文字",
             Self::Key(_) => "按键",
             Self::Scroll { .. } => "滚动",
@@ -56,6 +58,8 @@ impl StreamAction {
             Self::Navigate(url) => format!("打开网页 {}", clip(url, 32)),
             Self::SwitchTab(q) => format!("切到标签页「{}」", clip(q, 20)),
             Self::ClickLabel(lbl) => format!("点击「{}」", clip(lbl, 20)),
+            Self::CdpClick(i) => format!("DOM 点击 [{i}]"),
+            Self::CdpType { index, .. } => format!("DOM 输入 [{index}]"),
             Self::Click { x, y, kind } => {
                 let verb = match *kind {
                     "doubleclick" => "双击",
@@ -78,7 +82,7 @@ impl StreamAction {
     }
 
     pub(super) fn is_click_only(&self) -> bool {
-        matches!(self, Self::Click { .. } | Self::ClickLabel(_) | Self::Hover { .. } | Self::Drag { .. })
+        matches!(self, Self::Click { .. } | Self::ClickLabel(_) | Self::CdpClick(_) | Self::Hover { .. } | Self::Drag { .. })
     }
 
     pub(super) fn same_or_near(&self, other: &Self) -> bool {
@@ -141,6 +145,16 @@ pub(super) fn parse_stream_action(raw: &str) -> Option<StreamAction> {
         "NAVIGATE" if !rest.is_empty() => Some(StreamAction::Navigate(rest.to_string())),
         "SWITCH_TAB" | "TAB" if !rest.is_empty() => Some(StreamAction::SwitchTab(rest.to_string())),
         "CLICK_LABEL" if !rest.is_empty() => Some(StreamAction::ClickLabel(rest.trim_matches('"').to_owned())),
+        "CDP_CLICK" => {
+            let idx = strip_comment(rest).parse::<u32>().ok()?;
+            Some(StreamAction::CdpClick(idx))
+        }
+        "CDP_TYPE" => {
+            let (idx_s, val) = rest.split_once('=')?;
+            let index = idx_s.trim().parse::<u32>().ok()?;
+            let text = unescape_type_text(val.trim());
+            (!text.is_empty()).then_some(StreamAction::CdpType { index, text })
+        }
         "CLICK" | "CLICK_AT" | "DOUBLECLICK" | "RIGHTCLICK" => {
             let clean = strip_comment(rest);
             // Allow `CLICK "Compose"` as a shorthand for CLICK_LABEL when explicitly quoted.
