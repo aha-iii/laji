@@ -244,17 +244,22 @@ Laji 不止是一个编码工具，更是一个 **可一键变身的多工作台
 - **Node.js**：`>= 20.18`（仅构建 Electron 桌面端时需要；纯 CLI / Daemon 无需 Node）
 - **ripgrep (`rg`)**：可选，推荐安装以加速仓库全文检索
 
-### 方式 A：运行 CLI + Daemon
+### 方式 A：独立运行 CLI
+
+`laji acp` 默认在进程内启动私有宿主，关闭桌面端后仍可使用。客户端可以从 ACP 选项中读取 Auto 和配置文件内的模型列表，读取列表不会调用模型。Auto 采用 Laji 的审批模式路由。仅显式配置 `LAJI_USE_DAEMON=1` 时才要求外部服务。
+
+正式安装的 Laji Agent 会将已启用模型的可用凭据同步为加密文件。独立安装 CLI 或使用旧版私有凭据时，可运行 `laji login` 授权 Auto 当前指向的模型，或用 `laji login --profile <配置名>` 授权指定配置。按提示登录服务商并在终端隐藏输入 API Key。无配置文件时，首次登录会创建默认 Auto 配置，已有文件会保留。命令行独立授权优先于桌面端同步的凭据。`laji logout --profile <配置名>` 只移除对应的独立授权。
+
+凭据按配置目录隔离，绑定模型、配置名、协议、地址和密钥环境变量名。系统通过 Windows 凭据管理器、macOS 钥匙串或 Linux Secret Service 保存加密密钥。系统凭据库不可用时授权会失败，不回退到明文文件。
 
 ```bash
 # 1. 编译 Rust CLI 与 Daemon
 cargo build --release -p laji -p laji-host
 
-# 2. 配置模型 Key（仅从环境变量读取，不落盘）
-export LAJI_API_KEY=sk-...        # 或 OPENAI_API_KEY / ANTHROPIC_API_KEY
+# 2. 首次使用时授权，已有可用凭据可跳过
+./target/release/laji login
 
-# 3. 启动 Daemon 并执行任务
-./target/release/laji daemon start
+# 3. 执行任务
 ./target/release/laji run "总结这个仓库的核心架构" --workspace /path/to/repo
 
 # 常用模式：自动放行(-y) / 只读(--read-only) / 先出计划再执行(--plan) / 多轮对话(chat)

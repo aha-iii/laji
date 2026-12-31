@@ -15,6 +15,7 @@
 // auto 自己独占一个命名空间后，两者永远不同 id，可共存。
 
 import { newUserModelFromPreset, type UserModelEntry } from "./user-models";
+import specs from "./auto-models.json";
 
 interface AutoModelSpec {
   /** `shared/providers.ts` 里的厂商 preset id（决定协议、端点与鉴权方式）。 */
@@ -36,14 +37,8 @@ interface AutoModelSpec {
   baseUrl: string;
 }
 
-/** OpenCode Go 网关端点（内置 Key 只在这个网关上有效）。 */
-const OPENCODE_GO_BASE_URL = "https://opencode.ai/zen/go/v1";
-
-/** Auto 可用的档位；第一项即 Auto 的默认指向。每档都要有内置 Key（`pack/internal-test/local-api-keys.json`）。 */
-const AUTO_MODEL_SPECS: readonly AutoModelSpec[] = [
-  { presetId: "opencode", modelId: "deepseek-v4.1-flash", id: "auto-deepseek-v4-1-flash", baseUrl: OPENCODE_GO_BASE_URL },
-  { presetId: "opencode", modelId: "glm-5.3-flash", id: "auto-glm-5-3-flash", baseUrl: OPENCODE_GO_BASE_URL },
-];
+// One ordered list for both the desktop and a fresh standalone CLI login.
+const AUTO_MODEL_SPECS: readonly AutoModelSpec[] = specs;
 
 export const AUTO_MODELS: readonly UserModelEntry[] = AUTO_MODEL_SPECS.map((s) => ({
   ...newUserModelFromPreset(s.presetId, s.modelId),

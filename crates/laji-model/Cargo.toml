@@ -22,3 +22,15 @@ tokio-stream = { workspace = true }
 tracing = { workspace = true }
 url = { workspace = true }
 webpki-roots = "1.0"
+ring = "0.17"
+tempfile = "3"
+zeroize = "1"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+keyring = { version = "3.6.3", features = ["apple-native"] }
+
+[target.'cfg(windows)'.dependencies]
+keyring = { version = "3.6.3", features = ["windows-native"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+keyring = { version = "3.6.3", features = ["async-secret-service", "async-io", "crypto-rust"] }

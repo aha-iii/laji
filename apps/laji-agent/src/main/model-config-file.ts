@@ -21,7 +21,6 @@ export class ModelConfigFile {
 
   syncModels(
     models: readonly UserModelEntry[],
-    resolveApiKey?: (modelId: string) => string | null | undefined,
   ): { changed: boolean; path: string } {
     // Auto 的那几档不在 `settings.models` 里，每次写入前补在最前 —— 这里是 managed block
     // 的唯一写入者。`by_approval_mode` 固定指向 `shared/auto-models.ts` 的第一项。
@@ -33,7 +32,7 @@ export class ModelConfigFile {
       if ((e as NodeJS.ErrnoException).code === "ENOENT") current = null;
       else throw e;
     }
-    const { text, changed } = syncModelProfilesBlock(current, all, { resolveApiKey });
+    const { text, changed } = syncModelProfilesBlock(current, all);
     if (!changed && current !== null) return { changed: false, path: this.file };
     fs.mkdirSync(path.dirname(this.file), { recursive: true });
     const tmp = `${this.file}.${process.pid}.tmp`;

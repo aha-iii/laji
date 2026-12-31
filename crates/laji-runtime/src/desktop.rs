@@ -346,9 +346,9 @@ impl DesktopObserver for Observer {
         // Delegate to the pluggable external CU backend (default `auto` -> `flick_mcp`
         // when the bundled `flick` binary is present) unless explicitly set to `builtin`.
         // Skip implicit delegation during unit tests that drive mock sinks directly.
-        let explicit_pref = std::env::var("LAJI_CU_BACKEND").ok();
-        let allow_delegate = !cfg!(test) || explicit_pref.is_some();
-        if allow_delegate {
+        #[cfg(any(windows, target_os = "macos"))]
+        if !cfg!(test) || std::env::var_os("LAJI_CU_BACKEND").is_some() {
+            let explicit_pref = std::env::var("LAJI_CU_BACKEND").ok();
             let registry = laji_tools::computer_use::backend::BackendRegistry::with_builtins(None);
             if let Some(backend) = registry.select(explicit_pref.as_deref()) {
                 if backend.id() != "builtin" {

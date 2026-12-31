@@ -21,6 +21,7 @@ mod acp;
 mod client;
 mod commands;
 mod in_process;
+mod login;
 mod render;
 mod stream;
 
@@ -81,6 +82,22 @@ pub struct RunOpts {
 
 #[derive(Subcommand)]
 enum Commands {
+    /// 为本机模型授权，密钥由系统凭据库保护
+    Login {
+        /// 模型配置名。省略时使用 Laji Auto 当前路由
+        #[arg(long)]
+        profile: Option<String>,
+        /// 从标准输入读取密钥，适合自动化。交互终端默认隐藏输入
+        #[arg(long)]
+        key_stdin: bool,
+    },
+    /// 清除对应模型的 CLI 授权，保留桌面端的凭据
+    Logout {
+        #[arg(long)]
+        profile: Option<String>,
+    },
+    #[command(hide = true)]
+    SyncDesktopKeys,
     /// Daemon 健康检查
     Ping {
         #[arg(long, default_value_t = false)]
@@ -165,6 +182,9 @@ async fn main() {
         .init();
 
     let result = match Cli::parse().command {
+        Commands::Login {profile, key_stdin} => login::run(profile.as_deref(), key_stdin),
+        Commands::Logout {profile} => login::logout(profile.as_deref()),
+        Commands::SyncDesktopKeys => laji_model::desktop_keys::sync(std::io::stdin().lock()).map_err(Into::into),
         Commands::Ping { spawn_daemon } => commands::ping(spawn_daemon).await,
         Commands::Run {
             prompt,

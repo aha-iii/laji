@@ -1,0 +1,4 @@
+[
+  {"presetId":"opencode","modelId":"deepseek-v4.1-flash","id":"auto-deepseek-v4-1-flash","baseUrl":"https://opencode.ai/zen/go/v1"},
+  {"presetId":"opencode","modelId":"glm-5.3-flash","id":"auto-glm-5-3-flash","baseUrl":"https://opencode.ai/zen/go/v1"}
+]

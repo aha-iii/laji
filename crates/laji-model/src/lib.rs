@@ -41,6 +41,7 @@
 
 mod anthropic;
 mod cache_trace;
+pub mod desktop_keys;
 mod content_parts;
 mod content_tool_calls;
 pub mod model_limits;
@@ -124,6 +125,9 @@ impl HttpModelClient {
             if let Some(v) = runtime_keys::get(config.profile.trim()) {
                 return Ok(Some(v));
             }
+        }
+        if let Some(key) = desktop_keys::lookup(config) {
+            return Ok(Some(key));
         }
         if !config.api_key.trim().is_empty() {
             return Ok(Some(config.api_key.trim().to_string()));

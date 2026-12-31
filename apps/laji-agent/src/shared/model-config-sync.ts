@@ -19,19 +19,13 @@ export interface ModelConfigSyncResult {
   changed: boolean;
 }
 
-export interface ModelConfigSyncOptions {
-  /** When set, writes `api_key` into each profile (local config.toml only). */
-  resolveApiKey?: (modelId: string) => string | null | undefined;
-}
-
 /** Replace or insert the managed model block; other sections are preserved. */
 export function syncModelProfilesBlock(
   current: string | null,
   models: readonly UserModelEntry[],
-  opts: ModelConfigSyncOptions = {},
 ): ModelConfigSyncResult {
   if (current === null || current.trim() === "") {
-    const block = renderManagedBlock(models, autoRoutingProfileForModels(models), opts.resolveApiKey);
+    const block = renderManagedBlock(models, autoRoutingProfileForModels(models));
     return { text: `${block}\n`, changed: true };
   }
 
@@ -70,7 +64,7 @@ export function syncModelProfilesBlock(
   const routingProfile = routing?.by_approval_mode !== undefined || routing?.default
     ? null
     : autoRoutingProfileForModels(models);
-  const block = renderManagedBlock(profiles, routingProfile, opts.resolveApiKey);
+  const block = renderManagedBlock(profiles, routingProfile);
   const next = trimmed === "" ? `${block}\n` : `${trimmed}\n\n${block}\n`;
   const text = next.endsWith("\n") ? next : `${next}\n`;
   const previousBlock = extractManagedBlock(current);
@@ -132,11 +126,10 @@ function normalizeManagedBlockText(block: string): string {
 function renderManagedBlock(
   models: readonly UserModelEntry[],
   routingProfile: string | null,
-  resolveApiKey?: (modelId: string) => string | null | undefined,
 ): string {
   const lines: string[] = [BEGIN, ""];
   for (const m of models.filter((e) => e.enabled)) {
-    lines.push(...renderUserProfile(m, resolveApiKey?.(m.id)));
+    lines.push(...renderUserProfile(m));
     lines.push("");
   }
   // No enabled model → no routing section. Every key is optional in the engine (an empty one
@@ -155,7 +148,7 @@ function renderManagedBlock(
   return lines.join("\n");
 }
 
-function renderUserProfile(m: UserModelEntry, apiKey?: string | null): string[] {
+function renderUserProfile(m: UserModelEntry): string[] {
   const preset = providerPreset(m.presetId);
   const provider = wireProviderForEntry(m);
   const lines = [
@@ -166,8 +159,6 @@ function renderUserProfile(m: UserModelEntry, apiKey?: string | null): string[] 
   ];
   const baseUrl = m.baseUrl.trim();
   if (baseUrl !== "") lines.push(`base_url = ${tomlString(baseUrl)}`);
-  const key = apiKey?.trim();
-  if (key) lines.push(`api_key = ${tomlString(key)}`);
   if (preset.requiresApiKey) {
     lines.push(`api_key_env = ${tomlString(modelApiKeyEnv(m.id))}`);
   } else {

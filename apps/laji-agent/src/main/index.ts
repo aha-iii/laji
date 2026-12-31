@@ -66,6 +66,7 @@ import { STUDIO_MEDIA_SCHEME_REGISTRATION, handleStudioMediaProtocol } from "./s
 import { ExpertsStore } from "./experts-store";
 import { installMenu } from "./menu";
 import type { MenuLabels } from "./menu";
+import { cliCredentials, syncCliCredentials } from "./cli-credentials";
 import { SecretStore, buildDaemonSpawnEnv, devLocalApiKeyCandidates, hydrateUserApiKeyEnv, loadDevLocalApiKeys } from "./secrets";
 import { installBlockedProgramGuard, setSpawnGuardReporter } from "./no-spawn";
 import { mainT } from "./i18n";
@@ -527,9 +528,7 @@ async function main(): Promise<void> {
     const devKeyPaths = devLocalApiKeyCandidates(APP_ROOT, process.env);
     Object.assign(devKeys, loadDevLocalApiKeys(devKeyPaths, log.child("secrets")));
   } else if (packagedInstall) {
-    // Internal-test installs ship `resources/internal-test/local-api-keys.json`. Loading it
-    // here (not only into the daemon child env) lets `resolveModelApiKey` write `api_key`
-    // into the managed profiles and keeps `modelKeyPresent` from reporting "not configured".
+    // Packaged Auto grants remain scoped to their original model profiles.
     Object.assign(devKeys, bundledInternalTestKeys(log.child("secrets")));
   }
   for (const [name, value] of Object.entries(devKeys)) {
@@ -603,7 +602,12 @@ async function main(): Promise<void> {
       // 只是 daemon 只有一份 `config.toml`，所以在这里并进同一个 profile 段；
       // `zuomeng-` 前缀让主 agent 的选择器跳过它们。
       const studioEntries = readAllStudioModels(userData);
-      const res = modelConfig.syncModels([...store.settings.models, ...studioEntries], resolveModelApiKey);
+      const models = [...store.settings.models, ...studioEntries];
+      const res = modelConfig.syncModels(models);
+      if (app.isPackaged && packagedInstall &&
+          !syncCliCredentials(process.resourcesPath, res.path, cliCredentials(models, secrets, devKeys))) {
+        log.warn("CLI credential sync unavailable. Use laji login to authorize a local profile.");
+      }
       if (res.changed) log.info(`model profiles synced (${res.path})`);
       return res.changed;
     } catch (e) {

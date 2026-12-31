@@ -1,18 +1,18 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, onTestFinished } from "vitest";
 
 import { syncModelProfilesBlock } from "../src/shared/model-config-sync";
-import { devLocalApiKeyCandidates, loadDevLocalApiKeys } from "../src/main/secrets";
-
-const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const configPath = path.join(os.homedir(), "AppData", "Local", "laji", "config.toml");
-const statePath = path.join(os.homedir(), "AppData", "Roaming", "Laji", "state.json");
 
 describe("sync local model config to disk", () => {
-  it("writes api_key + api_key_env into config.toml", () => {
+  it("writes only api_key_env into config.toml", () => {
+    // Only the explicit maintenance command may touch a user's settings.
+    const local = process.env.npm_lifecycle_event === "sync:local-config";
+    const home = local ? os.homedir() : fs.mkdtempSync(path.join(os.tmpdir(), "laji-sync-test-"));
+    if (!local) onTestFinished(() => fs.rmSync(home, { recursive: true }));
+    const configPath = path.join(home, "AppData", "Local", "laji", "config.toml");
+    const statePath = path.join(home, "AppData", "Roaming", "Laji", "state.json");
     let current: string | null;
     try {
       current = fs.readFileSync(configPath, "utf8");
@@ -39,18 +39,7 @@ describe("sync local model config to disk", () => {
       /* default */
     }
 
-    const devKeys = loadDevLocalApiKeys(devLocalApiKeyCandidates(appRoot, process.env));
-    const resolveApiKey = (modelId: string) =>
-      devKeys[`NERVE_MODEL_${modelId.toUpperCase().replace(/-/g, "_")}`]?.trim() ??
-      devKeys[modelId]?.trim() ??
-      null;
-
-    const { text, changed } = syncModelProfilesBlock(current, models, { resolveApiKey });
-    expect(text).toContain('name = "deepseek"');
-    if (resolveApiKey("deepseek")) {
-      expect(text).toContain("api_key = ");
-      expect(text).toContain('api_key_env = "NERVE_MODEL_DEEPSEEK"');
-    }
+    const { text, changed } = syncModelProfilesBlock(current, models);
 
     if (changed) {
       fs.mkdirSync(path.dirname(configPath), { recursive: true });
@@ -61,7 +50,10 @@ describe("sync local model config to disk", () => {
       // eslint-disable-next-line no-console
       console.log(`unchanged ${configPath}`);
     }
-    // eslint-disable-next-line no-console
-    console.log(`dev keys: ${Object.keys(devKeys).join(", ") || "(none)"}`);
+    if (!local) {
+      const saved = fs.readFileSync(configPath, "utf8");
+      expect(saved).toContain("api_key_env");
+      expect(saved).not.toMatch(/^api_key\s*=/m);
+    }
   });
 });

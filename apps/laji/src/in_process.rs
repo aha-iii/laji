@@ -41,6 +41,7 @@ pub async fn ensure_embedded_endpoint() -> Result<Endpoint, Box<dyn std::error::
     if let Some(h) = guard.as_ref() {
         return Ok(h.endpoint.clone());
     }
+    laji_model::desktop_keys::enable_local();
     let (ep, shutdown, join) = serve_embedded().await.map_err(|e| e.to_string())?;
     let endpoint = embedded_to_endpoint(&ep)?;
     *guard = Some(EmbeddedHost {

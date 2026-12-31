@@ -75,11 +75,11 @@ describe("syncModelProfilesBlock", () => {
     expect(text).toContain("supports_vision = true");
   });
 
-  it("writes api_key when resolveApiKey returns a value", () => {
+  it("keeps only the credential reference in the managed block", () => {
     const { text } = syncModelProfilesBlock(null, [
       { id: "deepseek", presetId: "deepseek", modelId: "deepseek-chat", baseUrl: "https://api.deepseek.com/v1", enabled: true },
-    ], { resolveApiKey: (id) => (id === "deepseek" ? "sk-test-key" : null) });
-    expect(text).toContain('api_key = "sk-test-key"');
+    ]);
+    expect(text).not.toContain("api_key =");
     expect(text).toContain('api_key_env = "NERVE_MODEL_DEEPSEEK"');
   });
 
@@ -133,7 +133,7 @@ debug = "deepseek"
 # <<< laji-model-profiles`;
     const { changed } = syncModelProfilesBlock(legacy, [
       { id: "deepseek", presetId: "deepseek", modelId: "deepseek-chat", baseUrl: "https://api.deepseek.com/v1", enabled: true },
-    ], { resolveApiKey: () => "sk-test-key" });
+    ]);
     expect(changed).toBe(true);
   });
 });

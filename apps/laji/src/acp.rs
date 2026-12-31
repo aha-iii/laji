@@ -80,6 +80,7 @@ enum Outbound {
 #[derive(Default)]
 struct Connection {
     initialized: bool,
+    ling_client: bool,
     t3_client: bool,
     sessions: HashMap<String, AgentSession>,
     permissions: HashMap<String, (String, oneshot::Sender<bool>)>,
@@ -190,11 +191,13 @@ impl Connection {
         let result = match method {
             "initialize" if params["protocolVersion"].as_u64().is_some_and(|version| version > 0) => {
                 self.initialized = true;
+                self.ling_client = params["clientInfo"]["name"] == "ling";
                 self.t3_client = params["clientInfo"]["name"] == "t3-code"
                     || params["info"]["name"] == "t3-code";
                 Ok(json!({
                     "protocolVersion": 1,
                     "agentInfo": {"name": "laji", "title": "Laji", "version": env!("CARGO_PKG_VERSION")},
+                    "_meta": {"laji/cliLogin": true},
                     "agentCapabilities": {"loadSession": false},
                     "authMethods": []
                 }))
@@ -221,8 +224,15 @@ impl Connection {
         let path = validate_workspace_root(cwd).map_err(|error| RpcError::invalid(error.to_string()))?;
         let workspace = path.into_os_string().into_string().map_err(|_| RpcError::invalid("cwd must be UTF-8"))?;
         let id = format!("laji-{}-{}", std::process::id(), NEXT_ID.fetch_add(1, Ordering::Relaxed));
-        self.sessions.insert(id.clone(), AgentSession { workspace, ..Default::default() });
-        Ok(json!({"sessionId": id, "configOptions": Selection::default().options()}))
+        // Clients normally omit set_config_option for the advertised current
+        // value. Treat the initial Ling selection exactly like clicking Auto.
+        let mut session = AgentSession { workspace, ..Default::default() };
+        if self.ling_client {
+            session.selection.profile = DEFAULT_MODEL.into();
+        }
+        let options = session.selection.options();
+        self.sessions.insert(id.clone(), session);
+        Ok(json!({"sessionId": id, "configOptions": options}))
     }
 
     fn set_config_option(&mut self, params: &Value) -> RpcResult {
@@ -320,15 +330,15 @@ struct Selection {
 }
 impl Selection {
     fn options(&self) -> Value {
-        let mut choices=vec![json!({"value":DEFAULT_MODEL,"name":"Laji 自动路由"})];
+        let mut choices=vec![json!({"value":DEFAULT_MODEL,"name":"Auto (Laji)"})];
         let mut adjustable=false;
-        if let Ok(cfg)=laji_core::load_config_file() {
-            for p in cfg.model.profiles {
+        if let Ok(router)=crate::login::catalog() {
+            for p in router.profiles() {
                 let host=p.base_url.split_once("://").map(|(_,s)|s.split('/').next().unwrap_or("")).unwrap_or("");
-                if p.name==self.profile {
+                if p.profile==self.profile {
                     adjustable=p.supports_reasoning && (p.provider=="anthropic" || matches!(host,"api.deepseek.com"|"opencode.ai"|"api.openai.com"|"openrouter.ai"));
                 }
-                choices.push(json!({"value":p.name,"name":format!("{}  ({})",p.model_id,p.name)}));
+                choices.push(json!({"value":p.profile,"name":format!("{}  ({})",p.model_id,p.profile)}));
             }
         }
         let mut result=vec![json!({"id":"model","name":"Model","category":"model","type":"select",
@@ -392,6 +402,12 @@ impl Turn {
         parent: &mut Option<String>,
         mut cancelled: watch::Receiver<bool>,
     ) -> RpcResult {
+        // An explicit picker selection on a fresh install must never be
+        // silently routed through the host's unrelated legacy fallback.
+        if !self.selection.profile.is_empty() && !crate::in_process::prefer_external_daemon()
+            && !laji_core::config_file_path().exists() {
+            return Err(RpcError::runtime("no API key: run laji login for the selected profile"));
+        }
         let opts = RunOpts { workspace: Some(workspace), ..Default::default() };
         let mut session = tokio::select! {
             biased;
@@ -400,7 +416,9 @@ impl Turn {
                 result.map_err(|error| RpcError::runtime(describe_error(error.as_ref())))?
             }
         };
-        if !self.selection.profile.is_empty() && self.selection.profile!=DEFAULT_MODEL {
+        if self.selection.profile.is_empty() || self.selection.profile == DEFAULT_MODEL {
+            session.model.profile = laji_core::AUTO_PROFILE_NAME.into();
+        } else {
             session.model.profile=self.selection.profile.clone();
             session.model.reasoning_budget_tokens=match self.selection.effort.as_str(){
                 "low"=>1024, "high"=>4096, _=>0
